@@ -19,6 +19,7 @@ package dev.patrickgold.florisboard.ime.editor
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -449,8 +450,13 @@ abstract class AbstractEditorInstance(context: Context) {
      * the same batch edit before it is replaced, so the editor never gets a chance to draw it underlined.
      * Going through the composing region rather than a selection keeps the bookkeeping — the expected
      * content and the last commit position — on the one path that is known to be right.
+     *
+     * A [text] that carries spans (a marked correction, keyboards phase 4b) is committed over the region
+     * instead of composed into it: the editor marks every span of composing text as composing, and
+     * finishing the composition removes them all again (`BaseInputConnection`). Committed text keeps its
+     * spans, and a commit replaces the composing region just as the composition would have.
      */
-    open fun finalizeComposingText(text: String, range: EditorRange, rangeText: String): Boolean {
+    open fun finalizeComposingText(text: CharSequence, range: EditorRange, rangeText: String): Boolean {
         val ic = currentInputConnection() ?: return false
         val content = activeContent
         ic.beginBatchEdit()
@@ -470,8 +476,12 @@ abstract class AbstractEditorInstance(context: Context) {
             if (content.composing != range) {
                 ic.setComposingRegion(range)
             }
-            ic.setComposingText(text, 1)
-            ic.finishComposingText()
+            if (text is Spanned) {
+                ic.commitText(text, 1)
+            } else {
+                ic.setComposingText(text, 1)
+                ic.finishComposingText()
+            }
             _lastCommitPosition.handleCommit(newContent.selection)
         }
         ic.endBatchEdit()

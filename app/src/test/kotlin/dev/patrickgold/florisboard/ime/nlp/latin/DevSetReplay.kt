@@ -25,6 +25,7 @@ import dev.patrickgold.florisboard.ime.keyboard.Keyboard
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardState
 import dev.patrickgold.florisboard.ime.keyboard.LayoutArrangement
+import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.AutoTextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
@@ -55,11 +56,14 @@ import kotlin.math.sqrt
  *  - **Modelled:** the steps of `KeyboardManager.handleSpace` around them — read the standalone capital while
  *    the word still composes, take the first candidate eligible for auto-commit
  *    (`NlpManager.getAutoCommitCandidate`), write the capital only when nothing was taken — and the same
- *    `endOfWord()` where a separator ends a word before Space. Also the composing word itself, which the editor
- *    reads with ICU's word break iterator: `android.icu` is a stub on the JVM, so [lastWordStart] stands in for
- *    it on the shapes the cases type.
- *  - **Not modelled:** time. On a device the suggestion for the last letter is computed in the background, and
- *    a Space that arrives before it is ready finds nothing to take (the Space race). The replay always waits.
+ *    `endOfWord()` where a separator ends a word before Space. Both skip a change the user took back
+ *    ([undone], phase 4b). Also the composing word itself, which the editor reads with ICU's word break
+ *    iterator: `android.icu` is a stub on the JVM, so [lastWordStart] stands in for it on the shapes the cases
+ *    type.
+ *  - **Not modelled:** time. On a device the suggestion for the last letter is computed in the background. Since
+ *    phase 4b a Space that arrives before it is ready waits for it, up to 200 ms, and asks for it itself when the
+ *    letter has not reached the editor yet; only a suggestion slower than that still loses the Space race. The
+ *    replay always waits.
  *
  * Captures its layout into the global [KeyProximityInfo] and types through the global [TouchTrace], so it is
  * [AutoCloseable]: closing it empties both, as they are before a keyboard has been shown.
@@ -151,6 +155,15 @@ internal class DevSetReplay(
     val host = ShippedHost(prefs)
 
     val provider = LatinLanguageProvider(host)
+
+    /**
+     * The changes the user took back, which Space does not make again (`NlpManager`, phase 4b). Empty: no case
+     * undoes anything, so it moves no result today. It is here so that the replay goes on deciding as the
+     * keyboard does once a case or a phase does.
+     */
+    val undone = UndoneCorrections()
+
+    private val lang = LatinLanguageProvider.normalizeLang(subtype.primaryLocale.language)
 
     /**
      * The letters page as laid out: the key width the decoder measures in (before [distanceScale]), the row
@@ -281,8 +294,8 @@ internal class DevSetReplay(
      *
      * This and [autoCommitCandidate] are the replay's copy of what `KeyboardManager` and `NlpManager` do with a
      * word, so a change there has to be made here too, or the replay goes on measuring the old keyboard: the
-     * planned memory of undone corrections and Space waiting for a late suggestion (phase 4), and revising a word
-     * once the next one is typed (phase 6).
+     * memory of undone corrections ([undone], phase 4b), and revising a word once the next one is typed (phase 6).
+     * Space waiting for a late suggestion (phase 4b) needs nothing here: the replay's suggestion is never late.
      */
     fun type(prefix: String, typed: String): Result {
         require(' ' !in typed) { "the replay types one word and then Space; `$typed` holds a space of its own" }
@@ -323,6 +336,7 @@ internal class DevSetReplay(
         val hadTaps = TouchTrace.pointsFor(word) != null
         val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty()) {
             provider.standaloneCapitalization(word, subtype)
+                ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
         } else {
             null
         }
@@ -342,7 +356,8 @@ internal class DevSetReplay(
     /**
      * `NlpManager.getAutoCommitCandidate` for a suggestion that had time to finish: nothing unless word
      * suggestions and autocorrect are on and a word is composing, otherwise the first candidate the provider
-     * marked eligible. The editor content is the one the editor reports for this text.
+     * marked eligible — unless the user took that change back ([undone]). The editor content is the one the
+     * editor reports for this text.
      */
     private fun autoCommitCandidate(text: String, word: String): String? {
         if (!prefs.suggestion.enabled.get() || !prefs.suggestion.autoCorrect.get() || word.isEmpty()) return null
@@ -352,6 +367,7 @@ internal class DevSetReplay(
             provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
         }
         return candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+            ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
     }
 
     /**

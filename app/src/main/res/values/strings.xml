@@ -792,7 +792,7 @@
     <string name="settings__learned__sightings" comment="How often a word has been seen. The placeholder inserts a count.">Seen {count}×</string>
     <string name="settings__learned__forget" comment="Button that removes one learned word">Forget</string>
     <string name="settings__learned__forget_all" comment="Button that removes every learned word">Forget everything</string>
-    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words">Forget every learned word? Words already added to your dictionary stay there.</string>
+    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words, and the autocorrections the user took back">Forget every learned word, and every correction you took back? Words already added to your dictionary stay there.</string>
     <string name="settings__learned__tier_remembered" comment="Short name of the first learning stage, used as a folder title">Noticed</string>
     <string name="settings__learned__tier_suggested" comment="Short name of the second learning stage, used as a folder title">Suggested</string>
     <string name="settings__learned__tier_promoted" comment="Short name of the third learning stage, used as a folder title">In your dictionary</string>
@@ -802,6 +802,7 @@
     <string name="settings__learned__add_now" comment="Button that promotes a learned word into the personal dictionary immediately">Add to dictionary</string>
     <string name="settings__learned__how_it_works" comment="Explanation shown at the top of the learned words screen">A word is only remembered once it looks deliberate rather than mistyped. It is suggested from the second time you type it, and added to your dictionary at the third — from then on autocorrect leaves it alone.\n\nEverything stays on this device. Nothing is learned in incognito mode, in password fields, or from dictation — only from what you actually typed.</string>
     <string name="suggestion__forgot_word" comment="Toast after forgetting a learned word. The placeholder inserts the word.">Forgot “{word}”</string>
+    <string name="suggestion__restore_word" comment="Screen-reader label of the suggestion that takes an autocorrection back. The placeholder inserts the word as it was typed.">Restore {word}</string>
 
     <string name="settings__udm__title_floris" comment="Title of the User Dictionary Manager activity for internal">Internal User Dictionary</string>
     <string name="settings__udm__title_system" comment="Title of the User Dictionary Manager activity for system">System User Dictionary</string>
