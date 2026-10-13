@@ -282,7 +282,10 @@ abstract class AbstractEditorInstance(context: Context) {
             localSelection.isNotValid -> InputAttributes.CapsMode.NONE
             else -> {
                 InputAttributes.CapsMode.fromFlags(
-                    TextUtils.getCapsMode(text, localSelection.start, activeInfo.inputAttributes.raw)
+                    TextUtils.getCapsMode(
+                        text, localSelection.start,
+                        capitalizationInputFlags(activeInfo.inputAttributes, activeInfo.imeOptions.action),
+                    )
                 )
             }
         }

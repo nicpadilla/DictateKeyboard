@@ -70,4 +70,13 @@ class StandaloneCapitalizationTest {
         // on screen — a keystroke that appears to do nothing.
         assertNull(cap("I", "en"))
     }
+
+    @Test
+    fun `English first person contractions keep their capital I`() {
+        for (word in listOf("i'm", "i've", "i'll", "i'd", "i’m", "i’ve", "i’ll", "i’d")) {
+            assertEquals("I" + word.substring(1), cap(word, "en"))
+            assertNull(cap(word, "fr"))
+        }
+        assertNull(cap("I'm", "en"))
+    }
 }

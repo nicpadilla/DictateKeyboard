@@ -322,18 +322,20 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         /**
          * The form [word] must take in a language that always capitalises it, or null (issue #333).
          *
-         * One entry, and the list is meant to stay short: this is for words a language capitalises
+         * This is for words a language capitalises
          * *wherever they stand*, which is a much stronger claim than "the dictionary spells it this
-         * way". English "I" qualifies. A German noun does not — it is capitalised because of what it
+         * way". English "I" and its contractions qualify. A German noun does not — it is capitalised because of what it
          * is, which the dictionary already records, and the noun path in [suggest] handles it.
          *
          * The language check is what makes the rule safe rather than merely useful. Polish writes `i`
          * for *and* and Italian uses it as a plural article; both are among the commonest words in
          * those languages, and both would be visibly wrecked by an unguarded rule.
          */
+        private val englishPronounForms = setOf("i", "i'm", "i've", "i'll", "i'd", "i’m", "i’ve", "i’ll", "i’d")
+
         internal fun standaloneCapitalizationIn(word: String, language: String): String? = when {
             !language.equals("en", ignoreCase = true) -> null
-            word == "i" -> "I"
+            word in englishPronounForms -> "I" + word.substring(1)
             else -> null
         }
 
@@ -1319,6 +1321,25 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // when you type a space" — also emptied the strip on every typo: `helwo` showed nothing at all,
         // one letter away from `hello`. The people who turn it off are the ones who fix by tapping.
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
+
+        // The bundled frequency list contains common misspellings (including "teh" and "dont").
+        // Resolve a small set of clear English errors before the known-word gate, while respecting
+        // deliberately saved words and other active languages. Keep the original tappable and undoable.
+        val englishFix = if (autoCorrectOn) {
+            EnglishTypingCorrections.correctionFor(
+                word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
+            )
+        } else null
+        if (englishFix != null && !isInUserDictionary(word, subtype) &&
+            !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+        ) {
+            return listOf(
+                WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this),
+                WordSuggestionCandidate(
+                    text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
+                ),
+            ).take(maxCandidateCount)
+        }
 
         // German umlaut/ß restoration (issue #219) runs FIRST, so the correct spelling leads the strip and a
         // non-word is auto-committed even when the ASCII form prefixes real words (fur→für). Because this

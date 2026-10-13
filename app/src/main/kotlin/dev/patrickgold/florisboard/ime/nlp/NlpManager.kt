@@ -28,6 +28,7 @@ import dev.patrickgold.florisboard.ime.clipboard.provider.ClipboardItem
 import dev.patrickgold.florisboard.ime.clipboard.provider.ItemType
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
@@ -146,6 +147,16 @@ class NlpManager(context: Context) {
     private val providersForceSuggestionOn = mutableMapOf<String, Boolean>()
 
     private val internalSuggestionsGuard = Mutex()
+    private data class AutoCommitResult(
+        val content: EditorContent,
+        val subtype: Subtype,
+        val editorInfo: FlorisEditorInfo,
+        val candidate: SuggestionCandidate?,
+    )
+
+    @Volatile
+    private var autoCommitResult: AutoCommitResult? = null
+
     private var internalSuggestions by Delegates.observable(SystemClock.uptimeMillis() to listOf<SuggestionCandidate>()) { _, _, _ ->
         scope.launch { assembleCandidates() }
     }
@@ -333,11 +344,16 @@ class NlpManager(context: Context) {
             return
         }
         val reqTime = SystemClock.uptimeMillis()
+        val requestEditorInfo = editorInstance.activeInfo
         suggestJob?.cancel()
         suggestJob = scope.launch {
             val candidates = computeSuggestions(subtype, content)
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
+                    autoCommitResult = AutoCommitResult(
+                        content, subtype, requestEditorInfo,
+                        candidates.firstOrNull { it.isEligibleForAutoCommit },
+                    )
                     internalSuggestions = reqTime to candidates
                 }
             }
@@ -430,6 +446,7 @@ class NlpManager(context: Context) {
     }
 
     fun suggestDirectly(suggestions: List<SuggestionCandidate>, holdNext: Boolean = false) {
+        autoCommitResult = null
         // Glide's alternatives reach the strip without passing through [suggest], so the word switch has
         // to be honoured here as well — otherwise "Display suggestions" off would go on filling the strip
         // after every swipe, which is the same complaint one path further along (issue #297). The word is
@@ -450,6 +467,7 @@ class NlpManager(context: Context) {
     }
 
     fun clearSuggestions() {
+        autoCommitResult = null
         val reqTime = SystemClock.uptimeMillis()
         runBlocking {
             internalSuggestions = reqTime to emptyList()
@@ -457,7 +475,13 @@ class NlpManager(context: Context) {
     }
 
     fun getAutoCommitCandidate(): SuggestionCandidate? {
-        return activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
+        if (!wordSuggestionsWanted()) return null
+        val result = autoCommitResult ?: return null
+        // Shape-based input still needs to commit its selected character when typo correction is off.
+        if (!prefs.suggestion.autoCorrect.get() && result.candidate?.sourceProvider?.forcesSuggestionOn != true) return null
+        if (result.editorInfo !== editorInstance.activeInfo || result.subtype != subtypeManager.activeSubtype) return null
+        if (!autoCommitContextMatches(result.content, editorInstance.activeContent)) return null
+        return result.candidate
     }
 
     /** Outcome of [addToUserDictionary], so the caller knows what (if anything) to tell the user. */
