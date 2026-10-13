@@ -728,11 +728,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val replaced = editorInstance.textCompletionWouldReplace()
         val inserted = candidate.text.toString()
         // A shape-based language does not correct what was typed, it converts it into the character picked
-        // from its list — and its strip is that list (keyboards phase 4b).
-        val change = if (candidate.sourceProvider?.forcesSuggestionOn == true) {
-            SilentChange.CONVERSION
-        } else {
-            SilentChange.CORRECTION
+        // from its list — and its strip is that list (keyboards phase 4b). A change of case alone ("monday" to
+        // "Monday", from the word list) is a capital, as it is from [applyStandaloneCapitalization].
+        val change = when {
+            candidate.sourceProvider?.forcesSuggestionOn == true -> SilentChange.CONVERSION
+            replaced.equals(inserted, ignoreCase = true) -> SilentChange.CAPITAL
+            else -> SilentChange.CORRECTION
         }
         val correction = if (replaced.isNotEmpty() && replaced != inserted) {
             AutoCorrection(inserted = inserted, replaced = replaced, change = change, start = start)
