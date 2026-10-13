@@ -77,7 +77,10 @@ tools/pinyin-dict/generate.py; see tools/pinyin-dict/ATTRIBUTION.md.
     1998 Paul Andrew Denisowski. The generated table is a derivative and carries
     the same license.
 
-    OPUS OpenSubtitles frequency lists — https://opus.nlpl.eu
+    OPUS OpenSubtitles frequency lists — https://opus.nlpl.eu — made from
+    subtitles from http://www.opensubtitles.org/.
     P. Lison & J. Tiedemann (2016), "OpenSubtitles2016: Extracting Large Parallel
-    Corpora from Movie and TV Subtitles", LREC 2016. Only aggregate word counts
-    are used; no source text is redistributed.
+    Corpora from Movie and TV Subtitles", LREC 2016. OPUS asks for that link and
+    that citation; it states that it does not own the subtitle text the data was
+    extracted from, and that it removes material on request. Only aggregate word
+    counts are used; no source text is redistributed.

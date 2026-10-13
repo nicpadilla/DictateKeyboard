@@ -2,7 +2,10 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import java.util.Locale
 
-/** Common English typing errors that the frequency dictionary also contains as words. */
+/**
+ * Common English typing errors: a few chosen by hand, over the bundled table of common misspellings (see
+ * [parseTable]).
+ */
 internal object EnglishTypingCorrections {
     // Keep ambiguous words (its, were, well, ill, hell, shell, shed, wed, cant, wont, lets) out.
     // Frequency alone cannot decide whether those words need an apostrophe.
@@ -19,12 +22,49 @@ internal object EnglishTypingCorrections {
         "mustnt" to "mustn't", "neednt" to "needn't",
     )
 
-    fun correctionFor(word: String, language: String, autoCapitalize: Boolean): String? {
+    /**
+     * Reads the bundled table of common misspellings, `ime/dict/en_corrections.txt`: one
+     * `misspelling<TAB>correction` per line, built by tools/glide-dict/generate_corrections.py so that no
+     * misspelling in it is a word and every correction is. Lines starting with `#` are its header — the
+     * sources and their licences — and a line without both halves is skipped rather than guessed at.
+     */
+    fun parseTable(text: String): Map<String, String> {
+        val out = HashMap<String, String>(text.length / 16) // lines average about 20 bytes
+        for (line in text.lineSequence()) {
+            if (line.startsWith("#")) continue
+            val tab = line.indexOf('\t')
+            if (tab <= 0 || tab == line.length - 1) continue
+            out[line.substring(0, tab).lowercase(Locale.ROOT)] = line.substring(tab + 1)
+        }
+        return out
+    }
+
+    /**
+     * [table] with the entries above laid over it. They win a clash because each was chosen by hand for
+     * this keyboard, and merging the two once, when the table is read, keeps a key press to one lookup.
+     */
+    fun withTable(table: Map<String, String>): Map<String, String> =
+        if (table.isEmpty()) {
+            replacements
+        } else {
+            HashMap<String, String>(table.size + replacements.size).apply {
+                putAll(table)
+                putAll(replacements)
+            }
+        }
+
+    /** [corrections] is the merged map from [withTable]; without one, only the entries above apply. */
+    fun correctionFor(
+        word: String,
+        language: String,
+        autoCapitalize: Boolean,
+        corrections: Map<String, String>? = null,
+    ): String? {
         if (!language.equals("en", ignoreCase = true)) return null
         val lower = word.lowercase(Locale.ROOT)
         // Preserve acronyms and mixed-case identifiers. Title case still works at a sentence start.
         if (word != lower && word != lower.replaceFirstChar { it.titlecase(Locale.ROOT) }) return null
-        val replacement = replacements[lower] ?: return null
+        val replacement = (corrections ?: replacements)[lower] ?: return null
         return when {
             autoCapitalize && replacement.startsWith("i'") -> replacement.replaceFirstChar { 'I' }
             word.first().isUpperCase() -> replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }

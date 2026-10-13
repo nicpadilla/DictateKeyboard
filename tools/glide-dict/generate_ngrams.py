@@ -37,7 +37,10 @@ KNOWN_PACKAGES = {
     "ar": "ara_news_2022_1M",
     "bn": "ben_wikipedia_2021_1M",
     "de": "deu_news_2022_1M",
-    "en": "eng_news_2024_1M",
+    # v3: the .com web package rather than eng_news_2024_1M — blogs, Q&A and forums write the way people
+    # type. Of the keyboard benchmark's 673 development contexts, its pairs hold 62.4 % and its triples
+    # 18.1 %, against 51.1 % and 13.1 % from the news package.
+    "en": "eng-com_web-public_2018_1M",
     "fi": "fin_news_2022_1M",
     "hi": "hin_news_2022_1M",
     "id": "ind_news_2022_1M",

@@ -90,6 +90,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         private const val CONTRACTION_MARGIN = 12
         private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
         private const val VOWELS = "aeiou"
+        // v3: the bundled table of common English misspellings, see [englishCorrections].
+        private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
         // Squared distance in key-width units ([KeyProximityInfo.normSqDistance]) within which two keys count
         // as neighbours. Measured on a phone-sized layout: beside each other 1.3; the two keys above a
         // bottom-row key 2.8 and 4.1; two apart in a row 5.1 and further diagonals 5.8 and more.
@@ -501,6 +503,18 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 loaded
             }
         }
+
+    /**
+     * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
+     * ([ENGLISH_CORRECTIONS]). Read once — [preload] reads it beside the English word list, off the main
+     * thread — and kept, because the table ships in the APK and cannot change while the keyboard runs. A
+     * table that cannot be read leaves the hand-picked entries on their own, which is all there was before.
+     */
+    private val englishCorrections: Map<String, String> by lazy {
+        val table = runCatching { EnglishTypingCorrections.parseTable(appContext.assets.readText(ENGLISH_CORRECTIONS)) }
+            .getOrDefault(emptyMap())
+        EnglishTypingCorrections.withTable(table)
+    }
 
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
     // downloaded <lang>_bigrams.txt / <lang>_trigrams.txt or the bundled English bigram asset. A
@@ -1299,6 +1313,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         resolvedDictLang.clear()
         maybeDownloadDict(subtype)
         wordDataFor(subtype)
+        // v3: the misspelling table goes with the English word list, so it is read here rather than on the
+        // first key press.
+        if (dictLangFor(subtype) == "en") englishCorrections.size
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
         // language change that is already off the typing path and already expected to touch storage.
         if (prefs.wordLearningIsOn) {
@@ -1425,23 +1442,35 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // one letter away from `hello`. The people who turn it off are the ones who fix by tapping.
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
 
-        // The bundled frequency list contains common misspellings (including "teh" and "dont").
+        // The bundled frequency list contained common misspellings (including "teh" and "dont") before v3.
         // Resolve a small set of clear English errors before the known-word gate, while respecting
         // deliberately saved words and other active languages. Keep the original tappable and undoable.
+        // v3: and the bundled table of common misspellings, whose misspellings the word list never holds.
         val englishFix = if (autoCorrectOn) {
             EnglishTypingCorrections.correctionFor(
                 word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
+                if (index.lang == "en") englishCorrections else null,
             )
         } else null
         if (englishFix != null && !isInUserDictionary(word, subtype) &&
             !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
-            return listOf(
-                WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this),
-                WordSuggestionCandidate(
-                    text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
-                ),
-            ).take(maxCandidateCount)
+            val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+            val fix = WordSuggestionCandidate(
+                text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
+            )
+            // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
+            // to be ready when a quick Space arrives, not after the whole pass below.
+            if ((prefixIndexFor(subtype)?.rangeOf(index.fold(word)) ?: -1L) < 0L) {
+                return listOf(typed, fix).take(maxCandidateCount)
+            }
+            // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
+            // it, so the completions stay. The fix keeps the auto-commit slot and nothing below takes it: the
+            // corrector stands aside on `slotClaimed`, the noun capitalisation and the English apostrophe
+            // restoration on an eligible candidate already in [out], and nothing else below is ever eligible
+            // for an English word.
+            out[word.lowercase()] = typed
+            out[englishFix.lowercase()] = fix
         }
 
         // German umlaut/ß restoration (issue #219) runs FIRST, so the correct spelling leads the strip and a
@@ -1604,7 +1633,10 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             // v2: English restores the apostrophe on Space when the dictionary makes the apostrophe form
             // clearly the commoner one (dont → don't, youre → you're), except for bare forms that are
             // often meant as typed. The strongest form must also stand clear of any second one.
-            val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS) {
+            // v3: never over the misspelling table's fix, which may already hold the slot (see [englishCorrections]).
+            val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&
+                out.values.none { it.isEligibleForAutoCommit }
+            ) {
                 val ranked = forms.entries.toList()
                 ranked.firstOrNull()?.takeIf { (_, top) ->
                     top.first - typedFreq >= CONTRACTION_MARGIN &&

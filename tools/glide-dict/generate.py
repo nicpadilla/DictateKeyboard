@@ -32,10 +32,13 @@ Usage:
     --top N      keep the top N words by frequency (default 50000)
     --out DIR    output directory (default: current dir)
 
-Licensing: OPUS OpenSubtitles data is freely redistributable; Hunspell dictionaries are used here only as a
-build-time casing oracle (their word lists are not redistributed — only OPUS-derived frequencies with
-restored case). Verify the per-language Hunspell licence before adding a language; ATTRIBUTION.md records
-which licence each one was taken under.
+Licensing: the OPUS OpenSubtitles lists are made from subtitles from http://www.opensubtitles.org/. OPUS asks
+for that link and a citation of P. Lison & J. Tiedemann (2016), "OpenSubtitles2016: Extracting Large Parallel
+Corpora from Movie and TV Subtitles", LREC 2016; it states that it does not own the subtitle text the data was
+extracted from, and that it removes material on request. Only aggregate word counts are used. Hunspell
+dictionaries are used here only as a build-time casing oracle (their word lists are not redistributed — only
+OPUS-derived frequencies with restored case). Verify the per-language Hunspell licence before adding a
+language; ATTRIBUTION.md records which licence each one was taken under.
 """
 import sys, os, io, json, math, gzip, tarfile, hashlib, argparse, subprocess, tempfile, unicodedata, urllib.request
 

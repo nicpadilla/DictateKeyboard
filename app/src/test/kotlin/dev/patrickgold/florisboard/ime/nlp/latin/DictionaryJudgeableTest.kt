@@ -111,7 +111,9 @@ class DictionaryJudgeableTest {
         // Deliberately words anybody might type. For each, deleting the trailing digit — one of the edits
         // the corrector generates — lands on a dictionary word frequent enough to be committed silently,
         // because nothing in the dictionary begins with the digit form and the classic gate then allows it.
-        for (typed in listOf("top1", "day1", "test1", "covid1", "page2", "level1", "book1", "part2", "team1", "time1")) {
+        // (v3: covid1 left the list with covid, which the 2018 subtitle counts the English list is built
+        // from do not contain.)
+        for (typed in listOf("top1", "day1", "test1", "page2", "level1", "book1", "part2", "team1", "time1")) {
             val base = typed.dropLast(1)
             val f = freq[base]
             assertTrue(f != null && f >= MIN_FREQ, "$base is no longer a frequent dictionary word (freq=$f)")

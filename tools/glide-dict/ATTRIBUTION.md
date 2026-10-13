@@ -6,8 +6,11 @@ words with a frequency rank — a factual dataset — and does **not** embed the
 themselves (they are consulted only at build time to decide casing and to filter out-of-vocabulary noise).
 
 ## Frequencies
-- **OPUS — OpenSubtitles** frequency lists (<https://opus.nlpl.eu>). J. Tiedemann, *Parallel Data, Tools
-  and Interfaces in OPUS* (LREC 2012). Freely available for use.
+- **OPUS — OpenSubtitles** frequency lists (<https://opus.nlpl.eu>), made from subtitles from
+  <http://www.opensubtitles.org/>. P. Lison & J. Tiedemann, *OpenSubtitles2016: Extracting Large Parallel
+  Corpora from Movie and TV Subtitles* (LREC 2016); J. Tiedemann, *Parallel Data, Tools and Interfaces in
+  OPUS* (LREC 2012). OPUS asks for that link and that citation. It states that it does not own the subtitle
+  text the data was extracted from, and that it removes material on request.
 - **Leipzig Corpora Collection** (<https://wortschatz-leipzig.de>), the `*-words.txt` word counts inside the
   downloadable packages, **CC BY** — © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI;
   Goldhahn, Eckart & Quasthoff, *Building Large Monolingual Dictionaries at the Leipzig Corpora Collection*
@@ -15,7 +18,9 @@ themselves (they are consulted only at build time to decide casing and to filter
   yields too few words to correct against (Afrikaans: 18,811 entries, punctuation included), and the
   **sole** source for `ka`, whose OPUS list is not Georgian
   (its most frequent entries are single letters and obsolete characters). (The same collection is also
-  the sole source of the context tables below.)
+  the sole source of the context tables below.) For `en` it gives the counts of the words with an
+  apostrophe (`english_words.py --apostrophes`): the OPUS lists are tokenised with every contraction split
+  at its apostrophe, so `don't`, `it's`, `I'm` and every possessive are missing from them.
 
 ## Context tables (bigrams and trigrams)
 The same Leipzig packages, under the same CC BY terms and the same citation, but a different file inside
@@ -27,6 +32,8 @@ sentences — and the bigram tables are counted from there too, because a trigra
 off to are weighed against each other at prediction time and two different notions of adjacency are not
 comparable. Languages still carrying a `co_n`-derived bigram file are simply the ones the new pipeline
 has not reached yet.
+- `en` is counted from `eng-com_web-public_2018_1M` (web pages on `.com`: blogs, Q&A, forums) rather
+  than a news package, because people type more the way blogs and forums are written than the way news is.
 - `is` is built from OPUS with `--fix-opus-encoding iso8859_4:latin1`: that list was written as Latin-1
   and read as ISO-8859-4 at the source, turning þ→ū, ð→đ and ó→ķ. The substitution is single-byte and
   exactly invertible, so the words are repaired rather than dropped.
@@ -40,7 +47,7 @@ has not reached yet.
 
   | Licence | Languages |
   |---|---|
-  | MIT / BSD-3-Clause / Apache-2.0 | ka, tr, lt, ru, fa, nl |
+  | MIT / BSD-3-Clause / Apache-2.0 | ka, tr, lt, ru, fa, nl, en (en_US and en_GB, both from SCOWL, MIT and BSD) |
   | MPL-2.0 / LGPL-2.1 / LGPL-3.0 | fr, sv, et, lv, id (LO), af (LO, LGPL — Nieuwoudt/Viljoen lists, Translate.org.za) |
   | Multi-licensed incl. LGPL/MPL (permissive option taken) | bg, ca, da, el, es, hr, hu, hy, pl, pt, ro, sk, sl, sr, ar (LO, GPL-2.0/LGPL-2.1/MPL-1.1 — ayaspell), ta (LO, MPL) |
   | GPL-2.0 / GPL-3.0 (used under the "word list = factual data" rationale, with attribution) | cs, eo, nb, nn, vi, it, uk, bn (LO), hi (LO) |
@@ -59,6 +66,41 @@ has not reached yet.
   an accent-less spelling of another one (`more` for môre, `le` for lê, 2 words), so the keyboard can
   still put the accent back.
 
+## Misspelling table (English)
+`en_corrections.txt` ships inside the app beside `en.json`. `generate_corrections.py` builds it from two lists
+of common misspellings, keeping only pairs whose misspelling is not a word (by the word list and by
+Hunspell en_US and en_GB) and whose correction is one, never in a spelling only en_GB accepts:
+- **Wikipedia**, "Lists of common misspellings/For machines" (revision 1199637275), by the Wikipedia
+  contributors, **CC BY-SA 4.0**.
+- **codespell**'s `codespell_lib/data/dictionary.txt` (commit `0e4af6b3663d384c2388fa415b4bb1a115ba5c8c`), by
+  the codespell contributors, **CC BY-SA 3.0**, which allows an adaptation to be shared under a later version.
+  Only the word list is used; codespell's code is GPL-2.0 and none of it is copied.
+
+Names and brands are then left out (Hunspell takes them capitalised, or the Leipzig `.com` text writes them
+capitalised in at least 80 % of three sightings or more), and so are words cut short of a word other than their
+fix, which completion is for.
+
+The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of
+the code; its header says so and names the exact sources.
+
 ## Bundled languages
-English (`en`, from the upstream FlorisBoard dictionary) and German (`de`) ship inside the app; all other
-languages download on demand.
+English (`en`) and German (`de`) ship inside the app; all other languages download on demand. English is
+built like the others, but finished by `english_words.py`:
+
+    python3 generate.py en --dict en --top 50000 --out dist/en-v3
+    python english_words.py dist/en-v3/en.json --hold-out misspellings-split.tsv --top-k 0 --drop-junk \
+        --british --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M \
+        --deflate-stems --keep-scale --out ../../app/src/main/assets/ime/dict/en.json
+    python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M
+
+`--hold-out` is the keyboards benchmark's split of Wikipedia's misspelling list, and both scripts refuse to run
+without it; see `generate_corrections.py`. The other flags are described in `english_words.py`: `--drop-junk`
+drops subtitle stammering (`y-you`, `i--i`) and a stray `SS`; `--british` puts back the words en_GB accepts and
+en_US rejected, at their OPUS frequency; `--corpus-case` keeps a capital only where the corpus writes the word
+capitalised, its sightings in all capitals aside (`Mia` stays beside `MIA`, `rn` and `ur` become lower case,
+and `Cd` and `Os`, mostly `CD` and `OS`, go); `--deflate-stems` shares OPUS's own count of
+`'t` among the n't contractions and takes each share off its stem (`don`, `haven`, `won`, `can`);
+`--keep-scale` keeps the OPUS order but gives each word the value at its percentile of the list it replaced,
+because the correction code's thresholds were measured on that list (see `OLD_SCALE`).
+The English list shipped before (from the upstream FlorisBoard dictionary, made from wordfreq data under
+CC BY-SA 4.0) is no longer shipped.

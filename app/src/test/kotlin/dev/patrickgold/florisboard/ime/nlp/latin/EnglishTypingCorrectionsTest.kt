@@ -2,7 +2,9 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class EnglishTypingCorrectionsTest {
     @Test
@@ -39,5 +41,96 @@ class EnglishTypingCorrectionsTest {
         assertEquals("i'm", EnglishTypingCorrections.correctionFor("im", "en", false))
         assertEquals("i've", EnglishTypingCorrections.correctionFor("ive", "EN", false))
         assertEquals("Don't", EnglishTypingCorrections.correctionFor("Dont", "en", false))
+    }
+
+    // ── The bundled misspelling table (v3) ───────────────────────────────────────────────────────────
+
+    @Test
+    fun `the table is read line by line, its header and broken lines skipped`() {
+        val text = listOf(
+            "# Common English misspellings, and the word(s) autocorrect puts in their place.",
+            "#   License: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/",
+            "abbout\tabout",
+            "alot\ta lot",
+            "febuary\tFebruary",
+            "Adress\taddress",
+            "no tab on this line",
+            "\tno misspelling",
+            "no correction\t",
+            "",
+        ).joinToString("\n")
+        assertEquals(
+            mapOf("abbout" to "about", "alot" to "a lot", "febuary" to "February", "adress" to "address"),
+            EnglishTypingCorrections.parseTable(text),
+        )
+        assertEquals(emptyMap(), EnglishTypingCorrections.parseTable(""))
+    }
+
+    @Test
+    fun `the hand-picked entries win over the table`() {
+        val merged = EnglishTypingCorrections.withTable(
+            mapOf("teh" to "ten", "dont" to "do not", "abbout" to "about"),
+        )
+        assertEquals("the", EnglishTypingCorrections.correctionFor("teh", "en", true, merged))
+        assertEquals("don't", EnglishTypingCorrections.correctionFor("dont", "en", true, merged))
+        assertEquals("about", EnglishTypingCorrections.correctionFor("abbout", "en", true, merged))
+        // Without the table, only the hand-picked entries apply.
+        assertNull(EnglishTypingCorrections.correctionFor("abbout", "en", true))
+    }
+
+    @Test
+    fun `table entries follow the rules the hand-picked ones do`() {
+        val merged = EnglishTypingCorrections.withTable(
+            mapOf("febuary" to "February", "alot" to "a lot", "abbout" to "about"),
+        )
+        assertEquals("February", EnglishTypingCorrections.correctionFor("febuary", "en", true, merged))
+        assertEquals("February", EnglishTypingCorrections.correctionFor("Febuary", "en", false, merged))
+        assertEquals("A lot", EnglishTypingCorrections.correctionFor("Alot", "en", true, merged))
+        assertEquals("a lot", EnglishTypingCorrections.correctionFor("alot", "en", false, merged))
+        for (word in listOf("ABBOUT", "aBBout", "abbout1")) {
+            assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
+        }
+        for (language in listOf("fr", "de", "nl")) {
+            assertNull(EnglishTypingCorrections.correctionFor("abbout", language, true, merged), language)
+        }
+    }
+
+    /**
+     * The shipped table against the shipped word list. The generator guarantees both halves, but only for
+     * the word list it was run against: regenerating one file and not the other could let the table rewrite
+     * a word the keyboard knows, or rewrite a misspelling into a word it does not.
+     */
+    @Test
+    fun `the shipped table agrees with the shipped word list`() {
+        val words = EvalKeyboard.readDict("en.json").keys
+        val lowerWords = words.mapTo(HashSet()) { it.lowercase() }
+        val text = EvalKeyboard.dictFile("en_corrections.txt").readText()
+        assertTrue("CC BY-SA 4.0" in text && "CC BY-SA 3.0" in text, "the header must carry both licences")
+        val table = EnglishTypingCorrections.parseTable(text)
+        assertTrue(table.size > 10_000, "only ${table.size} entries")
+        for ((typed, correction) in table) {
+            assertFalse(typed in lowerWords, "$typed is a word in en.json")
+            for (part in correction.split(' ')) {
+                assertTrue(part in words, "$typed -> $correction: $part is not in en.json")
+            }
+        }
+        val merged = EnglishTypingCorrections.withTable(table)
+        for (word in listOf("its", "were", "well", "ill", "hell", "shell", "shed", "wed", "cant", "wont", "lets")) {
+            assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
+        }
+        // What EnglishAutocorrectTest relies on: a fix for a misspelling that also begins a word of the list,
+        // and one for a misspelling that begins none.
+        assertEquals("with", EnglishTypingCorrections.correctionFor("witho", "en", true, merged))
+        assertTrue("without" in words)
+        assertEquals("occurred", EnglishTypingCorrections.correctionFor("occured", "en", true, merged))
+        assertTrue(lowerWords.none { it.startsWith("occured") })
+        // Names and brands are left alone, and so are words cut short of a word other than their fix, which
+        // completion is for. Where the fix is the completion, the table and completion agree.
+        for (word in listOf("segway", "carmel", "gir", "develope")) {
+            assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
+        }
+        assertEquals("always", EnglishTypingCorrections.correctionFor("alway", "en", true, merged))
+        // A misspelling that one source fixes in several ways is left out, whatever the other source says.
+        assertNull(EnglishTypingCorrections.correctionFor("alse", "en", true, merged))
     }
 }

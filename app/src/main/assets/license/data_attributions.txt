@@ -2,7 +2,7 @@ DICTATE — THIRD-PARTY DATA & MODEL ATTRIBUTIONS
 ==============================================
 
 Dictate bundles and/or downloads language data and neural models from the following
-freely licensed sources. Of the language corpora, only aggregate frequency data (word
+openly available sources. Of the language corpora, only aggregate frequency data (word
 and word-pair counts) is redistributed — never the underlying source texts. Every model
 listed here runs on your device; none of them send audio or text anywhere.
 
@@ -11,10 +11,13 @@ listed here runs on your device; none of them send audio or text anywhere.
 -----------------------------------------------------------------------
 Files: ime/dict/<lang>.json  (bundled English; other languages downloaded on demand)
 
-Derived from the OPUS OpenSubtitles frequency lists.
+Derived from the OPUS OpenSubtitles frequency lists, made from subtitles from
+http://www.opensubtitles.org/.
   - OPUS — the open parallel corpus: https://opus.nlpl.eu
   - Please cite: P. Lison & J. Tiedemann (2016), "OpenSubtitles2016: Extracting
     Large Parallel Corpora from Movie and TV Subtitles", LREC 2016.
+  - OPUS asks for that link and that citation. It states that it does not own the
+    subtitle text the data was extracted from, and that it removes material on request.
 For Afrikaans, Hindi, Tamil and Urdu, where subtitle data alone is too sparse, word counts
 from the Leipzig Corpora Collection (CC BY, cited in section 2 below) are merged in.
 Casing was restored, and corpus noise filtered out, using Hunspell dictionaries as a
@@ -22,6 +25,12 @@ build-time oracle only (github.com/wooorm/dictionaries and, for Afrikaans, Arabi
 Indic languages, github.com/LibreOffice/dictionaries); their word lists are not
 redistributed. Where the Afrikaans one accepts a name in lowercase, the casing the Leipzig
 corpus writes it in mid-sentence was used instead.
+The bundled English list is built the same way: OPUS frequencies, filtered and cased with the
+en_US dictionary from wooorm/dictionaries (from SCOWL, MIT and BSD licensed). The British
+spellings its en_GB dictionary accepts (same source and licence) are kept as well, since one
+English list serves every English keyboard. Its words with an apostrophe (don't, it's,
+possessives), which the OPUS lists split at the apostrophe, take their counts from the Leipzig
+Corpora Collection instead (section 2), and the same corpus decides which words keep a capital.
 
 
 2. Word-pair and word-triple frequency data for context (autocorrect Tier 2, prediction)
@@ -179,4 +188,24 @@ from English only, so a pair of two other languages is translated through Englis
     tools/bergamot/patches in the Dictate repository). https://github.com/google/sentencepiece
   - ruy, © Google, Apache License 2.0; cpuinfo, BSD 2-Clause; simd_utils, BSD 2-Clause;
     PCRE2, BSD 3-Clause; yaml-cpp and pathie-cpp, MIT / BSD 2-Clause; ssplit-cpp, Apache License 2.0.
+
+
+11. English misspelling table (autocorrect)
+-------------------------------------------
+File: ime/dict/en_corrections.txt  (bundled)
+
+Common English misspellings and the word each stands for, which autocorrect puts right when you
+type a space. Taken from two lists and kept only where the misspelling is not a word and the
+correction is one, by the English word list in section 1:
+  - Wikipedia, "Lists of common misspellings/For machines", revision 1199637275, by the
+    Wikipedia contributors. License: CC BY-SA 4.0.
+    https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings/For_machines
+  - codespell's dictionary (codespell_lib/data/dictionary.txt at commit 0e4af6b3), by the
+    codespell contributors. License: CC BY-SA 3.0, which allows an adaptation to be shared
+    under a later version. https://github.com/codespell-project/codespell
+Names and brands, as the Leipzig corpus in section 2 writes them, were left out.
+The table is an adaptation of both lists and is shared under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/), not under the Apache-2.0 license of the
+app's code. Its header names the exact sources. Regenerate it with
+tools/glide-dict/generate_corrections.py.
 

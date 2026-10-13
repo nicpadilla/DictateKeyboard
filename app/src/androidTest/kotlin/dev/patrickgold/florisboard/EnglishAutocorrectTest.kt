@@ -92,6 +92,36 @@ class EnglishAutocorrectTest {
         }
     }
 
+    /**
+     * v3: a misspelling no word begins with is answered at once, the typed spelling and the fix and nothing
+     * else, so the fix is there for a quick Space. `occured` is in the bundled misspelling table.
+     */
+    @Test
+    fun aFixWithNothingToCompleteIsAnsweredAtOnce() {
+        val candidates = suggestions("occured")
+        assertEquals(listOf("occured", "occurred"), candidates.map { it.text.toString() })
+        assertEquals("occurred", candidates.single { it.isEligibleForAutoCommit }.text.toString())
+    }
+
+    /**
+     * v3: a misspelling that also begins a real word must not cost the strip its completions. `witho` is in
+     * the bundled misspelling table (→ with) and is how `without` begins; `im` is a hand-picked entry and how
+     * `important` begins.
+     */
+    @Test
+    fun aFixLeadsTheStripWithoutEmptyingIt() {
+        for ((typed, fix, completion) in listOf(
+            Triple("witho", "with", "without"),
+            Triple("im", "I'm", "important"),
+        )) {
+            val candidates = suggestions(typed)
+            assertEquals(typed, typed, candidates[0].text.toString())
+            assertEquals(typed, fix, candidates[1].text.toString())
+            assertEquals("Only the fix is automatic for $typed", fix, candidates.single { it.isEligibleForAutoCommit }.text.toString())
+            assertTrue("Completion missing for $typed: $candidates", candidates.any { it.text.toString() == completion })
+        }
+    }
+
     @Test
     fun leavesAmbiguousEnglishWordsAlone() {
         for (word in listOf("its", "were", "well", "ill", "hell", "shell", "shed", "wed", "cant", "wont", "lets", "form")) {
