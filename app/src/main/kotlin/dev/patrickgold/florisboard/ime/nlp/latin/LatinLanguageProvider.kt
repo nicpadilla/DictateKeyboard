@@ -68,10 +68,19 @@ class LatinLanguageProvider internal constructor(
         val prefs: FlorisPreferenceModel
 
         /**
-         * The application itself, for the rest: dictionary downloads, the subtype list, and the learned-word
-         * store beyond [learnedSnapshot].
+         * The application itself, for what the suggestion path never reads: dictionary downloads and the
+         * learned-word store's writes. Two reads still go through it, both off the default path: the subtype
+         * list behind multilingual typing, which is off by default ([acceptedDictLangs]), and the learned word
+         * pairs behind next-word prediction, which runs only between words ([nextWordPredictions]).
+         *
+         * Anything new the suggestion path reads — a bundled table, say — belongs in this interface instead,
+         * [assetText] for an asset. Read through here inside a `runCatching`, it fails on the JVM as empty data
+         * rather than as the error it is.
          */
         val appContext: Context
+
+        /** The text of the bundled asset at [path], such as `ime/dict/en.json`. Throws when there is none. */
+        fun assetText(path: String): String
 
         /** The languages whose word list ships as a bundled `ime/dict/<lang>.json`, or null if unlisted. */
         fun bundledDictLangs(): Set<String>?
@@ -99,6 +108,8 @@ class LatinLanguageProvider internal constructor(
         override val prefs by FlorisPreferenceStore
         override val appContext by context.appContext()
 
+        override fun assetText(path: String): String = appContext.assets.readText(path)
+
         override fun bundledDictLangs(): Set<String>? = appContext.assets.list("ime/dict")
             ?.mapNotNull { name -> name.takeIf { it.endsWith(".json") }?.removeSuffix(".json") }
             ?.toSet()
@@ -110,7 +121,7 @@ class LatinLanguageProvider internal constructor(
             return if (downloaded.isFile && downloaded.length() > 0) {
                 downloaded.readText()
             } else {
-                appContext.assets.readText("ime/dict/$lang.json")
+                assetText("ime/dict/$lang.json")
             }
         }
 
@@ -123,7 +134,7 @@ class LatinLanguageProvider internal constructor(
                 if (downloaded.isFile && downloaded.length() > 0) {
                     downloaded.readText()
                 } else {
-                    appContext.assets.readText("ime/dict/${lang}_$kind.txt")
+                    assetText("ime/dict/${lang}_$kind.txt")
                 }
             }.getOrNull()
         }
