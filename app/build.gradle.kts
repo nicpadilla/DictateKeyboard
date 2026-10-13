@@ -218,6 +218,24 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// DevSetReplayTest (keyboards project, phase 3a) takes its input and output paths from these and skips without
+// them. A test runs in a JVM of its own, which does not see the -D flags given to Gradle, so they are handed on
+// to the one task that runs it. While they are given, that task always runs and never comes from the build
+// cache: the replay writes its report outside the task's outputs, so a run skipped as up to date would leave
+// the last report standing as if it were new.
+tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
+    val replay = listOf("replay.cases", "replay.keymap", "replay.compare", "replay.out")
+        .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }
+        .toMap()
+    replay.forEach { (key, value) -> systemProperty(key, value) }
+    if ("replay.cases" in replay) {
+        inputs.files(listOfNotNull(replay["replay.cases"], replay["replay.keymap"], replay["replay.compare"]))
+            .withPropertyName("replayInputs")
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("the replay writes its report outside the task's outputs") { true }
+    }
+}
+
 kover {
     useJacoco()
 }

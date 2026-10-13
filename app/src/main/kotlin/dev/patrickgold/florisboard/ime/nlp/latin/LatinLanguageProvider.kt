@@ -17,6 +17,8 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 import android.content.Context
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.appContext
 import dev.patrickgold.florisboard.subtypeManager
 import dev.patrickgold.florisboard.ime.core.Subtype
@@ -50,7 +52,98 @@ import org.florisboard.lib.kotlin.guardedByLock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ln
 
-class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProvider, LearningProvider {
+class LatinLanguageProvider internal constructor(
+    private val host: Host,
+) : SpellingProvider, SuggestionProvider, LearningProvider {
+    constructor(context: Context) : this(AppHost(context))
+
+    /**
+     * What the provider reads from the app around it: the settings, the word lists and context tables, and
+     * the user's own vocabulary. The app answers from its preferences, assets, downloads and databases; a
+     * test answers from the shipped files and a fresh set of settings, so the decision Space makes can be
+     * replayed case by case on the JVM rather than on a device (keyboards project, phase 3a). Same shape as
+     * [dev.patrickgold.florisboard.ime.text.gestures.StatisticalGlideTypingClassifier.Vocabulary].
+     */
+    internal interface Host {
+        val prefs: FlorisPreferenceModel
+
+        /**
+         * The application itself, for what the suggestion path never reads: dictionary downloads and the
+         * learned-word store's writes. Two reads still go through it, both off the default path: the subtype
+         * list behind multilingual typing, which is off by default ([acceptedDictLangs]), and the learned word
+         * pairs behind next-word prediction, which runs only between words ([nextWordPredictions]).
+         *
+         * Anything new the suggestion path reads — a bundled table, say — belongs in this interface instead,
+         * [assetText] for an asset. Read through here inside a `runCatching`, it fails on the JVM as empty data
+         * rather than as the error it is.
+         */
+        val appContext: Context
+
+        /** The text of the bundled asset at [path], such as `ime/dict/en.json`. Throws when there is none. */
+        fun assetText(path: String): String
+
+        /** The languages whose word list ships as a bundled `ime/dict/<lang>.json`, or null if unlisted. */
+        fun bundledDictLangs(): Set<String>?
+
+        /** Whether a downloaded word list for [lang] is installed. */
+        fun isDownloaded(lang: String): Boolean
+
+        /** Raw JSON for [lang]: a downloaded word list takes precedence over the bundled asset. */
+        fun dictText(lang: String): String
+
+        /**
+         * The raw text of one context table ([kind] is `bigrams` or `trigrams`), or null when the language has
+         * none. A downloaded file takes precedence over a bundled asset, as in [dictText].
+         */
+        fun tableText(lang: String, kind: String): String?
+
+        /** The user's dictionaries, or null when there are none to ask. */
+        fun userDictionary(): DictionaryManager?
+
+        /** What the keyboard has learned for [lang] (issue #318). */
+        suspend fun learnedSnapshot(lang: String): LearnedSnapshot
+    }
+
+    private class AppHost(context: Context) : Host {
+        override val prefs by FlorisPreferenceStore
+        override val appContext by context.appContext()
+
+        override fun assetText(path: String): String = appContext.assets.readText(path)
+
+        override fun bundledDictLangs(): Set<String>? = appContext.assets.list("ime/dict")
+            ?.mapNotNull { name -> name.takeIf { it.endsWith(".json") }?.removeSuffix(".json") }
+            ?.toSet()
+
+        override fun isDownloaded(lang: String): Boolean = GlideDictionaryManager.isInstalled(appContext, lang)
+
+        override fun dictText(lang: String): String {
+            val downloaded = GlideDictionaryManager.dictFile(appContext, lang)
+            return if (downloaded.isFile && downloaded.length() > 0) {
+                downloaded.readText()
+            } else {
+                assetText("ime/dict/$lang.json")
+            }
+        }
+
+        override fun tableText(lang: String, kind: String): String? {
+            val downloaded = when (kind) {
+                "bigrams" -> GlideDictionaryManager.bigramFile(appContext, lang)
+                else -> GlideDictionaryManager.trigramFile(appContext, lang)
+            }
+            return runCatching {
+                if (downloaded.isFile && downloaded.length() > 0) {
+                    downloaded.readText()
+                } else {
+                    assetText("ime/dict/${lang}_$kind.txt")
+                }
+            }.getOrNull()
+        }
+
+        override fun userDictionary(): DictionaryManager = DictionaryManager.default()
+
+        override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = LearnedWordsStore.snapshot(appContext, lang)
+    }
+
     companion object {
         // Default user ID used for all subtypes, unless otherwise specified.
         // See `ime/core/Subtype.kt` Line 210 and 211 for the default usage
@@ -383,8 +476,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         }
     }
 
-    private val prefs by dev.patrickgold.florisboard.app.FlorisPreferenceStore
-    private val appContext by context.appContext()
+    private val prefs get() = host.prefs
+    private val appContext get() = host.appContext
     // Used to enumerate the user's configured keyboard languages for multilingual typing (issue #190).
     // Fully lazy so nothing is touched during construction (cf. issue #193).
     private val subtypeManager by lazy { appContext.subtypeManager().value }
@@ -416,11 +509,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     // Languages that ship a bundled ime/dict/<lang>.json (currently just English), listed once.
     private val bundledDictLangs: Set<String> by lazy {
-        runCatching {
-            appContext.assets.list("ime/dict")
-                ?.mapNotNull { name -> name.takeIf { it.endsWith(".json") }?.removeSuffix(".json") }
-                ?.toSet()
-        }.getOrNull().orEmpty().ifEmpty { setOf(FALLBACK_LANG) }
+        runCatching { host.bundledDictLangs() }.getOrNull().orEmpty().ifEmpty { setOf(FALLBACK_LANG) }
     }
 
     // Resolved (subtype language → dictionary language) cache, so the glide classifier's per-word
@@ -430,7 +519,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     /** Whether a dictionary (downloaded or bundled) exists for [lang]. */
     private fun hasDict(lang: String): Boolean =
-        GlideDictionaryManager.isInstalled(appContext, lang) || lang in bundledDictLangs
+        host.isDownloaded(lang) || lang in bundledDictLangs
 
     /**
      * The dictionary language to use for [subtype], or null when there is none.
@@ -470,16 +559,6 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         GlideDictionaryManager.ensureDownloaded(appContext, lang, dictBundled = lang in bundledDictLangs)
     }
 
-    /** Raw JSON for [lang]: a downloaded dictionary takes precedence over the bundled asset. */
-    private fun readDict(lang: String): String {
-        val downloaded = GlideDictionaryManager.dictFile(appContext, lang)
-        return if (downloaded.isFile && downloaded.length() > 0) {
-            downloaded.readText()
-        } else {
-            appContext.assets.readText("ime/dict/$lang.json")
-        }
-    }
-
     /** Loads (and caches) the word→frequency map for [subtype]'s resolved dictionary language. */
     private suspend fun wordDataFor(subtype: Subtype): Map<String, Int> =
         dictLangFor(subtype)?.let { wordDataForLang(it) }.orEmpty()
@@ -488,7 +567,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
      * Loads (and caches) the word→frequency map for a specific dictionary [lang], or an empty map if it
      * cannot be read.
      *
-     * The runCatching is load-bearing since issue #265: [readDict] falls through to an asset that only
+     * The runCatching is load-bearing since issue #265: [Host.dictText] falls through to an asset that only
      * exists for bundled languages and throws otherwise, and it was the English fallback that used to keep
      * that from ever happening. It now can — a dictionary deleted between the resolve and the read, for
      * instance — and an empty map is the honest answer.
@@ -497,7 +576,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         wordDataByLang.withLock { cache ->
             cache[lang] ?: run {
                 val loaded = runCatching {
-                    Json.decodeFromString(wordDataSerializer, readDict(lang))
+                    Json.decodeFromString(wordDataSerializer, host.dictText(lang))
                 }.getOrDefault(emptyMap())
                 cache[lang] = loaded
                 loaded
@@ -511,7 +590,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
      * table that cannot be read leaves the hand-picked entries on their own, which is all there was before.
      */
     private val englishCorrections: Map<String, String> by lazy {
-        val table = runCatching { EnglishTypingCorrections.parseTable(appContext.assets.readText(ENGLISH_CORRECTIONS)) }
+        val table = runCatching { EnglishTypingCorrections.parseTable(host.assetText(ENGLISH_CORRECTIONS)) }
             .getOrDefault(emptyMap())
         EnglishTypingCorrections.withTable(table)
     }
@@ -542,7 +621,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         val lang = dictLangFor(subtype) ?: return Bigrams.EMPTY
         return bigramsByLang.withLock { cache ->
             cache[lang] ?: run {
-                val text = tableText(lang, "bigrams", GlideDictionaryManager.bigramFile(appContext, lang))
+                val text = host.tableText(lang, "bigrams")
                 val fold = if (DictFold.hasNonTrivialFold(lang)) { key: String -> DictFold.foldKey(lang, key) } else null
                 Bigrams(
                     index = text?.let { runCatching { NgramIndex.parse(it, fold) }.getOrNull() } ?: NgramIndex.EMPTY,
@@ -576,23 +655,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     private suspend fun trigramsFor(subtype: Subtype): NgramIndex {
         val lang = dictLangFor(subtype) ?: return NgramIndex.EMPTY
         return trigramsByLang.withLock { cache ->
-            cache[lang] ?: loadTable(lang, "trigrams", GlideDictionaryManager.trigramFile(appContext, lang))
-                .also { cache[lang] = it }
+            cache[lang] ?: loadTable(lang, "trigrams").also { cache[lang] = it }
         }
     }
-
-    /**
-     * The raw text of one context table, or null when the language has none. A downloaded per-language
-     * file takes precedence over a bundled asset — mirrors readDict for the unigram dictionaries. Only
-     * English bundles one, and only for bigrams.
-     */
-    private fun tableText(lang: String, kind: String, downloaded: java.io.File): String? = runCatching {
-        if (downloaded.isFile && downloaded.length() > 0) {
-            downloaded.readText()
-        } else {
-            appContext.assets.readText("ime/dict/${lang}_$kind.txt")
-        }
-    }.getOrNull()
 
     /**
      * Read one context table.
@@ -602,8 +667,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
      * whole key at once is safe — every fold passes the separating spaces through untouched — and
      * [NgramIndex.parse] re-sorts afterwards, because folding can reorder keys and collide them.
      */
-    private fun loadTable(lang: String, kind: String, downloaded: java.io.File): NgramIndex = runCatching {
-        val text = tableText(lang, kind, downloaded) ?: return NgramIndex.EMPTY
+    private fun loadTable(lang: String, kind: String): NgramIndex = runCatching {
+        val text = host.tableText(lang, kind) ?: return NgramIndex.EMPTY
         val fold = if (DictFold.hasNonTrivialFold(lang)) { key: String -> DictFold.foldKey(lang, key) } else null
         NgramIndex.parse(text, fold)
     }.getOrDefault(NgramIndex.EMPTY)
@@ -1204,7 +1269,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
     private suspend fun userVocabularyFor(subtype: Subtype): UserVocabulary? {
         val lang = dictLangFor(subtype) ?: return null
-        val dm = runCatching { DictionaryManager.default() }.getOrNull() ?: return null
+        val dm = runCatching { host.userDictionary() }.getOrNull() ?: return null
         runCatching { dm.loadUserDictionariesIfNecessary() }
         // Read before the query, so a write that lands while the copy is being built makes the next
         // keystroke build it again rather than keep a copy that already missed it.
@@ -1277,7 +1342,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     private suspend fun learnedSnapshotFor(subtype: Subtype): LearnedSnapshot? =
         dictLangFor(subtype)
             ?.takeIf { prefs.wordLearningIsOn }
-            ?.let { lang -> runCatching { LearnedWordsStore.snapshot(appContext, lang) }.getOrNull() }
+            ?.let { lang -> runCatching { host.learnedSnapshot(lang) }.getOrNull() }
 
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
         userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase()) == true
@@ -2282,7 +2347,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
      * throw on an empty one, and the system dictionary is not ours to trust for that.
      */
     private fun userGlideWords(subtype: Subtype): Map<String, Int> = runCatching {
-        val dm = DictionaryManager.default()
+        val dm = host.userDictionary() ?: return@runCatching emptyMap()
         dm.loadUserDictionariesIfNecessary()
         buildMap {
             for (entry in dm.queryAllUserWords(subtype.primaryLocale)) {
