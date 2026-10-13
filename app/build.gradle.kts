@@ -169,8 +169,9 @@ configure<ApplicationExtension> {
         create("benchmark") {
             initWith(getByName("release"))
 
-            applicationIdSuffix = ".bench"
-            versionNameSuffix = "-bench+${getGitCommitHash(short = true).get()}"
+            // Benchmark experiment: a separate app ID so this build installs beside the unmodified one.
+            applicationIdSuffix = ".bench.sept"
+            versionNameSuffix = "-bench-sept+${getGitCommitHash(short = true).get()}"
 
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
