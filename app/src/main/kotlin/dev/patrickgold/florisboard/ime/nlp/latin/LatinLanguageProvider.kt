@@ -72,6 +72,29 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // in both places, and the evaluation harness has to measure the same rule both use.
         private const val AUTOCORRECT_MIN_FREQ = AutoCommitGate.MIN_FREQ
 
+        // Benchmark experiment v2 (keyboards project, October 2026): general rules that let clear English
+        // typos be corrected on Space. Values chosen on the development case set only.
+        //
+        // A one-edit spelling fix may lead and be taken when the taps do not support the touch reading,
+        // if it is at least this frequent and at least this far ahead of the other one-edit fixes.
+        private const val CLEAR_FIX_MIN_FREQ = 200
+        private const val CLEAR_FIX_MARGIN = 8
+        // A dictionary entry this rare that is one swapped pair away from a word at least this common, and
+        // at least this much rarer than it, is a typo the word list happens to carry (the English list has
+        // `teh` at 155 beside `the` at 255).
+        private const val LISTED_TYPO_MAX_FREQ = 170
+        private const val LISTED_TYPO_TARGET_MIN_FREQ = 240
+        private const val LISTED_TYPO_GAP = 70
+        // A missing apostrophe is restored on Space when the apostrophe form is this much more frequent,
+        // except for bare forms people often mean as typed.
+        private const val CONTRACTION_MARGIN = 12
+        private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
+        private const val VOWELS = "aeiou"
+        // Squared distance in key-width units ([KeyProximityInfo.normSqDistance]) within which two keys count
+        // as neighbours. Measured on a phone-sized layout: beside each other 1.3; the two keys above a
+        // bottom-row key 2.8 and 4.1; two apart in a row 5.1 and further diagonals 5.8 and more.
+        private const val NEAR_KEY_SQ = 4.3f
+
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
         private const val CORRECTION_MAX = CorrectionReaders.MAX_CORRECTIONS
@@ -333,9 +356,18 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
          */
         private val englishPronounForms = setOf("i", "i'm", "i've", "i'll", "i'd", "i’m", "i’ve", "i’ll", "i’d")
 
+        // Days and months are capitalised wherever they stand in English, but the bundled English word
+        // list stores them in lower case, so the dictionary-capital path never sees them. "may", "march"
+        // and "august" are ordinary words as well, so they are left as typed.
+        private val englishAlwaysCapitalized = setOf(
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+            "january", "february", "april", "june", "july", "september", "october", "november", "december",
+        )
+
         internal fun standaloneCapitalizationIn(word: String, language: String): String? = when {
             !language.equals("en", ignoreCase = true) -> null
             word in englishPronounForms -> "I" + word.substring(1)
+            word in englishAlwaysCapitalized -> word.replaceFirstChar { it.uppercaseChar() }
             else -> null
         }
 
@@ -791,6 +823,77 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
     }
 
     /** True if [word] is a known dictionary word in any accepted language, or in the user dictionary. */
+    /**
+     * v2: a rare dictionary entry that is one swapped pair away from a much commoner word, such as `teh`
+     * beside `the`. The bundled English list carries a few typos like this, and treating them as known
+     * meant they were never corrected. Words the user saved, and words of another enabled language, stay
+     * known.
+     */
+    private suspend fun isListedTypo(word: String, subtype: Subtype, index: LowerIndex): Boolean {
+        if (index.lang != "en" || word.length < 3) return false
+        val folded = index.fold(word)
+        val own = index.freq[folded] ?: return false
+        if (own >= LISTED_TYPO_MAX_FREQ) return false
+        val nearCommon = (0 until folded.length - 1).any { i ->
+            folded[i] != folded[i + 1] && run {
+                val swapped = folded.substring(0, i) + folded[i + 1] + folded[i] + folded.substring(i + 2)
+                val target = index.freq[swapped] ?: 0
+                target >= LISTED_TYPO_TARGET_MIN_FREQ && target - own >= LISTED_TYPO_GAP
+            }
+        }
+        return nearCommon && !isInUserDictionary(word, subtype) &&
+            !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+    }
+
+    /** v2: a capitalised word in mid-sentence is most likely a name, and mixed case is deliberate. */
+    private fun mayLeadWithSpelling(word: String, content: EditorContent): Boolean {
+        if (word.length < 4 || word.drop(1).any { it.isUpperCase() }) return false
+        if (!word.first().isUpperCase()) return true
+        val before = content.textBeforeSelection.dropLast(word.length).trimEnd(' ')
+        return before.isEmpty() || before.last() in ".!?\n"
+    }
+
+    /**
+     * v2: the string reader's best fix among the edits a typist makes (a missing letter, an extra letter
+     * beside its neighbour, a doubled letter, two neighbours swapped, or one letter replaced by a near key
+     * or by another vowel), when it is common and clearly more frequent than every other such fix. Fixes
+     * that are not typing slips do not make a word ambiguous, so they are left out of the comparison.
+     */
+    private fun clearSpellingFix(typed: String, candidates: List<String>, freq: Map<String, Int>): String? {
+        val slips = candidates.filter { isTypingSlip(typed, it) }
+        val top = slips.firstOrNull() ?: return null
+        val topFreq = freq[top] ?: return null
+        if (topFreq < CLEAR_FIX_MIN_FREQ) return null
+        val runnerUp = slips.drop(1).maxOfOrNull { freq[it] ?: 0 } ?: 0
+        if (topFreq - runnerUp < CLEAR_FIX_MARGIN) return null
+        return top
+    }
+
+    /** True when [typed] is [cand] with one extra letter that doubles or sits beside a neighbouring letter. */
+    private fun isExtraLetterSlip(typed: String, cand: String): Boolean = typed.indices.any { i ->
+        typed.removeRange(i, i + 1) == cand && listOfNotNull(typed.getOrNull(i - 1), typed.getOrNull(i + 1)).any { n ->
+            n == typed[i] || (KeyProximityInfo.normSqDistance(n, typed[i]) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
+        }
+    }
+
+    private fun isTypingSlip(typed: String, cand: String): Boolean = when (typed.length - cand.length) {
+        1 -> isExtraLetterSlip(typed, cand)
+        -1 -> true
+        0 -> {
+            val diffs = typed.indices.filter { typed[it] != cand[it] }
+            when (diffs.size) {
+                1 -> {
+                    val a = typed[diffs[0]]
+                    val b = cand[diffs[0]]
+                    (a in VOWELS && b in VOWELS) || (KeyProximityInfo.normSqDistance(a, b) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
+                }
+                2 -> diffs[1] == diffs[0] + 1 && typed[diffs[0]] == cand[diffs[1]] && typed[diffs[1]] == cand[diffs[0]]
+                else -> false
+            }
+        }
+        else -> false
+    }
+
     private suspend fun isKnownWord(word: String, subtype: Subtype): Boolean {
         for (lang in acceptedDictLangs(subtype)) {
             val index = lowerIndexForLang(lang)
@@ -1453,7 +1556,9 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
         // "n'on" from "non" as "j'aime" from "jaime", since "on" is a word and `n'` is a prefix. The corpus
         // is what tells the two apart, and it decides both whether a form is offered at all and whether it
         // may be taken silently; [ElisionEvidence] carries the measurements.
-        if (word.length >= 3 && word.none { it == '\'' || it == '’' }) {
+        // v2: English also restores two-letter forms (im → I'm); the margin below keeps that conservative.
+        val apostropheMinLength = if (index.lang == "en") 2 else 3
+        if (word.length >= apostropheMinLength && word.none { it == '\'' || it == '’' }) {
             val typedFreq = index.freq[index.fold(word)] ?: 0
             // Corpus key → its frequency on the dictionary's 128..255 scale and the spelling to show.
             // Insertion order is the order they reach the strip.
@@ -1492,10 +1597,21 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             // is lopsided enough to say the apostrophe-less spelling was a slip rather than a word
             // ([ElisionEvidence.DOMINANCE]). Every other language stays tap-only, because "ill", "well" and
             // "its" are exactly as common as the contractions they would be rewritten into.
-            val autoCommitKey = forms.keys.singleOrNull()?.takeIf {
+            val frenchKey = forms.keys.singleOrNull()?.takeIf {
                 autoCorrectOn && index.lang == ELISION_LANG &&
                     ElisionEvidence.mayReplace(corpus, ElisionEvidence.key(index.fold(word)), it)
             }
+            // v2: English restores the apostrophe on Space when the dictionary makes the apostrophe form
+            // clearly the commoner one (dont → don't, youre → you're), except for bare forms that are
+            // often meant as typed. The strongest form must also stand clear of any second one.
+            val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS) {
+                val ranked = forms.entries.toList()
+                ranked.firstOrNull()?.takeIf { (_, top) ->
+                    top.first - typedFreq >= CONTRACTION_MARGIN &&
+                        (ranked.getOrNull(1)?.value?.first ?: 0) < top.first
+                }?.key
+            } else null
+            val autoCommitKey = frenchKey ?: englishKey
             if (rebuilt || autoCommitKey != null) {
                 // Keep the typed spelling tappable and left-most, so an elision can be refused before it is
                 // taken and a real word is never pushed out of the strip by one (issue #150). Under its own
@@ -1572,7 +1688,7 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
 
         // Whether the composed word is valid in any of the user's keyboard languages (multilingual, #190);
         // computed up front because it also decides whether to reserve strip slots for spelling fixes.
-        val isKnown = isKnownWord(word, subtype)
+        val isKnown = isKnownWord(word, subtype) && !isListedTypo(word, subtype, index)
         // Whether this word is a candidate for a spelling fix at all. One value rather than the same
         // conditions written twice, because the block that corrects and the slots reserved *for* correcting
         // have to agree — the digit rule (issue #309) was easy to add to one of them and forget in the other.
@@ -1831,11 +1947,25 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
                 allowDistance2 = touchCorrections == null,
             )
             val distance1Empty = stringReading.distance1Empty
-            val corrections = CorrectionReaders.merge(
+            val merged = CorrectionReaders.merge(
                 touch = touchCorrections?.words.orEmpty(),
                 text = stringReading.words.map { index.canonical[it] ?: it },
                 maxCount = CORRECTION_MAX,
             )
+            // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
+            // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
+            // Never over one of the user's own words, a name in mid-sentence, or a mixed-case token.
+            val personalFixes = personalCorrectionsFor(word, subtype, index)
+            val touchSupported = touchCorrections?.topCost
+                ?.let { AutoCommitGate.allows(it, word.length, prefs.correction.autoCorrectStrength.get()) } == true
+            val clearFix = if (!touchSupported && !distance1Empty && personalFixes.isEmpty() &&
+                mayLeadWithSpelling(word, content)
+            ) {
+                clearSpellingFix(index.fold(word), stringReading.words, index.freq)?.let { index.canonical[it] ?: it }
+            } else null
+            val corrections = if (clearFix != null) {
+                listOf(clearFix) + merged.filterNot { it.equals(clearFix, ignoreCase = true) }
+            } else merged
             // And the longer words a half-typed word with a slip in it was probably on its way to (issue
             // #381): `dixt` is a prefix of nothing, so the walk above has nothing for `dictionary`, and every
             // fix is a whole word. Worked in behind the first fix, never eligible — an offer about a word the
@@ -1855,6 +1985,8 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             // The dictionary fixes below already follow this rule against the personal ones.
             val slotClaimed = out.values.any { it.isEligibleForAutoCommit }
             val allowAutoCommit = autoCorrectOn && !slotClaimed && when {
+                // v2: a clear spelling fix that took the lead above.
+                clearFix != null -> true
                 // Decoded from the taps: act only when the fingers really were near that key. This replaces
                 // the `hadCandidatesBefore` gate, which suppressed 2.7 % of otherwise correct fixes merely
                 // because the typo prefixed some dictionary word — while a bare "a correction exists" rule
@@ -1882,7 +2014,6 @@ class LatinLanguageProvider(context: Context) : SpellingProvider, SuggestionProv
             // The user's own words go first among the corrections. They are not in the dictionary index,
             // so they carry no frequency of their own — they are ranked at the same band they occupy as
             // completions, which is what puts them ahead of a rare dictionary word one edit away.
-            val personalFixes = personalCorrectionsFor(word, subtype, index)
             personalFixes.forEachIndexed { i, correction ->
                 val text = cased(correction)
                 out.putIfAbsent(
