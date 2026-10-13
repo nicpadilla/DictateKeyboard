@@ -216,6 +216,11 @@ tasks.withType<Test> {
     // finishes shutting down (issue #331).
     maxHeapSize = "2g"
     useJUnitPlatform()
+    // DevSetReplayTest (keyboards project, phase 3a) takes its input and output paths from these and skips
+    // without them. A test runs in a JVM of its own, which does not see the -D flags given to Gradle.
+    for (key in listOf("replay.cases", "replay.keymap", "replay.compare", "replay.out")) {
+        providers.systemProperty(key).orNull?.let { systemProperty(key, it) }
+    }
 }
 
 kover {

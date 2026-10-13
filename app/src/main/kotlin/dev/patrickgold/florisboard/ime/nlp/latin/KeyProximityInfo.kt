@@ -138,6 +138,15 @@ object KeyProximityInfo {
         layout = Layout(codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray())
     }
 
+    /**
+     * Forgets the captured geometry, as before the first layout. For tests that capture a layout of their
+     * own (keyboards project, phase 3a): this object outlives a test, and the next one must not inherit it.
+     */
+    internal fun reset() {
+        layout = null
+        keyWidthPx = 0f
+    }
+
     /** True once a layout has been captured and distances can be computed. */
     val isReady: Boolean
         get() = layout != null && keyWidthPx > 0f
