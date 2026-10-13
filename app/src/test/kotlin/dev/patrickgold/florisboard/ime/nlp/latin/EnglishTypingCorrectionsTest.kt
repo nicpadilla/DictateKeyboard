@@ -126,7 +126,7 @@ class EnglishTypingCorrectionsTest {
         assertTrue(lowerWords.none { it.startsWith("occured") })
         // Names and brands are left alone, and so are words cut short of a word other than their fix, which
         // completion is for. Where the fix is the completion, the table and completion agree.
-        for (word in listOf("segway", "carmel", "gir", "develope")) {
+        for (word in listOf("segway", "carmel", "gir", "abandone")) {
             assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
         }
         assertEquals("always", EnglishTypingCorrections.correctionFor("alway", "en", true, merged))

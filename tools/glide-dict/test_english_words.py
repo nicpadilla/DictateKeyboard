@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Three rules english_words.py adds of its own: what counts as subtitle junk, how --corpus-case cases a word,
-and how --keep-scale values one.
+The rules english_words.py adds of its own: what counts as subtitle junk, which written words --common adds,
+how --corpus-case cases a word, and how --keep-scale values one.
 
     python -m unittest test_english_words      (from tools/glide-dict; standard library only)
 """
 import unittest
 
-from english_words import OLD_SCALE, corpus_case, junk, keep_scale
+from english_words import OLD_SCALE, common_words, corpus_case, junk, keep_scale
 
 
 class Junk(unittest.TestCase):
@@ -42,6 +42,18 @@ class CorpusCase(unittest.TestCase):
         self.assertEqual("keep", corpus_case(0, 3, 1, 4, 5)[0])
 
 
+class CommonWords(unittest.TestCase):
+    WRITTEN = {"json": 220, "omg": 108, "dont": 203, "teh": 20, "the": 9999, "iphone": 50, "spain": 400,
+               "c++": 60, "pls": 9, "omw": 4}
+
+    def test_written_words_a_spelling_dictionary_rejects_come_back(self):
+        found = common_words(self.WRITTEN, 5, known={"the": "the", "don't": "don't"}, misspellings={"teh"},
+                             dictionaries=({"the", "Spain"},))
+        # dont: don't without its apostrophe; teh: a listed misspelling; the: known; Spain: Hunspell's name;
+        # c++: not letters; omw: too rare.
+        self.assertEqual(["json", "omg", "iphone", "pls"], found)
+
+
 class KeepScale(unittest.TestCase):
     def test_values_follow_the_order_and_the_old_shape(self):
         ranked = [(f"w{i}", 1000 - i) for i in range(1000)]
@@ -56,6 +68,15 @@ class KeepScale(unittest.TestCase):
     def test_equal_counts_share_a_value(self):
         values = keep_scale([("a", 9), ("b", 5), ("c", 5), ("d", 1)])
         self.assertEqual(values["b"], values["c"])
+
+    def test_by_rank_a_longer_list_lifts_nothing(self):
+        # As many words reach 170 as in the old list, however long this one is; by percentile, more do.
+        old_at_170 = sum(OLD_SCALE[170 - 128:])
+        for n in (40_000, 70_000):
+            ranked = [(f"w{i}", n - i) for i in range(n)]
+            self.assertEqual(old_at_170, sum(v >= 170 for v in keep_scale(ranked, by_rank=True).values()))
+        self.assertGreater(sum(v >= 170 for v in keep_scale(ranked).values()), old_at_170)
+        self.assertEqual(128, keep_scale(ranked, by_rank=True)["w69999"])
 
 
 if __name__ == "__main__":

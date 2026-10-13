@@ -61,13 +61,20 @@ def get(url: str) -> bytes:
         return r.read()
 
 
-def load_leipzig_counts(pkg: str) -> dict:
+def load_leipzig_counts(pkg: str, fold_apostrophes: bool = False) -> dict:
     """word → count from a Leipzig Corpora Collection package's `*-words.txt` (id ⇥ word ⇥ count).
 
     OPUS OpenSubtitles is the better register for a phone keyboard (people type the way they speak),
     but it barely covers some languages: Tamil yields 18,926 word types against Leipzig's 100k+. Where
     that is the case, the two are merged by relative frequency — see merge_counts.
+
+    [fold_apostrophes] reads `’` as `'`. Web text writes a contraction both ways, and counted apart `it’s` and
+    `it's` each rank lower than the word does and both reach the list; the keyboard types `'`. Reads the copy
+    the n-gram tools keep in dist/corpora when there is one, as load_mid_sentence_forms does.
     """
+    local = os.path.join(HERE, "dist", "corpora", f"{pkg}.tar.gz")
+    if os.path.isfile(local):
+        return _leipzig_word_counts(local, pkg, fold_apostrophes)
     url = f"{LEIPZIG}/{pkg}.tar.gz"
     sys.stderr.write(f"  GET {url}\n")
     req = urllib.request.Request(url, headers={"User-Agent": "dictate-dict-gen"})
@@ -80,23 +87,29 @@ def load_leipzig_counts(pkg: str) -> dict:
                     break
                 tmp.write(chunk)
         tmp.close()
-        tar = tarfile.open(tmp.name, mode="r:gz")
-        name = next((m for m in tar.getnames() if m.endswith("-words.txt")), None)
-        if name is None:
-            raise SystemExit(f"error: -words.txt not found in {pkg}")
-        out: dict[str, int] = {}
-        for line in io.TextIOWrapper(tar.extractfile(name), encoding="utf-8", errors="replace"):
-            parts = line.rstrip("\n").split("\t")
-            if len(parts) < 3 or not parts[0].isdigit() or not parts[2].isdigit():
-                continue
-            word = strip_arabic_marks(parts[1].strip().lower())
-            if not is_word(word):
-                continue
-            out[word] = out.get(word, 0) + int(parts[2])
-        sys.stderr.write(f"  leipzig {pkg}: {len(out)} distinct words\n")
-        return out
+        return _leipzig_word_counts(tmp.name, pkg, fold_apostrophes)
     finally:
         os.unlink(tmp.name)
+
+
+def _leipzig_word_counts(path: str, pkg: str, fold_apostrophes: bool) -> dict:
+    tar = tarfile.open(path, mode="r:gz")
+    name = next((m for m in tar.getnames() if m.endswith("-words.txt")), None)
+    if name is None:
+        raise SystemExit(f"error: -words.txt not found in {pkg}")
+    out: dict[str, int] = {}
+    for line in io.TextIOWrapper(tar.extractfile(name), encoding="utf-8", errors="replace"):
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[2].isdigit():
+            continue
+        word = strip_arabic_marks(parts[1].strip().lower())
+        if fold_apostrophes:
+            word = word.replace("’", "'")
+        if not is_word(word):
+            continue
+        out[word] = out.get(word, 0) + int(parts[2])
+    sys.stderr.write(f"  leipzig {pkg}: {len(out)} distinct words\n")
+    return out
 
 
 def merge_counts(*sources: dict) -> dict:
@@ -380,6 +393,8 @@ def main():
                          "OPUS frequencies; use where OpenSubtitles barely covers the language")
     ap.add_argument("--no-opus", action="store_true",
                     help="use only --leipzig as the frequency source")
+    ap.add_argument("--fold-apostrophes", action="store_true",
+                    help="read ’ as ' in the --leipzig counts, so a word written both ways is counted once")
     ap.add_argument("--fix-opus-encoding", default="",
                     help="repair a mojibaked OPUS list, as 'STORED:READ' (e.g. iso8859_4:latin1 for "
                          "Icelandic, whose list has ađ/ūađ where Icelandic writes að/það)")
@@ -405,7 +420,7 @@ def main():
     if recode and len(recode) != 2:
         raise SystemExit("--fix-opus-encoding takes 'STORED:READ', e.g. iso8859_4:latin1")
     opus = {} if args.no_opus else load_opus_counts(args.opus or args.lang, args.top, recode)
-    leipzig = load_leipzig_counts(args.leipzig) if args.leipzig else {}
+    leipzig = load_leipzig_counts(args.leipzig, args.fold_apostrophes) if args.leipzig else {}
     words = rank(merge_counts(opus, leipzig), args.top)
     if not words:
         raise SystemExit("no frequency data (wrong --opus code / --leipzig package?)")

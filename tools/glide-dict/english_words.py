@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """
-Finish generate.py's English word list: drop the subtitle junk it lets through, put back the informal words
-and the British spellings Hunspell en_US takes out, put in the words with an apostrophe that OPUS cannot
-count and take their counts off the stems OPUS counted them as, let the corpus decide which words keep a
-capital, keep `i` lower case, and keep the values on the scale the engine's thresholds were measured on.
+Finish generate.py's English word list: drop the subtitle junk it lets through, put back the informal words,
+the British spellings and the common written words Hunspell en_US takes out, put in the words with an
+apostrophe that OPUS cannot count and take their counts off the stems OPUS counted them as, let the corpus
+decide which words keep a capital, keep `i` lower case, and keep the values on the scale the engine's
+thresholds were measured on.
 
-    python3 generate.py en --dict en --top 50000 --out dist/en-v3          # needs the hunspell binary
-    python english_words.py dist/en-v3/en.json --hold-out misspellings-split.tsv --list 5000,10000,20000
-    python english_words.py dist/en-v3/en.json --hold-out misspellings-split.tsv --top-k K --drop-junk \\
-        --british --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M \\
-        --deflate-stems --keep-scale --out ../../app/src/main/assets/ime/dict/en.json
+    python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \\
+        --out dist/en-v3                                                # needs the hunspell binary
+    python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M \\
+        --hold-out misspellings-split.tsv --list 5000,10000,20000
+    python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \\
+        --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \\
+        --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \\
+        --keep-scale --scale-by-rank --out ../../app/src/main/assets/ime/dict/en.json
 
 --hold-out is required: the benchmark's held-out misspellings must neither shape the list nor be guessed at.
+
+Written text (--leipzig). Subtitles are how people talk, and they rank written words low: on OPUS alone
+`availability`, `genealogy` and `reconciliation` fell below the correction gates, so their misspellings stayed
+uncorrected. generate.py merges the Leipzig `.com` word counts into the OPUS ones (its --leipzig, with
+--fold-apostrophes so that `it’s` and `it's` are one word), and --leipzig here repeats that merge: every count
+below is then generate.py's, each corpus's share of a billion added up (merge_counts). The list is the top
+80,000 of the merge, so that rarer words people still write — `spate`, `eke`, `loam` — are kept as typed.
 
 Junk (--drop-junk). Subtitles spell out stammering — `y-you`, `w-what`, `i--i` — and Hunspell takes it,
 because it checks a hyphenated word part by part; and generate.py turns a lone `ß` into `SS`. See junk().
@@ -20,8 +31,8 @@ Informal words (--top-k). Hunspell is in the English build for the misspellings:
 are full of `thier`, `untill` and `goverment`, and a word list that holds them can never correct them. But
 a spelling dictionary also rejects what people type on purpose — `ok`, chat abbreviations, spoken forms —
 and whatever the keyboard does not know, it corrects into something it does. A word Hunspell rejected
-comes back, at its own OPUS frequency, when
-  * it is among the K most frequent words of the OPUS list, as generate.py ranks it;
+comes back, at its own frequency, when
+  * it is among the K most frequent words generate.py ranked;
   * it is lower-case letters, with at most one apostrophe inside it;
   * it is not the misspelling in any pair generate_corrections.py reads, once the pairs the benchmark holds
     out are left out — whatever that pair's fate in the table. Those lists exist to say the word is wrong.
@@ -31,8 +42,8 @@ still deliberate (interjections, slang, chat abbreviations, spoken forms) rather
 
 British spellings (--british). One English list serves every English keyboard — en-GB, en-AU and en-IN as
 well as en-US — and an en_US filter takes out `colour`, `centre` and `organisation`, which would then be
-corrected for everyone who writes them. Every word of the OPUS top N that en_US rejected but en_GB (also from
-SCOWL, by wooorm) accepts comes back at its OPUS frequency, cased the same way.
+corrected for everyone who writes them. Every word of generate.py's top N that en_US rejected but en_GB (also
+from SCOWL, by wooorm) accepts comes back at its own frequency, cased the same way.
 
 Words with an apostrophe (--apostrophes). The OPUS lists are tokenised with every contraction split at its
 apostrophe — `don't` is counted as `don` and `'t`, `I'm` as `i` and `'m` — so generate.py's English list
@@ -41,7 +52,19 @@ and, worse, corrects them: `it's` is one deletion from `its`, `can't` from `cant
 The Leipzig package the context tables are counted from keeps them whole, so they are taken from its word
 counts (`’` read as `'`): every one Hunspell accepts, cased the way generate.py's oracle cases a word,
 at its share of the Leipzig text times the OPUS total — the relative-frequency rule of generate.py's
-merge_counts — and kept only if that reaches the list's lowest frequency.
+merge_counts — and kept only if that reaches the list's lowest frequency. With --leipzig the merge has
+already counted them, on their written share alone: OPUS's share, estimated the same way, is added to it.
+
+Common written words (--common N). A spelling dictionary also rejects much of what people write on purpose:
+chat (`omg`, `tbh`, `haha`), technical words (`json`, `npm`, `ios`) and brands. Every word the --leipzig text
+holds N times or more comes back, at its merged count, when it is lower-case letters only; neither en_US nor
+en_GB takes it, in lower case or capitalised; it is not the misspelling in any pair generate_corrections.py
+reads, once the held-out pairs are left out; and it is not a contraction written without its apostrophe
+(`dont`, `im`). See common_words(). Stored in lower case, they still keep a typed `JSON` or `iOS` as it is,
+since the keyboard knows a word whatever its case. N = 6 was chosen with the keyboards project's development
+replay, chat and technical harm against misspelling fixes: the lowest N that costs no fix. N = 5 adds web
+misspellings the sources do not list (`wellcome`, `extention`), and a higher N leaves `omw` and `pls` to be
+corrected.
 
 Capitals (--corpus-case). Hunspell takes some words only capitalised — `Rn`, `Ur`, `Cd` — and generate.py
 stored them so, and the noun capitalisation in LatinLanguageProvider then capitalised them wherever they
@@ -64,13 +87,18 @@ is dropped.
 
 Scale (--keep-scale). Every word keeps its place in the order the counts give, but takes the value found at
 the same percentile of the list it replaces (OLD_SCALE), because the thresholds in the correction code are
-positions in that list.
+positions in that list. With --scale-by-rank it takes the value at the same rank instead: the n-th word gets
+what the old list's n-th word had, and every word past the old list's 49,981 the lowest value. A percentile
+moves with the length of the list. At 70,000 words it would lift 29,000 words to the 170 that 20,500 reached
+in the old list, loosening every gate, and a personal word's 212 ("its 90th percentile") would rank below
+more of the list than it was set to. By rank, a longer list only adds words at the bottom.
 
 `i` stays lower case whatever Hunspell says, and at the frequency it was given: see standaloneCapitalization
 in LatinLanguageProvider for why the dictionary must not spell it `I`.
 
-The OPUS list is read with generate.py's own code, and the input must reproduce exactly from it before
-anything is changed, so every count used here is the one generate.py ranked the word by.
+The OPUS list, and the Leipzig counts with --leipzig, are read with generate.py's own code, and the input must
+reproduce exactly from them before anything is changed, so every count used here is the one generate.py
+ranked the word by.
 """
 import argparse, collections, functools, gzip, hashlib, io, json, os, re, sys, tarfile
 
@@ -97,6 +125,9 @@ LOWER_SHARE = 0.2
 # Lower-case letters with at most one apostrophe inside: `yeah`, `gonna`, `y'all`.
 INFORMAL = re.compile(r"[a-z]+(?:'[a-z]+)?")
 
+# What --common adds: lower-case letters only.
+COMMON = re.compile(r"[a-z]+")
+
 # The clitics --deflate-stems shares out: `'t`, which OPUS's tokeniser split off every n't contraction,
 # leaving `don`, `won`, `haven` and `can` counted once for each don't, won't, haven't and can't.
 DEFLATED_CLITICS = {"t"}
@@ -119,12 +150,13 @@ OLD_SCALE = [
 ]
 
 
-def keep_scale(ranked: list) -> dict:
+def keep_scale(ranked: list, by_rank: bool = False) -> dict:
     """[ranked] — (form, count), most frequent first — as form → the value at its percentile of OLD_SCALE.
 
     The order is the counts' own; only the values come from the old list's shape. A word's percentile is
     the share of words counted strictly more often, so words counted alike get one value, as they do in
-    generate.py.
+    generate.py. [by_rank] takes the value at the word's rank in the old list instead: the 20,000th word
+    gets what the old list's 20,000th word had, however long this list is.
     """
     total, n = sum(OLD_SCALE), len(ranked)
     value, seen = 255, OLD_SCALE[-1]  # seen: the old list's words valued at `value` or more
@@ -132,7 +164,7 @@ def keep_scale(ranked: list) -> dict:
     for i, (form, count) in enumerate(ranked):
         if i and count < ranked[i - 1][1]:
             above = i
-        while seen / total <= above / n and value > 128:
+        while (seen <= above if by_rank else seen / total <= above / n) and value > 128:
             value -= 1
             seen += OLD_SCALE[value - 128]
         out[form] = value
@@ -191,6 +223,24 @@ def junk(word: str, form: str) -> str:
     return ""
 
 
+def common_words(written: dict, least: int, known, misspellings: set, dictionaries: tuple) -> list:
+    """What --common adds, most common first: the words [written] (word → count) holds [least] times or more
+    that are lower-case letters only, not [known] already, and rejected by every Hunspell dictionary in
+    [dictionaries] (as generate_corrections.hunspell_forms), in lower case and capitalised; less the
+    [misspellings] the table's sources list, and contractions written without their apostrophe (`dont`, `im`:
+    a known word with the apostrophe taken out), which are misspellings too."""
+    squashed = {w.replace("'", "") for w in known if "'" in w}
+    out = []
+    for w, c in sorted(written.items(), key=lambda kv: (-kv[1], kv[0])):
+        if c < least:
+            break
+        if (not COMMON.fullmatch(w) or w in known or w in misspellings or w in squashed
+                or any(accepts(h, f) for h in dictionaries for f in (w, w[:1].upper() + w[1:]))):
+            continue
+        out.append(w)
+    return out
+
+
 def corpus_case(capital: int, lower: int, capitals: int, seen: int, minimum: int) -> tuple[str, str]:
     """What --corpus-case does with a word Hunspell takes only capitalised, from its mid-sentence sightings
     (generate_corrections.sightings): "keep" its capital, store it "lower" case or "drop" it; and why."""
@@ -214,6 +264,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("words", help="generate.py's en.json")
     ap.add_argument("--top", type=int, default=50000, help="the --top generate.py was run with")
+    ap.add_argument("--leipzig", default="",
+                    help="the Leipzig package generate.py merged into the OPUS counts (with --fold-apostrophes)")
+    ap.add_argument("--common", type=int, default=0,
+                    help="add the lower-case words Hunspell rejects that --leipzig counts this often; 0 adds none")
     ap.add_argument("--hold-out", required=True,
                     help="the benchmark's misspellings-split.tsv: its held-out pairs must not shape the list")
     ap.add_argument("--list", default="", help="comma-separated cut-offs: print what each would add, write nothing")
@@ -229,15 +283,24 @@ def main():
                     help="take each contraction's share of OPUS's clitic count off its stem (needs --apostrophes)")
     ap.add_argument("--keep-scale", action="store_true",
                     help="value each word at its percentile of the replaced list's distribution (OLD_SCALE)")
+    ap.add_argument("--scale-by-rank", action="store_true",
+                    help="with --keep-scale: the value at the word's rank in the replaced list, not its percentile")
     ap.add_argument("--out", default="", help="where to write the result (default: over the input)")
     a = ap.parse_args()
     if a.deflate_stems and not a.apostrophes:
         raise SystemExit("error: --deflate-stems needs the estimates --apostrophes makes")
+    if a.common and not a.leipzig:
+        raise SystemExit("error: --common counts words in the --leipzig text")
 
     stored = json.load(open(a.words, encoding="utf-8"))
-    # What generate.py read: the same list, the same counting, the same ranking.
-    counts = generate.load_opus_counts("en", a.top)
+    # What generate.py read: the same lists, the same counting, the same merge and ranking.
+    opus = generate.load_opus_counts("en", a.top)
+    written = generate.load_leipzig_counts(a.leipzig, fold_apostrophes=True) if a.leipzig else {}
+    counts = generate.merge_counts(opus, written)
     words = generate.rank(counts, a.top)
+    # One OPUS token in the units of [counts]: itself on OPUS alone, its share of the billion merge_counts
+    # scales to once the written text is merged in.
+    per_opus = 1e9 / sum(opus.values()) if written else 1
     # Its case oracle again: each OPUS word was kept as it is or with its first letter capitalised. Not simply
     # the stored form lower-cased — a lone `ß` in the English subtitles is stored as `SS`.
     oracle = {}
@@ -247,13 +310,14 @@ def main():
                 oracle[w] = form
                 break
     if generate.to_json(words, oracle) != stored:
-        raise SystemExit("error: the OPUS list no longer reproduces this file; was it built with another --top?")
+        raise SystemExit("error: the counts no longer reproduce this file; was it built with another --top, or "
+                         "another --leipzig?")
 
     pairs, _ = source_pairs(a.hold_out)
     misspellings = {p.typed.lower() for p in pairs if not p.held}
 
     rejected = [(rank, w) for rank, (w, _) in enumerate(words) if w not in oracle]
-    sys.stderr.write(f"  {len(stored)} words; {len(rejected)} of the OPUS top {a.top} were rejected by Hunspell\n")
+    sys.stderr.write(f"  {len(stored)} words; {len(rejected)} of the top {a.top} were rejected by Hunspell\n")
 
     def informal(k: int) -> list:
         return [w for rank, w in rejected if rank < k and INFORMAL.fullmatch(w) and w not in misspellings]
@@ -292,21 +356,40 @@ def main():
             british.append(form)
         sys.stderr.write(f"  {len(british)} words en_GB accepts and en_US rejected added back\n")
 
-    extra, leipzig, hunspell = [], {}, set()
+    extra, raised, leipzig, hunspell = [], 0, {}, set()
     if a.apostrophes:
         leipzig, leipzig_total = leipzig_apostrophe_counts(a.apostrophes)
-        opus_total = sum(counts.values())
+        opus_total = sum(opus.values())
         floor = min(count[w] for w in oracle)
         hunspell = load_hunspell()
         for w, c in leipzig.items():
             form = next((f for f in (w, w[:1].upper() + w[1:]) if f in hunspell), None)
-            estimate = c / leipzig_total * opus_total
-            if form is None or w in oracle or estimate < floor or (a.drop_junk and junk(w, form)):
+            if form is None or (a.drop_junk and junk(w, form)):
+                continue
+            # OPUS's share estimated from the written one; once the written text is merged in, the word also
+            # has the written share the merge gave it.
+            share = c / leipzig_total
+            estimate = share * opus_total * per_opus + (share * 1e9 if written else 0)
+            if w in oracle:
+                if written and estimate > count[w]:  # merged on its written share alone
+                    count[w] = estimate
+                    raised += 1
+                continue
+            if estimate < floor:
                 continue
             extra.append((w, estimate))
             count[w] = estimate
             oracle[w] = form
-        sys.stderr.write(f"  {len(extra)} words with an apostrophe from {a.apostrophes}\n")
+        sys.stderr.write(f"  {len(extra)} words with an apostrophe from {a.apostrophes}"
+                         + (f"; {raised} the merge held given OPUS's estimated share too" if written else "") + "\n")
+
+    if a.common:
+        common = common_words(written, a.common, oracle, misspellings, (load_hunspell("en"), load_hunspell("en-GB")))
+        for w in common:
+            count[w] = counts[w]
+            oracle[w] = w
+        sys.stderr.write(f"  {len(common)} words Hunspell rejects that {a.leipzig} counts {a.common} times or more: "
+                         f"{' '.join(common[:60])}{' ...' if len(common) > 60 else ''}\n")
 
     if a.corpus_case:
         # Hunspell takes `Rn` (radon), `Ur` (the city) and `Cd` (cadmium) only capitalised, so they were stored
@@ -347,7 +430,7 @@ def main():
             for w, c in group.items():
                 stem = w.partition("'")[0]
                 if stem in oracle:
-                    minus[stem] += clitics[clitic] * c / total
+                    minus[stem] += clitics[clitic] * per_opus * c / total
         floor = min(count[w] for w in oracle)
         for stem, m in minus.items():
             before[stem] = count[stem]
@@ -359,7 +442,7 @@ def main():
     def values(counted: dict) -> dict:
         ranked = sorted(((w, counted[w]) for w in oracle), key=lambda kv: (-kv[1], kv[0]))
         if a.keep_scale:
-            return keep_scale([(oracle[w], c) for w, c in ranked])
+            return keep_scale([(oracle[w], c) for w, c in ranked], a.scale_by_rank)
         return generate.to_json(ranked, oracle)
 
     data = values(count)

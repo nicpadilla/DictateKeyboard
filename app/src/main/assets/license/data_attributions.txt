@@ -25,12 +25,14 @@ build-time oracle only (github.com/wooorm/dictionaries and, for Afrikaans, Arabi
 Indic languages, github.com/LibreOffice/dictionaries); their word lists are not
 redistributed. Where the Afrikaans one accepts a name in lowercase, the casing the Leipzig
 corpus writes it in mid-sentence was used instead.
-The bundled English list is built the same way: OPUS frequencies, filtered and cased with the
-en_US dictionary from wooorm/dictionaries (from SCOWL, MIT and BSD licensed). The British
+The bundled English list is built the same way: OPUS frequencies merged with the word counts
+of the Leipzig Corpora Collection's English .com web text (section 2), filtered and cased with
+the en_US dictionary from wooorm/dictionaries (from SCOWL, MIT and BSD licensed). The British
 spellings its en_GB dictionary accepts (same source and licence) are kept as well, since one
 English list serves every English keyboard. Its words with an apostrophe (don't, it's,
 possessives), which the OPUS lists split at the apostrophe, take their counts from the Leipzig
-Corpora Collection instead (section 2), and the same corpus decides which words keep a capital.
+corpus; the words that dictionary rejects but the corpus uses often (chat, technical words,
+brands) are added from it; and the same corpus decides which words keep a capital.
 
 
 2. Word-pair and word-triple frequency data for context (autocorrect Tier 2, prediction)

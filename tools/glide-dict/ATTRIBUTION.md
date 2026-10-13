@@ -18,9 +18,12 @@ themselves (they are consulted only at build time to decide casing and to filter
   yields too few words to correct against (Afrikaans: 18,811 entries, punctuation included), and the
   **sole** source for `ka`, whose OPUS list is not Georgian
   (its most frequent entries are single letters and obsolete characters). (The same collection is also
-  the sole source of the context tables below.) For `en` it gives the counts of the words with an
-  apostrophe (`english_words.py --apostrophes`): the OPUS lists are tokenised with every contraction split
-  at its apostrophe, so `don't`, `it's`, `I'm` and every possessive are missing from them.
+  the sole source of the context tables below.) For `en` the `.com` package (`eng-com_web-public_2018_1M`)
+  is merged with OPUS by relative share too, so that written words are not ranked as rarely as subtitles
+  use them; it gives the counts of the words with an apostrophe (`english_words.py --apostrophes`), since the
+  OPUS lists are tokenised with every contraction split at its apostrophe and `don't`, `it's`, `I'm` and every
+  possessive are missing from them; and it adds the words Hunspell rejects that it holds 6 times or more
+  (`english_words.py --common`: chat, technical words and brands, stored in lower case).
 
 ## Context tables (bigrams and trigrams)
 The same Leipzig packages, under the same CC BY terms and the same citation, but a different file inside
@@ -87,20 +90,27 @@ the code; its header says so and names the exact sources.
 English (`en`) and German (`de`) ship inside the app; all other languages download on demand. English is
 built like the others, but finished by `english_words.py`:
 
-    python3 generate.py en --dict en --top 50000 --out dist/en-v3
-    python english_words.py dist/en-v3/en.json --hold-out misspellings-split.tsv --top-k 0 --drop-junk \
-        --british --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M \
-        --deflate-stems --keep-scale --out ../../app/src/main/assets/ime/dict/en.json
+    python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \
+        --out dist/en-v3
+    python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \
+        --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \
+        --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
+        --keep-scale --scale-by-rank --out ../../app/src/main/assets/ime/dict/en.json
     python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M
 
 `--hold-out` is the keyboards benchmark's split of Wikipedia's misspelling list, and both scripts refuse to run
-without it; see `generate_corrections.py`. The other flags are described in `english_words.py`: `--drop-junk`
-drops subtitle stammering (`y-you`, `i--i`) and a stray `SS`; `--british` puts back the words en_GB accepts and
-en_US rejected, at their OPUS frequency; `--corpus-case` keeps a capital only where the corpus writes the word
-capitalised, its sightings in all capitals aside (`Mia` stays beside `MIA`, `rn` and `ur` become lower case,
-and `Cd` and `Os`, mostly `CD` and `OS`, go); `--deflate-stems` shares OPUS's own count of
-`'t` among the n't contractions and takes each share off its stem (`don`, `haven`, `won`, `can`);
-`--keep-scale` keeps the OPUS order but gives each word the value at its percentile of the list it replaced,
-because the correction code's thresholds were measured on that list (see `OLD_SCALE`).
+without it; see `generate_corrections.py`. `generate.py --leipzig` merges the `.com` word counts into the OPUS
+ones (`--fold-apostrophes` counts `it’s` and `it's` as one word), and `english_words.py --leipzig` repeats that
+merge. The other flags are described in `english_words.py`: `--common 6` adds the lower-case words Hunspell
+rejects that the `.com` text holds 6 times or more (`omg`, `json`, `npm`), less the misspellings the table's
+sources list and contractions without their apostrophe; `--drop-junk` drops subtitle stammering (`y-you`,
+`i--i`) and a stray `SS`; `--british` puts back the words en_GB accepts and en_US rejected, at their own
+frequency; `--corpus-case` keeps a capital only where the corpus writes the word capitalised, its sightings in
+all capitals aside (`Mia` stays beside `MIA`, `rn` and `ur` become lower case, and `Cd` and `Os`, mostly `CD`
+and `OS`, go); `--deflate-stems` shares OPUS's own count of `'t` among the n't contractions and takes each share
+off its stem (`don`, `haven`, `won`, `can`); `--keep-scale --scale-by-rank` keeps the order of the counts but
+gives the n-th word the value the list it replaced gave its n-th word, because the correction code's
+thresholds were measured on that list (see `OLD_SCALE`). The top 80,000, the 6 and the rank scale were chosen
+with the keyboards project's development replay.
 The English list shipped before (from the upstream FlorisBoard dictionary, made from wordfreq data under
 CC BY-SA 4.0) is no longer shipped.
