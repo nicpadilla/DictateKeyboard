@@ -49,7 +49,15 @@ class ContextScoreTest {
     fun `nothing for a word never seen there, more the more it is expected`() {
         assertEquals(0.0, tuning.context(0.0))
         assertEquals(tuning.contextWeight * ln(2.0), tuning.context(tuning.contextReference), 1e-9)
-        assertTrue(tuning.context(0.01) < tuning.context(0.1))
+        assertTrue(tuning.context(1e-4) < tuning.context(1e-3))
+    }
+
+    @Test
+    fun `the words before never count for much more than frequency does`() {
+        // Seen after its history every time, a word would have scored 10.4 nats against the 4 nats between the
+        // rarest word and the commonest.
+        assertEquals(tuning.contextCap, tuning.context(1.0))
+        assertTrue(tuning.contextCap <= 1.25 * TouchScoring.LM_SPAN)
     }
 
     @Test
@@ -79,6 +87,26 @@ class ContextScoreTest {
         // A history without its total cannot be weighed, so it says nothing rather than something wrong.
         val noTotals = LatinLanguageProvider.contextScore(listOf("of"), pairs, triples, NgramIndex.EMPTY, tuning)
         assertEquals(0.0, noTotals("the"))
+    }
+
+    @Test
+    fun `the shipped totals cover and bound every history of the shipped tables`() {
+        // A history the totals miss would give its words no context at all, and a total below what the table's own
+        // rows add up to would make a share larger than one.
+        val totals = NgramIndex.parse(EvalKeyboard.dictFile("en_history_totals.txt").readText())
+        for (name in listOf("en_bigrams.txt", "en_trigrams.txt")) {
+            val rows = HashMap<String, Long>()
+            EvalKeyboard.dictFile(name).forEachLine { line ->
+                val tab = line.indexOf('\t')
+                val space = line.lastIndexOf(' ', tab)
+                if (tab > 0 && space > 0) {
+                    rows.merge(line.substring(0, space), line.substring(tab + 1).toLong(), Long::plus)
+                }
+            }
+            val short = rows.filter { (history, sum) -> totals.countOf(history) < sum }
+            assertTrue(rows.size > 10_000, "$name: ${rows.size} histories")
+            assertEquals(emptyMap(), short.entries.take(5).associate { it.key to it.value }, "$name: below the rows")
+        }
     }
 
     // ── Capitals that depend on meaning ─────────────────────────────────────────────────────────────

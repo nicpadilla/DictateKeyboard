@@ -155,9 +155,11 @@ def write_capitals(a, pkg: str):
         words = json.load(f)
     # A capital that only some meanings take is a name the dictionary lists beside the word itself. A name made
     # from a word's plural or another of its forms (`Windows`, `States`) is left out: people type that form for
-    # the common meaning far more often than the web writes about the name.
+    # the common meaning far more often than the web writes about the name. So is a single letter, which the
+    # keyboard never capitalises this way.
     stems = hunspell_stems()
-    lowercase = {w for w in words if w == w.lower() and w.isalpha() and w in stems and w[:1].upper() + w[1:] in stems}
+    lowercase = {w for w in words if w == w.lower() and w.isalpha() and len(w) >= 2 and w in stems and
+                 w[:1].upper() + w[1:] in stems}
     sys.stderr.write(f"counting capitals in {pkg} [{a.capital_slice}] for {len(lowercase)} lowercase words of "
                      f"{a.capitals} that Hunspell en_US also lists capitalised\n")
     chosen, pairs = count_capitals(pkg, a.cache, lowercase, a.capital_min_seen, a.capital_low, a.capital_high,

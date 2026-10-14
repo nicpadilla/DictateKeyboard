@@ -13,6 +13,12 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 /**
  * When a touch-decoded correction may replace what was typed **without being asked** (issues #242, #295).
  *
+ * In every language but English this decides the silent swap, with the strength's budget per tap. English
+ * decides by how far a correction leads every other reading of the word ([CorrectionReaders.decide], keyboards
+ * project, phase 3), and the strength sets how far that must be. It asks this gate only two things: whether
+ * the taps support their own reading, at the default strength whatever the setting, and whether one of the
+ * user's own words may be swapped in, at the strength set.
+ *
  * The strip always offers every candidate; this decides only the silent swap, which is the one thing a
  * keyboard does that the user did not ask for and may not notice. Three populations pull against each
  * other and a rule is only ever judged on all of them at once:

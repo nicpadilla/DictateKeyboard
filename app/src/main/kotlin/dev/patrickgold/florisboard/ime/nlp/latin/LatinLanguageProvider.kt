@@ -468,13 +468,15 @@ class LatinLanguageProvider internal constructor(
         private const val ENGLISH_HISTORY_TOTALS = "ime/dict/en_history_totals.txt"
 
         /**
-         * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip: the rule
-         * has to be right at least 80 % of the times it writes one, as the confidence gate is at its margin.
-         * Measured with `generate_ngrams.py --capital-precision` on text the table was not counted from, as if
-         * every word of the table had been typed in lower case: on Leipzig's Canadian web package it wrote 10,273
-         * capitals the writers had used and 434 they had not, 95.9 %.
+         * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip. Strip
+         * only. Averaged over web text the rule is right 95.9 % of the times it writes one (Leipzig's Canadian
+         * web package, `generate_ngrams.py --capital-precision`), but the average hides the everyday phrases it
+         * gets wrong: on the emulator it capitalised 12 of 16 of them, "I kind of Miss you", "the Mac and
+         * cheese", "our Wall", "recipes for Apple pie", "the Democratic process". Space may take capitals again
+         * only once each pair it writes is right at least 80 % of the time on text the table was not counted
+         * from, given enough sightings to tell, and the rule has been checked on conversational text too.
          */
-        internal const val CAPITALS_AT_SPACE = true
+        internal const val CAPITALS_AT_SPACE = false
 
         /**
          * The capital form of [word] when the word before it, [previousWord], asks for one (keyboards project,
@@ -695,8 +697,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3 (phase 3): how often the whole corpus follows each history of the English context tables with a word,
-     * for [contextScore]. Read with the first word before; empty when it cannot be read, which leaves English
-     * without context rather than with a wrong one.
+     * for [contextScore]. Read in [preload] with the misspelling table, not inside the first keystroke that
+     * needs it; empty when it cannot be read, which leaves English without context rather than with a wrong one.
      */
     private val englishHistoryTotals: NgramIndex by lazy {
         runCatching { NgramIndex.parse(host.assetText(ENGLISH_HISTORY_TOTALS)) }.getOrDefault(NgramIndex.EMPTY)
@@ -1486,9 +1488,10 @@ class LatinLanguageProvider internal constructor(
         maybeDownloadDict(subtype)
         wordDataFor(subtype)
         // v3: the misspelling table goes with the English word list, so it is read here rather than on the
-        // first key press — and the capitals table with it (phase 3).
+        // first key press — and the history totals and the capitals table with it (phase 3).
         if (dictLangFor(subtype) == "en") {
             englishCorrections.size
+            englishHistoryTotals.size
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
         }
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
@@ -1907,9 +1910,10 @@ class LatinLanguageProvider internal constructor(
 
         // v3 (phase 3): capitals that depend on meaning ([capitalByContext]). The word list stores `may` and
         // `bill` lowercase, because that is how they are mostly written, so the rule above never sees them; the
-        // word before decides. Through the slot Space takes rather than the standalone capital, because only
-        // this path sees the words before — the backspace undo is the same either way — and never over a
-        // claim already made, the apostrophe restoration's included.
+        // word before decides. Offered in the strip, and taken by Space only while [CAPITALS_AT_SPACE] allows:
+        // through the slot Space takes rather than the standalone capital, because only this path sees the words
+        // before — the backspace undo is the same either way — and never over a claim already made, the
+        // apostrophe restoration's included.
         if (index.lang == "en" && prefs.correction.autoCapitalization.get() && word.length >= 2 &&
             word.none { it.isUpperCase() } && out.values.none { it.isEligibleForAutoCommit }
         ) {
@@ -2189,7 +2193,8 @@ class LatinLanguageProvider internal constructor(
             // And the reading of the string, always (issue #381). It used to run only when the beam found
             // nothing, so a beam that found *anything* hid it: every tap of `helwo` sits on a neighbour of
             // `growl`, and `hello` — one letter away — never reached the strip. It gets one slot of its own
-            // but never the first, so what Space may take is decided exactly as before; distance 2 still
+            // but never the first, so in every language but English what Space may take is decided exactly as
+            // before; English weighs every reading in [CorrectionReaders.decide] (phase 3). Distance 2 still
             // runs only where the beam had nothing, because beside a beam it costs much and finds nothing.
             // English hands it the context at its own scale ([CorrectionReaders.STRING_CONTEXT_SCALE]).
             val stringReading = CorrectionReaders.byString(
@@ -2270,8 +2275,10 @@ class LatinLanguageProvider internal constructor(
                 } else null
                 allowLead = autoCorrectOn && !slotClaimed && (leadText != null || classicAllows)
             }
-            // The user's own words keep the rule they always had: in English the development cases, typed with
-            // nothing learned, cannot measure it, and elsewhere one rule decided both and still does.
+            // The user's own words keep the rule they always had, the strength's budget per tap, in English too.
+            // The decision cannot weigh them: they carry no frequency, only the band they are ranked at, and the
+            // development cases, typed with nothing learned, could not measure a confidence for them. Elsewhere
+            // one rule decided both and still does.
             val allowPersonal = if (phase3) classicAllows else allowLead
             val corrections = if (leadText != null) {
                 listOf(leadText) + merged.filterNot { it.equals(leadText, ignoreCase = true) }

@@ -375,6 +375,9 @@ internal class DevSetReplay(
      * editor reports for this text.
      */
     private fun autoCommitCandidate(text: String, word: String): String? {
+        // Cleared first: a word that never reaches the provider, such as none at all after an apostrophe, must
+        // not be reported with the decision about the word before it.
+        lastDecision = null
         if (!prefs.suggestion.enabled.get() || !prefs.suggestion.autoCorrect.get() || word.isEmpty()) return null
         val composing = EditorRange(text.length - word.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)

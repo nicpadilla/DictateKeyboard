@@ -205,6 +205,11 @@ class AutocorrectEvalTest {
         // file is the table above, and a tight assertion on a sampled statistic fails for reasons nobody
         // wants to debug. What must hold is the shape — every level protects correctly typed input, and
         // the default earns its loosening by fixing the slips the old rule could not see.
+        //
+        // The floors are ratchets. One is moved only on purpose, with the reason written beside it: a phase
+        // that trades fixes for fewer wrong words lowers a fix floor openly rather than by drift, as phase 3
+        // did below, where its own floor sits under what the rules before fixed, for a third of their wrong
+        // words.
         fun harm(strength: AutoCorrectStrength) = mustKeep.count { (word, d) ->
             d != null && d.word != word && d.freq >= MIN_FREQ && AutoCommitGate.allows(d.cost, d.taps, strength)
         } * 100.0 / mustKeep.size

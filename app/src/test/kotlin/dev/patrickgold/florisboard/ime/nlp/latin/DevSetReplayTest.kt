@@ -1045,6 +1045,7 @@ class DevSetReplayTest {
             Tuned("contextReference", { it.contextReference }) { t, f ->
                 t.copy(contextReference = t.contextReference * f)
             },
+            Tuned("contextCap", { it.contextCap }) { t, f -> t.copy(contextCap = t.contextCap * f) },
             Tuned("tripleMinCount", { it.tripleMinCount }) { t, f ->
                 t.copy(tripleMinCount = (t.tripleMinCount * f).roundToInt())
             },

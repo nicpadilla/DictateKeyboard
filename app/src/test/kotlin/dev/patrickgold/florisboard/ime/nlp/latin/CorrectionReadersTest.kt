@@ -203,6 +203,30 @@ class CorrectionReadersTest {
     }
 
     @Test
+    fun aContractionsStemIsLeftAsTyped() {
+        // `hadn` reads easily as `hand`, but it is how "hadn't" begins: the apostrophe typed next ends the composing
+        // word, and a fix taken there would leave "hand't".
+        val freq = mapOf("hadn't" to 227, "hand" to 244, "os's" to 139)
+        fun index(of: Map<String, Int>) = of.keys.sorted().toTypedArray()
+            .let { words -> TouchBeamDecoder.PrefixIndex(words, IntArray(words.size) { of.getValue(words[it]) }) }
+        val withContraction = index(freq)
+        assertTrue(CorrectionReaders.beginsContraction("hadn", withContraction))
+        assertTrue(!CorrectionReaders.beginsContraction("hand", withContraction), "a word, not a stem")
+        // A possessive is no contraction: the dictionary's own `os's` must not keep `os` from being fixed.
+        assertTrue(!CorrectionReaders.beginsContraction("os", withContraction))
+
+        val alphabet = freq.keys.flatMapTo(HashSet()) { it.asIterable() }
+        fun decide(index: TouchBeamDecoder.PrefixIndex) = CorrectionReaders.decide(
+            word = "hadn", folded = "hadn", freq = freq, alphabet = alphabet, prefixIndex = index, touch = null,
+            stringTop = "hand", distance1Empty = false, hadCandidatesBefore = true, mayUseSpelling = true,
+            mayComplete = true, sqDistance = ::keySq, contextScore = { 0.0 }, hasContext = false,
+        )
+        assertEquals(null, decide(withContraction))
+        // Without the contraction in the dictionary the same letters are an ordinary slip of `hand`.
+        assertEquals("hand", decide(index(freq - "hadn't"))?.lead)
+    }
+
+    @Test
     fun theBaseFormBeatsItsEndingsUnlessTheContextAsksForOne() {
         val cutShort = CorrectionReaders.cutShort("explai", dictIndex, CorrectionReaders.CUT_SHORT_MAX)
         assertEquals(listOf("explain", "explains"), cutShort.map { it.first })

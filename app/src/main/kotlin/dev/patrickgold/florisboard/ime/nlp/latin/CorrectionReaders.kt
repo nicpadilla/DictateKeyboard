@@ -501,10 +501,19 @@ internal object CorrectionReaders {
         /**
          * The context bonus for a word the words before make p likely, [contextWeight] · ln(1 + p /
          * [contextReference]): nothing for a word never seen there, ln 2 · weight at the reference, and a nat
-         * more for each e-fold beyond it.
+         * more for each e-fold beyond it, up to [contextCap].
          */
         val contextWeight: Double = 1.0,
         val contextReference: Double = 3e-5,
+        /**
+         * The most the context bonus gives: 1.25 times the whole frequency span ([TouchScoring.LM_SPAN]).
+         * Uncapped it reached 10.4 nats, and 60 % of the triples it reads gave 6.9 or more, so being seen after
+         * the words before acted almost as a switch over what frequency and the taps say. 5 is the lowest whole
+         * cap the development replay does not object to: at 4 a triple's specific evidence is cut to a pair's,
+         * and "east, west, south and noth" becomes `both`. A pseudo-count on the totals was tried too: up to
+         * 1,000 it moved no development case, and it leaves the bonus unbounded.
+         */
+        val contextCap: Double = 5.0,
         /** A triple seen fewer times than this falls back to the pair. */
         val tripleMinCount: Int = 10,
         /**
@@ -538,7 +547,8 @@ internal object CorrectionReaders {
         val capitalMinCount: Int = 10,
         val capitalRatio: Double = 10.0,
     ) {
-        fun context(p: Double): Double = if (p <= 0.0) 0.0 else contextWeight * ln(1.0 + p / contextReference)
+        fun context(p: Double): Double =
+            if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
 
         /**
          * The confidence [strength] asks for. Strength moves only this: the readings and the rule that puts one
@@ -584,6 +594,8 @@ internal object CorrectionReaders {
      * strength moves ([Tuning.threshold]). The confidence is how far the lead's score is ahead of the best
      * other reading, keeping the typed word as it stands included. [hasContext] records whether there were
      * words before to weigh, which the threshold depends on.
+     *
+     * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
      */
     fun decide(
         word: String,
@@ -602,6 +614,7 @@ internal object CorrectionReaders {
         hasContext: Boolean,
         tuning: Tuning = Tuning(),
     ): AutoCommitGate.Decision? {
+        if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
         fun offer(cand: String, score: Double) {
             if (score > (scores[cand] ?: Double.NEGATIVE_INFINITY)) scores[cand] = score
@@ -648,6 +661,26 @@ internal object CorrectionReaders {
         } ?: return null
         return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
     }
+
+    /**
+     * Whether [folded] is what a contraction the dictionary lists starts with, up to its apostrophe: `hadn` of
+     * `hadn't` (keyboards project, phase 3). The apostrophe typed next ends the composing word, so a fix of the
+     * stem is taken there and the rest of the contraction is typed after it: "hadn't" became "hand't", set back
+     * only when Space happened to correct that in turn. Possessives are left out: the stems they would
+     * protect are names, which the spelling rule already leaves alone in mid-sentence, and the dictionary's
+     * own few, `os's` and `ge's`, would keep slips such as `os` from ever being fixed.
+     */
+    fun beginsContraction(folded: String, prefixIndex: TouchBeamDecoder.PrefixIndex): Boolean {
+        val range = prefixIndex.rangeOf("$folded'")
+        if (range < 0) return false
+        val words = prefixIndex.words
+        return ((range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()).any { i ->
+            words[i].substring(folded.length + 1) in CONTRACTION_ENDINGS
+        }
+    }
+
+    /** What follows the apostrophe of an English contraction: `n't`, `'re`, `'ve`, `'ll`, `'d`, `'m`. */
+    private val CONTRACTION_ENDINGS = setOf("t", "re", "ve", "ll", "d", "m")
 
     /**
      * Whether [cand] leads every other word of [cutShort] as long or shorter, by frequency plus context: a base
