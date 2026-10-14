@@ -14,7 +14,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * How a touch-decoded candidate is scored against the others (issue #242).
  *
  * A noisy-channel score in nats: how likely the word is at all, minus how much tap evidence had to be
- * explained away to read it, plus what the previous word suggests.
+ * explained away to read it, plus what the word before it suggests (in English, the two words before).
  *
  * Sits in its own object because [LatinLanguageProvider] and `AutocorrectEvalTest` must agree on it to
  * the last constant. The measurements behind #242 were made by a throwaway Python reimplementation, and
@@ -43,7 +43,7 @@ internal object TouchScoring {
 
     /**
      * Full score for a candidate the beam produced: its prior, the tap evidence against it ([cost] is the
-     * excess squared distance in key-width²), and the bigram [context] bonus.
+     * excess squared distance in key-width²), and the [context] bonus from the words before it.
      */
     fun score(freq: Int, cost: Float, context: Double): Double =
         lmPrior(freq) - cost / (2.0 * TOUCH_SIGMA2) + context

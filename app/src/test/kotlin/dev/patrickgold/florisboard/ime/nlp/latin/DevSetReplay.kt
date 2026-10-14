@@ -144,12 +144,22 @@ internal class DevSetReplay(
         val earlier: List<String>,
         /** Whether the tap trace still described the word at Space, so the touch reader had taps to decode. */
         val hadTaps: Boolean,
+        /**
+         * What the corrector put forward for the word at Space, taken or not, with the rule and the confidence
+         * (keyboards project, phase 3); null when the word never reached the corrector.
+         */
+        val decision: AutoCommitGate.Decision? = null,
     )
 
     val subtype: Subtype = Subtype.DEFAULT
 
     val host = ShippedHost(prefs)
 
+    /**
+     * The provider every case is typed into. The replay moves its [LatinLanguageProvider.tuning] between passes:
+     * the confidence gate open, to see every change the corrector would make, and each tuned number in turn
+     * (keyboards project, phase 3).
+     */
     val provider = LatinLanguageProvider(host)
 
     /**
@@ -327,6 +337,7 @@ internal class DevSetReplay(
             null
         }
         val taken = autoCommitCandidate(text, word)
+        val decision = lastDecision
         TouchTrace.reset()
         val written = taken ?: capital ?: word
         return Result(
@@ -336,8 +347,12 @@ internal class DevSetReplay(
             capital = capital.takeIf { taken == null },
             earlier = earlier,
             hadTaps = hadTaps,
+            decision = decision,
         )
     }
+
+    /** The corrector's decision during the last [autoCommitCandidate], for the word it was asked about. */
+    private var lastDecision: AutoCommitGate.Decision? = null
 
     /**
      * `NlpManager.getAutoCommitCandidate` for a suggestion that had time to finish: nothing unless word
@@ -348,9 +363,11 @@ internal class DevSetReplay(
         if (!prefs.suggestion.enabled.get() || !prefs.suggestion.autoCorrect.get() || word.isEmpty()) return null
         val composing = EditorRange(text.length - word.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        provider.lastDecision = null
         val candidates = runBlocking {
             provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
         }
+        lastDecision = provider.lastDecision?.takeIf { it.word == word }
         return candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
     }
 

@@ -169,7 +169,8 @@ class LatinLanguageProvider internal constructor(
         // typos be corrected on Space. Values chosen on the development case set only.
         //
         // A one-edit spelling fix may lead and be taken when the taps do not support the touch reading,
-        // if it is at least this frequent and at least this far ahead of the other one-edit fixes.
+        // if it is at least this frequent and at least this far ahead of the other one-edit fixes. Every
+        // language but English still decides so; English decides by [CorrectionReaders.decide] (phase 3).
         private const val CLEAR_FIX_MIN_FREQ = 200
         private const val CLEAR_FIX_MARGIN = 8
         // A dictionary entry this rare that is one swapped pair away from a word at least this common, and
@@ -182,13 +183,8 @@ class LatinLanguageProvider internal constructor(
         // except for bare forms people often mean as typed.
         private const val CONTRACTION_MARGIN = 12
         private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
-        private const val VOWELS = "aeiou"
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
-        // Squared distance in key-width units ([KeyProximityInfo.normSqDistance]) within which two keys count
-        // as neighbours. Measured on a phone-sized layout: beside each other 1.3; the two keys above a
-        // bottom-row key 2.8 and 4.1; two apart in a row 5.1 and further diagonals 5.8 and more.
-        private const val NEAR_KEY_SQ = 4.3f
 
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
@@ -235,7 +231,8 @@ class LatinLanguageProvider internal constructor(
         }
 
         // Bigram context model (Tier 2): weight on ln(bigram-count+1) added to a candidate that commonly
-        // follows the previous word, so context ("of the" over "of teh") re-ranks the correction.
+        // follows the previous word, so context ("of the" over "of teh") re-ranks the correction. Every
+        // language but English: English weighs context by [contextScore] (keyboards project, phase 3).
         private const val CONTEXT_WEIGHT = 0.3
 
         // --- Touch-decoded corrections (issue #242) -------------------------------------------------
@@ -331,7 +328,7 @@ class LatinLanguageProvider internal constructor(
          * be offered after a full stop continues the sentence that just ended; offering nothing is the better
          * answer, and it hands the quick-action row back for the same reason an empty field does.
          *
-         * That last rule changes nothing today, and is here on purpose. [previousWordOf] reads the word by
+         * That last rule changes nothing today, and is here on purpose. [previousWordsOf] reads the words by
          * walking letters backwards, so it already stops at *any* punctuation — measured on a device, a full
          * stop was silent before this rule existed. But it stops there incidentally, not because anyone
          * decided sentences should end a prediction: the day that walk learns to look past a comma (worth
@@ -466,6 +463,86 @@ class LatinLanguageProvider internal constructor(
             else -> null
         }
 
+        // v3 (phase 3): the bundled English tables behind [capitalByContext] and [contextScore].
+        private const val ENGLISH_CAPITALS = "ime/dict/en_capitals.txt"
+        private const val ENGLISH_HISTORY_TOTALS = "ime/dict/en_history_totals.txt"
+
+        /**
+         * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip: the rule
+         * has to be right at least 80 % of the times it writes one, as the confidence gate is at its margin.
+         * Measured with `generate_ngrams.py --capital-precision` on text the table was not counted from, as if
+         * every word of the table had been typed in lower case: on Leipzig's Canadian web package it wrote 10,273
+         * capitals the writers had used and 434 they had not, 95.9 %.
+         */
+        internal const val CAPITALS_AT_SPACE = true
+
+        /**
+         * The capital form of [word] when the word before it, [previousWord], asks for one (keyboards project,
+         * phase 3), or null.
+         *
+         * For the English words written with a capital in some meanings only — `may` and `May`, `bill` and
+         * `Bill`, `turkey` and `Turkey` — [capitals] holds how often the corpus followed each word before with the
+         * capital and with the lowercase form (`tools/glide-dict/generate_ngrams.py --capitals`). Its words are the
+         * word list's lowercase words that Hunspell en_US also lists capitalised, each as an entry of its own, and
+         * it counted a pair only where the word before was written in lower case, outside headlines, keeping the
+         * pairs where the capital came at least as often as the lowercase form. "in may" is the month and "you
+         * may" is not. The capital needs at least [minCount] sightings after this word and [ratio] times the
+         * lowercase form's; no word before, or one the table never saw, leaves the word as typed.
+         */
+        internal fun capitalByContext(
+            word: String,
+            previousWord: String?,
+            capitals: NgramIndex,
+            minCount: Int,
+            ratio: Double,
+        ): String? {
+            if (previousWord == null || capitals.isEmpty || word.isEmpty()) return null
+            val capital = word.replaceFirstChar { it.uppercaseChar() }
+            val withCapital = capitals.countOf("$previousWord $capital")
+            if (withCapital < minCount) return null
+            return capital.takeIf { withCapital >= ratio * capitals.countOf("$previousWord $word") }
+        }
+
+        /**
+         * Context-score function for the English corrector (keyboards project, phase 3): how expected a candidate
+         * is after [context], the words before it (oldest first, folded), in nats on [TouchScoring]'s scale
+         * ([CorrectionReaders.Tuning.context]).
+         *
+         * The triple when the table saw it at least [CorrectionReaders.Tuning.tripleMinCount] times, else the
+         * pair, else nothing. Each is divided by how often the whole corpus follows its history with any word,
+         * [totals], so the score says how expected the word is *here* rather than how common the pair is: "of the"
+         * is common because "the" is, and the prior has already counted that. The tables keep only their
+         * commonest rows, so their own rows would undercount that total, by 2.8 times at the median.
+         *
+         * Each candidate is looked up once per function: the readers and the decision ask about the same few
+         * words many times over within one keystroke.
+         */
+        internal fun contextScore(
+            context: List<String>,
+            bigrams: NgramIndex,
+            trigrams: NgramIndex,
+            totals: NgramIndex,
+            tuning: CorrectionReaders.Tuning,
+        ): (String) -> Double {
+            val prev = context.lastOrNull() ?: return { 0.0 }
+            val pairTotal = if (bigrams.isEmpty) 0L else totals.countOf(prev)
+            val deep = if (context.size >= 2 && !trigrams.isEmpty) context.takeLast(2).joinToString(" ") else null
+            val deepTotal = deep?.let { totals.countOf(it) } ?: 0L
+            if (pairTotal <= 0L && deepTotal <= 0L) return { 0.0 }
+            val seen = HashMap<String, Double>()
+            return { cand ->
+                seen.getOrPut(cand) {
+                    val triple = if (deepTotal > 0L) trigrams.countOf("$deep $cand") else 0L
+                    val p = when {
+                        triple >= tuning.tripleMinCount -> triple.toDouble() / deepTotal
+                        pairTotal > 0L -> bigrams.countOf("$prev $cand").toDouble() / pairTotal
+                        else -> 0.0
+                    }
+                    tuning.context(p)
+                }
+            }
+        }
+
         // Legacy ISO-639 codes that java.util.Locale still reports; map them to the modern code the
         // dictionary files use.
         private val LANG_ALIASES = mapOf("iw" to "he", "in" to "id", "ji" to "yi")
@@ -478,6 +555,19 @@ class LatinLanguageProvider internal constructor(
 
     private val prefs get() = host.prefs
     private val appContext get() = host.appContext
+
+    /**
+     * The numbers the English decision runs on, [CorrectionReaders.Tuning]'s defaults in the app. The development
+     * replay moves them: it opens the confidence gate to see every change the corrector would make, which is
+     * how the thresholds were chosen, and it moves each number in turn to show how much hangs on it
+     * (keyboards project, phase 3).
+     */
+    internal var tuning = CorrectionReaders.Tuning()
+
+    /** The corrector's last [AutoCommitGate.Decision], for the development replay to read; nothing else does. */
+    @Volatile
+    internal var lastDecision: AutoCommitGate.Decision? = null
+
     // Used to enumerate the user's configured keyboard languages for multilingual typing (issue #190).
     // Fully lazy so nothing is touched during construction (cf. issue #193).
     private val subtypeManager by lazy { appContext.subtypeManager().value }
@@ -595,12 +685,31 @@ class LatinLanguageProvider internal constructor(
         EnglishTypingCorrections.withTable(table)
     }
 
+    /**
+     * v3 (phase 3): the bundled table behind [capitalByContext], read once beside the misspelling table. A
+     * table that cannot be read leaves those words as typed, which is all there was before.
+     */
+    private val englishCapitals: NgramIndex by lazy {
+        runCatching { NgramIndex.parse(host.assetText(ENGLISH_CAPITALS)) }.getOrDefault(NgramIndex.EMPTY)
+    }
+
+    /**
+     * v3 (phase 3): how often the whole corpus follows each history of the English context tables with a word,
+     * for [contextScore]. Read with the first word before; empty when it cannot be read, which leaves English
+     * without context rather than with a wrong one.
+     */
+    private val englishHistoryTotals: NgramIndex by lazy {
+        runCatching { NgramIndex.parse(host.assetText(ENGLISH_HISTORY_TOTALS)) }.getOrDefault(NgramIndex.EMPTY)
+    }
+
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
     // downloaded <lang>_bigrams.txt / <lang>_trigrams.txt or the bundled English bigram asset. A
     // language without a file gets [NgramIndex.EMPTY] and context simply doesn't apply.
     //
     // The bigram table re-ranks corrections by the previous word AND feeds prediction; the trigram
-    // table (issue #334) feeds prediction only — see [nextWordPredictions] for why it goes no further.
+    // table (issue #334) fed prediction only — see [nextWordPredictions] — until the corrector learned to
+    // weigh context as a share of what follows the words before (keyboards project, phase 3,
+    // [contextScore]), where two words back off to one.
     private val bigramsByLang = guardedByLock { mutableMapOf<String, Bigrams>() }
     private val trigramsByLang = guardedByLock { mutableMapOf<String, NgramIndex>() }
 
@@ -677,17 +786,27 @@ class LatinLanguageProvider internal constructor(
      * The [n] words right before the one being composed, folded, oldest first — the context the
      * prediction and the corrector condition on.
      *
-     * The walk stops at anything that is not a word character, so it never crosses a comma, a digit or
-     * a full stop. That is deliberate and it is the same rule the corpus tables were counted under: a
-     * pair the keyboard can never look up is a pair worth no bytes. Whether a *prediction* may be
-     * offered at all is a separate question and stays in [isAtPredictionPoint], so that widening this
-     * walk can never quietly start predicting across the end of a sentence.
+     * The walk stops at anything that is not a word character or an apostrophe, so it never crosses a
+     * comma, a digit or a full stop; with [stopAtLineBreak], as the English corrector reads it (keyboards
+     * project, phase 3), not a line break either, which no table pairs across. The tables themselves count
+     * pairs across a comma or a full stop inside a sentence (`ngramcount.windows`), pairs this walk never
+     * looks up. Whether a *prediction* may be offered at all is a separate question and stays in
+     * [isAtPredictionPoint], so that widening this walk can never quietly start predicting across the end
+     * of a sentence.
      */
-    private fun previousWordsOf(content: EditorContent, index: LowerIndex, n: Int): List<String> {
+    private fun previousWordsOf(
+        content: EditorContent,
+        index: LowerIndex,
+        n: Int,
+        stopAtLineBreak: Boolean = false,
+    ): List<String> {
         var before = content.textBeforeSelection.removeSuffix(content.composingText)
         val out = ArrayList<String>(n)
         while (out.size < n) {
-            before = before.trimEnd()
+            val trimmed = before.trimEnd()
+            // v3 (phase 3): for the English corrector a line break ends the words before, as a full stop does.
+            if (stopAtLineBreak && before.substring(trimmed.length).any { it == '\n' || it == '\r' }) break
+            before = trimmed
             val word = before.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
             if (word.isEmpty()) break
             before = before.dropLast(word.length)
@@ -702,11 +821,23 @@ class LatinLanguageProvider internal constructor(
     private fun previousWordOf(content: EditorContent, index: LowerIndex): String? =
         previousWordsOf(content, index, 1).firstOrNull()
 
-    /** Context-score function for [correctionsFor]: boosts candidates that commonly follow [prevWord]. */
+    /**
+     * Context-score function for [correctionsFor]: boosts candidates that commonly follow [prevWord]. Every
+     * language but English, which uses [contextScoreFor] (keyboards project, phase 3).
+     */
     private fun bigramContextScore(prevWord: String?, bigrams: NgramIndex): (String) -> Double {
         if (prevWord == null || bigrams.isEmpty) return { 0.0 }
         return { cand -> CONTEXT_WEIGHT * ln((bigrams.countOf("$prevWord $cand") + 1L).toDouble()) }
     }
+
+    /** [contextScore] for English, whose tables are only read once there is a word before (phase 3). */
+    private suspend fun contextScoreFor(subtype: Subtype, context: List<String>): (String) -> Double =
+        if (context.isEmpty()) {
+            { 0.0 }
+        } else {
+            val trigrams = if (context.size >= 2) trigramsFor(subtype) else NgramIndex.EMPTY
+            contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
+        }
 
     /** Frequency-sorted (descending) word list for [subtype]'s dictionary language, cached per language. */
     private suspend fun rankedWordsFor(subtype: Subtype): List<String> {
@@ -924,9 +1055,12 @@ class LatinLanguageProvider internal constructor(
             !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
     }
 
-    /** v2: a capitalised word in mid-sentence is most likely a name, and mixed case is deliberate. */
-    private fun mayLeadWithSpelling(word: String, content: EditorContent): Boolean {
-        if (word.length < 4 || word.drop(1).any { it.isUpperCase() }) return false
+    /**
+     * v2: a capitalised word in mid-sentence is most likely a name, and mixed case is deliberate. v3 (phase 3):
+     * a word cut short is completed from three letters ([minLength]), as the corrector reads it from three.
+     */
+    private fun mayLeadWithSpelling(word: String, content: EditorContent, minLength: Int = 4): Boolean {
+        if (word.length < minLength || word.drop(1).any { it.isUpperCase() }) return false
         if (!word.first().isUpperCase()) return true
         val before = content.textBeforeSelection.dropLast(word.length).trimEnd(' ')
         return before.isEmpty() || before.last() in ".!?\n"
@@ -936,41 +1070,17 @@ class LatinLanguageProvider internal constructor(
      * v2: the string reader's best fix among the edits a typist makes (a missing letter, an extra letter
      * beside its neighbour, a doubled letter, two neighbours swapped, or one letter replaced by a near key
      * or by another vowel), when it is common and clearly more frequent than every other such fix. Fixes
-     * that are not typing slips do not make a word ambiguous, so they are left out of the comparison.
+     * that are not typing slips do not make a word ambiguous, so they are left out of the comparison. Every
+     * language but English, which weighs these by [CorrectionReaders.decide] (keyboards project, phase 3).
      */
     private fun clearSpellingFix(typed: String, candidates: List<String>, freq: Map<String, Int>): String? {
-        val slips = candidates.filter { isTypingSlip(typed, it) }
+        val slips = candidates.filter { CorrectionReaders.isTypingSlip(typed, it, KeyProximityInfo::normSqDistance) }
         val top = slips.firstOrNull() ?: return null
         val topFreq = freq[top] ?: return null
         if (topFreq < CLEAR_FIX_MIN_FREQ) return null
         val runnerUp = slips.drop(1).maxOfOrNull { freq[it] ?: 0 } ?: 0
         if (topFreq - runnerUp < CLEAR_FIX_MARGIN) return null
         return top
-    }
-
-    /** True when [typed] is [cand] with one extra letter that doubles or sits beside a neighbouring letter. */
-    private fun isExtraLetterSlip(typed: String, cand: String): Boolean = typed.indices.any { i ->
-        typed.removeRange(i, i + 1) == cand && listOfNotNull(typed.getOrNull(i - 1), typed.getOrNull(i + 1)).any { n ->
-            n == typed[i] || (KeyProximityInfo.normSqDistance(n, typed[i]) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
-        }
-    }
-
-    private fun isTypingSlip(typed: String, cand: String): Boolean = when (typed.length - cand.length) {
-        1 -> isExtraLetterSlip(typed, cand)
-        -1 -> true
-        0 -> {
-            val diffs = typed.indices.filter { typed[it] != cand[it] }
-            when (diffs.size) {
-                1 -> {
-                    val a = typed[diffs[0]]
-                    val b = cand[diffs[0]]
-                    (a in VOWELS && b in VOWELS) || (KeyProximityInfo.normSqDistance(a, b) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
-                }
-                2 -> diffs[1] == diffs[0] + 1 && typed[diffs[0]] == cand[diffs[1]] && typed[diffs[1]] == cand[diffs[0]]
-                else -> false
-            }
-        }
-        else -> false
     }
 
     private suspend fun isKnownWord(word: String, subtype: Subtype): Boolean {
@@ -1045,7 +1155,7 @@ class LatinLanguageProvider internal constructor(
         // word learning people recognise as the keyboard knowing them: a learned single word only helps
         // while that word is being typed, but a learned *pair* answers before they have typed anything.
         //
-        // Deliberately only here, and not in `bigramContextScore`, which feeds the *corrector*. Context
+        // Deliberately only here, and not in `contextScore`, which feeds the *corrector*. Context
         // that re-ranks a silent replacement was measured to mangle 2.4–9.2 % of correctly typed words
         // even with the large corpus tables; a handful of personal pairs is far thinner evidence and the
         // failure would be a word the user never typed appearing in place of one they did. Offering a
@@ -1113,9 +1223,9 @@ class LatinLanguageProvider internal constructor(
     // --- Touch-decoded corrections (issue #242) -----------------------------------------------------
 
     /**
-     * Corrections decoded from where the user's fingers actually landed (see [CorrectionReaders.byTouch]),
-     * or null when that is not possible — no tap evidence for this exact word, no captured key geometry,
-     * or the beam found nothing.
+     * Corrections decoded from where the user's fingers actually landed (see [CorrectionReaders.byTouch]), as
+     * folded keys, or null when that is not possible — no tap evidence for this exact word, no captured key
+     * geometry, or the beam found nothing.
      */
     private suspend fun touchCorrectionsFor(
         word: String,
@@ -1138,10 +1248,7 @@ class LatinLanguageProvider internal constructor(
             maxCount = maxCount,
             contextScore = contextScore,
         ) ?: return null
-        return CorrectionReaders.TouchReading(
-            words = reading.words.map { index.canonical[it] ?: it },
-            topCost = reading.topCost,
-        )
+        return reading
     }
 
     /**
@@ -1379,8 +1486,11 @@ class LatinLanguageProvider internal constructor(
         maybeDownloadDict(subtype)
         wordDataFor(subtype)
         // v3: the misspelling table goes with the English word list, so it is read here rather than on the
-        // first key press.
-        if (dictLangFor(subtype) == "en") englishCorrections.size
+        // first key press — and the capitals table with it (phase 3).
+        if (dictLangFor(subtype) == "en") {
+            englishCorrections.size
+            if (prefs.correction.autoCapitalization.get()) englishCapitals.size
+        }
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
         // language change that is already off the typing path and already expected to touch storage.
         if (prefs.wordLearningIsOn) {
@@ -1415,10 +1525,16 @@ class LatinLanguageProvider internal constructor(
         val prevWord = precedingWords.lastOrNull()
             ?.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
             ?.let { index.fold(it) }?.takeIf { it.isNotEmpty() }
-        val bigrams = if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY
+        // v3 (phase 3): English weighs the word before as its corrector does, at the string reader's scale.
+        val context: (String) -> Double = if (index.lang == "en") {
+            val english = contextScoreFor(subtype, listOfNotNull(prevWord))
+            val scaled: (String) -> Double = { cand -> CorrectionReaders.STRING_CONTEXT_SCALE * english(cand) }
+            scaled
+        } else {
+            bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+        }
         val suggestions = correctionsFor(
-            trimmed, index, prefixIndexFor(subtype), maxSuggestionCount, allowDistance2 = true,
-            bigramContextScore(prevWord, bigrams),
+            trimmed, index, prefixIndexFor(subtype), maxSuggestionCount, allowDistance2 = true, context,
         )
         return SpellingResult.typo(suggestions.toTypedArray())
     }
@@ -1699,6 +1815,9 @@ class LatinLanguageProvider internal constructor(
             // clearly the commoner one (dont → don't, youre → you're), except for bare forms that are
             // often meant as typed. The strongest form must also stand clear of any second one.
             // v3: never over the misspelling table's fix, which may already hold the slot (see [englishCorrections]).
+            // v3 (phase 3): nor when the words before expect the bare form more than the apostrophe one: "closed
+            // on mondays" is a plural, whatever the two spellings' frequencies say, and the capital is left to
+            // the noun rule below.
             val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&
                 out.values.none { it.isEligibleForAutoCommit }
             ) {
@@ -1706,6 +1825,9 @@ class LatinLanguageProvider internal constructor(
                 ranked.firstOrNull()?.takeIf { (_, top) ->
                     top.first - typedFreq >= CONTRACTION_MARGIN &&
                         (ranked.getOrNull(1)?.value?.first ?: 0) < top.first
+                }?.takeIf { (_, top) ->
+                    val ctx = contextScoreFor(subtype, previousWordsOf(content, index, 2, stopAtLineBreak = true))
+                    ctx(index.fold(top.second)) >= ctx(index.fold(word))
                 }?.key
             } else null
             val autoCommitKey = frenchKey ?: englishKey
@@ -1778,6 +1900,33 @@ class LatinLanguageProvider internal constructor(
                     isEligibleForAutoCommit = autoCorrectOn && out.none { (key, candidate) ->
                         candidate.isEligibleForAutoCommit && !(key == lower && candidate.text.toString() == canonical)
                     },
+                    sourceProvider = this,
+                )
+            }
+        }
+
+        // v3 (phase 3): capitals that depend on meaning ([capitalByContext]). The word list stores `may` and
+        // `bill` lowercase, because that is how they are mostly written, so the rule above never sees them; the
+        // word before decides. Through the slot Space takes rather than the standalone capital, because only
+        // this path sees the words before — the backspace undo is the same either way — and never over a
+        // claim already made, the apostrophe restoration's included.
+        if (index.lang == "en" && prefs.correction.autoCapitalization.get() && word.length >= 2 &&
+            word.none { it.isUpperCase() } && out.values.none { it.isEligibleForAutoCommit }
+        ) {
+            val lower = index.fold(word)
+            val capital = if (index.canonical[lower] == lower && !isLowercaseWordInAnotherLanguage(lower, subtype)) {
+                val previous = previousWordsOf(content, index, 1, stopAtLineBreak = true).lastOrNull()
+                capitalByContext(lower, previous, englishCapitals, tuning.capitalMinCount, tuning.capitalRatio)
+            } else null
+            if (capital != null) {
+                // The typed spelling stays tappable and left-most (issue #150), under the key the noun rule uses.
+                out[TYPED_WORD_KEY + lower] = WordSuggestionCandidate(
+                    text = word, confidence = 1.0, isEligibleForAutoCommit = false, sourceProvider = this,
+                )
+                out[lower] = WordSuggestionCandidate(
+                    text = capital,
+                    confidence = (index.freq[lower] ?: 0) / 255.0,
+                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE,
                     sourceProvider = this,
                 )
             }
@@ -2022,9 +2171,17 @@ class LatinLanguageProvider internal constructor(
         if (mayCorrect) {
             currentCoroutineContext().ensureActive()
             val hadCandidatesBefore = out.isNotEmpty() // German restoration and/or prefix completions
-            val prevWord = previousWordOf(content, index)
-            val bigrams = if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY
-            val ctx = bigramContextScore(prevWord, bigrams)
+            // v3 (phase 3): English decides by [CorrectionReaders.decide], weighing context as a share of what
+            // follows the words before. Every other language decides exactly as it did before, until it is
+            // measured: the raw pair count, and v2's clear spelling fix.
+            val phase3 = index.lang == "en"
+            val context = if (phase3) previousWordsOf(content, index, 2, stopAtLineBreak = true) else emptyList()
+            val ctx = if (phase3) {
+                contextScoreFor(subtype, context)
+            } else {
+                val prevWord = previousWordOf(content, index)
+                bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+            }
             // Preferred: decode from the actual tap positions (issue #242). Null whenever no usable tap
             // evidence exists — hardware keyboard, glide, pasted or dictated text, or a cursor jump that
             // desynced the trace.
@@ -2034,34 +2191,90 @@ class LatinLanguageProvider internal constructor(
             // `growl`, and `hello` — one letter away — never reached the strip. It gets one slot of its own
             // but never the first, so what Space may take is decided exactly as before; distance 2 still
             // runs only where the beam had nothing, because beside a beam it costs much and finds nothing.
+            // English hands it the context at its own scale ([CorrectionReaders.STRING_CONTEXT_SCALE]).
             val stringReading = CorrectionReaders.byString(
                 folded = index.fold(word),
                 freq = index.freq,
                 alphabet = index.alphabet,
                 prefixIndex = prefixIndexFor(subtype),
                 sqDistance = KeyProximityInfo::normSqDistance,
-                contextScore = ctx,
+                contextScore = if (phase3) { cand -> CorrectionReaders.STRING_CONTEXT_SCALE * ctx(cand) } else ctx,
                 allowDistance2 = touchCorrections == null,
             )
             val distance1Empty = stringReading.distance1Empty
             val merged = CorrectionReaders.merge(
-                touch = touchCorrections?.words.orEmpty(),
+                touch = touchCorrections?.words.orEmpty().map { index.canonical[it] ?: it },
                 text = stringReading.words.map { index.canonical[it] ?: it },
                 maxCount = CORRECTION_MAX,
             )
-            // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
-            // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
-            // Never over one of the user's own words, a name in mid-sentence, or a mixed-case token.
             val personalFixes = personalCorrectionsFor(word, subtype, index)
-            val touchSupported = touchCorrections?.topCost
-                ?.let { AutoCommitGate.allows(it, word.length, prefs.correction.autoCorrectStrength.get()) } == true
-            val clearFix = if (!touchSupported && !distance1Empty && personalFixes.isEmpty() &&
-                mayLeadWithSpelling(word, content)
-            ) {
-                clearSpellingFix(index.fold(word), stringReading.words, index.freq)?.let { index.canonical[it] ?: it }
-            } else null
-            val corrections = if (clearFix != null) {
-                listOf(clearFix) + merged.filterNot { it.equals(clearFix, ignoreCase = true) }
+            val strength = prefs.correction.autoCorrectStrength.get()
+            // What may be swapped in *silently* (the strip always shows everything either way).
+            val topTouchCost = touchCorrections?.topCost
+            // A restoration above (umlaut, spelling, apostrophe) that already claimed the slot keeps it:
+            // [NlpManager.getAutoCommitCandidate] takes the first eligible candidate, so a second one is
+            // never committed — it is only drawn bold, which is a lie about what Space is going to take.
+            // The dictionary fixes below already follow this rule against the personal ones.
+            val slotClaimed = out.values.any { it.isEligibleForAutoCommit }
+            val classicAllows = autoCorrectOn && !slotClaimed && when {
+                // Decoded from the taps: act only when the fingers really were near that key. This replaces
+                // the `hadCandidatesBefore` gate, which suppressed 2.7 % of otherwise correct fixes merely
+                // because the typo prefixed some dictionary word — while a bare "a correction exists" rule
+                // would rewrite 30 % of correctly typed names.
+                topTouchCost != null -> AutoCommitGate.allows(topTouchCost, word.length, strength)
+                // A dropped or doubled letter: the beam cannot see it and the taps say nothing either way,
+                // so keep the conservative classic rule.
+                touchCorrections != null -> !hadCandidatesBefore
+                else -> !hadCandidatesBefore && !distance1Empty
+            }
+            val leadText: String?
+            val allowLead: Boolean
+            if (phase3) {
+                // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
+                // A lead below the confidence the gate asks for still leads the strip, one tap away; it is only
+                // not taken unasked. Never over one of the user's own words, and a name in mid-sentence or a
+                // mixed-case token is never spelled over (v2).
+                val decision = if (personalFixes.isEmpty()) {
+                    CorrectionReaders.decide(
+                        word = word,
+                        folded = index.fold(word),
+                        freq = index.freq,
+                        alphabet = index.alphabet,
+                        prefixIndex = prefixIndexFor(subtype),
+                        touch = touchCorrections,
+                        stringTop = stringReading.words.firstOrNull(),
+                        distance1Empty = distance1Empty,
+                        hadCandidatesBefore = hadCandidatesBefore,
+                        mayUseSpelling = mayLeadWithSpelling(word, content),
+                        mayComplete = mayLeadWithSpelling(word, content, minLength = 3),
+                        sqDistance = KeyProximityInfo::normSqDistance,
+                        contextScore = ctx,
+                        hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
+                        tuning = tuning,
+                    )
+                } else null
+                lastDecision = decision
+                leadText = decision?.lead?.let { index.canonical[it] ?: it }
+                allowLead = autoCorrectOn && !slotClaimed && decision != null &&
+                    decision.confidence >= tuning.threshold(strength, decision.hasContext)
+            } else {
+                // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
+                // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
+                // Never over one of the user's own words, a name in mid-sentence, or a mixed-case token.
+                val touchSupported = topTouchCost?.let { AutoCommitGate.allows(it, word.length, strength) } == true
+                leadText = if (!touchSupported && !distance1Empty && personalFixes.isEmpty() &&
+                    mayLeadWithSpelling(word, content)
+                ) {
+                    clearSpellingFix(index.fold(word), stringReading.words, index.freq)
+                        ?.let { index.canonical[it] ?: it }
+                } else null
+                allowLead = autoCorrectOn && !slotClaimed && (leadText != null || classicAllows)
+            }
+            // The user's own words keep the rule they always had: in English the development cases, typed with
+            // nothing learned, cannot measure it, and elsewhere one rule decided both and still does.
+            val allowPersonal = if (phase3) classicAllows else allowLead
+            val corrections = if (leadText != null) {
+                listOf(leadText) + merged.filterNot { it.equals(leadText, ignoreCase = true) }
             } else merged
             // And the longer words a half-typed word with a slip in it was probably on its way to (issue
             // #381): `dixt` is a prefix of nothing, so the walk above has nothing for `dictionary`, and every
@@ -2074,33 +2287,13 @@ class LatinLanguageProvider internal constructor(
                 completions = completionsFor(word, subtype, index, maxCandidateCount, ctx),
                 freqOf = { index.freq[index.fold(it)] ?: 0 },
             )
-            // What may be swapped in *silently* (the strip always shows everything either way).
-            val topTouchCost = touchCorrections?.topCost
-            // A restoration above (umlaut, spelling, apostrophe) that already claimed the slot keeps it:
-            // [NlpManager.getAutoCommitCandidate] takes the first eligible candidate, so a second one is
-            // never committed — it is only drawn bold, which is a lie about what Space is going to take.
-            // The dictionary fixes below already follow this rule against the personal ones.
-            val slotClaimed = out.values.any { it.isEligibleForAutoCommit }
-            val allowAutoCommit = autoCorrectOn && !slotClaimed && when {
-                // v2: a clear spelling fix that took the lead above.
-                clearFix != null -> true
-                // Decoded from the taps: act only when the fingers really were near that key. This replaces
-                // the `hadCandidatesBefore` gate, which suppressed 2.7 % of otherwise correct fixes merely
-                // because the typo prefixed some dictionary word — while a bare "a correction exists" rule
-                // would rewrite 30 % of correctly typed names.
-                topTouchCost != null ->
-                    AutoCommitGate.allows(topTouchCost, word.length, prefs.correction.autoCorrectStrength.get())
-                // A dropped or doubled letter: the beam cannot see it and the taps say nothing either way,
-                // so keep the conservative classic rule.
-                touchCorrections != null -> !hadCandidatesBefore
-                else -> !hadCandidatesBefore && !distance1Empty
-            }
             // Keep the exact typed word tappable, left-most, to bypass the auto-correction (issue #150) —
             // and also when nothing will be auto-committed but the word is clearly finished rather than
             // half-typed (no dictionary word extends it). Otherwise a word like "Dads", which is left alone
             // precisely because it looks deliberate, never appears in the strip at all, so there is nothing
             // to long-press to teach it (issue #241).
-            if (corrections.isNotEmpty() && (allowAutoCommit || !hadCandidatesBefore)) {
+            val replacesTyped = allowLead || allowPersonal && personalFixes.isNotEmpty()
+            if (corrections.isNotEmpty() && (replacesTyped || !hadCandidatesBefore)) {
                 out.putIfAbsent(
                     word.lowercase(),
                     WordSuggestionCandidate(
@@ -2118,7 +2311,7 @@ class LatinLanguageProvider internal constructor(
                     WordSuggestionCandidate(
                         text = text,
                         confidence = USER_DICTIONARY_RANK_FREQ / 255.0,
-                        isEligibleForAutoCommit = allowAutoCommit && i == 0,
+                        isEligibleForAutoCommit = allowPersonal && i == 0,
                         sourceProvider = this,
                         isLearned = true,
                     ),
@@ -2128,18 +2321,34 @@ class LatinLanguageProvider internal constructor(
             offers.forEach { correction ->
                 val text = cased(correction)
                 val freq = index.freq[index.fold(correction)] ?: 0
-                out.putIfAbsent(
-                    text.lowercase(),
-                    WordSuggestionCandidate(
-                        text = text,
-                        confidence = freq / 255.0,
-                        // Only when nothing of the user's own already took the auto-commit slot: two bold
-                        // candidates would be a lie about which one space is going to take.
-                        isEligibleForAutoCommit = allowAutoCommit && correction == lead &&
-                            personalFixes.isEmpty() && freq >= AUTOCORRECT_MIN_FREQ,
-                        sourceProvider = this,
-                    ),
+                // Only when nothing of the user's own already took the auto-commit slot: two bold
+                // candidates would be a lie about which one space is going to take.
+                val eligible = allowLead && correction == lead &&
+                    personalFixes.isEmpty() && freq >= AUTOCORRECT_MIN_FREQ
+                val candidate = WordSuggestionCandidate(
+                    text = text,
+                    confidence = freq / 255.0,
+                    isEligibleForAutoCommit = eligible,
+                    sourceProvider = this,
                 )
+                // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
+                // a completion; it stays where it is, as the word Space takes.
+                if (phase3 && eligible) {
+                    out[text.lowercase()] = candidate
+                } else {
+                    out.putIfAbsent(text.lowercase(), candidate)
+                }
+            }
+            // v3 (phase 3): and the typed word goes in front whenever Space will replace it. Now that a word the
+            // typed letters begin can be taken, the walk above has often filled the strip already, and refusing
+            // the change has to stay one tap away (issue #150).
+            if (phase3 && replacesTyped) {
+                out.remove(word.lowercase())?.let { typed ->
+                    val rest = LinkedHashMap(out)
+                    out.clear()
+                    out[word.lowercase()] = typed
+                    out.putAll(rest)
+                }
             }
         }
 

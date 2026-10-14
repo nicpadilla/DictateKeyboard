@@ -92,4 +92,36 @@ object AutoCommitGate {
         if (tapCount <= 0) return false
         return totalCost <= budgetPerTap(strength) * tapCount
     }
+
+    /** Which rule put an English correction forward for the silent swap (keyboards project, phase 3). */
+    enum class Path {
+        /** The taps' own reading, within the per-tap budget. */
+        TOUCH,
+        /** One typing slip from the typed word, the commonest such word in context. */
+        SPELLING,
+        /**
+         * The taps' reading of a dropped or doubled letter, or the string's where there are no taps, when
+         * nothing in the dictionary starts with the typed word: the rule before phase 3.
+         */
+        CLASSIC,
+        /** The word the typed letters begin, cut short at Space. */
+        COMPLETION,
+    }
+
+    /**
+     * What the corrector put forward for [word]: [lead], the rule that chose it, its [score] on
+     * [TouchScoring]'s scale, the best other reading's [rival] score, and [confidence], the margin in the same
+     * nats by which it leads every other reading of the word, keeping the word as typed included. [hasContext]
+     * says whether there were words before it to weigh, which decides the threshold
+     * ([CorrectionReaders.Tuning.threshold]).
+     */
+    class Decision(
+        val word: String,
+        val lead: String,
+        val path: Path,
+        val score: Double,
+        val rival: Double,
+        val confidence: Double,
+        val hasContext: Boolean,
+    )
 }

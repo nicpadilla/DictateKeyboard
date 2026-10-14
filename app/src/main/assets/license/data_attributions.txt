@@ -39,6 +39,14 @@ brands) are added from it; and the same corpus decides which words keep a capita
 ----------------------------------------------------------------------------------------
 Files: ime/dict/<lang>_bigrams.txt   (bundled English; other languages downloaded on demand)
        ime/dict/<lang>_trigrams.txt  (downloaded on demand, all languages)
+       ime/dict/en_capitals.txt      (bundled: for words written with a capital in some meanings
+                                      only, such as may and May, how often each word before is
+                                      followed by the capital and by the lowercase form; the words
+                                      are those the en_US dictionary from wooorm/dictionaries, from
+                                      SCOWL, MIT and BSD licensed, lists both ways, used at build
+                                      time only)
+       ime/dict/en_history_totals.txt (bundled: how often each word or word pair the English tables
+                                      condition on is followed by any word in the same corpus)
 
 Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
   - © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI

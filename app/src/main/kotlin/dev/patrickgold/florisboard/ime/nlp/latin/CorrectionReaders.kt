@@ -54,9 +54,11 @@ internal object CorrectionReaders {
      * Corrections decoded from tap positions, plus how well the taps actually support the best one.
      *
      * [topCost] is the winning candidate's excess tap distance, or null when it came from edit distance and
-     * there is therefore no positional evidence either way (a dropped or doubled letter).
+     * there is therefore no positional evidence either way (a dropped or doubled letter). [scores] holds
+     * every candidate the reading weighed, not only the [words] it offers, on [TouchScoring]'s scale: what
+     * the silent swap's confidence is measured against (keyboards project, phase 3).
      */
-    class TouchReading(val words: List<String>, val topCost: Float?)
+    class TouchReading(val words: List<String>, val topCost: Float?, val scores: Map<String, Double> = emptyMap())
 
     /**
      * Corrections decoded from where the fingers landed, as folded dictionary keys — or null when the beam
@@ -65,7 +67,7 @@ internal object CorrectionReaders {
      * The beam contributes same-length candidates; a dropped or doubled letter changes the length and
      * cannot come out of it, so those still come from [EditDistance.edits1] and are scored with a flat
      * penalty. Both are then ranked on one scale: linear log-frequency prior, minus the excess tap
-     * distance, plus the bigram context bonus.
+     * distance, plus the context bonus.
      */
     fun byTouch(
         points: FloatArray,
@@ -104,7 +106,31 @@ internal object CorrectionReaders {
         }
         if (scored.isEmpty()) return null
         val ranked = scored.entries.sortedByDescending { it.value }.take(maxCount)
-        return TouchReading(words = ranked.map { it.key }, topCost = costs[ranked.first().key])
+        return TouchReading(words = ranked.map { it.key }, topCost = costs[ranked.first().key], scores = scored)
+    }
+
+    /**
+     * The words [folded] is the beginning of, one to [maxExtra] letters longer, with their frequencies, as
+     * folded keys in index order (keyboards project, phase 3): what a word cut short at Space was on its way
+     * to. Unlike [completionsByString] and [completionsByTouch], the typed letters are taken as they stand.
+     *
+     * Letters only: a word that goes on with an apostrophe is a contraction still being written out. An
+     * apostrophe ends the composing word, so `didn` would be completed to `didn't` the moment its apostrophe
+     * is typed, and the `'t` the typist goes on to type would follow it a second time.
+     */
+    fun cutShort(folded: String, prefixIndex: TouchBeamDecoder.PrefixIndex, maxExtra: Int): List<Pair<String, Int>> {
+        val words = prefixIndex.words
+        val freqs = prefixIndex.freqs
+        if (freqs.size != words.size || folded.isEmpty()) return emptyList()
+        val range = prefixIndex.rangeOf(folded)
+        if (range < 0) return emptyList()
+        val out = ArrayList<Pair<String, Int>>()
+        for (i in (range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()) {
+            val word = words[i]
+            if (word.length - folded.length !in 1..maxExtra) continue
+            if (word.substring(folded.length).all { it.isLetter() }) out.add(word to freqs[i])
+        }
+        return out
     }
 
     /** How many of a prefix reading's most frequent words are considered as completions of it. */
@@ -433,10 +459,266 @@ internal object CorrectionReaders {
         return out.toList()
     }
 
+    // --- The decision (keyboards project, phase 3; English only) -------------------------------------
+
+    /** How many letters a word cut short at Space may be missing. */
+    const val CUT_SHORT_MAX = 2
+
+    /**
+     * Squared distance in key-width units ([KeyProximityInfo.normSqDistance]) within which two keys count as
+     * neighbours. Measured on a phone-sized layout: beside each other 1.3; the two keys above a bottom-row key
+     * 2.8 and 4.1; two apart in a row 5.1 and further diagonals 5.8 and more.
+     */
+    private const val NEAR_KEY_SQ = 4.3f
+    private const val VOWELS = "aeiou"
+
+    /**
+     * The numbers the English decision was tuned with on the development replay, together so the replay can move
+     * them one at a time; the defaults are what ships. Every cost and score is in [TouchScoring]'s nats.
+     */
+    data class Tuning(
+        /**
+         * One typing slip the beam cannot see: a transposition, a dropped or neighbouring extra letter, a near
+         * key, another vowel.
+         */
+        val slipCost: Double = 2.5,
+        /** A key pressed twice, the commonest slip of all. */
+        val doubledLetterCost: Double = 1.5,
+        /**
+         * Any other one-edit reading, a far key or a letter added where no neighbour explains it: the touch
+         * reading's own flat cost for a length change.
+         */
+        val otherEditCost: Double = -TOUCH_LENGTH_PENALTY,
+        /** Each letter a word cut short at Space was missing. */
+        val cutShortCost: Double = 1.5,
+        /**
+         * Keeping the typed word, as an unknown word typed on purpose, scores [keepScore] less [keepPerLetter] a
+         * letter, plus what the words before say about it. The longer a string, the less likely it is a word
+         * nobody listed rather than a slip of one somebody did: `eft` and `jape` are words, `comapany` is not.
+         */
+        val keepScore: Double = 2.4,
+        val keepPerLetter: Double = 0.6,
+        /**
+         * The context bonus for a word the words before make p likely, [contextWeight] · ln(1 + p /
+         * [contextReference]): nothing for a word never seen there, ln 2 · weight at the reference, and a nat
+         * more for each e-fold beyond it.
+         */
+        val contextWeight: Double = 1.0,
+        val contextReference: Double = 3e-5,
+        /** A triple seen fewer times than this falls back to the pair. */
+        val tripleMinCount: Int = 10,
+        /**
+         * How far a correction must lead before Space takes it unasked, at the default strength. Below it the fix
+         * stays in the strip. Chosen where the changes a threshold adds at the margin are 80 % right: undoing a
+         * wrong change costs about 5.5 s, so research puts the break-even between 75 and 85 %. Fitted to the
+         * development replay's changes with the gate open, with and without words before, that point is 0.71;
+         * `DevSetReplayTest` prints the curves.
+         */
+        val minConfidence: Double = 0.75,
+        /**
+         * Added to [minConfidence] when there are no words before. Measured, and none: lowering it for those
+         * words adds changes at the margin that are right only two times in three, on the replay with no words
+         * before and on [AutocorrectEvalTest]'s single words alike.
+         */
+        val noContextOffset: Double = 0.0,
+        /**
+         * How much stricter CAUTIOUS is, and how much looser AGGRESSIVE, on the same curve: where the changes at
+         * the margin are 8/9 and 2/3 right, the break-even for someone who minds an unwanted change twice as much,
+         * or half as much, as the default assumes. Fitted, 1.02 and 0.41.
+         */
+        val cautiousOffset: Double = 0.25,
+        val aggressiveOffset: Double = -0.25,
+        /**
+         * Capitals that depend on meaning ([LatinLanguageProvider.capitalByContext]): how often, and how many
+         * times more often than the lowercase form, the word before must be followed by the capital. Chosen on
+         * the corpus's held-out tenth with a table counted from the rest: at 3 and 3 the rule was right 92.7 %
+         * of the times it wrote a capital, at 10 and 10 98.0 %, and "the apple" (50 against 247 for "the Apple")
+         * stays as typed.
+         */
+        val capitalMinCount: Int = 10,
+        val capitalRatio: Double = 10.0,
+    ) {
+        fun context(p: Double): Double = if (p <= 0.0) 0.0 else contextWeight * ln(1.0 + p / contextReference)
+
+        /**
+         * The confidence [strength] asks for. Strength moves only this: the readings and the rule that puts one
+         * forward stay the same at every level, so what a stricter level takes is always part of what a looser
+         * one takes.
+         */
+        fun threshold(strength: AutoCorrectStrength, hasContext: Boolean): Double =
+            minConfidence + (if (hasContext) 0.0 else noContextOffset) + when (strength) {
+                AutoCorrectStrength.CAUTIOUS -> cautiousOffset
+                AutoCorrectStrength.BALANCED -> 0.0
+                AutoCorrectStrength.AGGRESSIVE -> aggressiveOffset
+            }
+    }
+
+    /**
+     * What the corrector puts forward for the unknown English word [word] ([folded]), as a folded key, with the
+     * rule that chose it and its confidence — or null when no rule puts one forward (keyboards project, phase 3).
+     *
+     * Every reading of the word is weighed on [TouchScoring]'s scale, its prior plus [contextScore]:
+     *  - the taps' own reading, at the tap cost [touch] scored it with, a dropped or doubled letter at its
+     *    flat length penalty;
+     *  - each word one typing slip away ([isTypingSlip]) at [Tuning.slipCost], or [Tuning.doubledLetterCost] for
+     *    a key pressed twice. v2 compared these by frequency alone, and only the three the string reader ranked
+     *    first, so a rare transposition it ranked first (`dirge` for `drige`) hid the fix behind it;
+     *  - any other word one edit away at [Tuning.otherEditCost];
+     *  - each word the typed letters begin, one or two letters longer, at [Tuning.cutShortCost] a letter.
+     *
+     * A word reachable more than one way keeps its best score. The best-scoring reading leads, and it is put
+     * forward only when a rule ([AutoCommitGate.Path]) vouches for that kind of reading:
+     *  - [TOUCH][AutoCommitGate.Path.TOUCH]: it is the taps' own reading, within the per-tap budget. When the
+     *    taps support their own reading and another one leads, nothing is put forward;
+     *  - [SPELLING][AutoCommitGate.Path.SPELLING]: it is a typing slip, the taps do not support their own
+     *    reading, and the word may be spelled over ([mayUseSpelling]: not a name in mid-sentence or a
+     *    mixed-case token);
+     *  - [COMPLETION][AutoCommitGate.Path.COMPLETION]: it is what the typed letters begin, it leads every other
+     *    such word as long or shorter by frequency plus context ([leadsShorterCompletions]), and the word may
+     *    be completed ([mayComplete], the same guard from three letters);
+     *  - [CLASSIC][AutoCommitGate.Path.CLASSIC]: it is the taps' reading of a dropped or doubled letter, or the
+     *    string's where there are no taps, and nothing in the dictionary starts with the typed word: the rule
+     *    before phase 3.
+     *
+     * The per-tap budget is the default strength's at every strength, because the threshold is what the
+     * strength moves ([Tuning.threshold]). The confidence is how far the lead's score is ahead of the best
+     * other reading, keeping the typed word as it stands included. [hasContext] records whether there were
+     * words before to weigh, which the threshold depends on.
+     */
+    fun decide(
+        word: String,
+        folded: String,
+        freq: Map<String, Int>,
+        alphabet: Set<Char>,
+        prefixIndex: TouchBeamDecoder.PrefixIndex?,
+        touch: TouchReading?,
+        stringTop: String?,
+        distance1Empty: Boolean,
+        hadCandidatesBefore: Boolean,
+        mayUseSpelling: Boolean,
+        mayComplete: Boolean,
+        sqDistance: (Char, Char) -> Float?,
+        contextScore: (cand: String) -> Double,
+        hasContext: Boolean,
+        tuning: Tuning = Tuning(),
+    ): AutoCommitGate.Decision? {
+        val scores = HashMap<String, Double>()
+        fun offer(cand: String, score: Double) {
+            if (score > (scores[cand] ?: Double.NEGATIVE_INFINITY)) scores[cand] = score
+        }
+        touch?.scores?.forEach { (cand, score) -> offer(cand, score) }
+        val slips = HashSet<String>()
+        for (edit in EditDistance.edits1(folded, alphabet)) {
+            if (edit == folded) continue
+            val f = freq[edit] ?: continue
+            val slip = isTypingSlip(folded, edit, sqDistance)
+            if (slip) slips.add(edit)
+            val cost = when {
+                !slip -> tuning.otherEditCost
+                isDoubledLetter(folded, edit) -> tuning.doubledLetterCost
+                else -> tuning.slipCost
+            }
+            offer(edit, TouchScoring.lmPrior(f) + contextScore(edit) - cost)
+        }
+        val cutShort = prefixIndex?.let { cutShort(folded, it, CUT_SHORT_MAX) }.orEmpty()
+        for ((cand, f) in cutShort) {
+            val missing = cand.length - folded.length
+            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) - tuning.cutShortCost * missing)
+        }
+        val lead = scores.maxByOrNull { it.value } ?: return null
+        // A name or brand the tables know after these very words is less likely to be a slip of something else.
+        val keep = tuning.keepScore - tuning.keepPerLetter * word.length + contextScore(folded)
+        var rival = Double.NEGATIVE_INFINITY
+        for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
+        val confidence = lead.value - maxOf(rival, keep)
+
+        val touchTop = touch?.words?.firstOrNull()
+        val touchSupported = touch?.topCost
+            ?.let { AutoCommitGate.allows(it, word.length, AutoCorrectStrength.BALANCED) } == true
+        val path = when {
+            touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
+            mayUseSpelling && !distance1Empty && lead.key in slips -> AutoCommitGate.Path.SPELLING
+            mayComplete && cutShort.any { it.first == lead.key } &&
+                leadsShorterCompletions(lead.key, cutShort, contextScore) -> AutoCommitGate.Path.COMPLETION
+            touch != null && touch.topCost == null && lead.key == touchTop && !hadCandidatesBefore ->
+                AutoCommitGate.Path.CLASSIC
+            touch == null && lead.key == stringTop && !hadCandidatesBefore && !distance1Empty ->
+                AutoCommitGate.Path.CLASSIC
+            else -> null
+        } ?: return null
+        return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
+    }
+
+    /**
+     * Whether [cand] leads every other word of [cutShort] as long or shorter, by frequency plus context: a base
+     * form beats its endings unless the context asks for one ("try to explai" is `explain`, not `explains`).
+     */
+    fun leadsShorterCompletions(
+        cand: String,
+        cutShort: List<Pair<String, Int>>,
+        contextScore: (String) -> Double,
+    ): Boolean {
+        val own = cutShort.firstOrNull { it.first == cand } ?: return false
+        val score = TouchScoring.lmPrior(own.second) + contextScore(cand)
+        return cutShort.none { (other, f) ->
+            other != cand && other.length <= cand.length && TouchScoring.lmPrior(f) + contextScore(other) >= score
+        }
+    }
+
+    /**
+     * True when [cand] is one of the edits a typist makes from [typed]: a missing letter, an extra letter beside
+     * its neighbour, a doubled letter, two neighbours swapped, or one letter replaced by a near key or by another
+     * vowel (v2). [sqDistance] measures two keys as [KeyProximityInfo.normSqDistance] does.
+     */
+    fun isTypingSlip(typed: String, cand: String, sqDistance: (Char, Char) -> Float?): Boolean =
+        when (typed.length - cand.length) {
+            1 -> isExtraLetterSlip(typed, cand, sqDistance)
+            -1 -> true
+            0 -> {
+                val diffs = typed.indices.filter { typed[it] != cand[it] }
+                when (diffs.size) {
+                    1 -> {
+                        val a = typed[diffs[0]]
+                        val b = cand[diffs[0]]
+                        (a in VOWELS && b in VOWELS) || (sqDistance(a, b) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
+                    }
+                    2 -> diffs[1] == diffs[0] + 1 &&
+                        typed[diffs[0]] == cand[diffs[1]] && typed[diffs[1]] == cand[diffs[0]]
+                    else -> false
+                }
+            }
+            else -> false
+        }
+
+    /** True when [typed] is [cand] with one extra letter that doubles or sits beside a neighbouring letter. */
+    private fun isExtraLetterSlip(typed: String, cand: String, sqDistance: (Char, Char) -> Float?): Boolean =
+        typed.indices.any { i ->
+            typed.removeRange(i, i + 1) == cand &&
+                listOfNotNull(typed.getOrNull(i - 1), typed.getOrNull(i + 1)).any { n ->
+                    n == typed[i] || (sqDistance(n, typed[i]) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
+                }
+        }
+
+    /** True when [typed] is [cand] with one of its letters typed twice. */
+    fun isDoubledLetter(typed: String, cand: String): Boolean =
+        typed.length == cand.length + 1 && typed.indices.any { i ->
+            (typed.getOrNull(i - 1) == typed[i] || typed.getOrNull(i + 1) == typed[i]) &&
+                typed.removeRange(i, i + 1) == cand
+        }
+
+    /**
+     * The share of the context score the string reader's [channelScore] takes, for English (keyboards project,
+     * phase 3). Its prior, ln(freq + 1), spans ln(256 / 129) ≈ 0.69 nats over the whole dictionary, against
+     * [TouchScoring.LM_SPAN]'s 4: read at full weight, the context would outweigh any difference in frequency.
+     * At this ratio it means the same share of the prior in both readers. The caller scales what it passes, so
+     * every other language reads exactly the context it read before.
+     */
+    val STRING_CONTEXT_SCALE = ln(256.0 / 129.0) / TouchScoring.LM_SPAN
+
     /**
      * Noisy-channel score for ranking a correction candidate: log unigram prior + log likelihood that
-     * [typed] is a mis-tap of [cand] given the keyboard geometry (Tier 1) + a context bonus for how often
-     * [cand] follows the previous word (Tier 2 bigram). Higher is better.
+     * [typed] is a mis-tap of [cand] given the keyboard geometry (Tier 1) + the context bonus [contextScore]
+     * gives [cand] (Tier 2). Higher is better.
      */
     private fun channelScore(
         typed: String,

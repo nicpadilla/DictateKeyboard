@@ -30,10 +30,14 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
+import java.math.BigDecimal
+import java.math.MathContext
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -53,11 +57,16 @@ import kotlin.test.assertTrue
  *
  * All from the keyboards project, so it skips without them, like [ContextCompletionEvalTest]:
  *
- *  - `replay.cases`: the cases, `benchmark/corpus/dev2-en-US.jsonl`;
+ *  - `replay.cases`: the cases, `benchmark/corpus/dev2-en-US.jsonl`; or a text file of correct sentences,
+ *    `benchmark/corpus/clean-text-en-US.txt`, to count what Space changes in it ([typeCorrectTextWordByWord]);
  *  - `replay.keymap`: the key map the run used, `benchmark/calibration/dictate_v2-keymap.json`;
  *  - `replay.compare`, optional: a results file to compare with — a run's `results.jsonl`, or the
- *    `results.jsonl` an earlier replay wrote, to see which cases a change moved;
- *  - `replay.out`, optional: a folder for this replay's `results.jsonl` and `report.md`.
+ *    `results.jsonl` an earlier replay wrote, to see which cases a change moved. A `nocontext/results.jsonl`
+ *    beside it is the reference for the cases typed with no words before;
+ *  - `replay.out`, optional: a folder for this replay's `results.jsonl` and `report.md`, and `open-gate.jsonl`,
+ *    the same cases with the corrector's confidence gate open (keyboards project, phase 3), and the same two
+ *    files for the cases typed with no words before in `nocontext/`. Each result names the corrector's
+ *    decision: its lead, the rule that chose it and its confidence.
  *
  * Run it with Gradle's `--rerun`: the task cannot see that a case or result file changed under the same name.
  *
@@ -65,34 +74,75 @@ import kotlin.test.assertTrue
  * whose text before Space was not the one planned (`timing_valid` or `input_matches` false) does not show what
  * the decision does, so it is listed apart and counted only in the agreement over all compared trials.
  *
+ * Besides the cases as written, the report shows (keyboards project, phase 3):
+ *
+ *  - the cases again with no words before, as the runner's `--context none` types them
+ *    (`benchmark/runner/conditions.py`): each after the lead-in [NO_CONTEXT_LEAD_IN], leaving out the kinds
+ *    of case whose right answer is the words before;
+ *  - the share of the corrector's changes that are right against the confidence they had, which is how the
+ *    thresholds were set, with and without words before;
+ *  - each strength, and whether what a stricter one changes is part of what a looser one does;
+ *  - each of the decision's tuned numbers moved by a quarter and a half either way, the rest as shipped.
+ *
  * Outcomes are classified exactly as `benchmark/runner/score.py` does. No threshold is asserted on them:
  * later phases change the decision on purpose, and this stand is there to show what moved.
  */
 class DevSetReplayTest {
 
-    private class Case(json: JsonObject) {
-        val id = json.str("id")!!
-        val prefix = json.str("prefix")!!
-        val typed = json.str("typed")!!
-        val boundary = json.str("boundary")!!
-        val intent = json.str("intent")!!
-        val category = json.str("category")!!
-        val acceptable = json.getValue("acceptable").jsonArray.map { it.jsonPrimitive.content }
-
+    private class Case(
+        val id: String,
+        val prefix: String,
+        val typed: String,
+        val boundary: String,
+        val intent: String,
+        val category: String,
+        val acceptable: List<String>,
+    ) {
         val shown get() = "$prefix[$typed]$boundary".replace("\n", "\\n")
+
+        /** The same case typed after [lead] instead of its own prefix, as the runner's `--context none` does. */
+        fun after(lead: String) = Case(id, lead, typed, boundary, intent, category, acceptable)
+
+        companion object {
+            fun of(json: JsonObject) = Case(
+                id = json.str("id")!!,
+                prefix = json.str("prefix")!!,
+                typed = json.str("typed")!!,
+                boundary = json.str("boundary")!!,
+                intent = json.str("intent")!!,
+                category = json.str("category")!!,
+                acceptable = json.getValue("acceptable").jsonArray.map { it.jsonPrimitive.content },
+            )
+        }
     }
 
     /** One trial of the run compared with: the field 500 ms and 2 s after Space, and why it may not count. */
     private class Trial(val text500: String?, val text2000: String?, val unreliable: String?)
 
-    /** One pass over the cases, with the time it took. */
-    private class Pass(val results: Map<String, DevSetReplay.Result>, val millis: Map<String, Double>, val setupNanos: Long)
+    /** One pass over the cases, with the time each took. */
+    private class Pass(val results: Map<String, DevSetReplay.Result>, val millis: Map<String, Double>)
+
+    /** One of the decision's tuned numbers: its name in [CorrectionReaders.Tuning], and how to scale it. */
+    private class Tuned(
+        val name: String,
+        val valueOf: (CorrectionReaders.Tuning) -> Number,
+        val scaled: (CorrectionReaders.Tuning, Double) -> CorrectionReaders.Tuning,
+    )
+
+    /** The replay with one tuned number moved: [factor] times its shipped value. */
+    private class Moved(
+        val tuned: Tuned,
+        val factor: Double,
+        val tuning: CorrectionReaders.Tuning,
+        val main: Pass,
+        val none: Pass,
+    )
 
     @Test
     fun replayTheDevelopmentCases() {
         val casesFile = System.getProperty("replay.cases")?.let(::File)
         val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
-        if (casesFile?.isFile != true || keyMapFile?.isFile != true) {
+        if (casesFile?.isFile != true || casesFile.extension == "txt" || keyMapFile?.isFile != true) {
             println("\n=== keyboards phase 3a · development-set replay ===")
             println("skipped: give -Dreplay.cases=<cases .jsonl> and -Dreplay.keymap=<key map .json>")
             return
@@ -100,58 +150,114 @@ class DevSetReplayTest {
         val compareFile = System.getProperty("replay.compare")?.let(::File)?.takeIf { it.isFile }
         val outDir = System.getProperty("replay.out")?.let(::File)
 
-        val read = casesFile.readLines().filter { it.isNotBlank() }.map { Case(Json.parseToJsonElement(it).jsonObject) }
+        val read = casesFile.readLines().filter { it.isNotBlank() }
+            .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
         // The replay types one word and presses Space. A case ended by another key, or one whose typed text is
         // several words, would be scored as something it is not, so it is left out and counted.
         val otherKey = read.filter { it.boundary != " " }
         val severalWords = read.filter { it.boundary == " " && ' ' in it.typed }
         val cases = read - (otherKey + severalWords).toSet()
+        // The same words with no words before them to weigh (keyboards project, phase 3), as the runner's
+        // `--context none` types them.
+        val noneCases = cases.filter { it.category !in NEEDS_CONTEXT }.map { it.after(NO_CONTEXT_LEAD_IN) }
         val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
         val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        fun strength(level: AutoCorrectStrength) = runBlocking { prefs.correction.autoCorrectStrength.set(level) }
 
         var keyWidthPx = 0f
         var rowPitchPx = 0f
         var worstMisfitPx = 0f
         var contextReads = 0
-        fun pass(distanceScale: Double): Pass {
-            val start = System.nanoTime()
-            var setupNanos = 0L
+        var setupNanos = 0L
+        fun pass(replay: DevSetReplay, of: List<Case>): Pass {
             val results = LinkedHashMap<String, DevSetReplay.Result>()
             val millis = LinkedHashMap<String, Double>()
-            DevSetReplay(keyMap, prefs, distanceScale).use { replay ->
-                // The word list and tables load on the first suggestion; timed apart from the cases.
-                replay.type("we read ", "tge")
-                setupNanos = System.nanoTime() - start
-                for (case in cases) {
-                    val caseStart = System.nanoTime()
-                    results[case.id] = replay.type(case.prefix, case.typed)
-                    millis[case.id] = (System.nanoTime() - caseStart) / 1e6
-                }
-                if (distanceScale == 1.0) {
-                    keyWidthPx = replay.keyWidthPx
-                    rowPitchPx = replay.rowPitchPx
-                    worstMisfitPx = replay.worstMisfitPx
-                }
-                contextReads += replay.host.contextReads
+            for (case in of) {
+                val caseStart = System.nanoTime()
+                results[case.id] = replay.type(case.prefix, case.typed)
+                millis[case.id] = (System.nanoTime() - caseStart) / 1e6
             }
-            return Pass(results, millis, setupNanos)
+            return Pass(results, millis)
         }
-        val main = pass(1.0)
+
+        val shipped = CorrectionReaders.Tuning()
+        val levels = listOf(AutoCorrectStrength.CAUTIOUS, AutoCorrectStrength.BALANCED, AutoCorrectStrength.AGGRESSIVE)
+        lateinit var main: Pass
+        lateinit var none: Pass
+        lateinit var again: Pass
+        lateinit var open: Pass
+        lateinit var openNone: Pass
+        val byStrength = LinkedHashMap<AutoCorrectStrength, Pair<Pass, Pass>>()
+        val moved = ArrayList<Moved>()
+        val strengthWas = prefs.correction.autoCorrectStrength.get()
+        DevSetReplay(keyMap, prefs).use { replay ->
+            // The word list and tables load on the first suggestion; timed apart from the cases.
+            val start = System.nanoTime()
+            replay.type("we read ", "tge")
+            setupNanos = System.nanoTime() - start
+            main = pass(replay, cases)
+            none = pass(replay, noneCases)
+            // The passes below share the provider, so the first is repeated last to show that none of them
+            // left anything behind that changes a decision.
+            //
+            // With the confidence gate open (phase 3): every change the corrector would make, with how far its
+            // lead was ahead, for the precision curves the thresholds are chosen from.
+            replay.provider.tuning = shipped.copy(minConfidence = Double.NEGATIVE_INFINITY)
+            open = pass(replay, cases)
+            openNone = pass(replay, noneCases)
+            replay.provider.tuning = shipped
+            // At each strength: the readings and the rule are the same, only the threshold moves.
+            try {
+                for (level in levels) {
+                    strength(level)
+                    byStrength[level] = if (level == strengthWas) {
+                        main to none
+                    } else {
+                        pass(replay, cases) to pass(replay, noneCases)
+                    }
+                }
+            } finally {
+                strength(strengthWas)
+            }
+            // Each tuned number moved on its own, the rest as shipped: how much each result hangs on it.
+            try {
+                for (tuned in TUNED.filter { it.valueOf(shipped).toDouble() != 0.0 }) {
+                    for (factor in SENSITIVITY_FACTORS) {
+                        val tuning = tuned.scaled(shipped, factor)
+                        replay.provider.tuning = tuning
+                        moved.add(Moved(tuned, factor, tuning, pass(replay, cases), pass(replay, noneCases)))
+                    }
+                }
+            } finally {
+                replay.provider.tuning = shipped
+            }
+            again = pass(replay, cases)
+            keyWidthPx = replay.keyWidthPx
+            rowPitchPx = replay.rowPitchPx
+            worstMisfitPx = replay.worstMisfitPx
+            contextReads += replay.host.contextReads
+        }
         val results = main.results
         // The same cases with every squared key distance 2 % shorter and 2 % longer: a text that moves rests on
         // a decision close enough to a threshold that the replay's geometry, or the emulator's, could tip it.
-        val shorter = pass(NEAR_THRESHOLD_SCALES.first()).results
-        val longer = pass(NEAR_THRESHOLD_SCALES.last()).results
+        fun scaled(scale: Double) = DevSetReplay(keyMap, prefs, scale).use { replay ->
+            pass(replay, cases).results.also { contextReads += replay.host.contextReads }
+        }
+        val shorter = scaled(NEAR_THRESHOLD_SCALES.first())
+        val longer = scaled(NEAR_THRESHOLD_SCALES.last())
         val nearThreshold = cases.filter { case ->
             val text = results.getValue(case.id).text
             shorter.getValue(case.id).text != text || longer.getValue(case.id).text != text
         }
         val earlier = cases.filter { results.getValue(it.id).earlier.isNotEmpty() }
+        val unrepeated = cases.filter { again.results.getValue(it.id).text != results.getValue(it.id).text }
 
         val outcomes = cases.associate { it.id to classify(it, results.getValue(it.id).text) }
+        val noneOutcomes = noneCases.associate { it.id to classify(it, none.results.getValue(it.id).text) }
         val reference = compareFile?.let(::readTrials)
-        val shared = reference?.let { trials -> cases.filter { it.id in trials } } ?: cases
-        val sharedSet = shared.toSet()
+        val noneFile = compareFile?.parentFile?.let { File(it, "nocontext/results.jsonl") }?.takeIf { it.isFile }
+        val noneReference = noneFile?.let(::readTrials)
+        val sawWordsBefore = noneCases.filter { none.results.getValue(it.id).decision?.hasContext == true }
 
         val report = buildString {
             appendLine("=== keyboards phase 3a · development-set replay ===")
@@ -181,104 +287,19 @@ class DevSetReplayTest {
             appendLine(
                 fmt(
                     "- Time: %d cases in %.1f s, after %.1f s loading the word list and tables; slowest case %.0f ms (%s).",
-                    cases.size, main.millis.values.sum() / 1e3, main.setupNanos / 1e9, slowest?.value ?: 0.0, slowest?.key,
+                    cases.size, main.millis.values.sum() / 1e3, setupNanos / 1e9, slowest?.value ?: 0.0, slowest?.key,
                 ),
             )
             appendLine("- Reads that went around the provider's host: $contextReads.")
+            appendLine(
+                "- The same provider, after every other pass, wrote another text for ${unrepeated.size} cases" +
+                    (if (unrepeated.isEmpty()) "." else ": ${unrepeated.joinToString { it.id }}."),
+            )
             if (compareFile != null) {
                 appendLine("- Reference: `${compareFile.parentFile?.name}/${compareFile.name}`, the field 500 ms after Space.")
             }
             appendLine()
-
-            // Both columns over the cases both sides have, and the replay's own total beside them when the
-            // reference has fewer: a rate over 912 cases set against one over 757 compares nothing.
-            val refOutcomes = reference?.let { trials -> shared.associate { it.id to trials[it.id]?.text500?.let { text -> classify(it, text) } } }
-            val alsoAll = refOutcomes != null && shared.size < cases.size
-            if (refOutcomes != null) {
-                appendLine(
-                    "Both columns count the ${shared.size} cases both sides have" +
-                        (if (alsoAll) "; the last column is the replay on all ${cases.size}." else ".") +
-                        " A failed reference trial stays in its column's count, as `score.py` keeps it.",
-                )
-                appendLine()
-            }
-            val heads = listOfNotNull("Replay", "Reference".takeIf { refOutcomes != null }, "Replay, all cases".takeIf { alsoAll })
-            appendLine("| Outcome | ${heads.joinToString(" | ")} |")
-            appendLine("| --- |" + " ---: |".repeat(heads.size))
-            for ((label, intent, outcome) in listOf(
-                Triple("Typos fixed", "correct", "fixed"),
-                Triple("Missed", "correct", "missed"),
-                Triple("Wrong word", "correct", "wrong_replacement"),
-                Triple("Correct text harmed", "preserve", "harmed"),
-                Triple("Preserved", "preserve", "preserved"),
-            )) {
-                fun group(of: List<Case>) = of.filter { (it.intent == "correct") == (intent == "correct") }
-                val cells = listOfNotNull(
-                    rate(group(shared).count { outcomes[it.id] == outcome }, group(shared).size),
-                    refOutcomes?.let { o -> rate(group(shared).count { o[it.id] == outcome }, group(shared).size) },
-                    if (alsoAll) rate(group(cases).count { outcomes[it.id] == outcome }, group(cases).size) else null,
-                )
-                appendLine("| $label | ${cells.joinToString(" | ")} |")
-            }
-            appendLine()
-
-            appendLine("| Intent | Category | Measure | ${heads.joinToString(" | ")} |")
-            appendLine("| --- | --- | --- |" + " ---: |".repeat(heads.size))
-            val categories = cases.groupBy { it.intent to it.category }
-                .toSortedMap(compareBy<Pair<String, String>> { it.first != "correct" }.thenBy { it.second })
-            for ((key, group) in categories) {
-                val measure = if (key.first == "correct") "fixed" else "harmed"
-                val inShared = group.filter { it in sharedSet }
-                val cells = listOfNotNull(
-                    rate(inShared.count { outcomes[it.id] == measure }, inShared.size),
-                    refOutcomes?.let { o -> rate(inShared.count { o[it.id] == measure }, inShared.size) },
-                    if (alsoAll) rate(group.count { outcomes[it.id] == measure }, group.size) else null,
-                )
-                appendLine("| ${key.first} | ${key.second} | $measure | ${cells.joinToString(" | ")} |")
-            }
-
-            if (reference != null) {
-                val reliable = shared.filter { reference.getValue(it.id).unreliable == null }
-                val setAside = shared - reliable.toSet()
-                fun agreeing(of: List<Case>) = of.count { sameText(results.getValue(it.id).text, reference.getValue(it.id).text500) }
-                val differ = reliable.filter { !sameText(results.getValue(it.id).text, reference.getValue(it.id).text500) }
-                appendLine()
-                appendLine(
-                    fmt(
-                        "Agreement with the reference: %d of %d compared trials (%.1f%%); %d of %d reliable trials (%.1f%%). " +
-                            "%d replayed cases are not in the reference.",
-                        agreeing(shared), shared.size, percent(agreeing(shared), shared.size),
-                        agreeing(reliable), reliable.size, percent(agreeing(reliable), reliable.size),
-                        cases.size - shared.size,
-                    ),
-                )
-                appendLine()
-                appendLine("Differences on reliable trials (${differ.size}):")
-                appendLine()
-                appendLine("| Case | Prefix + [typed] | Replay | Reference | What differs | Replay's decision |")
-                appendLine("| --- | --- | --- | --- | --- | --- |")
-                for (case in differ) {
-                    val ours = results.getValue(case.id)
-                    val theirs = reference.getValue(case.id)
-                    appendLine(
-                        "| ${case.id} | `${case.shown}` | ${cell(ours.text, case)} | ${cell(theirs.text500, case)} | " +
-                            "${difference(case, ours.text, theirs)} | ${decision(ours)} |",
-                    )
-                }
-                appendLine()
-                appendLine("Reference trials set aside as unreliable (${setAside.size}):")
-                appendLine()
-                appendLine("| Case | Why | Prefix + [typed] | Replay | Reference | Same text |")
-                appendLine("| --- | --- | --- | --- | --- | --- |")
-                for (case in setAside) {
-                    val ours = results.getValue(case.id)
-                    val theirs = reference.getValue(case.id)
-                    appendLine(
-                        "| ${case.id} | ${theirs.unreliable} | `${case.shown}` | ${cell(ours.text, case)} | " +
-                            "${cell(theirs.text500, case)} | ${yesNo(sameText(ours.text, theirs.text500))} |",
-                    )
-                }
-            }
+            appendComparison(cases, results, outcomes, reference)
 
             appendLine()
             appendLine(
@@ -295,6 +316,43 @@ class DevSetReplayTest {
                         (reference?.let { " ${cell(it[case.id]?.text500, case)} |" }.orEmpty()),
                 )
             }
+
+            appendLine()
+            appendLine("## With no words before (phase 3)")
+            appendLine()
+            appendLine(
+                "- Cases: ${noneCases.size} of the ${cases.size}, each typed after `$NO_CONTEXT_LEAD_IN` as the " +
+                    "runner's `--context none` types them. Left out: the ${cases.size - noneCases.size} whose right " +
+                    "answer is the words before (${NEEDS_CONTEXT.joinToString()}).",
+            )
+            appendLine(
+                "- Corrector decisions that saw a word before all the same: ${sawWordsBefore.size}" +
+                    (if (sawWordsBefore.isEmpty()) "." else ": ${sawWordsBefore.joinToString { it.id }}."),
+            )
+            if (noneFile != null) {
+                appendLine("- Reference: `${noneFile.parentFile?.parentFile?.name}/nocontext/${noneFile.name}`.")
+            }
+            appendLine()
+            appendComparison(noneCases, none.results, noneOutcomes, noneReference)
+
+            appendLine()
+            appendLine("## The confidence gate (phase 3)")
+            appendLine()
+            fun marks(hasContext: Boolean) = levels.map { it.name to shipped.threshold(it, hasContext) }
+            appendConfidenceCurve(
+                "With words before: the decisions of the cases as written that had a word before to weigh.",
+                cases, open.results, { it.hasContext }, marks(hasContext = true),
+            )
+            appendLine()
+            appendConfidenceCurve(
+                "With no words before: the decisions of the cases typed after `$NO_CONTEXT_LEAD_IN`.",
+                noneCases, openNone.results, { !it.hasContext }, marks(hasContext = false),
+            )
+            appendLine()
+            appendStrengths(cases, noneCases, levels, byStrength, shipped)
+            appendLine()
+            appendSensitivity(cases, noneCases, shipped, main, none, moved)
+
             appendLine()
             appendLine(
                 "Corrections taken at a mark before Space (${earlier.size}), unverified against the device: the replay " +
@@ -317,29 +375,124 @@ class DevSetReplayTest {
         if (outDir != null) {
             outDir.mkdirs()
             File(outDir, "report.md").writeText(report)
-            File(outDir, "results.jsonl").writeText(
-                cases.joinToString("\n", postfix = "\n") { case ->
-                    val result = results.getValue(case.id)
-                    buildJsonObject {
-                        put("case_id", case.id)
-                        put("status", "completed")
-                        putJsonObject("snapshots") { putJsonObject("500") { put("text", result.text) } }
-                        put("outcome", outcomes[case.id])
-                        putJsonObject("replay") {
-                            put("word", result.word)
-                            put("taken", result.taken)
-                            put("capital", result.capital)
-                            putJsonArray("earlier") { result.earlier.forEach { add(JsonPrimitive(it)) } }
-                            put("taps", result.hadTaps)
-                            put("near_threshold", case in nearThreshold)
-                            put("ms", fmt("%.2f", main.millis.getValue(case.id)).toDouble())
+            writeResults(File(outDir, "results.jsonl"), cases, main, outcomes, nearThreshold.toSet())
+            writeOpenGate(File(outDir, "open-gate.jsonl"), cases, open)
+            val noneDir = File(outDir, "nocontext").apply { mkdirs() }
+            writeResults(File(noneDir, "results.jsonl"), noneCases, none, noneOutcomes, nearThreshold = null)
+            writeOpenGate(File(noneDir, "open-gate.jsonl"), noneCases, openNone)
+        }
+
+        assertEquals(cases.size, results.size, "every case must be replayed")
+        assertEquals(
+            0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
+        )
+        assertEquals(emptyList(), unrepeated.map { it.id }, "a pass left something behind in the provider")
+        assertEquals(emptyList(), sawWordsBefore.map { it.id }, "the provider read a word before `$NO_CONTEXT_LEAD_IN`")
+        for ((label, pick) in listOf<Pair<String, (Pair<Pass, Pass>) -> Pass>>(
+            "as written" to { it.first },
+            "with none before" to { it.second },
+        )) {
+            val taken = levels.map { level -> takenBy(pick(byStrength.getValue(level))) }
+            assertTrue(nests(taken), "$label: a stricter strength took a correction a looser one did not")
+        }
+    }
+
+    /**
+     * Correct text typed word by word (keyboards project, phase 3). With `replay.cases` naming a text file of
+     * one sentence a line, every word is typed at the runner's tap points after the sentence up to it, with its
+     * own capitals and marks, and ended with Space; the marks after a word are left out, as Space takes their
+     * place. A word Space changes in any way, its case included, is damage: what autocorrect costs on text that
+     * needed nothing, which the development cases, chosen for their typos, only sample. Writes `damage.md` and
+     * `damage.jsonl` to `replay.out`.
+     */
+    @Test
+    fun typeCorrectTextWordByWord() {
+        val textFile = System.getProperty("replay.cases")?.let(::File)?.takeIf { it.isFile && it.extension == "txt" }
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (textFile == null || keyMapFile?.isFile != true) {
+            println("\n=== keyboards phase 3 · correct text typed word by word ===")
+            println("skipped: give -Dreplay.cases=<text .txt> and -Dreplay.keymap=<key map .json>")
+            return
+        }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+
+        class Word(val sentence: String, val prefix: String, val typed: String)
+        val sentences = textFile.readLines().filter { it.isNotBlank() }
+        val words = sentences.flatMap { sentence ->
+            Regex("\\S+").findAll(sentence).mapNotNull { token ->
+                // Marks before a word stay in the text before it; the marks after it are where Space goes.
+                val lead = token.value.takeWhile { !it.isLetterOrDigit() }
+                val typed = token.value.drop(lead.length).dropLastWhile { !it.isLetterOrDigit() }
+                if (typed.isEmpty()) null else Word(sentence, sentence.substring(0, token.range.first) + lead, typed)
+            }.toList()
+        }
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        var contextReads = 0
+        val start = System.nanoTime()
+        val results = DevSetReplay(keyMap, prefs).use { replay ->
+            words.map { replay.type(it.prefix, it.typed) }.also { contextReads = replay.host.contextReads }
+        }
+        val seconds = (System.nanoTime() - start) / 1e9
+
+        fun written(i: Int) = results[i].text.removePrefix(words[i].prefix).removeSuffix(" ")
+        // A change of case alone is a capital, whichever rule wrote it; anything else is a correction.
+        fun by(i: Int) = (if (written(i).equals(words[i].typed, ignoreCase = true)) "a capital" else "a correction") +
+            (if (results[i].earlier.isNotEmpty()) " at a mark before Space" else " at Space")
+        val damaged = words.indices.filter { results[it].text != words[it].prefix + words[it].typed + " " }
+        val report = buildString {
+            appendLine("=== keyboards phase 3 · correct text typed word by word ===")
+            appendLine()
+            appendLine(
+                fmt(
+                    "- Text: `%s`, %d sentences, %d words typed in %.1f s; tokens without a letter or digit left out.",
+                    textFile.name, sentences.size, words.size, seconds,
+                ),
+            )
+            appendLine(
+                "- Settings: autocorrect ${onOff(prefs.suggestion.autoCorrect.get())}, strength " +
+                    "${prefs.correction.autoCorrectStrength.get()}, auto-capitalisation " +
+                    "${onOff(prefs.correction.autoCapitalization.get())}, nothing learned, no personal words.",
+            )
+            appendLine("- Reads that went around the provider's host: $contextReads.")
+            appendLine(
+                fmt(
+                    "- Damaged: %d words, %.2f per 1,000. %s.",
+                    damaged.size, damaged.size * 1000.0 / words.size,
+                    damaged.groupingBy { by(it) }.eachCount().entries.sortedByDescending { it.value }
+                        .joinToString("; ") { (by, n) ->
+                            fmt("%d by %s (%.2f per 1,000)", n, by, n * 1000.0 / words.size)
                         }
+                        .ifEmpty { "None" },
+                ),
+            )
+            appendLine()
+            appendLine("| Sentence | Typed | Written | By |")
+            appendLine("| --- | --- | --- | --- |")
+            for (i in damaged) {
+                appendLine("| ${words[i].sentence} | `${words[i].typed}` | `${written(i)}` | ${by(i)} |")
+            }
+        }
+        println()
+        println(report)
+        if (outDir != null) {
+            outDir.mkdirs()
+            File(outDir, "damage.md").writeText(report)
+            File(outDir, "damage.jsonl").writeText(
+                words.indices.joinToString("\n", postfix = "\n") { i ->
+                    val r = results[i]
+                    buildJsonObject {
+                        put("prefix", words[i].prefix)
+                        put("typed", words[i].typed)
+                        put("written", written(i))
+                        put("damaged", i in damaged)
+                        put("taken", r.taken)
+                        put("capital", r.capital)
+                        putJsonArray("earlier") { r.earlier.forEach { add(JsonPrimitive(it)) } }
                     }.toString()
                 },
             )
         }
-
-        assertEquals(cases.size, results.size, "every case must be replayed")
         assertEquals(0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data")
     }
 
@@ -365,10 +518,40 @@ class DevSetReplayTest {
 
         // And the count sees a read that goes around the host: with multilingual typing on, the provider asks the
         // app for its subtype list, inside a runCatching that would otherwise hide the failure.
+        // Set back afterwards: the replay, in the same JVM, reads the same settings.
+        val multilingualWas = prefs.suggestion.multilingualTyping.get()
         runBlocking { prefs.suggestion.multilingualTyping.set(true) }
-        assertTrue(prefs.suggestion.multilingualTyping.get(), "the test's own settings take a change")
-        taken("say ", "hello")
-        assertTrue(host.contextReads > 0, "a read around the host went uncounted")
+        try {
+            assertTrue(prefs.suggestion.multilingualTyping.get(), "the test's own settings take a change")
+            taken("say ", "hello")
+            assertTrue(host.contextReads > 0, "a read around the host went uncounted")
+        } finally {
+            runBlocking { prefs.suggestion.multilingualTyping.set(multilingualWas) }
+        }
+    }
+
+    /**
+     * The English corrector weighs the words before only as far back as the sentence goes (keyboards project,
+     * phase 3): a colon ends them, so the no-context replay's lead-in leaves it none, and so does a line break.
+     */
+    @Test
+    fun `the corrector reads no word before the lead-in or a line break`() {
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        val provider = LatinLanguageProvider(ShippedHost(prefs))
+        fun decisionAfter(prefix: String, word: String = "storu"): AutoCommitGate.Decision? {
+            val text = prefix + word
+            val composing = EditorRange(prefix.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            provider.lastDecision = null
+            runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+            return provider.lastDecision
+        }
+        // Read as a word before, `note` is one the tables follow, so the cases below differ only by the walk.
+        assertEquals(true, assertNotNull(decisionAfter("Note ")).hasContext, "after `Note `")
+        assertEquals(true, assertNotNull(decisionAfter("we read ")).hasContext, "after `we read `")
+        assertEquals(false, assertNotNull(decisionAfter(NO_CONTEXT_LEAD_IN)).hasContext, "after `$NO_CONTEXT_LEAD_IN`")
+        assertEquals(false, assertNotNull(decisionAfter("we read\n")).hasContext, "after a line break")
+        assertEquals(false, assertNotNull(decisionAfter("")).hasContext, "in an empty field")
     }
 
     @Test
@@ -393,6 +576,268 @@ class DevSetReplayTest {
         for ((text, word) in expected) assertEquals(word, DevSetReplay.composingWordOf(text), text)
     }
 
+    // ── The comparison with a reference ────────────────────────────────────────────────────────────────
+
+    /**
+     * The outcome and category tables for [cases], and with a [reference] the agreement with it, every case
+     * whose text differs from it, and the reference trials set aside.
+     */
+    private fun StringBuilder.appendComparison(
+        cases: List<Case>,
+        results: Map<String, DevSetReplay.Result>,
+        outcomes: Map<String, String?>,
+        reference: Map<String, Trial>?,
+    ) {
+        val shared = reference?.let { trials -> cases.filter { it.id in trials } } ?: cases
+        val sharedSet = shared.toSet()
+        // Both columns over the cases both sides have, and the replay's own total beside them when the
+        // reference has fewer: a rate over 912 cases set against one over 757 compares nothing.
+        val refOutcomes = reference?.let { trials ->
+            shared.associate { it.id to trials[it.id]?.text500?.let { text -> classify(it, text) } }
+        }
+        val alsoAll = refOutcomes != null && shared.size < cases.size
+        if (refOutcomes != null) {
+            appendLine(
+                "Both columns count the ${shared.size} cases both sides have" +
+                    (if (alsoAll) "; the last column is the replay on all ${cases.size}." else ".") +
+                    " A failed reference trial stays in its column's count, as `score.py` keeps it.",
+            )
+            appendLine()
+        }
+        val heads =
+            listOfNotNull("Replay", "Reference".takeIf { refOutcomes != null }, "Replay, all cases".takeIf { alsoAll })
+        appendLine("| Outcome | ${heads.joinToString(" | ")} |")
+        appendLine("| --- |" + " ---: |".repeat(heads.size))
+        for ((label, intent, outcome) in OUTCOMES) {
+            fun group(of: List<Case>) = of.filter { (it.intent == "correct") == (intent == "correct") }
+            val cells = listOfNotNull(
+                rate(group(shared).count { outcomes[it.id] == outcome }, group(shared).size),
+                refOutcomes?.let { o -> rate(group(shared).count { o[it.id] == outcome }, group(shared).size) },
+                if (alsoAll) rate(group(cases).count { outcomes[it.id] == outcome }, group(cases).size) else null,
+            )
+            appendLine("| $label | ${cells.joinToString(" | ")} |")
+        }
+        appendLine()
+
+        appendLine("| Intent | Category | Measure | ${heads.joinToString(" | ")} |")
+        appendLine("| --- | --- | --- |" + " ---: |".repeat(heads.size))
+        val categories = cases.groupBy { it.intent to it.category }
+            .toSortedMap(compareBy<Pair<String, String>> { it.first != "correct" }.thenBy { it.second })
+        for ((key, group) in categories) {
+            val measure = if (key.first == "correct") "fixed" else "harmed"
+            val inShared = group.filter { it in sharedSet }
+            val cells = listOfNotNull(
+                rate(inShared.count { outcomes[it.id] == measure }, inShared.size),
+                refOutcomes?.let { o -> rate(inShared.count { o[it.id] == measure }, inShared.size) },
+                if (alsoAll) rate(group.count { outcomes[it.id] == measure }, group.size) else null,
+            )
+            appendLine("| ${key.first} | ${key.second} | $measure | ${cells.joinToString(" | ")} |")
+        }
+
+        if (reference == null) return
+        val reliable = shared.filter { reference.getValue(it.id).unreliable == null }
+        val setAside = shared - reliable.toSet()
+        fun agreeing(of: List<Case>) =
+            of.count { sameText(results.getValue(it.id).text, reference.getValue(it.id).text500) }
+        val differ = reliable.filter { !sameText(results.getValue(it.id).text, reference.getValue(it.id).text500) }
+        appendLine()
+        appendLine(
+            fmt(
+                "Agreement with the reference: %d of %d compared trials (%.1f%%); %d of %d reliable trials (%.1f%%). " +
+                    "%d replayed cases are not in the reference.",
+                agreeing(shared), shared.size, percent(agreeing(shared), shared.size),
+                agreeing(reliable), reliable.size, percent(agreeing(reliable), reliable.size),
+                cases.size - shared.size,
+            ),
+        )
+        appendLine()
+        appendLine("Differences on reliable trials (${differ.size}):")
+        appendLine()
+        appendLine("| Case | Prefix + [typed] | Replay | Reference | What differs | Replay's decision |")
+        appendLine("| --- | --- | --- | --- | --- | --- |")
+        for (case in differ) {
+            val ours = results.getValue(case.id)
+            val theirs = reference.getValue(case.id)
+            appendLine(
+                "| ${case.id} | `${case.shown}` | ${cell(ours.text, case)} | ${cell(theirs.text500, case)} | " +
+                    "${difference(case, ours.text, theirs)} | ${decision(ours)} |",
+            )
+        }
+        appendLine()
+        appendLine("Reference trials set aside as unreliable (${setAside.size}):")
+        appendLine()
+        appendLine("| Case | Why | Prefix + [typed] | Replay | Reference | Same text |")
+        appendLine("| --- | --- | --- | --- | --- | --- |")
+        for (case in setAside) {
+            val ours = results.getValue(case.id)
+            val theirs = reference.getValue(case.id)
+            appendLine(
+                "| ${case.id} | ${theirs.unreliable} | `${case.shown}` | ${cell(ours.text, case)} | " +
+                    "${cell(theirs.text500, case)} | ${yesNo(sameText(ours.text, theirs.text500))} |",
+            )
+        }
+    }
+
+    // ── The confidence gate, the strengths and the tuned numbers (keyboards project, phase 3) ─────────────
+
+    /**
+     * The share of the corrector's silent changes that are right against the confidence they had, from a pass
+     * with the gate open ([open]), over the decisions [which] picks: a change is the corrector's when Space took
+     * the lead it put forward. A threshold keeps the changes at or above it, so the band below each row is what
+     * lowering the threshold to that row adds — the changes at the margin, which the thresholds are chosen by.
+     * [marks] are the thresholds that ship, by strength.
+     */
+    private fun StringBuilder.appendConfidenceCurve(
+        title: String,
+        cases: List<Case>,
+        open: Map<String, DevSetReplay.Result>,
+        which: (AutoCommitGate.Decision) -> Boolean,
+        marks: List<Pair<String, Double>>,
+    ) {
+        class Change(val confidence: Double, val right: Boolean)
+        val changes = cases.mapNotNull { case ->
+            val result = open.getValue(case.id)
+            val decision = result.decision?.takeIf(which) ?: return@mapNotNull null
+            if (result.taken?.equals(decision.lead, ignoreCase = true) != true) return@mapNotNull null
+            Change(decision.confidence, classify(case, result.text) == "fixed")
+        }
+        val rightOpen = changes.count { it.right }
+        appendLine(
+            "$title ${changes.size} silent changes with the gate open, $rightOpen right. Thresholds: " +
+                marks.joinToString { (name, t) -> "$name ${fmt("%.2f", t)}" } + ".",
+        )
+        appendLine()
+        appendLine("| Threshold | Changes kept | Right | Precision | Recall | Band up to the next row |")
+        appendLine("| ---: | ---: | ---: | ---: | ---: | ---: |")
+        val step = CURVE_STEP
+        for (t in (CURVE_FROM..CURVE_TO).map { it * step }) {
+            val kept = changes.filter { it.confidence >= t }
+            val band = changes.filter { it.confidence >= t && it.confidence < t + step }
+            val here = marks.filter { (_, m) -> m >= t - 1e-9 && m < t + step - 1e-9 }
+            val marker = here.joinToString("") { (name, m) ->
+                if (kotlin.math.abs(m - t) < 1e-9) " ← $name" else " ← $name at ${fmt("%.2f", m)}"
+            }
+            appendLine(
+                fmt(
+                    "| %.2f%s | %d | %d | %.1f%% | %.1f%% | %d/%d |",
+                    t, marker, kept.size, kept.count { it.right }, percent(kept.count { it.right }, kept.size),
+                    percent(kept.count { it.right }, rightOpen), band.count { it.right }, band.size,
+                ),
+            )
+        }
+        appendLine()
+        appendLine("Recall is the share of the open gate's right changes a threshold keeps.")
+    }
+
+    /**
+     * The outcomes at each strength, as written and with no words before, and whether what each one changes,
+     * fixes and harms is part of what the next looser one does.
+     */
+    private fun StringBuilder.appendStrengths(
+        cases: List<Case>,
+        noneCases: List<Case>,
+        levels: List<AutoCorrectStrength>,
+        byStrength: Map<AutoCorrectStrength, Pair<Pass, Pass>>,
+        shipped: CorrectionReaders.Tuning,
+    ) {
+        appendLine("## The strengths (phase 3)")
+        appendLine()
+        appendLine(
+            "Each strength keeps the readings and the rule that puts one forward, and moves only the confidence " +
+                "the lead needs: with words before / with none.",
+        )
+        for ((label, of, pick) in listOf(
+            Triple("As written (${cases.size} cases)", cases) { p: Pair<Pass, Pass> -> p.first },
+            Triple("With no words before (${noneCases.size} cases)", noneCases) { p: Pair<Pass, Pass> -> p.second },
+        )) {
+            appendLine()
+            appendLine("$label:")
+            appendLine()
+            appendLine("| Strength | Thresholds | Fixed | Missed | Wrong word | Harmed | Preserved | Taken at Space |")
+            appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+            val passes = levels.map { pick(byStrength.getValue(it)) }
+            for ((level, pass) in levels.zip(passes)) {
+                val counts = counts(of, pass)
+                appendLine(
+                    "| $level | " +
+                        "${fmt("%.2f / %.2f", shipped.threshold(level, true), shipped.threshold(level, false))} | " +
+                        listOf("fixed", "missed", "wrong_replacement", "harmed", "preserved").joinToString(" | ") {
+                            "${counts[it] ?: 0}"
+                        } + " | ${takenBy(pass).size} |",
+                )
+            }
+            val fixed = passes.map { pass ->
+                of.filter { classify(it, pass.results.getValue(it.id).text) == "fixed" }.map { it.id }.toSet()
+            }
+            val bad = passes.map { pass ->
+                of.filter { classify(it, pass.results.getValue(it.id).text) in BAD }.map { it.id }.toSet()
+            }
+            appendLine()
+            appendLine("- Taken at Space, the same word: ${nestLine(passes.map(::takenBy))}")
+            appendLine("- Fixed: ${nestLine(fixed)}")
+            appendLine("- Wrong word or harmed: ${nestLine(bad)}")
+        }
+    }
+
+    /**
+     * Each of the decision's tuned numbers moved by [SENSITIVITY_FACTORS] on its own, the rest as shipped, and
+     * what that does to the outcomes as written and with no words before.
+     */
+    private fun StringBuilder.appendSensitivity(
+        cases: List<Case>,
+        noneCases: List<Case>,
+        shipped: CorrectionReaders.Tuning,
+        main: Pass,
+        none: Pass,
+        moved: List<Moved>,
+    ) {
+        appendLine("## How much hangs on each tuned number (phase 3)")
+        appendLine()
+        appendLine(
+            "Each number of `CorrectionReaders.Tuning` scaled on its own, the rest as shipped, at the default " +
+                "strength. Fixed, wrong word and harmed as written (${cases.size} cases), then with no words before " +
+                "(${noneCases.size}); the change from the shipped value in brackets.",
+        )
+        appendLine()
+        appendLine("| Number | × | Value | Fixed | Wrong | Harmed | Fixed, none | Wrong, none | Harmed, none |")
+        appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+        val base = counts(cases, main)
+        val baseNone = counts(noneCases, none)
+        fun cells(now: Map<String, Int>, was: Map<String, Int>) =
+            listOf("fixed", "wrong_replacement", "harmed").joinToString(" | ") {
+                val n = now[it] ?: 0
+                val d = n - (was[it] ?: 0)
+                if (d == 0) "$n" else fmt("%d (%+d)", n, d)
+            }
+        appendLine("| as shipped | 1 | — | ${cells(base, base)} | ${cells(baseNone, baseNone)} |")
+        for (row in moved) {
+            appendLine(
+                "| ${row.tuned.name} | ${row.factor} | ${number(row.tuned.valueOf(row.tuning))} | " +
+                    "${cells(counts(cases, row.main), base)} | ${cells(counts(noneCases, row.none), baseNone)} |",
+            )
+        }
+    }
+
+    private fun counts(of: List<Case>, pass: Pass): Map<String, Int> =
+        of.mapNotNull { classify(it, pass.results.getValue(it.id).text) }.groupingBy { it }.eachCount()
+
+    /** The cases where Space took a correction, each with the word it took. */
+    private fun takenBy(pass: Pass): Set<String> =
+        pass.results.mapNotNull { (id, r) -> r.taken?.let { "$id→$it" } }.toSet()
+
+    private fun nests(sets: List<Set<String>>) =
+        sets.zipWithNext().all { (stricter, looser) -> looser.containsAll(stricter) }
+
+    private fun nestLine(sets: List<Set<String>>): String {
+        val sizes = sets.joinToString(" ⊆ ") { "${it.size}" }
+        if (nests(sets)) return "$sizes, each part of the next."
+        val outside = sets.zipWithNext().flatMap { (stricter, looser) -> stricter - looser }
+        return "$sizes, but not nested: ${outside.joinToString()}."
+    }
+
+    private fun number(x: Number): String =
+        if (x is Int) "$x" else BigDecimal(x.toDouble()).round(MathContext(3)).stripTrailingZeros().toPlainString()
+
     // ── Classification, as benchmark/runner/score.py does it ─────────────────────────────────────────────
 
     private fun classify(case: Case, text: String?): String? {
@@ -416,6 +861,66 @@ class DevSetReplayTest {
     private fun sameText(a: String?, b: String?) = a != null && b != null && nfc(a) == nfc(b)
 
     private fun percent(n: Int, d: Int) = if (d == 0) 0.0 else n * 100.0 / d
+
+    // ── The files a replay writes ───────────────────────────────────────────────────────────────────────
+
+    /** Results in the runner's shape, so a later replay or `score.py` can read them as a reference. */
+    private fun writeResults(
+        file: File,
+        cases: List<Case>,
+        pass: Pass,
+        outcomes: Map<String, String?>,
+        nearThreshold: Set<Case>?,
+    ) = file.writeText(
+        cases.joinToString("\n", postfix = "\n") { case ->
+            val result = pass.results.getValue(case.id)
+            buildJsonObject {
+                put("case_id", case.id)
+                put("status", "completed")
+                putJsonObject("snapshots") { putJsonObject("500") { put("text", result.text) } }
+                put("outcome", outcomes[case.id])
+                putJsonObject("replay") {
+                    put("word", result.word)
+                    put("taken", result.taken)
+                    put("capital", result.capital)
+                    putJsonArray("earlier") { result.earlier.forEach { add(JsonPrimitive(it)) } }
+                    put("taps", result.hadTaps)
+                    nearThreshold?.let { put("near_threshold", case in it) }
+                    put("ms", fmt("%.2f", pass.millis.getValue(case.id)).toDouble())
+                    result.decision?.let { put("decision", decisionJson(it)) }
+                }
+            }.toString()
+        },
+    )
+
+    /** The cases with the confidence gate open: every change the corrector would make (phase 3). */
+    private fun writeOpenGate(file: File, cases: List<Case>, open: Pass) = file.writeText(
+        cases.joinToString("\n", postfix = "\n") { case ->
+            val result = open.results.getValue(case.id)
+            buildJsonObject {
+                put("case_id", case.id)
+                put("text", result.text)
+                put("outcome", classify(case, result.text))
+                put("taken", result.taken)
+                result.decision?.let { put("decision", decisionJson(it)) }
+            }.toString()
+        },
+    )
+
+    /**
+     * A corrector decision for a results file (keyboards project, phase 3). The confidence is "inf" when no other
+     * reading was there to lead, and the rival is left out then.
+     */
+    private fun decisionJson(d: AutoCommitGate.Decision) = buildJsonObject {
+        fun num(x: Double) = if (x.isFinite()) JsonPrimitive(fmt("%.3f", x).toDouble()) else JsonPrimitive("inf")
+        put("lead", d.lead)
+        put("path", d.path.name)
+        put("confidence", num(d.confidence))
+        put("score", num(d.score))
+        if (d.rival.isFinite()) put("rival", num(d.rival))
+        put("letters", d.word.length)
+        put("words_before", d.hasContext)
+    }
 
     private fun rate(n: Int, d: Int) = if (d == 0) "0/0" else fmt("%d/%d (%.0f%%)", n, d, percent(n, d))
 
@@ -473,6 +978,15 @@ class DevSetReplayTest {
         result.capital?.let { add("capital `$it`") }
         if (result.earlier.isNotEmpty()) add("before Space: ${result.earlier.joinToString()}")
         add(if (result.hadTaps) "with taps" else "no taps")
+        result.decision?.let { d ->
+            add(
+                if (d.confidence.isFinite()) {
+                    fmt("put forward `%s` by %s at %.2f", d.lead, d.path, d.confidence)
+                } else {
+                    "put forward `${d.lead}` by ${d.path}, unrivalled"
+                },
+            )
+        }
     }.joinToString(", ")
 
     /** The part of a field after the case's prefix, quoted, so a table cell shows what Space wrote. */
@@ -485,6 +999,60 @@ class DevSetReplayTest {
     private companion object {
         /** Every squared key distance scaled by these, in turn, to find decisions within 2 % of a threshold. */
         val NEAR_THRESHOLD_SCALES = listOf(0.98, 1.02)
+
+        /**
+         * The runner's `--context none` (`benchmark/runner/conditions.py`): every case typed after this lead-in,
+         * which leaves no word before the typed one, leaving out the kinds of case whose right answer is the
+         * words before — capitals that depend on meaning, look-alikes of contractions, a word typed earlier in
+         * the same field, and real-word typos.
+         */
+        const val NO_CONTEXT_LEAD_IN = "Note: "
+        val NEEDS_CONTEXT = listOf("capital_by_meaning", "contraction_neighbor", "field_repeat", "real_word")
+
+        val OUTCOMES = listOf(
+            Triple("Typos fixed", "correct", "fixed"),
+            Triple("Missed", "correct", "missed"),
+            Triple("Wrong word", "correct", "wrong_replacement"),
+            Triple("Correct text harmed", "preserve", "harmed"),
+            Triple("Preserved", "preserve", "preserved"),
+        )
+
+        /** The outcomes that are a change for the worse. */
+        val BAD = setOf("wrong_replacement", "harmed")
+
+        /** The confidence curve's rows: from CURVE_FROM to CURVE_TO steps of CURVE_STEP nats. */
+        const val CURVE_STEP = 0.25
+        const val CURVE_FROM = -4
+        const val CURVE_TO = 12
+
+        /** Each tuned number is scaled by these in turn, the rest as shipped. */
+        val SENSITIVITY_FACTORS = listOf(0.5, 0.75, 1.25, 1.5)
+
+        val TUNED = listOf(
+            Tuned("keepScore", { it.keepScore }) { t, f -> t.copy(keepScore = t.keepScore * f) },
+            Tuned("keepPerLetter", { it.keepPerLetter }) { t, f -> t.copy(keepPerLetter = t.keepPerLetter * f) },
+            Tuned("minConfidence", { it.minConfidence }) { t, f -> t.copy(minConfidence = t.minConfidence * f) },
+            Tuned("noContextOffset", { it.noContextOffset }) { t, f ->
+                t.copy(noContextOffset = t.noContextOffset * f)
+            },
+            Tuned("slipCost", { it.slipCost }) { t, f -> t.copy(slipCost = t.slipCost * f) },
+            Tuned("doubledLetterCost", { it.doubledLetterCost }) { t, f ->
+                t.copy(doubledLetterCost = t.doubledLetterCost * f)
+            },
+            Tuned("cutShortCost", { it.cutShortCost }) { t, f -> t.copy(cutShortCost = t.cutShortCost * f) },
+            Tuned("otherEditCost", { it.otherEditCost }) { t, f -> t.copy(otherEditCost = t.otherEditCost * f) },
+            Tuned("contextWeight", { it.contextWeight }) { t, f -> t.copy(contextWeight = t.contextWeight * f) },
+            Tuned("contextReference", { it.contextReference }) { t, f ->
+                t.copy(contextReference = t.contextReference * f)
+            },
+            Tuned("tripleMinCount", { it.tripleMinCount }) { t, f ->
+                t.copy(tripleMinCount = (t.tripleMinCount * f).roundToInt())
+            },
+            Tuned("capitalMinCount", { it.capitalMinCount }) { t, f ->
+                t.copy(capitalMinCount = (t.capitalMinCount * f).roundToInt())
+            },
+            Tuned("capitalRatio", { it.capitalRatio }) { t, f -> t.copy(capitalRatio = t.capitalRatio * f) },
+        )
     }
 }
 

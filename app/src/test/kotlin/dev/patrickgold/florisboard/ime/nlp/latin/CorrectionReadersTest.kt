@@ -110,4 +110,174 @@ class CorrectionReadersTest {
         assertEquals("beau", CorrectionReaders.withCompletions(listOf("beau"), listOf("because")) { freqOf[it] ?: 0 }.first())
         assertEquals(listOf("because"), CorrectionReaders.withCompletions(emptyList(), listOf("because")) { freqOf[it] ?: 0 })
     }
+
+    // ── The decision: which reading leads, by which rule, how sure (keyboards project, phase 3) ─────────
+
+    private val dict = mapOf(
+        "ape" to 189, "change" to 246, "changes" to 242, "dread" to 191, "dream" to 237, "dreams" to 230,
+        "explain" to 236, "explains" to 225, "extensions" to 204, "launch" to 200, "lunch" to 230,
+        "outing" to 184, "putting" to 234, "sum" to 209, "summer" to 239, "summit" to 215,
+    )
+    private val dictWords = dict.keys.sorted().toTypedArray()
+    private val dictIndex =
+        TouchBeamDecoder.PrefixIndex(dictWords, IntArray(dictWords.size) { dict.getValue(dictWords[it]) })
+    private val dictAlphabet = dict.keys.flatMapTo(HashSet()) { it.asIterable() } + "jt".toSet()
+
+    /** Key distances on the measuring stand's QWERTY: beside each other 1, the keys above or below about 1.6. */
+    private fun keySq(a: Char, b: Char): Float? {
+        val (ax, ay) = EvalKeyboard.centres[a] ?: return null
+        val (bx, by) = EvalKeyboard.centres[b] ?: return null
+        return (ax - bx) * (ax - bx) + (ay - by) * (ay - by)
+    }
+
+    private fun decide(
+        typed: String,
+        context: (String) -> Double = { 0.0 },
+        touch: CorrectionReaders.TouchReading? = null,
+        hasContext: Boolean = false,
+    ): AutoCommitGate.Decision? {
+        val reading = CorrectionReaders.byString(typed, dict, dictAlphabet, dictIndex, ::keySq, context, touch == null)
+        return CorrectionReaders.decide(
+            word = typed,
+            folded = typed,
+            freq = dict,
+            alphabet = dictAlphabet,
+            prefixIndex = dictIndex,
+            touch = touch,
+            stringTop = reading.words.firstOrNull(),
+            distance1Empty = reading.distance1Empty,
+            hadCandidatesBefore = dictIndex.rangeOf(typed) >= 0,
+            mayUseSpelling = typed.length >= 4,
+            mayComplete = typed.length >= 3,
+            sqDistance = ::keySq,
+            contextScore = context,
+            hasContext = hasContext,
+            tuning = tuning,
+        )
+    }
+
+    private val tuning = CorrectionReaders.Tuning()
+
+    private fun confident(
+        decision: AutoCommitGate.Decision?,
+        strength: AutoCorrectStrength = AutoCorrectStrength.BALANCED,
+    ) = decision != null && decision.confidence >= tuning.threshold(strength, decision.hasContext)
+
+    @Test
+    fun aDroppedLastLetterIsReadAsTheWordItEnds() {
+        val decision = decide("drea")
+        assertEquals("dream", decision?.lead)
+        assertEquals(AutoCommitGate.Path.SPELLING, decision?.path)
+        assertTrue(confident(decision), "confidence ${decision?.confidence}")
+    }
+
+    @Test
+    fun aKeyPressedTwiceBeatsANeighbourOneRowDown() {
+        // `changes` is one slip away too (e above s), but a doubled key is the commoner slip.
+        val decision = decide("changee")
+        assertEquals("change", decision?.lead)
+        assertTrue(confident(decision), "confidence ${decision?.confidence}")
+    }
+
+    @Test
+    fun aWordCutShortIsCompletedWhenTheWordsBeforeExpectIt() {
+        // Alone, `summ` reads most easily as `sum` with an m too many, and not clearly enough to be taken.
+        val alone = decide("summ")
+        assertEquals("sum", alone?.lead)
+        assertTrue(!confident(alone), "confidence ${alone?.confidence}")
+        // After "this", `summer` is what the typed letters were on their way to.
+        val inContext = decide("summ", context = { if (it == "summer") 2.0 else 0.0 }, hasContext = true)
+        assertEquals("summer", inContext?.lead)
+        assertEquals(AutoCommitGate.Path.COMPLETION, inContext?.path)
+        assertTrue(confident(inContext), "confidence ${inContext?.confidence}")
+    }
+
+    @Test
+    fun aContractionIsNotACompletion() {
+        // The apostrophe ends the composing word: completing `didn` there would write `didn't`, and then the `'t`
+        // the typist goes on to type after it.
+        val words = TouchBeamDecoder.PrefixIndex(arrayOf("didn't", "dinner"), intArrayOf(240, 230))
+        assertEquals(emptyList(), CorrectionReaders.cutShort("didn", words, CorrectionReaders.CUT_SHORT_MAX))
+        val dinner = CorrectionReaders.cutShort("dinne", words, CorrectionReaders.CUT_SHORT_MAX)
+        assertEquals(listOf("dinner" to 230), dinner)
+    }
+
+    @Test
+    fun theBaseFormBeatsItsEndingsUnlessTheContextAsksForOne() {
+        val cutShort = CorrectionReaders.cutShort("explai", dictIndex, CorrectionReaders.CUT_SHORT_MAX)
+        assertEquals(listOf("explain", "explains"), cutShort.map { it.first })
+        assertEquals("explain", decide("explai")?.lead)
+        assertTrue(CorrectionReaders.leadsShorterCompletions("explain", cutShort) { 0.0 })
+        assertTrue(!CorrectionReaders.leadsShorterCompletions("explains", cutShort) { 0.0 })
+        assertTrue(
+            CorrectionReaders.leadsShorterCompletions("explains", cutShort) { if (it == "explains") 2.0 else 0.0 },
+        )
+    }
+
+    @Test
+    fun theWordsBeforeDecideBetweenTwoSlips() {
+        // An extra i beside the u, or an i for an a: frequency says lunch, "the rocket's" would say launch.
+        assertEquals("lunch", decide("liunch")?.lead)
+        assertEquals("launch", decide("liunch", context = { if (it == "launch") 2.0 else 0.0 })?.lead)
+    }
+
+    @Test
+    fun aShortWordNoSlipExplainsIsKept() {
+        // `ape` is `jape` without a j nowhere near the a: keeping the word as typed reads better.
+        val decision = decide("jape")
+        assertEquals("ape", decision?.lead)
+        assertTrue(!confident(decision), "confidence ${decision?.confidence}")
+    }
+
+    @Test
+    fun aLongWordOneFarKeyFromAWordIsStillCorrected() {
+        // No taps, nothing starts with it, and a word of ten letters is rarely typed on purpose one key from another.
+        val decision = decide("extentions")
+        assertEquals("extensions", decision?.lead)
+        assertEquals(AutoCommitGate.Path.CLASSIC, decision?.path)
+        assertTrue(confident(decision), "confidence ${decision?.confidence}")
+    }
+
+    @Test
+    fun noOtherReadingIsPutForwardOverTapsThatSupportTheirOwn() {
+        // The taps read `outing`, cheaply enough to be within the per-tap budget.
+        val touch = CorrectionReaders.TouchReading(listOf("outing"), topCost = 0.5f, scores = mapOf("outing" to 1.0))
+        val alone = decide("puting", touch = touch)
+        assertEquals("outing", alone?.lead)
+        assertEquals(AutoCommitGate.Path.TOUCH, alone?.path)
+        // "I keep putting": the words before make `putting` lead, but no rule vouches for it over the taps, so
+        // nothing is put forward and Space leaves the word as typed; `putting` stays in the strip.
+        val expected = { word: String -> if (word == "putting") 3.0 else 0.0 }
+        assertEquals(null, decide("puting", context = expected, touch = touch, hasContext = true))
+    }
+
+    @Test
+    fun aStricterStrengthTakesPartOfWhatALooserOneTakes() {
+        for (hasContext in listOf(true, false)) {
+            val (cautious, balanced, aggressive) = listOf(
+                AutoCorrectStrength.CAUTIOUS, AutoCorrectStrength.BALANCED, AutoCorrectStrength.AGGRESSIVE,
+            ).map { tuning.threshold(it, hasContext) }
+            assertTrue(cautious > balanced && balanced > aggressive, "thresholds $cautious, $balanced, $aggressive")
+        }
+        // The decision itself does not depend on the strength, so the same leads are taken from stricter to looser.
+        val decisions = listOf("drea", "changee", "summ", "explai", "liunch", "jape", "extentions", "puting")
+            .mapNotNull { typed -> decide(typed)?.let { typed to it } }
+        val taken = listOf(AutoCorrectStrength.CAUTIOUS, AutoCorrectStrength.BALANCED, AutoCorrectStrength.AGGRESSIVE)
+            .map { level -> decisions.filter { confident(it.second, level) }.map { it.first }.toSet() }
+        assertTrue(taken[1].containsAll(taken[0]) && taken[2].containsAll(taken[1]), "taken $taken")
+        assertTrue(taken[2].size > taken[0].size, "the strengths make no difference here: $taken")
+    }
+
+    @Test
+    fun typingSlipsAreTheEditsATypistMakes() {
+        assertTrue(CorrectionReaders.isTypingSlip("teh", "the", ::keySq), "two neighbours swapped")
+        assertTrue(CorrectionReaders.isTypingSlip("drea", "dream", ::keySq), "a letter missing")
+        assertTrue(CorrectionReaders.isTypingSlip("eill", "will", ::keySq), "a neighbouring key")
+        assertTrue(CorrectionReaders.isTypingSlip("stoat", "stout", ::keySq), "another vowel")
+        assertTrue(CorrectionReaders.isTypingSlip("changee", "change", ::keySq), "a key pressed twice")
+        assertTrue(!CorrectionReaders.isTypingSlip("jape", "ape", ::keySq), "a j beside nothing it explains")
+        assertTrue(!CorrectionReaders.isTypingSlip("extentions", "extensions", ::keySq), "a key far away")
+        assertTrue(CorrectionReaders.isDoubledLetter("changee", "change"))
+        assertTrue(!CorrectionReaders.isDoubledLetter("liunch", "lunch"))
+    }
 }

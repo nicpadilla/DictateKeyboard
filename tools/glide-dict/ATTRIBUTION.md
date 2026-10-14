@@ -37,6 +37,19 @@ comparable. Languages still carrying a `co_n`-derived bigram file are simply the
 has not reached yet.
 - `en` is counted from `eng-com_web-public_2018_1M` (web pages on `.com`: blogs, Q&A, forums) rather
   than a news package, because people type more the way blogs and forums are written than the way news is.
+- `en_capitals.txt` (keyboards project, phase 3) comes from the same package and the same sentences, counted
+  with case kept by `generate_ngrams.py en --capitals <en.json>`: for every word `en.json` stores lowercase
+  that Hunspell en_US (wooorm's, from SCOWL, MIT and BSD, at the commit `generate_corrections.py` pins) lists
+  both lowercase and capitalised as entries of their own, and that the sentences write title-case after a
+  word written in lower case between 5 % and 90 % of the time, seen at least 100 times (196 words, `may`
+  and `march` and `bill` among them), how often each word before is followed by the capital and by the
+  lowercase form, headlines left out. Only the pairs where the capital is at least as common are kept,
+  1,684 lines. Hunspell is a build-time filter only; nothing of it is shipped. Same CC BY terms and citation
+  as the tables above.
+- `en_history_totals.txt` (keyboards project, phase 3) comes from the same package and the same runs as the
+  English tables, written by `generate_ngrams.py`: for every word and word pair the bigram and trigram
+  tables condition on, how often the whole corpus follows it with any word, 47,791 lines. Same CC BY terms
+  and citation as the tables above.
 - `is` is built from OPUS with `--fix-opus-encoding iso8859_4:latin1`: that list was written as Latin-1
   and read as ISO-8859-4 at the source, turning þ→ū, ð→đ and ó→ķ. The substitution is single-byte and
   exactly invertible, so the words are repaired rather than dropped.
