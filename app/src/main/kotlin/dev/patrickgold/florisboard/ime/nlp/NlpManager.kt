@@ -526,9 +526,8 @@ class NlpManager(context: Context) {
      * 4b) — see [awaitAnswerAtSpace]. Called on the main thread; when the answer is already there, which is nearly
      * always, nothing waits.
      *
-     * [endingChar] is the mark that ends the word, or null for a space. At an apostrophe or a hyphen the word goes
-     * on, and a candidate that may change only a finished word is not taken there (keyboards phase 4a, see
-     * [SuggestionCandidate.onlyAtWordEnd]).
+     * [endingChar] is the mark that ends the word, or null for a space. At an apostrophe or a hyphen the word may
+     * go on, and what fits only a finished word is not taken there (keyboards phase 4a, see [mayTakeAtMark]).
      */
     fun getAutoCommitCandidate(endingChar: Char? = null): SuggestionCandidate? {
         if (!wordSuggestionsWanted()) return null
@@ -557,7 +556,7 @@ class NlpManager(context: Context) {
         // Never repeat a correction the user took back (keyboards phase 4b). Usually already off the strip's
         // candidate (see [UndoneCorrections.withoutUndoneAutoCommit]); asked again here, where the decision is made.
         if (isUndoneCorrection(current.composingText, candidate.text.toString(), subtype)) return null
-        if (candidate.onlyAtWordEnd && endingChar != null && endingChar in WORD_JOINERS) return null
+        if (!mayTakeAtMark(candidate, current.composingText, endingChar)) return null
         return candidate
     }
 

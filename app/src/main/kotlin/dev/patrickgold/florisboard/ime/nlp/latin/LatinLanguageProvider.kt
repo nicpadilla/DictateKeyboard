@@ -187,13 +187,17 @@ class LatinLanguageProvider internal constructor(
         // like one there ("his wont", "the id", "my shell") was meant as typed.
         private val ARTICLES_AND_POSSESSIVES =
             setOf("a", "an", "the", "my", "your", "his", "her", "its", "our", "their")
-        // v3 (phase 4a, rule 4): the words whose `'s` most often stands for "is", "has" or the "us" of `let's`.
-        // Any other `'s` the restoration would add is a possessive.
+        // v3 (phase 4a, rules 4 and 5): words whose form with an `s` is no plural. Their `'s` is a contraction (`he's`,
+        // `what's`, `let's`) or, for `someone` and the like, a contraction or a possessive: the apostrophe belongs
+        // either way, and no name is spelt like them. After any other word, an `'s` the restoration would add may
+        // turn a plural into a possessive (`apples`, `Peoples`).
         private val CONTRACTION_S_STEMS = setOf(
             "he", "she", "it", "that", "what", "who", "where", "when", "why", "how", "there", "here", "let",
             "someone", "everyone", "anyone", "somebody", "everybody", "anybody", "nobody",
             "something", "everything", "nothing", "anything",
         )
+        // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
+        private val CONTRACTION_ENDINGS = listOf("n't", "'re", "'ve", "'ll", "'d")
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
 
@@ -452,6 +456,10 @@ class LatinLanguageProvider internal constructor(
          * together by a mark other than an apostrophe (`package.json`, `node.js`). Each is a common word or two
          * away from one, and phase 2's preview turned `JSON` into `Son` and `@dana` into `@Dana`. The strip
          * still offers what the rules find.
+         *
+         * In every language: a Persian or Urdu word held together by a zero-width non-joiner counts as such a
+         * token, and so does a word typed in capitals, which German and French spelling restoration leave alone
+         * as well (`FUR` stays, where it used to become `Für`).
          */
         internal fun isProtectedToken(word: String, before: CharSequence): Boolean =
             before.lastOrNull().let { it == '@' || it == '#' } ||
@@ -459,23 +467,67 @@ class LatinLanguageProvider internal constructor(
                 word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
 
         /**
-         * Whether the word after [before] begins a sentence: nothing before it, a line break, or a sentence's
-         * last mark. Not a title's full stop (keyboards project, phase 4a, rule 6): the name in "Ms. Rafuse"
-         * stands in the middle of a sentence, so it is left alone as names there are. With [afterColon], a colon
-         * and a space count too, as people often begin a sentence after one ("Note: Their"); the rules that leave
-         * a name alone ask with it (rules 2 and 5).
+         * Whether the word after [before] begins a sentence, as Android's auto-capitalisation reads it
+         * (`TextUtils.getCapsMode`): at the start of the field or of a line, or after `.`, `!` or `?` and a space.
+         * Opening quotes and brackets right before the word are passed over, and so are closing ones right after
+         * the mark. As there, a full stop after a word with a dot inside (`e.g.`, `U.S.`) ends no sentence. Nor
+         * does a title's (keyboards project, phase 4a, rule 6): the name in "Ms. Rafuse" stands in mid-sentence,
+         * and is left alone as names there are. A title counts as written and as a whole word: "the 1st." and
+         * "200 ms." end sentences.
+         *
+         * With [orMaybe], a colon, an emoji or an emoticon and a space count too: people often begin a sentence
+         * there ("Note: Their", "Great 🎉 Thanks"), though Android does not capitalise it. The rules that leave a
+         * name alone ask with it (rules 2 and 5).
          */
-        internal fun startsSentence(before: CharSequence, afterColon: Boolean = false): Boolean {
-            val text = before.trimEnd(' ')
-            val last = text.lastOrNull() ?: return true
-            if (last == '\n') return true
-            if (afterColon && last == ':' && text.length < before.length) return true
-            if (last !in ".!?") return false
-            return last != '.' || text.dropLast(1).takeLastWhile { it.isLetter() }.toString().lowercase() !in TITLES
+        internal fun startsSentence(before: CharSequence, orMaybe: Boolean = false): Boolean {
+            fun opening(c: Char) = c == '"' || c == '\'' || c.category == CharCategory.START_PUNCTUATION
+            fun closing(c: Char) = c == '"' || c == '\'' || c.category == CharCategory.END_PUNCTUATION
+            var i = before.length
+            while (i > 0 && opening(before[i - 1])) i--
+            var j = i
+            while (j > 0 && (before[j - 1] == ' ' || before[j - 1] == '\t')) j--
+            if (j == 0 || before[j - 1] == '\n') return true
+            // Anywhere else a space has to come first.
+            if (i == j) return false
+            if (orMaybe && mayBeginSentenceAfter(before.subSequence(0, j))) return true
+            while (j > 0 && closing(before[j - 1])) j--
+            val mark = before.getOrNull(j - 1)
+            if (mark == '!' || mark == '?') return true
+            if (mark != '.') return false
+            val word = before.subSequence(0, j - 1).takeLastWhile { it.isLetter() }.toString()
+            val wordStart = j - 1 - word.length
+            val after = before.getOrNull(wordStart - 1)
+            return after != '.' && (word !in TITLES || after?.isDigit() == true)
         }
 
-        /** Titles whose full stop ends the abbreviation and not the sentence. */
-        private val TITLES = setOf("mr", "ms", "mrs", "dr", "st")
+        /** Titles, as written, whose full stop ends the abbreviation and not the sentence. */
+        private val TITLES = setOf("Mr", "Ms", "Mrs", "Dr", "St")
+
+        /** Whether [text] ends in a colon, an emoji or an emoticon, after which people often begin a sentence. */
+        private fun mayBeginSentenceAfter(text: CharSequence): Boolean {
+            if (text.endsWith(':')) return true
+            val token = text.takeLastWhile { !it.isWhitespace() }.toString()
+            if (token in EMOTICONS) return true
+            // The last code point that is not a variation selector, a joiner, a skin tone or a keycap.
+            var end = token.length
+            while (end > 0) {
+                val cp = Character.codePointBefore(token, end)
+                val type = Character.getType(cp)
+                if (cp == 0xFE0E || cp == 0xFE0F || cp == 0x200D || type == Character.MODIFIER_SYMBOL.toInt() ||
+                    type == Character.ENCLOSING_MARK.toInt()
+                ) {
+                    end -= Character.charCount(cp)
+                    continue
+                }
+                return type == Character.OTHER_SYMBOL.toInt()
+            }
+            return false
+        }
+
+        private val EMOTICONS = setOf(
+            ":)", ":-)", ":(", ":-(", ":D", ":-D", ";)", ";-)", ":P", ":-P", ":p", ":-p", ":/", ":-/", ":O", ":o",
+            ":'(", ":]", "<3", "xD", "XD", "^^", "^_^",
+        )
 
         /**
          * The form [word] must take in a language that always capitalises it, or null (issue #333).
@@ -720,14 +772,17 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
-     * ([ENGLISH_CORRECTIONS]). Read once — [preload] reads it beside the English word list, off the main
-     * thread — and kept, because the table ships in the APK and cannot change while the keyboard runs. A
-     * table that cannot be read leaves the hand-picked entries on their own, which is all there was before.
+     * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
+     * [preload] reads it beside the English word list, off the main thread — and kept, because the table ships in
+     * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
+     * on their own, which is all there was before.
      */
-    private val englishCorrections: Map<String, String> by lazy {
-        val table = runCatching { EnglishTypingCorrections.parseTable(host.assetText(ENGLISH_CORRECTIONS)) }
-            .getOrDefault(emptyMap())
-        EnglishTypingCorrections.withTable(table)
+    private val englishCorrections: EnglishTypingCorrections.Table by lazy {
+        val text = runCatching { host.assetText(ENGLISH_CORRECTIONS) }.getOrDefault("")
+        EnglishTypingCorrections.Table(
+            EnglishTypingCorrections.withTable(EnglishTypingCorrections.parseTable(text)),
+            EnglishTypingCorrections.lowerCaseOnly(text),
+        )
     }
 
     /**
@@ -1533,7 +1588,7 @@ class LatinLanguageProvider internal constructor(
         // v3: the misspelling table goes with the English word list, so it is read here rather than on the
         // first key press — and the history totals and the capitals table with it (phase 3).
         if (dictLangFor(subtype) == "en") {
-            englishCorrections.size
+            englishCorrections.fixes.size
             englishHistoryTotals.size
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
         }
@@ -1663,11 +1718,12 @@ class LatinLanguageProvider internal constructor(
         val out = LinkedHashMap<String, SuggestionCandidate>()
         val index = lowerIndexFor(subtype)
         // v3 (phase 4a): a token written that way on purpose is changed by no rule at Space (rule 1), and in English a
-        // capitalised word in mid-sentence, most likely a name, only ever by a change of case (rules 2, 5 and 6).
+        // capitalised word in mid-sentence, most likely a name, only by a change of case or by a word that is no
+        // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
         val before = content.textBeforeSelection.removeSuffix(word)
         val untouchable = isProtectedToken(word, before)
         val nameInSentence =
-            index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, afterColon = true)
+            index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
         // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
         // strip either way; this only ever decides `isEligibleForAutoCommit` (issue #381). It used to gate
         // the fixes themselves, so switching autocorrect off — which the setting describes as "fix typos
@@ -1682,19 +1738,18 @@ class LatinLanguageProvider internal constructor(
         val englishFix = if (autoCorrectOn) {
             EnglishTypingCorrections.correctionFor(
                 word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
-                if (index.lang == "en") englishCorrections else null,
+                if (index.lang == "en") englishCorrections.fixes else null,
+                if (index.lang == "en") englishCorrections.lowerCaseOnly else emptySet(),
             )
         } else null
-        // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone.
-        if (englishFix != null && !untouchable && !nameInSentence && !isInUserDictionary(word, subtype) &&
-            !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+        // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
+        // is no name's spelling: `Wendsday` is still `Wednesday`.
+        if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
+            !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
-            // v3 (phase 4a, rule 7): a fix that only finishes the typed letters (`nothin` → `nothing`) waits for the
-            // word's real end, not for an apostrophe or a hyphen inside it.
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
-                onlyAtWordEnd = completes(word, englishFix),
             )
             // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
             // to be ready when a quick Space arrives, not after the whole pass below.
@@ -2396,8 +2451,11 @@ class LatinLanguageProvider internal constructor(
             val lead = corrections.firstOrNull()
             offers.forEach { correction ->
                 // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
-                // apostrophe restoration and the standalone capital write it.
-                val text = if (index.lang == "en" && correction.lowercase() in englishPronounForms) {
+                // apostrophe restoration and the standalone capital write it, and as the table does, only while
+                // auto-capitalisation is on.
+                val text = if (index.lang == "en" && prefs.correction.autoCapitalization.get() &&
+                    correction.lowercase() in englishPronounForms
+                ) {
                     "I" + correction.substring(1)
                 } else {
                     cased(correction)
@@ -2437,13 +2495,12 @@ class LatinLanguageProvider internal constructor(
 
         val candidates = out.values.take(maxCandidateCount)
         // v3 (phase 4a, rules 1 and 5): over every path above, so that none can forget it. A token written on purpose
-        // is taken over by nothing at Space, and a name in mid-sentence by nothing but a change of case — or by the
-        // pronoun it spells without its apostrophe (`Im`, `Ive`), which is no name.
+        // is taken over by nothing at Space, and a name in mid-sentence by nothing but a change of case or a word
+        // that is no name's spelling ([mayReplaceName]).
         if (!untouchable && !nameInSentence) return candidates
         return candidates.map { candidate ->
             val text = candidate.text.toString()
-            val stays = !untouchable &&
-                (text.equals(word, ignoreCase = true) || text.lowercase() in englishPronounForms)
+            val stays = !untouchable && (text.equals(word, ignoreCase = true) || mayReplaceName(word, text, index))
             if (!candidate.isEligibleForAutoCommit || stays) {
                 candidate
             } else {
@@ -2452,9 +2509,23 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
-    /** Whether [fix] only finishes [typed]: the letters typed, then more (keyboards project, phase 4a, rule 7). */
-    private fun completes(typed: String, fix: String): Boolean =
-        fix.length > typed.length && fix.startsWith(typed, ignoreCase = true)
+    /**
+     * Whether [fix] may take the place of [word], a capitalised word in mid-sentence and so most likely a name
+     * (keyboards project, phase 4a, rules 2 and 5): when no name is spelt like it. That is a contraction (`Didnt` →
+     * `Didn't`, `Whats` → `What's`, `Im` → `I'm`), or a word the list or the table writes with its own capital
+     * that adds no apostrophe (`Wendsday` → `Wednesday`, `Lomdon` → `London`). Never a word written in lower
+     * case or a possessive (`Whistlers` → `Whistles`, `Fergusons` → `Ferguson's`).
+     */
+    private fun mayReplaceName(word: String, fix: String, index: LowerIndex): Boolean {
+        val folded = fix.lowercase().replace('’', '\'')
+        if (folded in englishPronounForms || CONTRACTION_ENDINGS.any { folded.endsWith(it) }) return true
+        if (folded.endsWith("'s") && folded.dropLast(2) in CONTRACTION_S_STEMS) return true
+        fun apostrophes(s: String) = s.count { it == '\'' || it == '’' }
+        if (apostrophes(fix) > apostrophes(word)) return false
+        val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
+        val fromList = index.canonical[index.fold(fix)]
+        return fromTable?.first()?.isUpperCase() == true || fromList?.first()?.isUpperCase() == true
+    }
 
     /**
      * Whether [form] is [typed] made a possessive: `apple's` of `apples`, `monday's` of `mondays`, both folded

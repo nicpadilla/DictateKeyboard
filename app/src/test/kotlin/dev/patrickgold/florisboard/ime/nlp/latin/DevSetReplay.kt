@@ -26,7 +26,7 @@ import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardState
 import dev.patrickgold.florisboard.ime.keyboard.LayoutArrangement
 import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
-import dev.patrickgold.florisboard.ime.nlp.WORD_JOINERS
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.AutoTextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
@@ -387,9 +387,9 @@ internal class DevSetReplay(
     /**
      * `NlpManager.getAutoCommitCandidate` for a suggestion that had time to finish: nothing unless word
      * suggestions and autocorrect are on and a word is composing, otherwise the first candidate the provider
-     * marked eligible — unless the user took that change back ([undone]), or [endingChar] is a mark inside a word
-     * and the candidate fits only a finished one (phase 4a). The editor content is the one the editor reports for
-     * this text.
+     * marked eligible — unless the user took that change back ([undone]), or [endingChar] is a mark the word may
+     * go on after and the candidate fits only a finished one (phase 4a, [mayTakeAtMark]). The editor content is
+     * the one the editor reports for this text.
      */
     private fun autoCommitCandidate(text: String, word: String, endingChar: Char? = null): String? {
         // Cleared first: a word that never reaches the provider, such as none at all after an apostrophe, must
@@ -404,7 +404,7 @@ internal class DevSetReplay(
         }
         lastDecision = provider.lastDecision?.takeIf { it.word == word }
         val candidate = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return null
-        if (candidate.onlyAtWordEnd && endingChar != null && endingChar in WORD_JOINERS) return null
+        if (!mayTakeAtMark(candidate, word, endingChar)) return null
         return candidate.text.toString()
             .takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
     }

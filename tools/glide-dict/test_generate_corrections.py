@@ -5,10 +5,10 @@ split holds out, and which of the rest make the table.
 
     python -m unittest test_generate_corrections      (from tools/glide-dict; standard library only)
 """
-import collections, unittest
+import collections, os, tempfile, unittest
 
-from generate_corrections import (build_table, held_out, hunspell_forms, make_pairs, parse_codespell,
-                                  parse_wikipedia, prune_keys, sightings, stem)
+from generate_corrections import (build_table, held_out, hunspell_forms, make_pairs, name_keys, parse_codespell,
+                                  parse_wikipedia, prune_keys, sightings, stem, write_table)
 
 WIKIPEDIA = """\
 Some prose about the list.
@@ -133,21 +133,40 @@ class Keep(unittest.TestCase):
 
 class Prune(unittest.TestCase):
     TABLE = {"segway": "segue", "carmel": "caramel", "gir": "git", "witho": "with", "teh": "the",
-             "alway": "always", "grammer": "grammar", "dota": "data"}
+             "alway": "always", "grammer": "grammar", "dota": "data", "didi": "did"}
     WORDS = {"segue": 150, "caramel": 160, "git": 170, "girl": 240, "with": 254, "without": 245, "the": 255,
-             "always": 250, "grammar": 200, "data": 230}
+             "always": 250, "grammar": 200, "data": 230, "did": 250}
 
     def test_names_and_words_cut_short_go(self):
         table, dropped = prune_keys(self.TABLE, self.WORDS, {"Segway"}, set())
         self.assertEqual({"carmel": "caramel", "witho": "with", "teh": "the", "alway": "always",
                           "grammer": "grammar", "dota": "data"}, table)
         self.assertEqual(collections.Counter({
+            "left out by hand": 1,       # didi
             "a name to Hunspell": 1,     # Segway
             "cut short of a word": 1,    # girl starts with gir, is one letter longer and commoner than git
         }), dropped)
         # `witho` stays: `without` is on its way, but rarer than the fix `with`. `alway` stays: the word it is
-        # on its way to is its fix. `carmel` stays though the corpus writes it as a name: the keyboard leaves
-        # a capitalised word in mid-sentence alone (phase 4a), so only a lower-case `carmel` is corrected.
+        # on its way to is its fix. `carmel` stays though the corpus writes it as a name: name_keys marks it, so
+        # that only its lower-case typing is answered.
+
+
+class NameKeys(unittest.TestCase):
+    TABLE = {"carmel": "caramel", "teh": "the", "grammer": "grammar", "dota": "data"}
+    FORMS = {"carmel": {"Carmel": 21, "carmel": 3}, "teh": {"teh": 2},  # load_mid_sentence_forms' shape
+             "grammer": {"Grammer": 1}, "dota": {"Dota": 3, "dota": 1}}
+
+    def test_a_misspelling_the_corpus_writes_as_a_name_is_marked(self):
+        # Carmel 21 of 24 sightings; `grammer` has one capitalised sighting (a title-cased heading, say), and
+        # `dota` 3 of 4, under NAME_SHARE.
+        self.assertEqual({"carmel"}, name_keys(self.TABLE, self.FORMS))
+
+    def test_the_mark_is_a_third_field(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "table.txt")
+            write_table({"carmel": "caramel", "teh": "the"}, path, ["A header."], {"carmel"})
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual("# A header.\ncarmel\tcaramel\tlower\nteh\tthe\n", f.read())
 
 
 class Sightings(unittest.TestCase):

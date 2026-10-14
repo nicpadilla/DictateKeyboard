@@ -21,11 +21,20 @@ internal fun autoCommitContextMatches(source: EditorContent, current: EditorCont
 internal const val AUTO_COMMIT_WAIT_MS = 200L
 
 /**
- * The marks that end a word typed so far while the word goes on (keyboards phase 4a): the apostrophe, its
- * typographic form, and the hyphen. A candidate that fits only a finished word ([SuggestionCandidate.onlyAtWordEnd])
- * is not taken at one of them.
+ * Whether [candidate] may replace [typed] where [endingChar] ends it, null being Space (keyboards phase 4a, rule 7).
+ *
+ * At an apostrophe the word often goes on (`sayin'`, `nothin'`, `didn't`), so nothing that only adds letters to
+ * the typed ones is taken there, whatever put it forward: the table, any of the corrector's rules or the user's own
+ * words. At a hyphen only what fits a finished word waits ([SuggestionCandidate.onlyAtWordEnd]), so a misspelt
+ * first half is still fixed (`wel-known`). Every other mark ends the word.
  */
-internal const val WORD_JOINERS = "'’-"
+internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean =
+    when (endingChar) {
+        '\'', '’' -> !candidate.onlyAtWordEnd &&
+            !(candidate.text.length > typed.length && candidate.text.startsWith(typed, ignoreCase = true))
+        '-' -> !candidate.onlyAtWordEnd
+        else -> true
+    }
 
 /**
  * Whether Space may ask for the suggestion of the word it ends itself, when the newest request is for an earlier

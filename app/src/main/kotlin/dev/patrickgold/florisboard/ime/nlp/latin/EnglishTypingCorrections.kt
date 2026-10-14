@@ -26,18 +26,42 @@ internal object EnglishTypingCorrections {
      * Reads the bundled table of common misspellings, `ime/dict/en_corrections.txt`: one
      * `misspelling<TAB>correction` per line, built by tools/glide-dict/generate_corrections.py so that no
      * misspelling in it is a word and every correction is. Lines starting with `#` are its header — the
-     * sources and their licences — and a line without both halves is skipped rather than guessed at.
+     * sources and their licences — and a line without both halves is skipped rather than guessed at. A third
+     * field, [LOWER_CASE_ONLY], is read by [lowerCaseOnly].
      */
     fun parseTable(text: String): Map<String, String> {
         val out = HashMap<String, String>(text.length / 16) // lines average about 20 bytes
         for (line in text.lineSequence()) {
             if (line.startsWith("#")) continue
             val tab = line.indexOf('\t')
-            if (tab <= 0 || tab == line.length - 1) continue
-            out[line.substring(0, tab).lowercase(Locale.ROOT)] = line.substring(tab + 1)
+            val end = line.indexOf('\t', tab + 1).let { if (it < 0) line.length else it }
+            if (tab <= 0 || end == tab + 1) continue
+            out[line.substring(0, tab).lowercase(Locale.ROOT)] = line.substring(tab + 1, end)
         }
         return out
     }
+
+    /**
+     * The misspellings of the table that are also a name's spelling (`carmel`, `cleary`), marked
+     * `misspelling<TAB>correction<TAB>lower`: they are answered only when typed in lower case (keyboards project,
+     * phase 4a). Capitalised they are most likely the name, at the start of a sentence as anywhere else.
+     */
+    fun lowerCaseOnly(text: String): Set<String> {
+        val out = HashSet<String>()
+        for (line in text.lineSequence()) {
+            if (line.startsWith("#") || !line.endsWith("\t$LOWER_CASE_ONLY")) continue
+            val tab = line.indexOf('\t')
+            // Skipped as [parseTable] skips it when the line has no correction.
+            if (tab > 0 && line.indexOf('\t', tab + 1) > tab + 1) out.add(line.substring(0, tab).lowercase(Locale.ROOT))
+        }
+        return out
+    }
+
+    /** The third field of a table line whose misspelling is answered only in lower case ([lowerCaseOnly]). */
+    const val LOWER_CASE_ONLY = "lower"
+
+    /** The table as the provider keeps it: [withTable]'s merged fixes, and [lowerCaseOnly]'s misspellings. */
+    class Table(val fixes: Map<String, String>, val lowerCaseOnly: Set<String>)
 
     /**
      * [table] with the entries above laid over it. They win a clash because each was chosen by hand for
@@ -53,18 +77,23 @@ internal object EnglishTypingCorrections {
             }
         }
 
-    /** [corrections] is the merged map from [withTable]; without one, only the entries above apply. */
+    /**
+     * [corrections] is the merged map from [withTable]; without one, only the entries above apply. A misspelling in
+     * [lowerCaseOnly] is answered only when typed in lower case.
+     */
     fun correctionFor(
         word: String,
         language: String,
         autoCapitalize: Boolean,
         corrections: Map<String, String>? = null,
+        lowerCaseOnly: Set<String> = emptySet(),
     ): String? {
         if (!language.equals("en", ignoreCase = true)) return null
         val lower = word.lowercase(Locale.ROOT)
-        // Preserve acronyms and mixed-case identifiers. Title case is answered here; the caller leaves a
-        // capitalised word alone in mid-sentence, where it is most likely a name (keyboards phase 4a, rule 2).
+        // Preserve acronyms and mixed-case identifiers. Title case is answered here; in mid-sentence the caller
+        // takes it only when the fix is no name's spelling (keyboards phase 4a, rule 2).
         if (word != lower && word != lower.replaceFirstChar { it.titlecase(Locale.ROOT) }) return null
+        if (word != lower && lower in lowerCaseOnly) return null
         val replacement = (corrections ?: replacements)[lower] ?: return null
         return when {
             autoCapitalize && replacement.startsWith("i'") -> replacement.replaceFirstChar { 'I' }

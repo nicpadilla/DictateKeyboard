@@ -93,9 +93,9 @@ Hunspell en_US and en_GB) and whose correction is one, never in a spelling only 
   Only the word list is used; codespell's code is GPL-2.0 and none of it is copied.
 
 Names and brands are then left out (Hunspell takes them capitalised), and so are words cut short of a word other
-than their fix, which completion is for. Misspellings the Leipzig `.com` text writes capitalised used to be left
-out too; they stay since the keyboard leaves a capitalised word in mid-sentence alone (keyboards project, phase
-4a), so only their lower-case typing is corrected.
+than their fix, which completion is for, and three misspellings chosen by hand. Misspellings the Leipzig `.com`
+text writes capitalised in at least 80 % of three sightings or more are a name's spelling too (`carmel`): they are
+marked `lower`, and the keyboard answers them only when typed in lower case (keyboards project, phase 4a).
 
 The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of
 the code; its header says so and names the exact sources.
@@ -110,7 +110,7 @@ built like the others, but finished by `english_words.py`:
         --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
         --keep-scale --scale-by-rank --out ../../app/src/main/assets/ime/dict/en.json
-    python generate_corrections.py --hold-out misspellings-split.tsv
+    python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M
 
 `--hold-out` is the keyboards benchmark's split of Wikipedia's misspelling list, and both scripts refuse to run
 without it; see `generate_corrections.py`. `generate.py --leipzig` merges the `.com` word counts into the OPUS

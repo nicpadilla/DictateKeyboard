@@ -54,16 +54,31 @@ class EnglishTypingCorrectionsTest {
             "alot\ta lot",
             "febuary\tFebruary",
             "Adress\taddress",
+            "carmel\tcaramel\tlower",
             "no tab on this line",
             "\tno misspelling",
             "no correction\t",
+            "no correction either\t\tlower",
             "",
         ).joinToString("\n")
         assertEquals(
-            mapOf("abbout" to "about", "alot" to "a lot", "febuary" to "February", "adress" to "address"),
+            mapOf(
+                "abbout" to "about", "alot" to "a lot", "febuary" to "February", "adress" to "address",
+                "carmel" to "caramel",
+            ),
             EnglishTypingCorrections.parseTable(text),
         )
+        assertEquals(setOf("carmel"), EnglishTypingCorrections.lowerCaseOnly(text))
         assertEquals(emptyMap(), EnglishTypingCorrections.parseTable(""))
+    }
+
+    @Test
+    fun `a misspelling that is also a name is answered only in lower case`() {
+        val merged = EnglishTypingCorrections.withTable(mapOf("carmel" to "caramel", "abbout" to "about"))
+        val names = setOf("carmel")
+        assertEquals("caramel", EnglishTypingCorrections.correctionFor("carmel", "en", true, merged, names))
+        assertNull(EnglishTypingCorrections.correctionFor("Carmel", "en", true, merged, names))
+        assertEquals("About", EnglishTypingCorrections.correctionFor("Abbout", "en", true, merged, names))
     }
 
     @Test
@@ -129,9 +144,13 @@ class EnglishTypingCorrectionsTest {
         for (word in listOf("segway", "gir", "abandone")) {
             assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
         }
-        // A misspelling the corpus also writes as a name is corrected in lower case: in mid-sentence the provider
-        // leaves the capitalised name alone (keyboards phase 4a, ProtectionRulesTest).
-        assertEquals("caramel", EnglishTypingCorrections.correctionFor("carmel", "en", true, merged))
+        // A misspelling the corpus also writes as a name is corrected only in lower case (keyboards phase 4a), and
+        // every such mark is on a misspelling of the table.
+        val names = EnglishTypingCorrections.lowerCaseOnly(text)
+        assertTrue("carmel" in names && "cleary" in names, "the name marks are missing")
+        assertTrue(names.all { it in table }, "a mark on a misspelling the table does not hold")
+        assertEquals("caramel", EnglishTypingCorrections.correctionFor("carmel", "en", true, merged, names))
+        assertNull(EnglishTypingCorrections.correctionFor("Cleary", "en", true, merged, names))
         assertEquals("always", EnglishTypingCorrections.correctionFor("alway", "en", true, merged))
         // A misspelling that one source fixes in several ways is left out, whatever the other source says.
         assertNull(EnglishTypingCorrections.correctionFor("alse", "en", true, merged))
