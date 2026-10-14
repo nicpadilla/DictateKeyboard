@@ -31,14 +31,20 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.PrintStream
+import java.lang.reflect.InvocationTargetException
 import java.math.BigDecimal
 import java.math.MathContext
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.io.path.createTempDirectory
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -69,7 +75,11 @@ import kotlin.test.assertTrue
  *  - `replay.out`, optional: a folder for this replay's `results.jsonl` and `report.md`, and `open-gate.jsonl`,
  *    the same cases with the corrector's confidence gate open (keyboards project, phase 3), and the same two
  *    files for the cases typed with no words before in `nocontext/`. Each result names the corrector's
- *    decision: its lead, the rule that chose it and its confidence.
+ *    decision: its lead, the rule that chose it and its confidence;
+ *  - `replay.quick`, optional: `true` keeps to the passes a phase's decision needs, and leaves out the open gate,
+ *    the other strengths and the tuned numbers moved, which serve threshold tuning;
+ *  - `replay.batch`, instead of the others: a file of jobs, each with settings of its own, all run in one test
+ *    ([replayBatch]).
  *
  * Run it with Gradle's `--rerun`: the task cannot see that a case or result file changed under the same name.
  *
@@ -173,6 +183,10 @@ class DevSetReplayTest {
         }
         val compareFile = System.getProperty("replay.compare")?.let(::File)?.takeIf { it.isFile }
         val outDir = System.getProperty("replay.out")?.let(::File)
+        // Decision-only (keyboards project): the cases as written and with no words before, which a phase's decision
+        // reads, and the checks on them, the repeat and the 2 % passes. The open gate, the other strengths and the
+        // tuned numbers moved serve threshold tuning, and take most of the time.
+        val quick = System.getProperty("replay.quick").toBoolean()
 
         val read = casesFile.readLines().filter { it.isNotBlank() }
             .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
@@ -223,37 +237,38 @@ class DevSetReplayTest {
             none = pass(replay, noneCases)
             // The passes below share the provider, so the first is repeated last to show that none of them
             // left anything behind that changes a decision.
-            //
-            // With the confidence gate open (phase 3): every change the corrector would make, with how far its
-            // lead was ahead, for the precision curves the thresholds are chosen from.
-            replay.provider.tuning = shipped.copy(minConfidence = Double.NEGATIVE_INFINITY)
-            open = pass(replay, cases)
-            openNone = pass(replay, noneCases)
-            replay.provider.tuning = shipped
-            // At each strength: the readings and the rule are the same, only the threshold moves.
-            try {
-                for (level in levels) {
-                    strength(level)
-                    byStrength[level] = if (level == strengthWas) {
-                        main to none
-                    } else {
-                        pass(replay, cases) to pass(replay, noneCases)
-                    }
-                }
-            } finally {
-                strength(strengthWas)
-            }
-            // Each tuned number moved on its own, the rest as shipped: how much each result hangs on it.
-            try {
-                for (tuned in TUNED.filter { it.valueOf(shipped).toDouble() != 0.0 }) {
-                    for (factor in SENSITIVITY_FACTORS) {
-                        val tuning = tuned.scaled(shipped, factor)
-                        replay.provider.tuning = tuning
-                        moved.add(Moved(tuned, factor, tuning, pass(replay, cases), pass(replay, noneCases)))
-                    }
-                }
-            } finally {
+            if (!quick) {
+                // With the confidence gate open (phase 3): every change the corrector would make, with how far its
+                // lead was ahead, for the precision curves the thresholds are chosen from.
+                replay.provider.tuning = shipped.copy(minConfidence = Double.NEGATIVE_INFINITY)
+                open = pass(replay, cases)
+                openNone = pass(replay, noneCases)
                 replay.provider.tuning = shipped
+                // At each strength: the readings and the rule are the same, only the threshold moves.
+                try {
+                    for (level in levels) {
+                        strength(level)
+                        byStrength[level] = if (level == strengthWas) {
+                            main to none
+                        } else {
+                            pass(replay, cases) to pass(replay, noneCases)
+                        }
+                    }
+                } finally {
+                    strength(strengthWas)
+                }
+                // Each tuned number moved on its own, the rest as shipped: how much each result hangs on it.
+                try {
+                    for (tuned in TUNED.filter { it.valueOf(shipped).toDouble() != 0.0 }) {
+                        for (factor in SENSITIVITY_FACTORS) {
+                            val tuning = tuned.scaled(shipped, factor)
+                            replay.provider.tuning = tuning
+                            moved.add(Moved(tuned, factor, tuning, pass(replay, cases), pass(replay, noneCases)))
+                        }
+                    }
+                } finally {
+                    replay.provider.tuning = shipped
+                }
             }
             again = pass(replay, cases)
             keyWidthPx = replay.keyWidthPx
@@ -307,6 +322,13 @@ class DevSetReplayTest {
                     "${onOff(prefs.suggestion.multilingualTyping.get())}, word learning ${onOff(prefs.wordLearningIsOn)} " +
                     "with nothing learned, no personal words.",
             )
+            if (quick) {
+                appendLine(
+                    "- Decision-only (`replay.quick`): the cases as written and with no words before, the repeat and " +
+                        "the 2 % passes. Skipped, with their files: the confidence gate (`open-gate.jsonl`), the " +
+                        "strengths and how much hangs on each tuned number.",
+                )
+            }
             val slowest = main.millis.maxByOrNull { it.value }
             appendLine(
                 fmt(
@@ -359,23 +381,25 @@ class DevSetReplayTest {
             appendLine()
             appendComparison(noneCases, none.results, noneOutcomes, noneReference)
 
-            appendLine()
-            appendLine("## The confidence gate (phase 3)")
-            appendLine()
-            fun marks(hasContext: Boolean) = levels.map { it.name to shipped.threshold(it, hasContext) }
-            appendConfidenceCurve(
-                "With words before: the decisions of the cases as written that had a word before to weigh.",
-                cases, open.results, { it.hasContext }, marks(hasContext = true),
-            )
-            appendLine()
-            appendConfidenceCurve(
-                "With no words before: the decisions of the cases typed after `$NO_CONTEXT_LEAD_IN`.",
-                noneCases, openNone.results, { !it.hasContext }, marks(hasContext = false),
-            )
-            appendLine()
-            appendStrengths(cases, noneCases, levels, byStrength, shipped)
-            appendLine()
-            appendSensitivity(cases, noneCases, shipped, main, none, moved)
+            if (!quick) {
+                appendLine()
+                appendLine("## The confidence gate (phase 3)")
+                appendLine()
+                fun marks(hasContext: Boolean) = levels.map { it.name to shipped.threshold(it, hasContext) }
+                appendConfidenceCurve(
+                    "With words before: the decisions of the cases as written that had a word before to weigh.",
+                    cases, open.results, { it.hasContext }, marks(hasContext = true),
+                )
+                appendLine()
+                appendConfidenceCurve(
+                    "With no words before: the decisions of the cases typed after `$NO_CONTEXT_LEAD_IN`.",
+                    noneCases, openNone.results, { !it.hasContext }, marks(hasContext = false),
+                )
+                appendLine()
+                appendStrengths(cases, noneCases, levels, byStrength, shipped)
+                appendLine()
+                appendSensitivity(cases, noneCases, shipped, main, none, moved)
+            }
 
             appendLine()
             appendLine(
@@ -400,10 +424,16 @@ class DevSetReplayTest {
             outDir.mkdirs()
             File(outDir, "report.md").writeText(report)
             writeResults(File(outDir, "results.jsonl"), cases, main, outcomes, nearThreshold.toSet())
-            writeOpenGate(File(outDir, "open-gate.jsonl"), cases, open)
             val noneDir = File(outDir, "nocontext").apply { mkdirs() }
             writeResults(File(noneDir, "results.jsonl"), noneCases, none, noneOutcomes, nearThreshold = null)
-            writeOpenGate(File(noneDir, "open-gate.jsonl"), noneCases, openNone)
+            if (quick) {
+                // Not computed, so an open gate left in the folder by an earlier replay must not pass for this one's.
+                File(outDir, "open-gate.jsonl").delete()
+                File(noneDir, "open-gate.jsonl").delete()
+            } else {
+                writeOpenGate(File(outDir, "open-gate.jsonl"), cases, open)
+                writeOpenGate(File(noneDir, "open-gate.jsonl"), noneCases, openNone)
+            }
         }
 
         assertEquals(cases.size, results.size, "every case must be replayed")
@@ -412,12 +442,14 @@ class DevSetReplayTest {
         )
         assertEquals(emptyList(), unrepeated.map { it.id }, "a pass left something behind in the provider")
         assertEquals(emptyList(), sawWordsBefore.map { it.id }, "the provider read a word before `$NO_CONTEXT_LEAD_IN`")
-        for ((label, pick) in listOf<Pair<String, (Pair<Pass, Pass>) -> Pass>>(
-            "as written" to { it.first },
-            "with none before" to { it.second },
-        )) {
-            val taken = levels.map { level -> takenBy(pick(byStrength.getValue(level))) }
-            assertTrue(nests(taken), "$label: a stricter strength took a correction a looser one did not")
+        if (!quick) {
+            for ((label, pick) in listOf<Pair<String, (Pair<Pass, Pass>) -> Pass>>(
+                "as written" to { it.first },
+                "with none before" to { it.second },
+            )) {
+                val taken = levels.map { level -> takenBy(pick(byStrength.getValue(level))) }
+                assertTrue(nests(taken), "$label: a stricter strength took a correction a looser one did not")
+            }
         }
     }
 
@@ -1020,6 +1052,167 @@ class DevSetReplayTest {
     }
 
     /**
+     * Many replays in one test run (keyboards project). With `replay.batch` naming a file of jobs, one JSON object of
+     * `replay.*` settings a line, each job runs with the settings of its line and no other `replay.*` ones, and calls
+     * every other test of this class but the [CleanCheckout] ones, in name order: the replay modes, each of which
+     * returns early when its settings do not apply. Gradle then starts and configures the build once for all of a
+     * phase's replays; run one at a time, each new `-Dreplay.*` value cost a configuration of its own, 8 to 14 seconds
+     * for a mode that replays in one or two. A `replay.*` setting given beside `replay.batch`, such as `replay.quick`,
+     * holds for every job whose line does not set it.
+     *
+     * What a job prints, and how each mode ended, goes to `<replay.out>.log`, where Gradle's log of one replay used to
+     * be. A job that fails is reported and the next one still runs; the test fails at the end if any did. The modes are
+     * called directly, not through JUnit, and the jobs share this JVM: a mode must set up what it needs itself and leave
+     * nothing behind that changes another one's decisions, as [DevSetReplay.close] clears the keys and the taps.
+     * `benchmark/runner/replay_all.py` writes the file for every mode a phase is measured in.
+     */
+    @Test
+    fun replayBatch() {
+        val batchFile = System.getProperty("replay.batch")?.let(::File)
+        if (batchFile?.isFile != true) {
+            println("\n=== keyboards · replays in one test run ===")
+            println("skipped: give -Dreplay.batch=<a file of jobs, one JSON object of replay.* settings a line>")
+            return
+        }
+        val jobs = batchFile.readLines().filter { it.isNotBlank() }.map { line ->
+            Json.parseToJsonElement(line).jsonObject.mapValues { (_, value) -> value.jsonPrimitive.content }
+        }
+        // Found rather than listed, so a mode added later runs in a batch with nothing else to change.
+        val modes = DevSetReplayTest::class.java.declaredMethods
+            .filter { it.isAnnotationPresent(Test::class.java) && !it.isAnnotationPresent(CleanCheckout::class.java) }
+            .filter { it.name != "replayBatch" }
+            .sortedBy { it.name }
+        fun replaySettings() = System.getProperties().stringPropertyNames().filter { it.startsWith("replay.") }
+        val given = replaySettings().associateWith { System.getProperty(it) }
+        val out = System.out
+        val err = System.err
+        val failed = ArrayList<String>()
+        try {
+            for ((i, job) in jobs.withIndex()) {
+                val name = "job ${i + 1} of ${jobs.size}" + job["replay.out"]?.let { " (${File(it).name})" }.orEmpty()
+                val settings = given - "replay.batch" + job
+                val start = System.nanoTime()
+                val failures = ArrayList<String>()
+                var log: PrintStream? = null
+                try {
+                    log = settings["replay.out"]?.let { File("$it.log") }?.let { file ->
+                        file.absoluteFile.parentFile?.mkdirs()
+                        PrintStream(BufferedOutputStream(FileOutputStream(file)), true, Charsets.UTF_8)
+                    }
+                    log?.let {
+                        System.setOut(it)
+                        System.setErr(it)
+                    }
+                    println("=== keyboards · replays in one test run, $name ===")
+                    println()
+                    for ((key, value) in settings.toSortedMap()) println("- $key: $value")
+                    val unknown = job.keys.filter { !it.startsWith("replay.") || it == "replay.batch" }
+                    require(unknown.isEmpty()) { "not a setting of a replay mode: ${unknown.joinToString()}" }
+                    replaySettings().forEach { System.clearProperty(it) }
+                    settings.forEach { (key, value) -> System.setProperty(key, value) }
+                    for (mode in modes) {
+                        val modeStart = System.nanoTime()
+                        val error = try {
+                            mode.invoke(DevSetReplayTest())
+                            null
+                        } catch (e: InvocationTargetException) {
+                            e.targetException
+                        }
+                        println()
+                        println(
+                            fmt(
+                                "DevSetReplayTest > %s() %s in %.1f s",
+                                mode.name, if (error == null) "PASSED" else "FAILED", (System.nanoTime() - modeStart) / 1e9,
+                            ),
+                        )
+                        if (error != null) {
+                            error.printStackTrace(System.out)
+                            failures.add(mode.name)
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace(System.out)
+                    failures.add(e.toString())
+                } finally {
+                    val verdict = fmt(
+                        "=== keyboards · %s: %s in %.1f s ===",
+                        name, if (failures.isEmpty()) "passed" else "failed: ${failures.joinToString()}",
+                        (System.nanoTime() - start) / 1e9,
+                    )
+                    System.setOut(out)
+                    System.setErr(err)
+                    log?.let {
+                        it.println()
+                        it.println(verdict)
+                        it.close()
+                    }
+                    println(verdict)
+                }
+                if (failures.isNotEmpty()) failed.add(name)
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+            replaySettings().forEach { System.clearProperty(it) }
+            given.forEach { (key, value) -> System.setProperty(key, value) }
+        }
+        assertEquals(emptyList(), failed, "replay jobs failed; each one's log says why")
+    }
+
+    /**
+     * A test that needs none of the `replay.*` settings and runs on a clean checkout: [replayBatch] leaves it to JUnit,
+     * which runs it once, rather than calling it for every job as it calls the replay modes.
+     */
+    @Target(AnnotationTarget.FUNCTION)
+    @Retention(AnnotationRetention.RUNTIME)
+    private annotation class CleanCheckout
+
+    @Test
+    @CleanCheckout
+    fun `a batch gives each job its own settings and log, and goes on past a failed one`() {
+        val dir = createTempDirectory("replay-batch").toFile()
+        val given = System.getProperties().stringPropertyNames().filter { it.startsWith("replay.") }
+            .associateWith { System.getProperty(it) }
+        fun out(name: String) = File(dir, name).invariantSeparatorsPath
+        try {
+            given.keys.forEach { System.clearProperty(it) }
+            val batch = File(dir, "batch.jsonl").apply {
+                writeText(
+                    """
+                    {"replay.out": "${out("first")}", "replay.cases": "${out("no-such-cases.jsonl")}"}
+                    {"replay.out": "${out("second")}", "cases": "a setting without its prefix"}
+                    {"replay.out": "${out("third")}"}
+                    """.trimIndent(),
+                )
+            }
+            System.setProperty("replay.batch", batch.path)
+            System.setProperty("replay.quick", "true")
+
+            val failure = assertFailsWith<AssertionError> { replayBatch() }
+            assertTrue("job 2 of 3 (second)" in failure.message.orEmpty(), "the failed job is named: ${failure.message}")
+            val (first, second, third) = listOf("first", "second", "third").map { File(dir, "$it.log").readText() }
+            assertTrue(
+                Regex("job 1 of 3 \\(first\\): passed in [0-9.]+ s ===$").containsMatchIn(first.trimEnd()),
+                "the job's verdict ends its log",
+            )
+            assertTrue("DevSetReplayTest > replayTheDevelopmentCases() PASSED" in first, "every mode is called")
+            assertTrue("> replayBatch()" !in first && "the composing word" !in first, "only the modes are called")
+            assertTrue("- replay.quick: true" in first, "a setting given beside the batch holds for its jobs")
+            assertTrue(Regex("job 2 of 3 \\(second\\): failed").containsMatchIn(second), "a bad setting fails its job")
+            assertTrue(Regex("job 3 of 3 \\(third\\): passed").containsMatchIn(third), "the next job still runs")
+            assertTrue("- replay.cases:" !in third, "no setting is left over from an earlier job")
+            assertEquals(batch.path, System.getProperty("replay.batch"), "the settings are put back")
+            assertEquals("true", System.getProperty("replay.quick"))
+            assertNull(System.getProperty("replay.cases"))
+        } finally {
+            System.getProperties().stringPropertyNames().filter { it.startsWith("replay.") }
+                .forEach { System.clearProperty(it) }
+            given.forEach { (key, value) -> System.setProperty(key, value) }
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
      * Types [words] after [prefix], each with the taps of its letters or at the key map's points, each ended with Space
      * (keyboards project, phase 6), and returns the field at the end with the decisions about the first word, and every
      * revision made on the way.
@@ -1053,6 +1246,7 @@ class DevSetReplayTest {
     // without the project's files.
 
     @Test
+    @CleanCheckout
     fun `the provider decides on the JVM from the shipped files`() {
         val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
         val host = ShippedHost(prefs)
@@ -1088,6 +1282,7 @@ class DevSetReplayTest {
      * phase 3): a colon ends them, so the no-context replay's lead-in leaves it none, and so does a line break.
      */
     @Test
+    @CleanCheckout
     fun `the corrector reads no word before the lead-in or a line break`() {
         val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
         val provider = LatinLanguageProvider(ShippedHost(prefs))
@@ -1108,6 +1303,7 @@ class DevSetReplayTest {
     }
 
     @Test
+    @CleanCheckout
     fun `the composing word is the one the editor reports`() {
         val expected = mapOf(
             "That is so fiunny" to "fiunny",

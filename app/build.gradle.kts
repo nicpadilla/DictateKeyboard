@@ -224,17 +224,21 @@ tasks.withType<Test> {
 // cache: the replay writes its report outside the task's outputs, so a run skipped as up to date would leave
 // the last report standing as if it were new.
 // Phase 6 adds the continuations (replay.next), the sentence-by-sentence mode (replay.sentences) and its noisy taps
-// (replay.taps).
+// (replay.taps). Then replay.quick keeps the development-set replay to the passes a decision needs, and replay.batch
+// names a file of jobs, each with replay.* settings of its own, that one run works through: every new -D value costs
+// a configuration of the build, so a phase's replays now pay for one instead of one each.
 tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
     val replay = listOf(
         "replay.cases", "replay.keymap", "replay.compare", "replay.out", "replay.next", "replay.sentences",
-        "replay.taps",
+        "replay.taps", "replay.quick", "replay.batch",
     )
         .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }
         .toMap()
     replay.forEach { (key, value) -> systemProperty(key, value) }
-    if ("replay.cases" in replay) {
-        val files = listOf("replay.cases", "replay.keymap", "replay.compare", "replay.next", "replay.taps")
+    if ("replay.cases" in replay || "replay.batch" in replay) {
+        val files = listOf(
+            "replay.cases", "replay.keymap", "replay.compare", "replay.next", "replay.taps", "replay.batch",
+        )
         inputs.files(files.mapNotNull { replay[it] })
             .withPropertyName("replayInputs")
         outputs.upToDateWhen { false }
