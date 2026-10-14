@@ -292,6 +292,66 @@ class CorrectionReadersTest {
         assertTrue(taken[2].size > taken[0].size, "the strengths make no difference here: $taken")
     }
 
+    // ── Two edits away: the spelling-error model (keyboards project, phase 5) ───────────────────────────
+
+    private val wide = mapOf("because" to 250, "become" to 240, "becomes" to 230, "cause" to 235, "beach" to 225)
+    private val wideWords = wide.keys.sorted().toTypedArray()
+    private val wideIndex =
+        TouchBeamDecoder.PrefixIndex(wideWords, IntArray(wideWords.size) { wide.getValue(wideWords[it]) })
+    private val wideAlphabet = wide.keys.flatMapTo(HashSet()) { it.asIterable() } + "r".toSet()
+
+    private fun decideTwoEdits(
+        typed: String,
+        context: (String) -> Double = { 0.0 },
+        points: FloatArray? = null,
+        tuning: CorrectionReaders.Tuning = this.tuning,
+    ): AutoCommitGate.Decision? {
+        val reading = CorrectionReaders.byString(typed, wide, wideAlphabet, wideIndex, ::keySq, context, true)
+        return CorrectionReaders.decide(
+            word = typed, folded = typed, freq = wide, alphabet = wideAlphabet, prefixIndex = wideIndex, touch = null,
+            stringTop = reading.words.firstOrNull(), distance1Empty = reading.distance1Empty,
+            hadCandidatesBefore = wideIndex.rangeOf(typed) >= 0, mayUseSpelling = true, mayComplete = true,
+            sqDistance = ::keySq, contextScore = context, hasContext = true, tuning = tuning, points = points,
+            layout = EvalKeyboard.layout.takeIf { points != null },
+        )
+    }
+
+    @Test
+    fun aWordTwoEditsAwayLeadsWhereNothingCloserWouldBeTaken() {
+        // `because` with two pairs of letters the wrong way round.
+        val alone = decideTwoEdits("becuaes")
+        assertEquals("because", alone?.lead)
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, alone?.path)
+        assertTrue(!confident(alone), "two errors in seven letters, with nothing to back them: ${alone?.confidence}")
+        val expected = decideTwoEdits("becuaes", context = { if (it == "because") 2.0 else 0.0 })
+        assertTrue(confident(expected), "confidence ${expected?.confidence}")
+        // Kept to the strip, the part proposed upstream: the lead is still put forward, Space decides elsewhere.
+        assertEquals("because", decideTwoEdits("becuaes", tuning = tuning.copy(twoEditsAtSpace = false))?.lead)
+    }
+
+    @Test
+    fun aSecondErrorAtATapNearTheMeantKeyCostsLittle() {
+        // `because` with its u and a swapped, and the last tap on the r just beside the e.
+        val typed = "becuasr"
+        val taps = FloatArray(2 * typed.length) { i ->
+            EvalKeyboard.centres.getValue(typed[i / 2]).let { if (i % 2 == 0) it.first else it.second }
+        }
+        val atCentres = decideTwoEdits(typed, points = taps)
+        assertEquals("because", atCentres?.lead)
+        assertTrue(!confident(atCentres), "at the r's centre: ${atCentres?.confidence}")
+        val nearTheE = decideTwoEdits(typed, points = taps.copyOf().apply { this[2 * 6] = 2.55f })
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, nearTheE?.path)
+        assertTrue(confident(nearTheE), "near the e: ${nearTheE?.confidence}")
+    }
+
+    @Test
+    fun aCloserReadingThatWouldBeTakenIsNotWeighedAgainstWordsTwoEditsAway() {
+        // `becuase` is one transposition from `because`: taken, and the search never runs.
+        val decision = decideTwoEdits("becuase")
+        assertEquals(AutoCommitGate.Path.SPELLING, decision?.path)
+        assertTrue(confident(decision), "confidence ${decision?.confidence}")
+    }
+
     @Test
     fun typingSlipsAreTheEditsATypistMakes() {
         assertTrue(CorrectionReaders.isTypingSlip("teh", "the", ::keySq), "two neighbours swapped")

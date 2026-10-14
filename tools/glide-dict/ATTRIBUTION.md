@@ -93,12 +93,23 @@ Hunspell en_US and en_GB) and whose correction is one, never in a spelling only 
   Only the word list is used; codespell's code is GPL-2.0 and none of it is copied.
 
 Names and brands are then left out (Hunspell takes them capitalised), and so are words cut short of a word other
-than their fix, which completion is for, and three misspellings chosen by hand. Misspellings the Leipzig `.com`
+than their fix, which completion is for, and four misspellings chosen by hand. Misspellings the Leipzig `.com`
 text writes capitalised in at least 80 % of three sightings or more are a name's spelling too (`carmel`): they are
 marked `lower`, and the keyboard answers them only when typed in lower case (keyboards project, phase 4a).
 
 The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of
 the code; its header says so and names the exact sources.
+
+## Rare words (English)
+`en_rare_forms.txt` ships beside `en.json`: the forms Hunspell en_US accepts that the word list leaves out, of
+seven letters or more (keyboards project, phase 5). The keyboard changes one of them only when a correction leads
+by a wider margin, and never corrects into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
+`en` dictionary at the commit `generate_corrections.py` pins, made from **SCOWL** (<http://wordlist.aspell.net>,
+MIT-like with BSD parts). Unlike the other files here, it redistributes Hunspell words, so it carries SCOWL's
+copyright and permission notice in its header, and the script writes SCOWL's full notice to
+`app/src/main/assets/license/scowl_en_us.txt`, which ships with it:
+
+    python generate_rare_forms.py
 
 ## Bundled languages
 English (`en`) and German (`de`) ship inside the app; all other languages download on demand. English is

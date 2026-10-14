@@ -469,8 +469,8 @@ internal object CorrectionReaders {
      * neighbours. Measured on a phone-sized layout: beside each other 1.3; the two keys above a bottom-row key
      * 2.8 and 4.1; two apart in a row 5.1 and further diagonals 5.8 and more.
      */
-    private const val NEAR_KEY_SQ = 4.3f
-    private const val VOWELS = "aeiou"
+    internal const val NEAR_KEY_SQ = 4.3f
+    internal const val VOWELS = "aeiou"
 
     /**
      * The numbers the English decision was tuned with on the development replay, together so the replay can move
@@ -546,6 +546,35 @@ internal object CorrectionReaders {
          */
         val capitalMinCount: Int = 10,
         val capitalRatio: Double = 10.0,
+        /**
+         * The search two edits away (keyboards project, phase 5): it runs for an unknown word of [twoEditMinLength]
+         * letters or more that no word begins with, when no closer reading would be taken at Space. Each edit costs
+         * what a one-edit reading of its kind costs, a letter read as another key what the tap says ([SpellingErrors]);
+         * the second edit costs [secondEditCost] more, and a word that sounds like the typed one [soundAlikeBonus]
+         * less.
+         */
+        val twoEditMinLength: Int = 5,
+        val secondEditCost: Double = 1.5,
+        val soundAlikeBonus: Double = 1.0,
+        /** An apostrophe left out, as people leave it out on purpose: `theyve` for `they've`. */
+        val missingApostropheCost: Double = 1.0,
+        /**
+         * Whether Space may take a word only the two-edit search puts forward, or the strip only offers it: the
+         * part Dictate's maintainer proposes upstream (issue #432, item 3) is the second.
+         */
+        val twoEditsAtSpace: Boolean = true,
+        /**
+         * How frequent the lead of an English decision must be before Space takes it, on the dictionary's 128..255
+         * scale: [AutoCommitGate.MIN_FREQ], as for every other correction. Here so the replay can measure it.
+         */
+        val minFreqAtSpace: Int = AutoCommitGate.MIN_FREQ,
+        /**
+         * How much further a correction must lead before Space changes a word the English list leaves out but
+         * Hunspell en_US accepts, of seven letters or more (keyboards project, phase 5, the rule phase 4a measured as
+         * its rule 8): `civilize`, `practicum`. Two edits away there are more words to change such a word into, and
+         * on correct text the search did. A slip of a common word lands on one of these only rarely.
+         */
+        val rareWordLead: Double = 2.5,
     ) {
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
@@ -595,6 +624,11 @@ internal object CorrectionReaders {
      * other reading, keeping the typed word as it stands included. [hasContext] records whether there were
      * words before to weigh, which the threshold depends on.
      *
+     * Where none of these would be taken at Space and the typed letters begin no word, the words two edits away
+     * are weighed too (keyboards project, phase 5), each at what [SpellingErrors] says reading it costs, with the
+     * taps ([points], [layout]) where there are any:
+     *  - [TWO_EDITS][AutoCommitGate.Path.TWO_EDITS]: it is one of those, and the word may be spelled over.
+     *
      * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
      */
     fun decide(
@@ -613,6 +647,8 @@ internal object CorrectionReaders {
         contextScore: (cand: String) -> Double,
         hasContext: Boolean,
         tuning: Tuning = Tuning(),
+        points: FloatArray? = null,
+        layout: KeyProximityInfo.Layout? = null,
     ): AutoCommitGate.Decision? {
         if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
@@ -638,28 +674,51 @@ internal object CorrectionReaders {
             val missing = cand.length - folded.length
             offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) - tuning.cutShortCost * missing)
         }
-        val lead = scores.maxByOrNull { it.value } ?: return null
         // A name or brand the tables know after these very words is less likely to be a slip of something else.
         val keep = tuning.keepScore - tuning.keepPerLetter * word.length + contextScore(folded)
-        var rival = Double.NEGATIVE_INFINITY
-        for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
-        val confidence = lead.value - maxOf(rival, keep)
-
         val touchTop = touch?.words?.firstOrNull()
         val touchSupported = touch?.topCost
             ?.let { AutoCommitGate.allows(it, word.length, AutoCorrectStrength.BALANCED) } == true
-        val path = when {
-            touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
-            mayUseSpelling && !distance1Empty && lead.key in slips -> AutoCommitGate.Path.SPELLING
-            mayComplete && cutShort.any { it.first == lead.key } &&
-                leadsShorterCompletions(lead.key, cutShort, contextScore) -> AutoCommitGate.Path.COMPLETION
-            touch != null && touch.topCost == null && lead.key == touchTop && !hadCandidatesBefore ->
-                AutoCommitGate.Path.CLASSIC
-            touch == null && lead.key == stringTop && !hadCandidatesBefore && !distance1Empty ->
-                AutoCommitGate.Path.CLASSIC
-            else -> null
-        } ?: return null
-        return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
+        val twoEdits = HashSet<String>()
+
+        fun choose(): AutoCommitGate.Decision? {
+            val lead = scores.maxByOrNull { it.value } ?: return null
+            var rival = Double.NEGATIVE_INFINITY
+            for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
+            val confidence = lead.value - maxOf(rival, keep)
+            val path = when {
+                touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
+                mayUseSpelling && !distance1Empty && lead.key in slips -> AutoCommitGate.Path.SPELLING
+                mayComplete && cutShort.any { it.first == lead.key } &&
+                    leadsShorterCompletions(lead.key, cutShort, contextScore) -> AutoCommitGate.Path.COMPLETION
+                touch != null && touch.topCost == null && lead.key == touchTop && !hadCandidatesBefore ->
+                    AutoCommitGate.Path.CLASSIC
+                touch == null && lead.key == stringTop && !hadCandidatesBefore && !distance1Empty ->
+                    AutoCommitGate.Path.CLASSIC
+                mayUseSpelling && lead.key in twoEdits -> AutoCommitGate.Path.TWO_EDITS
+                else -> null
+            } ?: return null
+            return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
+        }
+
+        val closer = choose()
+        // v3 (phase 5): two edits away only where no closer reading would be taken, and never beside taps that
+        // support their own reading, which no other lead may overrule. Nor while the typed letters still begin a
+        // word: on every key press of a long word typed right, the walk would cost the most and find nothing.
+        if (closer != null && closer.confidence >= tuning.minConfidence || touchSupported || !mayUseSpelling ||
+            prefixIndex == null || folded.length !in tuning.twoEditMinLength..MAX_DISTANCE2_LEN ||
+            prefixIndex.rangeOf(folded) >= 0
+        ) {
+            return closer
+        }
+        val errors = SpellingErrors(folded, points, layout, sqDistance, tuning)
+        for (cand in distance2(folded, alphabet, prefixIndex)) {
+            if (cand in scores) continue
+            val f = freq[cand] ?: continue
+            scores[cand] = TouchScoring.lmPrior(f) + contextScore(cand) - errors.cost(cand)
+            twoEdits.add(cand)
+        }
+        return choose()
     }
 
     /**

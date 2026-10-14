@@ -200,6 +200,8 @@ class LatinLanguageProvider internal constructor(
         private val CONTRACTION_ENDINGS = listOf("n't", "'re", "'ve", "'ll", "'d")
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
+        // v3 (phase 5): the words Hunspell en_US accepts that the list leaves out, see [englishRareForms].
+        private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
 
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
@@ -777,6 +779,26 @@ class LatinLanguageProvider internal constructor(
      * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
      * on their own, which is all there was before.
      */
+    /**
+     * v3 (phase 5): the words Hunspell en_US accepts that the English list leaves out, of seven letters or more, as
+     * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
+     * changes one of them only when a correction leads by [CorrectionReaders.Tuning.rareWordLead] more. Read once,
+     * beside the English word list, and kept as a sorted array: a third of the memory a set would take.
+     */
+    private val englishRareForms: Array<String> by lazy {
+        runCatching { host.assetText(ENGLISH_RARE_FORMS) }.getOrDefault("")
+            .lineSequence().filter { it.isNotEmpty() && !it.startsWith("#") }.toList().toTypedArray()
+    }
+
+    /** Whether [word], after [before], is one of [englishRareForms]: as typed, or in lower case at a sentence start. */
+    private fun isRareForm(word: String, before: CharSequence): Boolean {
+        val forms = englishRareForms
+        if (forms.binarySearch(word) >= 0) return true
+        val lower = word.lowercase()
+        return lower != word && word.drop(1) == lower.drop(1) && startsSentence(before) &&
+            forms.binarySearch(lower) >= 0
+    }
+
     private val englishCorrections: EnglishTypingCorrections.Table by lazy {
         val text = runCatching { host.assetText(ENGLISH_CORRECTIONS) }.getOrDefault("")
         EnglishTypingCorrections.Table(
@@ -1589,6 +1611,7 @@ class LatinLanguageProvider internal constructor(
         // first key press — and the history totals and the capitals table with it (phase 3).
         if (dictLangFor(subtype) == "en") {
             englishCorrections.fixes.size
+            englishRareForms.size
             englishHistoryTotals.size
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
         }
@@ -2379,13 +2402,20 @@ class LatinLanguageProvider internal constructor(
                         contextScore = ctx,
                         hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                         tuning = tuning,
+                        // v3 (phase 5): where the taps landed, for the words two edits away.
+                        points = TouchTrace.pointsFor(word),
+                        layout = KeyProximityInfo.snapshot(),
                     )
                 } else null
                 lastDecision = decision
                 leadCompletes = decision?.path == AutoCommitGate.Path.COMPLETION
                 leadText = decision?.lead?.let { index.canonical[it] ?: it }
+                // v3 (phase 5): a word only the two-edit search puts forward may be kept to the strip (issue #432).
+                // v3 (phase 5): and a rare word Hunspell accepts needs a wider lead before Space changes it.
+                val rareLead = if (decision != null && isRareForm(word, before)) tuning.rareWordLead else 0.0
                 allowLead = autoCorrectOn && !slotClaimed && decision != null &&
-                    decision.confidence >= tuning.threshold(strength, decision.hasContext)
+                    decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
+                    (decision.path != AutoCommitGate.Path.TWO_EDITS || tuning.twoEditsAtSpace)
             } else {
                 // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
                 // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
@@ -2464,7 +2494,7 @@ class LatinLanguageProvider internal constructor(
                 // Only when nothing of the user's own already took the auto-commit slot: two bold
                 // candidates would be a lie about which one space is going to take.
                 val eligible = allowLead && correction == lead &&
-                    personalFixes.isEmpty() && freq >= AUTOCORRECT_MIN_FREQ
+                    personalFixes.isEmpty() && freq >= (if (phase3) tuning.minFreqAtSpace else AUTOCORRECT_MIN_FREQ)
                 val candidate = WordSuggestionCandidate(
                     text = text,
                     confidence = freq / 255.0,

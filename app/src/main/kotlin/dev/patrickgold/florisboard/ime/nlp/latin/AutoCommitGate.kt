@@ -112,6 +112,11 @@ object AutoCommitGate {
         CLASSIC,
         /** The word the typed letters begin, cut short at Space. */
         COMPLETION,
+        /**
+         * A word two edits away, read by the spelling-error model ([SpellingErrors]) where no closer reading would
+         * be taken (keyboards project, phase 5).
+         */
+        TWO_EDITS,
     }
 
     /**
