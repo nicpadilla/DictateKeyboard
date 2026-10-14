@@ -20,6 +20,9 @@ import android.content.ClipDescription
 import android.net.Uri
 import android.content.ContentUris
 import android.content.Context
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.SuggestionSpan
 import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -50,6 +53,15 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.florisboard.lib.android.showShortToastSync
+
+/**
+ * How a silent correction is marked in the field (keyboards phase 4b): with no flags at all, the way AOSP's
+ * keyboard commits its words. The span draws nothing, and the typed word stays one "Replace" away in the field's
+ * selection menu. [SuggestionSpan.FLAG_AUTO_CORRECTION] or [SuggestionSpan.FLAG_EASY_CORRECT] would underline every
+ * corrected word for as long as the text stands, which is a lasting mark where a brief one is wanted: that is the
+ * strip's offer of the typed word, which stays only until the next word starts.
+ */
+private const val CORRECTION_SPAN_FLAGS = 0
 
 /**
  * Whether an app's `TYPE_TEXT_FLAG_NO_SUGGESTIONS` may be disregarded for a field of this [variation]
@@ -200,6 +212,19 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     val massSelection = MassSelectionState()
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
+
+    override fun handleStartInput(editorInfo: FlorisEditorInfo) {
+        super.handleStartInput(editorInfo)
+        // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
+        // phase 4b).
+        keyboardManager.onEditorInputStarted()
+    }
+
+    override fun handleFinishInput() {
+        // Before the reset, while the field that is ending is still the one the keyboard's state describes.
+        keyboardManager.onEditorInputFinished()
+        super.handleFinishInput()
+    }
 
     override fun handleStartInputView(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
         if (!prefs.correction.rememberCapsLockState.get()) {
@@ -546,7 +571,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return if (content.composing.isValid) content.composingText else content.currentWordText
     }
 
-    fun commitCompletion(candidate: SuggestionCandidate): Boolean {
+    fun commitCompletion(candidate: SuggestionCandidate, correctionOf: String? = null): Boolean {
         val text = candidate.text.toString()
         if (text.isEmpty() || activeInfo.isRawInputEditor) return false
         val content = activeContent
@@ -570,7 +595,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return if (replaceRange.isValid) {
             phantomSpace.setActive(showComposingRegion = false, candidate = candidate, materialized = materialize)
             super.finalizeComposingText(
-                text = "$text$trailingSpace",
+                text = markedCorrection(text, correctionOf)?.append(trailingSpace) ?: "$text$trailingSpace",
                 range = replaceRange,
                 rangeText = if (content.composing.isValid) content.composingText else content.currentWordText,
             )
@@ -585,6 +610,30 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
                 // handled in finalizeComposingText if there was a range to replace
                 updateLastCommitPosition()
             }
+        }
+    }
+
+    /**
+     * [corrected] carrying the word [typed] it replaced, or null when there is nothing to mark (keyboards
+     * phase 4b).
+     *
+     * The way AOSP's keyboard commits a word: a [SuggestionSpan] that lists the alternatives, here the typed
+     * word, with [CORRECTION_SPAN_FLAGS]. A text field that keeps it offers the typed word under "Replace" when
+     * the corrected one is selected, and picking it puts it back; a field that does not simply gets the text.
+     * Only the word is marked, not the space that may follow it. The span reads its style from [appContext]'s
+     * theme, as AOSP's keyboard has its spans read theirs from its own.
+     */
+    private fun markedCorrection(corrected: String, typed: String?): SpannableStringBuilder? {
+        if (typed.isNullOrEmpty() || typed == corrected) return null
+        val span = SuggestionSpan(
+            appContext,
+            subtypeManager.activeSubtype.primaryLocale.base,
+            arrayOf(typed),
+            CORRECTION_SPAN_FLAGS,
+            null,
+        )
+        return SpannableStringBuilder(corrected).apply {
+            setSpan(span, 0, corrected.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 

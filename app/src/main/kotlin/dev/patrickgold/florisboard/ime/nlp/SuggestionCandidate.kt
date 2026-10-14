@@ -18,6 +18,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import android.content.Context
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Image
@@ -138,6 +139,28 @@ data class WordSuggestionCandidate(
     override val isLearned: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
+}
+
+/**
+ * The word exactly as it was typed, offered back first in the strip right after a silent correction replaced it
+ * (keyboards phase 4b). A tap takes the correction back the way a backspace right after it does, rather than
+ * writing the word in as a new one.
+ *
+ * Its [text] is the typed word and nothing else, so it reads as that word, to a screen reader as to a test that
+ * looks for it. What marks it as a way back is the undo arrow and the chip it is drawn in.
+ */
+data class RestoreSuggestionCandidate(override val text: CharSequence) : SuggestionCandidate {
+    override val secondaryText: CharSequence? = null
+
+    override val confidence: Double = 1.0
+
+    override val isEligibleForAutoCommit: Boolean = false
+
+    override val isEligibleForUserRemoval: Boolean = false
+
+    override val icon: ImageVector = Icons.AutoMirrored.Filled.Undo
+
+    override val sourceProvider: SuggestionProvider? = null
 }
 
 /**
