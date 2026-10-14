@@ -147,6 +147,16 @@ object KeyProximityInfo {
         keyWidthPx = 0f
     }
 
+    /**
+     * Takes [geometry], already in key-width units, as if a keyboard of keys one pixel wide had been laid out: for
+     * tests that need the neighbour rule without laying out a keyboard (keyboards project, phase 6). [reset] lets go
+     * of it.
+     */
+    internal fun install(geometry: Layout) {
+        layout = geometry
+        keyWidthPx = 1f
+    }
+
     /** True once a layout has been captured and distances can be computed. */
     val isReady: Boolean
         get() = layout != null && keyWidthPx > 0f

@@ -164,11 +164,24 @@ class NlpManager(context: Context) {
         val editorInfo: FlorisEditorInfo,
     ) {
         val answer = CompletableDeferred<SuggestionCandidate?>()
+
+        /**
+         * The word before this one that is to be revised once this one ends (keyboards phase 6), worked out with the
+         * answer and set before it is completed, so whoever has the answer reads it too.
+         */
+        @Volatile
+        var revision: WordRevision? = null
     }
 
     /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
     @Volatile
     private var autoCommitRequest: AutoCommitRequest? = null
+
+    /**
+     * The request the last [getAutoCommitCandidate] took its answer from, for the revision worked out with it
+     * ([revisionAtWordEnd], keyboards phase 6). Read and written on the main thread only.
+     */
+    private var answeredRequest: AutoCommitRequest? = null
 
     /**
      * The corrections the user took back, which Space does not make again (keyboards phase 4b). The store's, one
@@ -392,6 +405,11 @@ class NlpManager(context: Context) {
                 content.composingText,
                 withStored = prefs.wordLearningIsOn,
             )
+            // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
+            // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
+            if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
+                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)
+            }
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
@@ -530,6 +548,7 @@ class NlpManager(context: Context) {
      * go on, and what fits only a finished word is not taken there (keyboards phase 4a, see [mayTakeAtMark]).
      */
     fun getAutoCommitCandidate(endingChar: Char? = null): SuggestionCandidate? {
+        answeredRequest = null
         if (!wordSuggestionsWanted()) return null
         val subtype = subtypeManager.activeSubtype
         val correcting = prefs.suggestion.autoCorrect.get()
@@ -543,8 +562,11 @@ class NlpManager(context: Context) {
             awaitAnswerAtSpace(
                 newest = { autoCommitRequest },
                 isForThisWord = { request ->
-                    request.editorInfo === editorInfo && request.subtype == subtype &&
+                    val forThisWord = request.editorInfo === editorInfo && request.subtype == subtype &&
                         autoCommitContextMatches(request.content, current)
+                    // The revision worked out with this answer goes with it (keyboards phase 6).
+                    if (forThisWord) answeredRequest = request
+                    forThisWord
                 },
                 answerOf = { it.answer },
                 mayAsk = mayAskAtSpace(current, heldBack = holdNextSuggest),
@@ -559,6 +581,20 @@ class NlpManager(context: Context) {
         if (!mayTakeAtMark(candidate, current.composingText, endingChar)) return null
         return candidate
     }
+
+    /**
+     * The revision of the word before the one that just ended (keyboards phase 6): the one worked out with the answer
+     * [getAutoCommitCandidate] took for that word, asked right after it. Null when that call took no answer, or when
+     * there was nothing to revise.
+     */
+    fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
+
+    /**
+     * Whether the user took [revision]'s very change back before ([noteUndoneCorrection], keyboards phase 6): a
+     * restore counts as an undo, so the same revision is not made again.
+     */
+    fun isUndoneRevision(revision: WordRevision): Boolean =
+        isUndoneCorrection(revision.typed, revision.revised, subtypeManager.activeSubtype)
 
     /**
      * Remembers that the user took back the silent change of [typed] into [corrected], and that the word it put

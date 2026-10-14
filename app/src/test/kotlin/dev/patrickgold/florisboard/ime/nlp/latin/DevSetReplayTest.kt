@@ -103,17 +103,26 @@ class DevSetReplayTest {
         /**
          * The field before the boundary in a noisy-tap trial: the prefix and what the taps produced (phase 4a).
          * Leaving it is a miss, not a wrong word, and for a word to keep a slip the taps made is `noise_kept`.
+         * With a continuation ([next]), the field before the final Space.
          */
         val noisyInput: String? = null,
+        /**
+         * The words typed after the boundary, then Space (keyboards project, phase 6), as the runner's `--next-words`
+         * types them: a word may be revised once the next one is finished. Null for a case typed on its own.
+         */
+        val next: String? = null,
     ) {
-        val shown get() = "$prefix[$typed]$boundary".replace("\n", "\\n")
+        val shown get() = "$prefix[$typed]$boundary${next?.let { "$it " }.orEmpty()}".replace("\n", "\\n")
 
         /** The same case typed after [lead] instead of its own prefix, as the runner's `--context none` does. */
-        fun after(lead: String) = Case(id, lead, typed, boundary, intent, category, acceptable)
+        fun after(lead: String) = Case(id, lead, typed, boundary, intent, category, acceptable, next = next)
 
         /** The same case as noisy taps typed it: [produced] after its prefix, [input] the field before Space. */
         fun typedAs(produced: String, input: String) =
-            Case(id, prefix, produced, boundary, intent, category, acceptable, noisyInput = input)
+            Case(id, prefix, produced, boundary, intent, category, acceptable, noisyInput = input, next = next)
+
+        /** The same case followed by [words], as the runner's `--next-words` types it. */
+        fun withNext(words: String) = Case(id, prefix, typed, boundary, intent, category, acceptable, next = words)
 
         companion object {
             fun of(json: JsonObject) = Case(
@@ -154,7 +163,9 @@ class DevSetReplayTest {
     fun replayTheDevelopmentCases() {
         val casesFile = System.getProperty("replay.cases")?.let(::File)
         val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
-        val otherMode = casesFile?.isFile == true && (casesFile.extension == "txt" || isRun(casesFile))
+        // With continuations the cases are typed by [replayWithContinuations] instead (phase 6).
+        val otherMode = casesFile?.isFile == true && (casesFile.extension == "txt" || isRun(casesFile)) ||
+            System.getProperty("replay.next") != null
         if (casesFile?.isFile != true || otherMode || keyMapFile?.isFile != true) {
             println("\n=== keyboards phase 3a · development-set replay ===")
             println("skipped: give -Dreplay.cases=<cases .jsonl> and -Dreplay.keymap=<key map .json>")
@@ -422,7 +433,8 @@ class DevSetReplayTest {
     fun typeCorrectTextWordByWord() {
         val textFile = System.getProperty("replay.cases")?.let(::File)?.takeIf { it.isFile && it.extension == "txt" }
         val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
-        if (textFile == null || keyMapFile?.isFile != true) {
+        // Sentence by sentence, the same text is typed by [typeCorrectTextSentenceBySentence] instead (phase 6).
+        if (textFile == null || keyMapFile?.isFile != true || System.getProperty("replay.sentences") != null) {
             println("\n=== keyboards phase 3 · correct text typed word by word ===")
             println("skipped: give -Dreplay.cases=<text .txt> and -Dreplay.keymap=<key map .json>")
             return
@@ -536,13 +548,17 @@ class DevSetReplayTest {
         val manifest = Json.parseToJsonElement(File(runFile.parentFile, "manifest.json").readText()).jsonObject
         val casesFile = File(manifest.getValue("cases").jsonObject.str("path")!!)
         val noContext = (manifest["context"] as? JsonObject)?.str("mode") == "none"
+        // A run with `--next-words` typed a continuation after each case (phase 6): the replay types it too.
+        val nextWords = (manifest["next_words"] as? JsonObject)?.str("path")?.let { readContinuations(File(it)) }
         val cases = casesFile.readLines().filter { it.isNotBlank() }
             .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
             .filter { !noContext || it.category !in NEEDS_CONTEXT }
             .map { if (noContext) it.after(NO_CONTEXT_LEAD_IN) else it }
+            .mapNotNull { case -> if (nextWords == null) case else nextWords[case.id]?.let(case::withNext) }
             .associateBy { it.id }
 
-        class Typing(val case: Case, val taps: List<Pair<Float, Float>>)
+        /** One trial typed again: its words as the taps produced them, each with the taps of its letters. */
+        class Typing(val case: Case, val words: List<Pair<String, List<Pair<Float, Float>>>>)
         val typings = ArrayList<Typing>()
         val setAside = LinkedHashMap<String, String>()
         for (line in runFile.readLines()) {
@@ -556,14 +572,25 @@ class DevSetReplayTest {
                 tap.jsonObject.let { it.getValue("x").jsonPrimitive.float to it.getValue("y").jsonPrimitive.float }
             }
             val produced = input?.removePrefix(case.prefix)
+            // The words the taps produced: the case's own, then those of its continuation.
+            val words = produced?.split(' ').orEmpty()
+            val planned = 1 + (case.next?.split(' ')?.size ?: 0)
             when {
                 input == null || taps == null -> setAside[case.id] = "no recorded taps"
                 case.boundary != " " -> setAside[case.id] = "ended by `${case.boundary}`, not Space"
                 !input.startsWith(case.prefix) -> setAside[case.id] = "the field before the word was `$input`"
-                produced.isNullOrEmpty() || ' ' in produced -> setAside[case.id] = "the taps gave `$produced`"
+                produced.isNullOrEmpty() || words.size != planned || words.any { it.isEmpty() } ->
+                    setAside[case.id] = "the taps gave `$produced`"
                 produced.count { it.isLetter() } != taps.size ->
                     setAside[case.id] = "${taps.size} letter taps gave `$produced`"
-                else -> typings.add(Typing(case.typedAs(produced, input), taps))
+                else -> {
+                    var used = 0
+                    val tapped = words.map { word ->
+                        val letters = word.count { it.isLetter() }
+                        (word to taps.subList(used, used + letters)).also { used += letters }
+                    }
+                    typings.add(Typing(case.typedAs(words.first(), input), tapped))
+                }
             }
         }
 
@@ -575,7 +602,7 @@ class DevSetReplayTest {
         DevSetReplay(keyMap, prefs).use { replay ->
             for (typing in typings) {
                 val start = System.nanoTime()
-                results[typing.case.id] = replay.type(typing.case.prefix, typing.case.typed, typing.taps)
+                results[typing.case.id] = typeStretch(replay, typing.case.prefix, typing.words)
                 millis[typing.case.id] = (System.nanoTime() - start) / 1e6
             }
             contextReads = replay.host.contextReads
@@ -608,6 +635,419 @@ class DevSetReplayTest {
             0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
         )
     }
+
+    /**
+     * The development cases with a continuation (keyboards project, phase 6). With `replay.next` naming a file of
+     * `{case id: {"next": "..."}}` (`benchmark/corpus/source/continuations-dev2.json`), each case is typed as the
+     * runner's `--next-words` types it — its word, then each word of the continuation, every one ended with Space — so
+     * that a word can be revised once the next one is finished. Scored as `score.py` scores such a run: the whole
+     * field, which should read the prefix, the intended word, the boundary, the continuation and the final Space. The
+     * cases are typed again after [NO_CONTEXT_LEAD_IN] as for [replayTheDevelopmentCases]. Writes `results.jsonl` and
+     * `report.md` to `replay.out`, and both for the cases with no words before to `nocontext/`; `replay.compare` names
+     * a run with continuations to compare with.
+     */
+    @Test
+    fun replayWithContinuations() {
+        val casesFile = System.getProperty("replay.cases")?.let(::File)
+            ?.takeIf { it.isFile && it.extension == "jsonl" && !isRun(it) }
+        val nextFile = System.getProperty("replay.next")?.let(::File)
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (casesFile == null || nextFile?.isFile != true || keyMapFile?.isFile != true) {
+            println("\n=== keyboards phase 6 · development cases with continuations ===")
+            println("skipped: give -Dreplay.cases=<cases>, -Dreplay.next=<continuations> and -Dreplay.keymap=<key map>")
+            return
+        }
+        val compareFile = System.getProperty("replay.compare")?.let(::File)?.takeIf { it.isFile }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+        val nextWords = readContinuations(nextFile)
+        val read = casesFile.readLines().filter { it.isNotBlank() }
+            .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
+        val cases = read.filter { it.boundary == " " && ' ' !in it.typed }
+            .mapNotNull { case -> nextWords[case.id]?.let(case::withNext) }
+        val noneCases = cases.filter { it.category !in NEEDS_CONTEXT }.map { it.after(NO_CONTEXT_LEAD_IN) }
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+        fun pass(replay: DevSetReplay, of: List<Case>): Pass {
+            val results = LinkedHashMap<String, DevSetReplay.Result>()
+            val millis = LinkedHashMap<String, Double>()
+            for (case in of) {
+                val start = System.nanoTime()
+                val words = listOf(case.typed) + case.next.orEmpty().split(' ').filter { it.isNotEmpty() }
+                results[case.id] = typeStretch(replay, case.prefix, words.map { it to null })
+                millis[case.id] = (System.nanoTime() - start) / 1e6
+            }
+            return Pass(results, millis)
+        }
+
+        var contextReads = 0
+        lateinit var main: Pass
+        lateinit var none: Pass
+        DevSetReplay(keyMap, prefs).use { replay ->
+            replay.type("we read ", "tge") // the word list and tables load on the first suggestion
+            main = pass(replay, cases)
+            none = pass(replay, noneCases)
+            contextReads = replay.host.contextReads
+        }
+        val outcomes = cases.associate { it.id to classify(it, main.results.getValue(it.id).text) }
+        val noneOutcomes = noneCases.associate { it.id to classify(it, none.results.getValue(it.id).text) }
+        val reference = compareFile?.let(::readTrials)
+        val noneFile = compareFile?.parentFile?.let { File(it, "nocontext/results.jsonl") }?.takeIf { it.isFile }
+        val report = buildString {
+            appendLine("=== keyboards phase 6 · development cases with continuations ===")
+            appendLine()
+            appendLine(
+                "- Cases: ${cases.size} of ${read.size} from `${casesFile.name}`, each followed by its words from " +
+                    "`${nextFile.name}` and Space; left out: ${read.size - cases.size} (another boundary, a space " +
+                    "in the typed text, or no continuation).",
+            )
+            appendLine("- Reads that went around the provider's host: $contextReads.")
+            if (compareFile != null) appendLine("- Reference: `${compareFile.parentFile?.name}/${compareFile.name}`.")
+            val passes = listOf(Triple("as written", cases, main), Triple("no words before", noneCases, none))
+            for ((label, of, pass) in passes) {
+                val revised = of.filter { pass.results.getValue(it.id).revised != null }
+                val list = revised.joinToString { "${it.id} (${pass.results.getValue(it.id).revised})" }
+                appendLine("- Revisions $label: ${revised.size}" + if (revised.isEmpty()) "." else ": $list.")
+            }
+            appendLine()
+            appendComparison(cases, main.results, outcomes, reference)
+            appendLine()
+            appendLine("## With no words before")
+            appendLine()
+            appendComparison(noneCases, none.results, noneOutcomes, noneFile?.let(::readTrials))
+        }
+        println()
+        println(report)
+        if (outDir != null) {
+            outDir.mkdirs()
+            File(outDir, "report.md").writeText(report)
+            writeResults(File(outDir, "results.jsonl"), cases, main, outcomes, nearThreshold = null)
+            val noneDir = File(outDir, "nocontext").apply { mkdirs() }
+            writeResults(File(noneDir, "results.jsonl"), noneCases, none, noneOutcomes, nearThreshold = null)
+        }
+        assertEquals(
+            0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
+        )
+    }
+
+    /**
+     * Correct text typed sentence by sentence (keyboards project, phase 6). With `replay.sentences` set and
+     * `replay.cases` naming a text file of one sentence a line, every sentence is typed into an empty field word after
+     * word, each word with its marks and ended with Space, so that a word can be revised once the next one is
+     * finished. With `replay.taps` naming a noisy-tap run of the same text — one trial per word, `clean-SSSS-WW` for
+     * the line and the word, beside a `manifest.json` that names its cases — each word is typed as its taps produced
+     * it, at the points they landed.
+     *
+     * At the end each word's text is compared with the one meant. A word the taps typed right that reads otherwise is
+     * damage; a word the taps changed was put right, left as the taps made it, or changed into a third word. Every
+     * revision is listed with what it did. Writes `sentences.md` and `sentences.jsonl` to `replay.out`.
+     */
+    @Test
+    fun typeCorrectTextSentenceBySentence() {
+        val textFile = System.getProperty("replay.cases")?.let(::File)?.takeIf { it.isFile && it.extension == "txt" }
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (System.getProperty("replay.sentences") == null || textFile == null || keyMapFile?.isFile != true) {
+            println("\n=== keyboards phase 6 · correct text typed sentence by sentence ===")
+            println("skipped: give -Dreplay.sentences=true, -Dreplay.cases=<text .txt> and -Dreplay.keymap=<key map>")
+            return
+        }
+        val tapsFile = System.getProperty("replay.taps")?.let(::File)?.takeIf { it.isFile && isRun(it) }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+
+        // The noisy taps, by trial: the field before the word, what the taps produced and where they landed.
+        class Tapped(val prefix: String, val produced: String, val taps: List<Pair<Float, Float>>)
+        val tapped = HashMap<String, Tapped>()
+        if (tapsFile != null) {
+            val manifest = Json.parseToJsonElement(File(tapsFile.parentFile, "manifest.json").readText()).jsonObject
+            val prefixes = File(manifest.getValue("cases").jsonObject.str("path")!!).readLines()
+                .filter { it.isNotBlank() }
+                .map { Json.parseToJsonElement(it).jsonObject }
+                .associate { it.str("id")!! to it.str("prefix")!! }
+            for (line in tapsFile.readLines()) {
+                if (line.isBlank()) continue
+                val trial = Json.parseToJsonElement(line).jsonObject
+                val id = trial.str("case_id") ?: continue
+                val prefix = prefixes[id] ?: continue
+                val input = trial.str("actual_input")?.takeIf { it.startsWith(prefix) } ?: continue
+                val taps = (trial["tap_offsets"] as? JsonArray)?.map { tap ->
+                    tap.jsonObject.let { it.getValue("x").jsonPrimitive.float to it.getValue("y").jsonPrimitive.float }
+                } ?: continue
+                tapped[id] = Tapped(prefix, input.removePrefix(prefix), taps)
+            }
+        }
+
+        /** One token of a sentence: as meant, as typed, the taps of its letters, and whether it holds a word. */
+        class Token(val meant: String, val typed: String, val taps: List<Pair<Float, Float>>?, val isWord: Boolean)
+        val sentences = textFile.readLines().withIndex().filter { it.value.isNotBlank() }.map { (s, sentence) ->
+            sentence to Regex("\\S+").findAll(sentence).withIndex().map { (w, match) ->
+                val token = match.value
+                val isWord = token.any { it.isLetterOrDigit() }
+                val trial = tapped[fmt("clean-%04d-%02d", s, w)]
+                // Where the trial's word starts in the token, after the marks its prefix took in. The taps only ever
+                // land on another key, so what they produced is as long as the word meant.
+                val at = trial?.prefix?.length?.minus(match.range.first)
+                if (trial == null || at == null || at < 0 || at + trial.produced.length > token.length ||
+                    trial.produced.count { it.isLetter() } != trial.taps.size
+                ) {
+                    Token(token, token, null, isWord)
+                } else {
+                    val typed = token.substring(0, at) + trial.produced + token.substring(at + trial.produced.length)
+                    Token(token, typed, trial.taps, isWord)
+                }
+            }.toList()
+        }
+
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        var contextReads = 0
+        val start = System.nanoTime()
+        /**
+         * A sentence as it stands at the end, the revisions made in it, by the token each one changed, and the words
+         * Space kept while the strip offered another first, by token.
+         */
+        class Typed(
+            val finalTokens: List<String>?,
+            val text: String,
+            val revisedAt: Map<Int, String>,
+            val stripAt: Map<Int, String>,
+        )
+        val typed = DevSetReplay(keyMap, prefs).use { replay ->
+            sentences.map { (_, tokens) ->
+                val stretch = replay.stretch("")
+                val revisedAt = HashMap<Int, String>()
+                val stripAt = HashMap<Int, String>()
+                tokens.forEachIndexed { k, token ->
+                    val result = stretch.word(token.typed, token.taps)
+                    // A revision at a word's end changes the word right before it, the only one it can reach.
+                    result.revised?.let { revisedAt[k - 1] = it }
+                    result.stripFirst?.takeIf { result.taken == null && !it.equals(result.word, ignoreCase = true) }
+                        ?.let { stripAt[k] = it }
+                }
+                val words = stretch.text.removeSuffix(" ").split(' ')
+                Typed(words.takeIf { it.size == tokens.size }, stretch.text, revisedAt, stripAt)
+            }.also { contextReads = replay.host.contextReads }
+        }
+        val seconds = (System.nanoTime() - start) / 1e9
+
+        // Each word's outcome: as `score.py` names them for a word to keep, with `put right` for a slip the taps made
+        // that the keyboard undid.
+        val outcomeCounts = sortedMapOf<String, Int>()
+        val tokensTyped = sentences.sumOf { (_, tokens) -> tokens.count { it.isWord } }
+        val unaligned = typed.count { it.finalTokens == null }
+        class Changed(
+            val sentence: String,
+            val token: Token,
+            val written: String,
+            val outcome: String,
+            val by: String,
+        ) {
+            /** A word typed right, changed by the keyboard. */
+            val damaged get() = outcome == "harmed" && token.typed == token.meant
+        }
+        val changed = ArrayList<Changed>()
+        for ((i, pair) in sentences.withIndex()) {
+            val (sentence, tokens) = pair
+            val final = typed[i].finalTokens ?: continue
+            for ((k, token) in tokens.withIndex()) {
+                if (!token.isWord) continue
+                val written = final[k]
+                val tapsChanged = token.typed != token.meant
+                val outcome = when {
+                    written == token.meant -> if (tapsChanged) "put right" else "preserved"
+                    tapsChanged && written == token.typed -> "noise_kept"
+                    else -> "harmed"
+                }
+                outcomeCounts[outcome] = (outcomeCounts[outcome] ?: 0) + 1
+                val revision = typed[i].revisedAt[k]
+                if (written != token.typed || revision != null) {
+                    val by = revision?.let { "revised ($it)" } ?: "at its end"
+                    changed.add(Changed(sentence, token, written, outcome, by))
+                }
+            }
+        }
+        val revisions = changed.filter { it.by.startsWith("revised") }
+        fun per100(n: Int) = n * 100.0 / tokensTyped
+        val report = buildString {
+            appendLine("=== keyboards phase 6 · correct text typed sentence by sentence ===")
+            appendLine()
+            appendLine(
+                fmt(
+                    "- Text: `%s`, %d sentences, %d words%s, typed in %.1f s; %d sentences whose words did not " +
+                        "line up at the end, left out of the counts.",
+                    textFile.name, sentences.size, tokensTyped,
+                    tapsFile?.let { " with the noisy taps of `${it.parentFile?.name}`" } ?: " at the key map's points",
+                    seconds, unaligned,
+                ),
+            )
+            appendLine("- Reads that went around the provider's host: $contextReads.")
+            for ((outcome, n) in outcomeCounts) appendLine(fmt("- %s: %d (%.2f per 100 words).", outcome, n, per100(n)))
+            appendLine(
+                fmt(
+                    "- Revisions: %d (%.2f per 100 words): %d put a slip right, %d damaged a word typed right, " +
+                        "%d other.",
+                    revisions.size, per100(revisions.size), revisions.count { it.outcome == "put right" },
+                    revisions.count { it.damaged }, revisions.count { it.outcome != "put right" && !it.damaged },
+                ),
+            )
+            val stripLeads = typed.sumOf { it.stripAt.size }
+            appendLine(
+                fmt(
+                    "- Words Space kept while the strip put another word first: %d (%.2f per 100 words).",
+                    stripLeads, per100(stripLeads),
+                ),
+            )
+            appendLine()
+            appendLine("| Sentence | Meant | Typed | Written | Outcome | By |")
+            appendLine("| --- | --- | --- | --- | --- | --- |")
+            for (c in changed.filter { it.outcome == "harmed" || it.by != "at its end" }) {
+                val words = "`${c.token.meant}` | `${c.token.typed}` | `${c.written}`"
+                appendLine("| ${c.sentence} | $words | ${c.outcome} | ${c.by} |")
+            }
+        }
+        println()
+        println(report)
+        if (outDir != null) {
+            outDir.mkdirs()
+            File(outDir, "sentences.md").writeText(report)
+            File(outDir, "sentences.jsonl").writeText(
+                sentences.indices.joinToString("\n", postfix = "\n") { i ->
+                    buildJsonObject {
+                        put("sentence", sentences[i].first)
+                        put("typed", sentences[i].second.joinToString(" ") { it.typed })
+                        put("written", typed[i].text.removeSuffix(" "))
+                        putJsonObject("revised") { typed[i].revisedAt.forEach { (k, r) -> put("$k", r) } }
+                        putJsonObject("strip") { typed[i].stripAt.forEach { (k, first) -> put("$k", first) } }
+                    }.toString()
+                },
+            )
+        }
+        assertEquals(
+            0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
+        )
+    }
+
+    /**
+     * The strip while correct text is typed (keyboards project, phase 6). With `replay.sentences` set, `replay.cases`
+     * naming a text file of one sentence a line and no `replay.taps`, every word of two letters or more is asked for
+     * suggestions at each of its letters from the second on, after the sentence before it as meant, as the keyboard
+     * asks while a word is typed. Each time, the strip's first word is compared with the one a provider without
+     * real-word partners puts first: where they differ, the strip leads with a partner of the letters typed so far
+     * ([RealWords.leadAtSpace]). Counted in mid-word, where the user has more letters to type, and on the whole word,
+     * as Space finds it. Writes `strip-while-typing.md` to `replay.out`.
+     */
+    @Test
+    fun stripLeadsWhileTyping() {
+        val textFile = System.getProperty("replay.cases")?.let(::File)?.takeIf { it.isFile && it.extension == "txt" }
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (System.getProperty("replay.sentences") == null || System.getProperty("replay.taps") != null ||
+            textFile == null || keyMapFile?.isFile != true
+        ) {
+            println("\n=== keyboards phase 6 · the strip while correct text is typed ===")
+            println("skipped: give -Dreplay.sentences=true, -Dreplay.cases=<text .txt> and -Dreplay.keymap=<key map>")
+            return
+        }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        val sentences = textFile.readLines().filter { it.isNotBlank() }
+        var asked = 0
+        var words = 0
+        val midWord = HashMap<String, Int>()
+        val wholeWord = HashMap<String, Int>()
+        DevSetReplay(keyMap, prefs).use { replay ->
+            val on = replay.provider
+            val off = LatinLanguageProvider(replay.host).apply {
+                tuning = on.tuning.copy(realWordTypedMinFreq = Int.MAX_VALUE)
+            }
+            fun first(provider: LatinLanguageProvider, content: EditorContent) = runBlocking {
+                provider.suggest(replay.subtype, content, provider.maxCandidates, true, true)
+            }.firstOrNull()?.text?.toString()
+            for (sentence in sentences) {
+                for (match in Regex("[\\p{L}']+").findAll(sentence)) {
+                    val word = match.value
+                    if (word.count { it.isLetter() } < 2) continue
+                    words++
+                    for (letters in 2..word.length) {
+                        val text = sentence.substring(0, match.range.first + letters)
+                        val composing = EditorRange(match.range.first, text.length)
+                        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+                        asked++
+                        val lead = first(on, content)
+                        if (lead == null || lead == first(off, content)) continue
+                        val key = "${word.take(letters)}→$lead"
+                        val counts = if (letters < word.length) midWord else wholeWord
+                        counts[key] = (counts[key] ?: 0) + 1
+                    }
+                }
+            }
+        }
+        fun per100(n: Int) = n * 100.0 / words
+        fun list(counts: Map<String, Int>) = counts.entries.sortedWith(compareBy({ -it.value }, { it.key }))
+            .joinToString(", ") { (key, n) -> if (n > 1) "$key ×$n" else key }
+        val report = buildString {
+            appendLine("=== keyboards phase 6 · the strip while correct text is typed ===")
+            appendLine()
+            appendLine(
+                fmt(
+                    "- Text: `%s`, %d sentences, %d words of two letters or more, asked at %d key presses.",
+                    textFile.name, sentences.size, words, asked,
+                ),
+            )
+            appendLine(
+                fmt(
+                    "- In mid-word, the strip led with a partner of the letters typed so far: %d times (%.2f per 100 " +
+                        "words).",
+                    midWord.values.sum(), per100(midWord.values.sum()),
+                ),
+            )
+            appendLine(
+                fmt(
+                    "- On the whole word, as Space finds it: %d times (%.2f per 100 words).",
+                    wholeWord.values.sum(), per100(wholeWord.values.sum()),
+                ),
+            )
+            appendLine()
+            appendLine("In mid-word: ${list(midWord)}.")
+            appendLine()
+            appendLine("On the whole word: ${list(wholeWord)}.")
+        }
+        println()
+        println(report)
+        outDir?.let {
+            it.mkdirs()
+            File(it, "strip-while-typing.md").writeText(report)
+        }
+    }
+
+    /**
+     * Types [words] after [prefix], each with the taps of its letters or at the key map's points, each ended with Space
+     * (keyboards project, phase 6), and returns the field at the end with the decisions about the first word, and every
+     * revision made on the way.
+     */
+    private fun typeStretch(
+        replay: DevSetReplay,
+        prefix: String,
+        words: List<Pair<String, List<Pair<Float, Float>>?>>,
+    ): DevSetReplay.Result {
+        val stretch = replay.stretch(prefix)
+        val first = words.map { (word, taps) -> stretch.word(word, taps) }.first()
+        return DevSetReplay.Result(
+            text = stretch.text,
+            word = first.word,
+            taken = first.taken,
+            capital = first.capital,
+            earlier = first.earlier,
+            hadTaps = first.hadTaps,
+            decision = first.decision,
+            revised = stretch.revisions.joinToString().ifEmpty { null },
+        )
+    }
+
+    /** The continuation of every case a `{case id: {"next": "..."}}` file gives one for (phase 6). */
+    private fun readContinuations(file: File): Map<String, String> =
+        Json.parseToJsonElement(file.readText()).jsonObject.mapNotNull { (id, entry) ->
+            ((entry as? JsonObject)?.str("next"))?.takeIf { it.isNotBlank() }?.let { id to it.trim() }
+        }.toMap()
 
     // The two halves of the replay that run on a clean checkout, so the seam and the editor model stay honest
     // without the project's files.
@@ -957,8 +1397,11 @@ class DevSetReplayTest {
 
     private fun classify(case: Case, text: String?): String? {
         if (text == null) return null
-        val full = case.acceptable.map { nfc(case.prefix + it + case.boundary) }.toSet()
-        val unchanged = nfc((case.noisyInput ?: (case.prefix + case.typed)) + case.boundary)
+        // With a continuation (phase 6), the boundary, the next words and a final Space follow the word.
+        val tail = if (case.next != null) case.boundary + case.next + " " else case.boundary
+        val finalBoundary = if (case.next != null) " " else case.boundary
+        val full = case.acceptable.map { nfc(case.prefix + it + tail) }.toSet()
+        val unchanged = nfc(case.noisyInput?.let { it + finalBoundary } ?: (case.prefix + case.typed + tail))
         val t = nfc(text)
         return if (case.intent == "correct") {
             when (t) {
@@ -1010,6 +1453,7 @@ class DevSetReplayTest {
                     nearThreshold?.let { put("near_threshold", case in it) }
                     put("ms", fmt("%.2f", pass.millis.getValue(case.id)).toDouble())
                     result.decision?.let { put("decision", decisionJson(it)) }
+                    result.revised?.let { put("revised", it) }
                 }
             }.toString()
         },
@@ -1085,7 +1529,7 @@ class DevSetReplayTest {
 
     /** What separates the replay's field from the reference's, in words; the cause is for a reader to find. */
     private fun difference(case: Case, ours: String, theirs: Trial): String {
-        val asTyped = nfc(case.prefix + case.typed + case.boundary)
+        val asTyped = nfc(case.prefix + case.typed + case.boundary + case.next?.let { "$it " }.orEmpty())
         val reference = theirs.text500 ?: return "the reference has no text"
         return when {
             sameText(ours, theirs.text2000) -> "the reference wrote this only after 500 ms"

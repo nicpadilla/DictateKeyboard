@@ -122,4 +122,64 @@ class SpellingSpeedTest {
             line("the search:", withMedian - withoutMedian)
         }
     }
+
+    // Words of the list at Space, most with partners one slip away (keyboards project, phase 6), and the same with the
+    // next word begun, as the revision is asked.
+    private val known = listOf(
+        "I just got " to "hone", "Let's go for a long " to "wall", "Congrats on the new " to "jog",
+        "We are going to the " to "park", "I will see you " to "later", "She said that " to "it",
+        "Thanks for " to "your", "Can you send me the " to "file", "They were " to "there", "It was a " to "good",
+    )
+    private val next = listOf("from", "after", "at", "now", "today", "was", "help", "today", "yesterday", "day")
+
+    private fun composing(text: String, word: String): EditorContent {
+        val range = EditorRange(text.length - word.length, text.length)
+        return EditorContent(text, 0, EditorRange.cursor(text.length), range, range)
+    }
+
+    /** Median microseconds per call of [call] over [contents], of 9 timings of [rounds] rounds each. */
+    private fun medianMicros(
+        contents: List<EditorContent>,
+        rounds: Int,
+        call: suspend (EditorContent) -> Unit,
+    ): Double {
+        val times = (1..9).map {
+            val start = System.nanoTime()
+            runBlocking { repeat(rounds) { for (content in contents) call(content) } }
+            (System.nanoTime() - start) / 1e3 / (rounds * contents.size)
+        }
+        return times.sorted()[times.size / 2]
+    }
+
+    @Test
+    fun `real-word typos cost Space little`() {
+        val on = LatinLanguageProvider(ShippedHost(prefs))
+        // No typed word is common enough to have partners: the strip and the revision stop at once.
+        val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
+            tuning = CorrectionReaders.Tuning(realWordTypedMinFreq = Int.MAX_VALUE)
+        }
+        val atSpace = known.map { (prefix, word) -> composing(prefix + word, word) }
+        val withNext = known.zip(next).map { (pair, word) -> composing(pair.first + pair.second + " " + word, word) }
+        suspend fun suggest(p: LatinLanguageProvider, c: EditorContent) {
+            p.suggest(Subtype.DEFAULT, c, p.maxCandidates, true, true)
+        }
+        repeat(5) {
+            medianMicros(atSpace, 5) { suggest(on, it) }
+            medianMicros(atSpace, 5) { suggest(off, it) }
+            medianMicros(withNext, 5) { on.revisionBefore(Subtype.DEFAULT, it) }
+        }
+        println()
+        println("=== keyboards phase 6 · real-word typos at Space, median of 9 ===")
+        fun line(what: String, micros: Double) =
+            println(String.format(Locale.ROOT, "%-46s %8.1f us per call", what, micros))
+        val suggestOn = medianMicros(atSpace, 40) { suggest(on, it) }
+        val suggestOff = medianMicros(atSpace, 40) { suggest(off, it) }
+        line("suggest(), with the strip's lead:", suggestOn)
+        line("suggest(), without it:", suggestOff)
+        line("the lead:", suggestOn - suggestOff)
+        val reviseOn = medianMicros(withNext, 40) { on.revisionBefore(Subtype.DEFAULT, it) }
+        val reviseOff = medianMicros(withNext, 40) { off.revisionBefore(Subtype.DEFAULT, it) }
+        line("revisionBefore():", reviseOn)
+        line("revisionBefore(), with no partners:", reviseOff)
+    }
 }

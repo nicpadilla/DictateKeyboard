@@ -35,6 +35,7 @@ import dev.patrickgold.florisboard.ime.nlp.SpellingResult
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.SuggestionProvider
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.lib.devtools.flogDebug
 import kotlinx.coroutines.CoroutineScope
@@ -921,8 +922,15 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         n: Int,
         stopAtLineBreak: Boolean = false,
-    ): List<String> {
-        var before = content.textBeforeSelection.removeSuffix(content.composingText)
+    ): List<String> =
+        wordsBefore(content.textBeforeSelection.removeSuffix(content.composingText), index, n, stopAtLineBreak)
+
+    /**
+     * The [n] words at the end of [text], folded, oldest first, by the walk [previousWordsOf] describes: also asked
+     * of the text before a word one word back, which a revision weighs (keyboards project, phase 6).
+     */
+    private fun wordsBefore(text: String, index: LowerIndex, n: Int, stopAtLineBreak: Boolean = false): List<String> {
+        var before = text
         val out = ArrayList<String>(n)
         while (out.size < n) {
             val trimmed = before.trimEnd()
@@ -960,6 +968,120 @@ class LatinLanguageProvider internal constructor(
             val trigrams = if (context.size >= 2) trigramsFor(subtype) else NgramIndex.EMPTY
             contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
         }
+
+    /**
+     * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
+     * project, phase 6); none for any other.
+     */
+    private fun realWordPartnersOf(folded: String, index: LowerIndex): List<String> =
+        if (index.canonical[folded] != folded) {
+            emptyList()
+        } else {
+            val lowerCase: (String) -> Boolean = { index.canonical[it] == it }
+            RealWords.partners(folded, index.freq, lowerCase, index.alphabet, KeyProximityInfo::normSqDistance, tuning)
+        }
+
+    /**
+     * The word the strip offers first for [word], an English word of the list typed in lower case (keyboards project,
+     * phase 6): one slip from it and favoured by the words before by [CorrectionReaders.Tuning.realWordStrip] or more
+     * over [word] and over each word the strip offers already, [offered] ([RealWords.leadAtSpace]) — or null. Never
+     * taken at Space, and never for fewer letters than [CorrectionReaders.Tuning.realWordStripMinLength].
+     */
+    private suspend fun realWordLeadFor(
+        subtype: Subtype,
+        content: EditorContent,
+        word: String,
+        index: LowerIndex,
+        offered: List<String>,
+    ): String? {
+        if (word.length < tuning.realWordStripMinLength || word.any { it.isUpperCase() }) return null
+        val partners = realWordPartnersOf(index.fold(word), index)
+        if (partners.isEmpty()) return null
+        val context = previousWordsOf(content, index, 2, stopAtLineBreak = true)
+        if (context.isEmpty()) return null
+        val rivals = offered.map { index.fold(it) }
+        val lead = RealWords.leadAtSpace(index.fold(word), partners, contextScoreFor(subtype, context), tuning, rivals)
+            ?: return null
+        return index.canonical[lead.word] ?: lead.word
+    }
+
+    /**
+     * v3 (phase 6): the word before the composing one, revised once the composing one is finished, when it was most
+     * likely a slip that spelled another word ([RealWords.revision]): `hone` in "I just got hone and". English only,
+     * and only for a word in lower case with words before it to judge by, followed by nothing but spaces and the
+     * composing word, and never one of the user's own words. Worked out from the text alone; whether both words stood
+     * as typed, the keyboard knows and asks.
+     */
+    override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
+        val next = content.composingText
+        if (next.isEmpty()) return null
+        val index = lowerIndexFor(subtype)
+        if (index.lang != "en") return null
+        val textBeforeCursor = content.textBeforeSelection
+        if (!textBeforeCursor.endsWith(next)) return null
+        val untilNext = textBeforeCursor.dropLast(next.length)
+        val between = untilNext.takeLastWhile { it == ' ' }
+        if (between.isEmpty()) return null
+        val untilGap = untilNext.dropLast(between.length)
+        val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
+        // In lower case only: a capital in mid-sentence is most likely a name, and one at a sentence start has no words
+        // before it to judge by.
+        if (typed.isEmpty() || typed.any { it.isUpperCase() }) return null
+        val textBefore = untilGap.dropLast(typed.length)
+        if (isProtectedToken(typed, textBefore) || isInUserDictionary(typed, subtype)) return null
+        val folded = index.fold(typed)
+        val start = if (content.offset >= 0) content.offset + textBefore.length else -1
+        val context = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
+        if (context.isEmpty()) return null
+        val judged = judgedBefore(subtype, index, folded, start, context)
+        val partners = judged.partners
+        if (partners.isEmpty()) return null
+        val before: (String) -> Double = { judged.before.getValue(it) }
+        // Asked at every key press of the next word: where the words before favour no partner enough, the next word
+        // need not be weighed.
+        val own = before(folded)
+        if (partners.none { before(it) - own > 0.0 && before(it) - own >= tuning.realWordBefore }) return null
+        // How expected the next word is after each reading and the word before it: the triple, else the pair.
+        val wordBefore = context.last()
+        val foldedNext = index.fold(next)
+        val after = HashMap<String, Double>()
+        for (reading in partners + folded) {
+            after[reading] = contextScoreFor(subtype, listOf(wordBefore, reading))(foldedNext)
+        }
+        val choice = RealWords.revision(folded, partners, before, { after.getValue(it) }, tuning) ?: return null
+        return WordRevision(
+            typed = typed,
+            revised = index.canonical[choice.word] ?: choice.word,
+            start = start,
+            between = between,
+            next = next,
+        )
+    }
+
+    /**
+     * A typed word's partners ([RealWords.partners]) and how much the words before expect it and each of them
+     * (keyboards project, phase 6), for [revisionBefore]: the same for every key press of the next word, so worked
+     * out once for the typed word at its place and kept until another is asked about.
+     */
+    private class JudgedBefore(val key: List<Any>, val partners: List<String>, val before: Map<String, Double>)
+
+    @Volatile
+    private var lastJudgedBefore: JudgedBefore? = null
+
+    private suspend fun judgedBefore(
+        subtype: Subtype,
+        index: LowerIndex,
+        folded: String,
+        start: Int,
+        context: List<String>,
+    ): JudgedBefore {
+        val key = listOf(tuning, index.lang, start, folded, context)
+        lastJudgedBefore?.takeIf { it.key == key }?.let { return it }
+        val partners = realWordPartnersOf(folded, index)
+        val score = contextScoreFor(subtype, context)
+        val before = (partners + folded).associateWith { score(it) }
+        return JudgedBefore(key, partners, before).also { lastJudgedBefore = it }
+    }
 
     /** Frequency-sorted (descending) word list for [subtype]'s dictionary language, cached per language. */
     private suspend fun rankedWordsFor(subtype: Subtype): List<String> {
@@ -2536,6 +2658,31 @@ class LatinLanguageProvider internal constructor(
                     out[word.lowercase()] = typed
                     out.putAll(rest)
                 }
+            }
+        }
+
+        // v3 (phase 6): a word of the list one slip from a word the words before expect far more — `hone` after "I just
+        // got" — has that word lead the strip, never marked for Space: changed there, from the words before alone, it
+        // damaged too much ([RealWords]). Once the next word is finished, it may be revised ([revisionBefore]). Only
+        // where Space keeps the typed word: where it takes another (`whats` → `what's`), that choice stands, and the
+        // strip stays as it was, the typed word first. And only over the words the strip offers already, which while
+        // the word is typed are most often what it is becoming (`yo` of `you`).
+        if (isKnown && index.lang == "en" && !untouchable && !nameInSentence &&
+            out.values.none { it.isEligibleForAutoCommit }
+        ) {
+            val offered = out.values.take(maxCandidateCount).map { it.text.toString() }
+            realWordLeadFor(subtype, content, word, index, offered)?.let { lead ->
+                val key = lead.lowercase()
+                val first = out.remove(key) ?: WordSuggestionCandidate(
+                    text = lead,
+                    confidence = (index.freq[index.fold(lead)] ?: 0) / 255.0,
+                    isEligibleForAutoCommit = false,
+                    sourceProvider = this,
+                )
+                val rest = LinkedHashMap(out)
+                out.clear()
+                out[key] = first
+                out.putAll(rest)
             }
         }
 

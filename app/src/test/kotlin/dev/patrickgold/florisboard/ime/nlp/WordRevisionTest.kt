@@ -1,0 +1,70 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The edits a revision one word back makes in the field (keyboards project, phase 6), on a plain string standing in
+ * for the editor: what `KeyboardManager` writes, checks and takes back.
+ */
+class WordRevisionTest {
+
+    /** "hone" revised as worked out while "from" was typed after "I just got hone ", at offset 11. */
+    private val hone = WordRevision(typed = "hone", revised = "home", start = 11, between = " ", next = "from")
+
+    /** The field once [edit] is written: the characters before the cursor replaced, as the editor does it. */
+    private fun write(text: String, deleteBefore: Int, insert: String) = text.dropLast(deleteBefore) + insert
+
+    @Test
+    fun `the revised word is written in place and the rest of the field stays as it was`() {
+        val field = "I just got hone from "
+        val edit = assertNotNull(revisionEdit(field, hone))
+        assertEquals(" from ", edit.tail)
+        assertEquals("I just got home from ", write(field, edit.deleteBefore, edit.revised + edit.tail))
+    }
+
+    @Test
+    fun `a restore chip after a revision brings back the typed word`() {
+        val field = "I just got hone from "
+        val edit = assertNotNull(revisionEdit(field, hone))
+        val revised = write(field, edit.deleteBefore, edit.revised + edit.tail)
+        // The chip is offered while the revision stands right before the cursor…
+        assertTrue(revisionStands(revised, edit))
+        // …and a tap on it writes the typed word back, nothing else.
+        assertEquals(field, write(revised, edit.restoreDeleteBefore, edit.typed + edit.tail))
+        // Once the next word has begun, there is no chip.
+        assertFalse(revisionStands(revised + "w", edit))
+    }
+
+    @Test
+    fun `a mark or a capital written at the next word's end does not stop the revision`() {
+        val marked = assertNotNull(revisionEdit("I just got hone from. ", hone))
+        assertEquals(" from. ", marked.tail)
+        val capital = WordRevision(typed = "jog", revised = "job", start = 16, between = " ", next = "i")
+        assertEquals(" I ", assertNotNull(revisionEdit("I love the new jog I ", capital)).tail)
+    }
+
+    @Test
+    fun `no revision of a text that no longer reads as it was judged`() {
+        assertNull(revisionEdit("I just got bone from ", hone), "the typed word changed")
+        assertNull(revisionEdit("I just got hone frog ", hone), "the next word changed")
+        assertNull(revisionEdit("I just got hone from", hone), "the next word has not ended")
+        assertNull(revisionEdit("I just got hone  from ", hone), "something else stands between the words")
+        assertNull(revisionEdit("I just got phone from ", hone), "the typed word is part of another")
+        assertNull(revisionEdit("I just got hone from now ", hone), "a word was typed after the next one")
+    }
+}

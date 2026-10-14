@@ -611,6 +611,27 @@ internal object CorrectionReaders {
          * on correct text the search did. A slip of a common word lands on one of these only rarely.
          */
         val rareWordLead: Double = 2.5,
+        /**
+         * Real-word typos ([RealWords], keyboards project, phase 6): a typed word of [realWordMinLength] letters or
+         * more, and as frequent as [realWordTypedMinFreq] (a rarer word, `rime` or `nave`, is more often meant than
+         * slipped into), that is one typing slip from a word of [realWordMinFreq] or more. That word leads the strip
+         * when the words before favour it by [realWordStrip] nats of the context score or more, for a typed word of
+         * [realWordStripMinLength] letters or more: the strip is asked at every key press, and two letters are most
+         * often the start of a longer word (`an` of `and`). Once the next word is finished it replaces the typed one
+         * when the words before favour it by [realWordBefore] or more and the next word by [realWordAfter] or more,
+         * and both together by [realWordTotal]. Chosen offline on the shipped tables, where it damaged 0.07 words in
+         * 100 of correct web text and none of the development text. A partner that adds or drops the first letter
+         * (`or` and `for`) counts only with [realWordFirstLetter].
+         */
+        val realWordMinFreq: Int = 200,
+        val realWordTypedMinFreq: Int = 140,
+        val realWordMinLength: Int = 2,
+        val realWordStrip: Double = 3.0,
+        val realWordStripMinLength: Int = 3,
+        val realWordFirstLetter: Boolean = false,
+        val realWordBefore: Double = 3.0,
+        val realWordAfter: Double = 1.0,
+        val realWordTotal: Double = 0.0,
     ) {
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))

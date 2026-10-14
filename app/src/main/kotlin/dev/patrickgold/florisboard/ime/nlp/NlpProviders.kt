@@ -262,6 +262,18 @@ interface SuggestionProvider : NlpProvider {
      */
     fun standaloneCapitalization(word: String, subtype: Subtype): String? = null
 
+    /**
+     * The word before the one composing in [content], revised because it was most likely a slip that spelled
+     * another word, to be written once the composing word is finished (keyboards project, phase 6) — or null.
+     *
+     * Asked with the suggestions for [content], off the main thread. The keyboard writes it only if the composing
+     * word then ends at Space or at a mark that ends words, both words stood as typed, and the text still reads as
+     * it did here.
+     *
+     * Default null, so a provider without an opinion changes nothing.
+     */
+    suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? = null
+
     val forcesSuggestionOn
         get() = false
 

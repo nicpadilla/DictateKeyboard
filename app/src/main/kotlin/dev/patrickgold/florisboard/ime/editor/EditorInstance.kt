@@ -38,6 +38,7 @@ import dev.patrickgold.florisboard.ime.clipboard.provider.ItemType
 import dev.patrickgold.florisboard.ime.input.InputShiftState
 import dev.patrickgold.florisboard.ime.keyboard.IncognitoMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
+import dev.patrickgold.florisboard.ime.nlp.RevisionEdit
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.composing.Appender
 import dev.patrickgold.florisboard.ime.text.composing.Composer
@@ -513,8 +514,10 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     /**
      * Atomically replaces the [deleteBefore] characters right before the cursor with [text] in a single
-     * batch edit. Written straight to the InputConnection; the editor resyncs on the following selection
-     * update.
+     * batch edit. Written straight to the InputConnection, and not into the cached [activeContent]: that
+     * catches up only when the editor next reports the selection, which an edit of the same length does
+     * not make it do (keyboards phase 6). Where the cache must be right at once, see
+     * [replaceBeforeCursorChecked].
      *
      * Two callers, for the same reason — the swap has to land in one step:
      *  - real-time dictation finalize (issue #128), so the live preview turns into the finished result
@@ -532,6 +535,19 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         updateLastCommitPosition()
         return true
     }
+
+    /**
+     * Writes the revision [edit] of a word one word back (keyboards phase 6) over [before], the text the editor held
+     * before the cursor when the revision was decided on: the typed word and the text after it are replaced in one
+     * batch edit, the revised word marked with the typed one as a silent correction is ([markedCorrection]), and the
+     * cursor stays where it was. True when the editor then reads as revised ([replaceBeforeCursorChecked]); false
+     * when there is no connection or the field did not take the edit as sent.
+     */
+    internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit): Boolean = replaceBeforeCursorChecked(
+        before = before,
+        deleteBefore = edit.deleteBefore,
+        text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
+    )
 
     /**
      * Up to [n] characters in front of the cursor (in front of the selection, when there is one), asked of

@@ -60,9 +60,12 @@ import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.NlpManager
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.revisionEdit
+import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
@@ -114,6 +117,13 @@ import org.florisboard.lib.kotlin.collectLatestIn
 
 /** How much of an expanded snippet must still stand before the cursor for the backspace undo (issue #283). */
 private const val TAIL_MATCH_LENGTH = 120
+
+/**
+ * How many characters more than an edit behind the cursor replaces are read from the editor with it (keyboards phase
+ * 6): for a revision, the space or mark that ended the next word, with a space written after a mark; and some of the
+ * text in front, so that the read-back after the edit sees text that must not have changed.
+ */
+private const val READ_BACK_SLACK = 8
 
 /**
  * Whether a keystroke belongs to an open in-keyboard search rather than to the app's text field.
@@ -792,7 +802,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * goes on, and what fits only a finished word is left for its end (keyboards phase 4a).
      */
     private fun endOfWord(endingChar: Char? = null): SuggestionCandidate? {
+        // Read while the word still composes, for the revision one word back (keyboards phase 6).
+        val content = editorInstance.activeContent
+        val word = content.composingText
+        val wordStart = wordStartOf(content)
+        val fullyTyped = TouchTrace.wasFullyTyped(word)
         val candidate = nlpManager.getAutoCommitCandidate(endingChar)
+        noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         if (candidate != null) {
             commitAutoCorrection(candidate)
             lastTypedWord = null
@@ -802,6 +818,69 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         TouchTrace.reset() // word boundary (issue #242)
         return candidate
+    }
+
+    /**
+     * Keeps the word that just ended for a revision once the next one ends, and takes the revision this one allows of
+     * the word before it (keyboards phase 6): Gboard's way with "a while lot", for a slip that spelled another word.
+     * Whether it may be made — both words as typed, at a real end, at their own places, not taken back before — is
+     * [RevisionTracker.wordEnded]'s to say. It is written once the space or mark that ends this word stands
+     * ([applyPendingRevision]).
+     */
+    private fun noteFinishedWord(
+        word: String,
+        start: Int,
+        fullyTyped: Boolean,
+        candidate: SuggestionCandidate?,
+        endingChar: Char?,
+    ) {
+        revisions.wordEnded(
+            word = word,
+            written = candidate?.text?.toString() ?: word,
+            start = start,
+            asTyped = candidate == null && fullyTyped,
+            endingChar = endingChar,
+            revision = nlpManager.revisionAtWordEnd(),
+            isUndone = nlpManager::isUndoneRevision,
+        )
+    }
+
+    /**
+     * Writes the revision the word that just ended allowed ([noteFinishedWord], keyboards phase 6), now that the space
+     * or mark that ended it stands: the word before it changes in place, marked as a silent correction, and the cursor
+     * and the word just finished stay as they are.
+     *
+     * Read from the editor first, and written only while its text still reads as the revision was judged on
+     * ([revisionEdit]) and the cached content holds that text too, which the edit then keeps in step
+     * ([EditorInstance.reviseTextBeforeCursor]). A field that does not then read as revised gets no revision again
+     * ([RevisionTracker.fieldRefused]), and none is offered back.
+     */
+    private fun applyPendingRevision() {
+        val revision = revisions.takePending() ?: return
+        val before = editorInstance.textBeforeCursorFromEditor(
+            revision.typed.length + revision.between.length + revision.next.length + READ_BACK_SLACK,
+        ) ?: return
+        val edit = revisionEdit(before, revision) ?: return
+        if (!editorInstance.activeContent.textBeforeSelection.endsWith(before)) return
+        if (!editorInstance.reviseTextBeforeCursor(before, edit)) {
+            revisions.fieldRefused()
+            return
+        }
+        revisions.revisionWritten(edit, revision.start)
+        // The capital Space may have written behind it moved with it.
+        shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
+    }
+
+    /**
+     * Moves the corrections kept for the backspace and the strip ([pendingAutoCorrection], [lastWordCorrection]) by
+     * [delta] when they lie after the word at [start], [length] long, that an edit behind the cursor just changed
+     * (keyboards phase 6).
+     */
+    private fun shiftCorrectionsAfter(start: Int, length: Int, delta: Int) {
+        if (delta == 0 || start < 0) return
+        fun AutoCorrection.moved() = copy(start = RevisionTracker.shifted(this.start, start + length, delta))
+        pendingAutoCorrection = pendingAutoCorrection?.moved()
+        lastWordCorrection = lastWordCorrection?.moved()
     }
 
     /**
@@ -858,6 +937,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // left to take back. [commitAutoCorrection] re-arms it immediately afterwards for its own case.
         pendingAutoCorrection = null
         lastWordCorrection = null
+        // Nor a revision, and a word written from the strip is no typed word to revise later (keyboards phase 6). The
+        // silent correction at a word's end comes through here too, after [noteFinishedWord] has judged that word.
+        if (byUser) revisions.letGo()
         scope.launch {
             candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate)
         }
@@ -922,6 +1004,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * shape-based language's strip is its list of characters.
      */
     fun restoreCandidate(): SuggestionCandidate? {
+        // A word revised one word back is offered back the same way, until the next word begins (keyboards phase 6).
+        revisionToRestore()?.let { return RestoreSuggestionCandidate(it.edit.typed) }
         val correction = lastWordCorrection?.takeIf { it.change == SilentChange.CORRECTION } ?: return null
         if (editorInstance.activeContent.currentWordText.isNotEmpty()) return null
         if (boundaryAfter(correction) == null) return null
@@ -935,6 +1019,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * while the correction still stands right before the cursor.
      */
     private fun restoreFromStrip(candidate: RestoreSuggestionCandidate) {
+        revisionToRestore()?.takeIf { it.edit.typed == candidate.text.toString() }?.let { written ->
+            pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
+            pendingAutoCorrection = null
+            takeBackRevision(written)
+            return
+        }
         val correction = lastWordCorrection?.takeIf { it.change == SilentChange.CORRECTION } ?: return
         if (candidate.text.toString() != correction.replaced) return
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
@@ -949,6 +1039,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingExpansion = null
         pendingAutoCorrection = null
         lastWordCorrection = null
+        revisions.letGo() // a glided word is no typed word to revise (keyboards phase 6)
         // A glide produces a whole word at once, so there are no per-character taps to reason about (#242).
         TouchTrace.reset()
         val text = fixCase(word)
@@ -1153,6 +1244,53 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private val pendingUndo = PendingUndo<AutoCorrection>()
 
     /**
+     * The words kept for revising one word back, and the revision written last, which the strip offers back until the
+     * next word begins (keyboards phase 6).
+     */
+    private val revisions = RevisionTracker()
+
+    /** The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). */
+    private fun revisionToRestore(): RevisionTracker.Written? {
+        val content = editorInstance.activeContent
+        return revisions.toRestore(
+            textBeforeCursor = content.textBeforeSelection,
+            cursor = if (content.offset >= 0) content.selection.start else -1,
+            isSelectionMode = content.selection.isSelectionMode,
+            isComposingWord = content.currentWordText.isNotEmpty(),
+        )
+    }
+
+    /**
+     * Puts back the word a revision replaced, from the strip's chip (keyboards phase 6), read from the editor and
+     * written so that the cached content keeps up ([EditorInstance.replaceBeforeCursorChecked]).
+     *
+     * Counted as an undo at once, not on the next key as a backspace's take-back is ([PendingUndo]): the tap says
+     * the typed word was meant, and a backspace after it edits the text at the cursor, a word further on, so it must
+     * not take that back. The same revision is not made again.
+     */
+    private fun takeBackRevision(written: RevisionTracker.Written) {
+        val edit = written.edit
+        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK) ?: return
+        if (!revisionStands(before, edit)) return
+        if (!editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)) {
+            revisions.fieldRefused()
+            return
+        }
+        revisions.takenBack(written)
+        shiftCorrectionsAfter(written.start, edit.revised.length, edit.typed.length - edit.revised.length)
+        // Writing on from the strip: an undo still waiting for its next key has stood (keyboards phase 4b).
+        pendingUndo.release()?.let(::confirmUndo)
+        confirmUndo(
+            AutoCorrection(
+                inserted = edit.revised,
+                replaced = edit.typed,
+                change = SilentChange.CORRECTION,
+                start = written.start,
+            ),
+        )
+    }
+
+    /**
      * Expands a typed snippet trigger (issue #283): if the word right before the cursor is a shortcut
      * of a `[snippet]` prompt, it is replaced by that snippet plus [boundary] — the space, punctuation
      * mark or line break that ended the word. Returns true when that happened, in which case the caller
@@ -1246,10 +1384,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun takeBack(correction: AutoCorrection): Boolean {
         lastWordCorrection = null
         val boundary = boundaryAfter(correction) ?: return false
-        editorInstance.replaceTextBeforeCursor(
-            correction.inserted.length + boundary.length,
-            correction.replaced + boundary,
-        )
+        // Read from the editor and written so that the cached content keeps up (keyboards phase 6): taking back a
+        // correction of the same length (`teh` for `the`) moves no cursor, and the cache would keep the correction.
+        val written = correction.inserted + boundary
+        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK) ?: return false
+        if (!before.endsWith(written)) return false
+        if (!editorInstance.replaceBeforeCursorChecked(before, written.length, correction.replaced + boundary)) {
+            return false
+        }
         // The restored word is the user's own spelling again; nothing about the taps that produced it
         // still describes what is in the editor (issue #242).
         TouchTrace.reset()
@@ -1293,6 +1435,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingUndo.release()?.let(::confirmUndo)
         pendingAutoCorrection = null
         lastWordCorrection = null
+        // And of the words kept for a revision, the field's refusal of one included (keyboards phase 6).
+        revisions.fieldChanged()
     }
 
     /** The keyboard starts on a field, a new one or the same one restarted. */
@@ -1316,10 +1460,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * seen here, only answered: nothing acts on a correction that is not right before the cursor ([boundaryAfter]).
      */
     private fun letGoOfCorrectionsLeftBehind(oldStart: Int, newStart: Int, newEnd: Int) {
-        fun leftBehind(correction: AutoCorrection?): Boolean = correction != null && correction.start >= 0 &&
-            oldStart >= correction.start && (newStart != newEnd || newStart < correction.start)
-        if (leftBehind(pendingAutoCorrection)) pendingAutoCorrection = null
-        if (leftBehind(lastWordCorrection)) lastWordCorrection = null
+        fun leftBehind(start: Int?): Boolean =
+            start != null && start >= 0 && oldStart >= start && (newStart != newEnd || newStart < start)
+        if (leftBehind(pendingAutoCorrection?.start)) pendingAutoCorrection = null
+        if (leftBehind(lastWordCorrection?.start)) lastWordCorrection = null
+        // The same for a revision and for the word that may be revised next (keyboards phase 6).
+        revisions.leftBehind(oldStart, newStart, newEnd)
     }
 
     private fun undoSnippetExpansion(): Boolean {
@@ -1592,6 +1738,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 candidate != null) { /* Do nothing */ } else {
             editorInstance.commitText(KeyCode.SPACE.toChar().toString())
         }
+        applyPendingRevision() // keyboards phase 6
     }
 
     /**
@@ -1632,7 +1779,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val content = editorInstance.activeContent
         if (!content.textBeforeSelection.endsWith(word)) return
         val start = if (content.offset >= 0 && content.selection.isValid) content.selection.start - word.length else -1
-        editorInstance.replaceTextBeforeCursor(word.length, capitalized)
+        // Read from the editor and written so that the cached content keeps up (keyboards phase 6): `i` to `I` moves
+        // no cursor, and the cache would keep `i` for every word read after it, a revision's among them.
+        val before = editorInstance.textBeforeCursorFromEditor(word.length + READ_BACK_SLACK) ?: return
+        if (!before.endsWith(word)) return
+        if (!editorInstance.replaceBeforeCursorChecked(before, word.length, capitalized)) return
         pendingAutoCorrection = AutoCorrection(
             inserted = capitalized,
             replaced = word,
@@ -1687,6 +1838,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 candidate != null) { /* Do nothing */ } else {
             editorInstance.commitText(KeyCode.SPACE.toChar().toString())
         }
+        // The word before the one this Space ended, revised now that the space stands (keyboards phase 6).
+        applyPendingRevision()
     }
 
     /**
@@ -2445,6 +2598,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                         // the tap evidence (issues #242, #318).
                                         endOfWord(text.singleOrNull())
                                         editorInstance.commitChar(text, spaceConfirmedCorrection)
+                                        // …and the word before it may be revised now (keyboards phase 6).
+                                        applyPendingRevision()
                                     }
                                 }
                             }

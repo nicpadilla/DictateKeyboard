@@ -25,8 +25,11 @@ import dev.patrickgold.florisboard.ime.keyboard.Keyboard
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardState
 import dev.patrickgold.florisboard.ime.keyboard.LayoutArrangement
+import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
+import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.AutoTextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
@@ -154,6 +157,13 @@ internal class DevSetReplay(
          * (keyboards project, phase 3); null when the word never reached the corrector.
          */
         val decision: AutoCommitGate.Decision? = null,
+        /**
+         * The word before this one, revised once this one ended (keyboards project, phase 6), as `typed→revised`; null
+         * when none was.
+         */
+        val revised: String? = null,
+        /** The strip's first word at Space (keyboards project, phase 6); null when the word never reached it. */
+        val stripFirst: String? = null,
     )
 
     val subtype: Subtype = Subtype.DEFAULT
@@ -313,76 +323,155 @@ internal class DevSetReplay(
      * revising a word once the next one is typed (phase 6). Space waiting for a late suggestion (phase 4b) needs
      * nothing here: the replay's suggestion is never late.
      */
-    fun type(prefix: String, typed: String, letterTaps: List<Pair<Float, Float>>? = null): Result {
-        require(' ' !in typed) { "the replay types one word and then Space; `$typed` holds a space of its own" }
-        require(letterTaps == null || letterTaps.size == typed.count { it.isLetter() }) {
-            "one recorded tap for each letter of `$typed`"
-        }
-        TouchTrace.reset()
-        var text = prefix
-        val earlier = ArrayList<String>()
-        var letter = 0
-        for (ch in typed) {
-            // Touch-down on a character key records where the finger landed (TextKeyboardLayout).
-            val tap = if (ch.isLetter() && letterTaps != null) {
-                letterTaps[letter++]
-            } else {
-                keyMap.keyFor(ch)?.let { it.x to it.y }
+    fun type(prefix: String, typed: String, letterTaps: List<Pair<Float, Float>>? = null): Result =
+        Stretch(prefix).word(typed, letterTaps)
+
+    /**
+     * Words typed one after another from [prefix] on, each ended with Space (keyboards project, phase 6): what a
+     * revision needs, since it changes a word once the next one is finished. [type] is one word of a stretch of its
+     * own.
+     */
+    fun stretch(prefix: String): Stretch = Stretch(prefix)
+
+    inner class Stretch internal constructor(prefix: String) {
+        /** The field: everything written so far. */
+        var text: String = prefix
+            private set
+
+        /** What `KeyboardManager` keeps to revise a word one word back (phase 6): the very same bookkeeping. */
+        private val tracker = RevisionTracker()
+
+        /** Every revision made in this stretch, as `typed→revised`. */
+        val revisions = ArrayList<String>()
+
+        /**
+         * Types [typed], which holds no space, as [type] describes, then presses Space; returns what the field holds
+         * then and the decisions that put it there.
+         */
+        fun word(typed: String, letterTaps: List<Pair<Float, Float>>? = null): Result {
+            require(' ' !in typed) { "the replay types one word and then Space; `$typed` holds a space of its own" }
+            require(letterTaps == null || letterTaps.size == typed.count { it.isLetter() }) {
+                "one recorded tap for each letter of `$typed`"
             }
-            tap?.let { (x, y) -> TouchTrace.pendingTap(x, y) }
-            when {
-                ch.isLetter() -> TouchTrace.commit(ch.toString())
-                // A digit continues the word and is recorded as chosen deliberately (KeyboardManager.onInputKeyUp).
-                ch.isDigit() -> {
-                    TouchTrace.markPendingExact()
-                    TouchTrace.commit(ch.toString())
+            TouchTrace.reset()
+            val earlier = ArrayList<String>()
+            var revised: String? = null
+            var letter = 0
+            for (ch in typed) {
+                // Touch-down on a character key records where the finger landed (TextKeyboardLayout).
+                val tap = if (ch.isLetter() && letterTaps != null) {
+                    letterTaps[letter++]
+                } else {
+                    keyMap.keyFor(ch)?.let { it.x to it.y }
                 }
-                else -> {
-                    val word = composingWordOf(text)
-                    if (word.isNotEmpty() && provider.continuesWord(word, ch)) {
+                tap?.let { (x, y) -> TouchTrace.pendingTap(x, y) }
+                when {
+                    ch.isLetter() -> TouchTrace.commit(ch.toString())
+                    // A digit continues the word and is recorded as chosen deliberately (KeyboardManager.onInputKeyUp).
+                    ch.isDigit() -> {
                         TouchTrace.markPendingExact()
                         TouchTrace.commit(ch.toString())
-                    } else {
-                        // The mark ends the word: endOfWord() takes the correction the strip had marked.
-                        autoCommitCandidate(text, word, endingChar = ch)?.let { fix ->
-                            earlier.add("$word→$fix")
-                            text = text.dropLast(word.length) + fix
+                    }
+                    else -> {
+                        val word = composingWordOf(text)
+                        if (word.isNotEmpty() && provider.continuesWord(word, ch)) {
+                            TouchTrace.markPendingExact()
+                            TouchTrace.commit(ch.toString())
+                        } else {
+                            // The mark ends the word: endOfWord() takes the correction the strip had marked, and
+                            // keeps the word for a revision once the next one ends (phase 6).
+                            val fullyTyped = TouchTrace.wasFullyTyped(word)
+                            val fix = autoCommitCandidate(text, word, endingChar = ch)
+                            finished(word, fullyTyped, fix, endingChar = ch)
+                            fix?.let {
+                                earlier.add("$word→$it")
+                                text = text.dropLast(word.length) + it
+                            }
+                            TouchTrace.reset()
                         }
-                        TouchTrace.reset()
                     }
                 }
+                text += ch
+                // …and once the mark stands, the word before it may be revised (phase 6).
+                revise()?.let { revised = it }
             }
-            text += ch
+
+            // handleSpace: the capital is read while the word still composes, then endOfWord() takes the marked
+            // correction, and the capital is written only when it took none; once the space stands, the word before
+            // may be revised (phase 6).
+            val word = composingWordOf(text)
+            val hadTaps = TouchTrace.pointsFor(word) != null
+            val handle = text.dropLast(word.length).let { it.endsWith('@') || it.endsWith('#') }
+            val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty() && !handle) {
+                provider.standaloneCapitalization(word, subtype)
+                    ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
+            } else {
+                null
+            }
+            val fullyTyped = TouchTrace.wasFullyTyped(word)
+            val taken = autoCommitCandidate(text, word)
+            val decision = lastDecision
+            val stripFirst = lastStripFirst
+            finished(word, fullyTyped, taken, endingChar = null)
+            TouchTrace.reset()
+            val written = taken ?: capital ?: word
+            text = text.dropLast(word.length) + written + " "
+            revise()?.let { revised = it }
+            return Result(
+                text = text,
+                word = word,
+                taken = taken,
+                capital = capital.takeIf { taken == null },
+                earlier = earlier,
+                hadTaps = hadTaps,
+                decision = decision,
+                revised = revised,
+                stripFirst = stripFirst,
+            )
         }
 
-        // handleSpace: the capital is read while the word still composes, then endOfWord() takes the marked
-        // correction, and the capital is written only when it took none.
-        val word = composingWordOf(text)
-        val hadTaps = TouchTrace.pointsFor(word) != null
-        val handle = text.dropLast(word.length).let { it.endsWith('@') || it.endsWith('#') }
-        val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty() && !handle) {
-            provider.standaloneCapitalization(word, subtype)
-                ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
-        } else {
-            null
+        /**
+         * `KeyboardManager.noteFinishedWord`: [word] just ended at [endingChar] (null for Space), and the revision of
+         * the word before it that the provider worked out with its suggestions ([revisionAnswer]) is kept for writing
+         * where [RevisionTracker.wordEnded] allows it.
+         */
+        private fun finished(word: String, fullyTyped: Boolean, taken: String?, endingChar: Char?) {
+            val learning = prefs.wordLearningIsOn
+            tracker.wordEnded(
+                word = word,
+                written = taken ?: word,
+                start = text.length - word.length,
+                asTyped = taken == null && fullyTyped,
+                endingChar = endingChar,
+                revision = revisionAnswer,
+                isUndone = { undone.contains(lang, it.typed, it.revised, withStored = learning) },
+            )
         }
-        val taken = autoCommitCandidate(text, word)
-        val decision = lastDecision
-        TouchTrace.reset()
-        val written = taken ?: capital ?: word
-        return Result(
-            text = text.dropLast(word.length) + written + " ",
-            word = word,
-            taken = taken,
-            capital = capital.takeIf { taken == null },
-            earlier = earlier,
-            hadTaps = hadTaps,
-            decision = decision,
-        )
+
+        /**
+         * `KeyboardManager.applyPendingRevision`: writes the revision kept, if the text still reads as it was judged
+         * on, and returns it as `typed→revised`.
+         */
+        private fun revise(): String? {
+            val revision = tracker.takePending() ?: return null
+            val edit = revisionEdit(text, revision) ?: return null
+            text = text.dropLast(edit.deleteBefore) + edit.revised + edit.tail
+            tracker.revisionWritten(edit, revision.start)
+            return "${edit.typed}→${edit.revised}".also { revisions.add(it) }
+        }
     }
 
     /** The corrector's decision during the last [autoCommitCandidate], for the word it was asked about. */
     private var lastDecision: AutoCommitGate.Decision? = null
+
+    /**
+     * The revision the provider worked out with the last [autoCommitCandidate]'s suggestions (keyboards project, phase
+     * 6), as `NlpManager` keeps it with the answer Space takes: of the word before the one asked about.
+     */
+    private var revisionAnswer: WordRevision? = null
+
+    /** The strip's first word during the last [autoCommitCandidate] (keyboards project, phase 6). */
+    private var lastStripFirst: String? = null
 
     /**
      * `NlpManager.getAutoCommitCandidate` for a suggestion that had time to finish: nothing unless word
@@ -395,6 +484,8 @@ internal class DevSetReplay(
         // Cleared first: a word that never reaches the provider, such as none at all after an apostrophe, must
         // not be reported with the decision about the word before it.
         lastDecision = null
+        revisionAnswer = null
+        lastStripFirst = null
         if (!prefs.suggestion.enabled.get() || !prefs.suggestion.autoCorrect.get() || word.isEmpty()) return null
         val composing = EditorRange(text.length - word.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
@@ -402,7 +493,10 @@ internal class DevSetReplay(
         val candidates = runBlocking {
             provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
         }
+        // `NlpManager.suggest`: the word before this one, revised once this one ends, worked out with the same content.
+        revisionAnswer = runBlocking { provider.revisionBefore(subtype, content) }
         lastDecision = provider.lastDecision?.takeIf { it.word == word }
+        lastStripFirst = candidates.firstOrNull()?.text?.toString()
         val candidate = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return null
         if (!mayTakeAtMark(candidate, word, endingChar)) return null
         return candidate.text.toString()

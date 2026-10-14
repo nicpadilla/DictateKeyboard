@@ -1,0 +1,183 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * When a word is revised one word back (keyboards project, phase 6): [RevisionTracker], the bookkeeping
+ * `KeyboardManager` and the development replay share, driven as the keyboard drives it.
+ */
+class RevisionTrackerTest {
+
+    // "I just got hone from ": `hone` at 11, `from` at 16, and the revision `from`'s suggestions brought.
+    private val home = WordRevision(typed = "hone", revised = "home", start = 11, between = " ", next = "from")
+    private val never: (WordRevision) -> Boolean = { false }
+
+    /** `hone` and then `from` typed and ended at Space; returns what the end of `from` allows. */
+    private fun RevisionTracker.honeThenFrom(
+        revision: WordRevision? = home,
+        honeWritten: String = "hone",
+        honeAsTyped: Boolean = true,
+        fromEnding: Char? = null,
+        isUndone: (WordRevision) -> Boolean = never,
+    ): WordRevision? {
+        wordEnded("hone", honeWritten, 11, honeAsTyped, null, null, never)
+        return wordEnded("from", "from", 16, true, fromEnding, revision, isUndone)
+    }
+
+    @Test
+    fun `a revision is made between two words that stood as typed`() {
+        val tracker = RevisionTracker()
+        assertSame(home, tracker.honeThenFrom())
+        assertSame(home, tracker.takePending())
+        assertNull(tracker.takePending(), "written once")
+        // At a mark that ends words too.
+        assertSame(home, RevisionTracker().honeThenFrom(fromEnding = ','))
+    }
+
+    @Test
+    fun `no revision of a glided word or of one picked from the strip`() {
+        // Both go around the end of a typed word, and the keyboard lets go of the word before them.
+        val glided = RevisionTracker()
+        glided.wordEnded("hone", "hone", 11, true, null, null, never)
+        glided.letGo()
+        assertNull(glided.wordEnded("from", "from", 16, true, null, home, never))
+        // A word Space took a correction for, which comes through the strip's commit, did not stand as typed.
+        assertNull(RevisionTracker().honeThenFrom(honeWritten = "home", honeAsTyped = false))
+        // Nor did the word whose end brought the revision, when it was one.
+        val picked = RevisionTracker()
+        picked.wordEnded("hone", "hone", 11, true, null, null, never)
+        assertNull(picked.wordEnded("from", "form", 16, false, null, home, never))
+    }
+
+    @Test
+    fun `no revision across a change of field, and the field's refusal ends with it`() {
+        val tracker = RevisionTracker()
+        tracker.wordEnded("hone", "hone", 11, true, null, null, never)
+        tracker.fieldChanged()
+        assertNull(tracker.wordEnded("from", "from", 16, true, null, home, never))
+        // A field that did not take a revision as sent gets none again, until the keyboard starts on another.
+        val refusing = RevisionTracker()
+        refusing.fieldRefused()
+        assertTrue(refusing.refused)
+        assertNull(refusing.honeThenFrom())
+        refusing.fieldChanged()
+        assertFalse(refusing.refused)
+        assertSame(home, refusing.honeThenFrom())
+    }
+
+    @Test
+    fun `a cursor moved back in front of the word lets it go, and one that stays does not`() {
+        val tracker = RevisionTracker()
+        tracker.wordEnded("hone", "hone", 11, true, null, null, never)
+        tracker.leftBehind(oldStart = 16, newStart = 4, newEnd = 4)
+        assertNull(tracker.wordEnded("from", "from", 16, true, null, home, never))
+        // The keyboard's own write moves the cursor on, and a selection opened elsewhere further on is no move back.
+        val staying = RevisionTracker()
+        staying.wordEnded("hone", "hone", 11, true, null, null, never)
+        staying.leftBehind(oldStart = 15, newStart = 16, newEnd = 16)
+        assertSame(home, staying.wordEnded("from", "from", 16, true, null, home, never))
+        // A selection opened over the word is.
+        val selecting = RevisionTracker()
+        selecting.wordEnded("hone", "hone", 11, true, null, null, never)
+        selecting.leftBehind(oldStart = 16, newStart = 11, newEnd = 15)
+        assertNull(selecting.wordEnded("from", "from", 16, true, null, home, never))
+    }
+
+    @Test
+    fun `after an apostrophe or a hyphen the word goes on`() {
+        // `hone'` may become `hone's`: the word is not kept, and the next word has nothing to revise.
+        val apostrophe = RevisionTracker()
+        assertNull(apostrophe.wordEnded("hone", "hone", 11, true, '\'', null, never))
+        assertNull(apostrophe.lastFinished)
+        // `from-` may become `from-scratch`: nothing is revised yet, and `hone` is still the word finished last.
+        val hyphen = RevisionTracker()
+        assertNull(hyphen.honeThenFrom(fromEnding = '-'))
+        assertEquals("hone", hyphen.lastFinished?.text)
+    }
+
+    @Test
+    fun `a restored correction is no word to revise`() {
+        // `teh` corrected to `the` at Space, then put back by the backspace: it never stood as typed, and the field's
+        // word is not the one kept either.
+        val tracker = RevisionTracker()
+        tracker.wordEnded("teh", "the", 11, false, null, null, never)
+        val teh = WordRevision(typed = "teh", revised = "tea", start = 11, between = " ", next = "from")
+        assertNull(tracker.wordEnded("from", "from", 15, true, null, teh, never))
+    }
+
+    @Test
+    fun `the word after a revision that changed its length moves with it`() {
+        // "I can't wit until tomorrow": `wit` at 8 becomes `wait`, so `until` starts at 13, not 12.
+        val wait = WordRevision(typed = "wit", revised = "wait", start = 8, between = " ", next = "until")
+        val tracker = RevisionTracker()
+        tracker.wordEnded("wit", "wit", 8, true, null, null, never)
+        assertSame(wait, tracker.wordEnded("until", "until", 12, true, null, wait, never))
+        tracker.takePending()
+        val edit = assertNotNull(revisionEdit("I can't wit until ", wait))
+        tracker.revisionWritten(edit, wait.start)
+        assertEquals(13, tracker.lastFinished?.start)
+        // A revision of `until` is judged at its new place, and refused at the old one.
+        val at13 = WordRevision(typed = "until", revised = "unto", start = 13, between = " ", next = "now")
+        assertSame(at13, RevisionTracker().apply {
+            wordEnded("wit", "wit", 8, true, null, null, never)
+            wordEnded("until", "until", 12, true, null, wait, never)
+            takePending()
+            revisionWritten(edit, wait.start)
+        }.wordEnded("now", "now", 19, true, null, at13, never))
+        val at12 = WordRevision(typed = "until", revised = "unto", start = 12, between = " ", next = "now")
+        assertNull(tracker.wordEnded("now", "now", 19, true, null, at12, never))
+        // What lies before the edit stays where it is; what lies at or after its end moves.
+        assertEquals(5, RevisionTracker.shifted(5, editEnd = 11, delta = 1))
+        assertEquals(12, RevisionTracker.shifted(11, editEnd = 11, delta = 1))
+        assertEquals(-1, RevisionTracker.shifted(-1, editEnd = 11, delta = 1))
+    }
+
+    @Test
+    fun `a revision the user took back is not made again`() {
+        val undone: (WordRevision) -> Boolean = { it.typed == "hone" && it.revised == "home" }
+        assertNull(RevisionTracker().honeThenFrom(isUndone = undone))
+    }
+
+    @Test
+    fun `the strip offers a revision back until the next word begins, and the take-back moves the word after`() {
+        val tracker = RevisionTracker()
+        tracker.honeThenFrom()
+        val revision = assertNotNull(tracker.takePending())
+        val edit = assertNotNull(revisionEdit("I just got hone from ", revision))
+        tracker.revisionWritten(edit, revision.start)
+        val field = "I just got home from "
+        val written =
+            assertNotNull(tracker.toRestore(field, cursor = 21, isSelectionMode = false, isComposingWord = false))
+        assertNull(tracker.toRestore(field, cursor = 21, isSelectionMode = false, isComposingWord = true), "a new word")
+        assertNull(tracker.toRestore(field, cursor = 21, isSelectionMode = true, isComposingWord = false), "selected")
+        assertNull(tracker.toRestore(field, cursor = 30, isSelectionMode = false, isComposingWord = false), "elsewhere")
+        assertNull(tracker.toRestore("I just got hone from ", 21, false, false), "the field no longer holds it")
+        assertSame(written, tracker.toRestore(field, cursor = -1, isSelectionMode = false, isComposingWord = false))
+        tracker.takenBack(written)
+        assertNull(tracker.written)
+        assertEquals(16, tracker.lastFinished?.start)
+        // And it is offered only until the next word ends.
+        val next = RevisionTracker()
+        next.honeThenFrom()
+        next.takePending()
+        next.revisionWritten(edit, revision.start)
+        next.wordEnded("work", "work", 21, true, null, null, never)
+        assertNull(next.written)
+    }
+}
