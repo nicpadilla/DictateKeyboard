@@ -127,8 +127,9 @@ interface SuggestionCandidate {
      * True when this candidate may replace the word only where the word really ends, at a space or at a mark
      * that ends words, and not at an apostrophe or a hyphen, where the word goes on (keyboards project, phase
      * 4a): a completion, which reads the first part of a compound as the start of a longer word, and a capital
-     * the word before asks for, which would write `North-central` were it taken at Space. At an apostrophe,
-     * anything that only adds letters waits as well ([mayTakeAtMark]).
+     * the word before asks for, which would write `North-central` were it taken at Space. And (phase 5) a word
+     * two edits away, which the apostrophe may yet show was meant as typed (`lookn'`). At an apostrophe, anything
+     * that only adds letters waits as well ([mayTakeAtMark]).
      */
     val onlyAtWordEnd: Boolean
         get() = false

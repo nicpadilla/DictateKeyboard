@@ -773,13 +773,6 @@ class LatinLanguageProvider internal constructor(
         }
 
     /**
-     * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
-     * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
-     * [preload] reads it beside the English word list, off the main thread — and kept, because the table ships in
-     * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
-     * on their own, which is all there was before.
-     */
-    /**
      * v3 (phase 5): the words Hunspell en_US accepts that the English list leaves out, of seven letters or more, as
      * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
      * changes one of them only when a correction leads by [CorrectionReaders.Tuning.rareWordLead] more. Read once,
@@ -799,6 +792,13 @@ class LatinLanguageProvider internal constructor(
             forms.binarySearch(lower) >= 0
     }
 
+    /**
+     * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
+     * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
+     * [preload] reads it beside the English word list, off the main thread — and kept, because the table ships in
+     * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
+     * on their own, which is all there was before.
+     */
     private val englishCorrections: EnglishTypingCorrections.Table by lazy {
         val text = runCatching { host.assetText(ENGLISH_CORRECTIONS) }.getOrDefault("")
         EnglishTypingCorrections.Table(
@@ -2314,8 +2314,9 @@ class LatinLanguageProvider internal constructor(
         // instead of only word extensions. Auto-commit stays conservative: only the top distance-1 fix and
         // only when nothing else already filled the strip, so intentional input and words-in-progress aren't
         // swapped. Distance 2 is a suggestions-only fallback when distance 1 finds nothing (too uncertain to
-        // swap in silently). #190: never correct a word valid in any configured language, #309: never one
-        // that carries a digit.
+        // swap in silently) — except in English, whose decision weighs words two edits away by their spelling
+        // errors and may take one (keyboards project, phase 5). #190: never correct a word valid in any
+        // configured language, #309: never one that carries a digit.
         if (mayCorrect) {
             currentCoroutineContext().ensureActive()
             val hadCandidatesBefore = out.isNotEmpty() // German restoration and/or prefix completions
@@ -2338,9 +2339,16 @@ class LatinLanguageProvider internal constructor(
             // nothing, so a beam that found *anything* hid it: every tap of `helwo` sits on a neighbour of
             // `growl`, and `hello` — one letter away — never reached the strip. It gets one slot of its own
             // but never the first, so in every language but English what Space may take is decided exactly as
-            // before; English weighs every reading in [CorrectionReaders.decide] (phase 3). Distance 2 still
-            // runs only where the beam had nothing, because beside a beam it costs much and finds nothing.
+            // before; English weighs every reading in [CorrectionReaders.decide] (phase 3). The strip's distance 2
+            // still runs only where the beam had nothing, because beside a beam it costs much and finds nothing;
+            // English's decision searches two edits away on its own conditions (phase 5), from the same walk.
             // English hands it the context at its own scale ([CorrectionReaders.STRING_CONTEXT_SCALE]).
+            val stillWanted = currentCoroutineContext()
+            val twoEditWords = prefixIndexFor(subtype)?.let { prefixIndex ->
+                CorrectionReaders.TwoEditWords(index.fold(word), index.alphabet, prefixIndex) {
+                    stillWanted.ensureActive()
+                }
+            }
             val stringReading = CorrectionReaders.byString(
                 folded = index.fold(word),
                 freq = index.freq,
@@ -2349,6 +2357,7 @@ class LatinLanguageProvider internal constructor(
                 sqDistance = KeyProximityInfo::normSqDistance,
                 contextScore = if (phase3) { cand -> CorrectionReaders.STRING_CONTEXT_SCALE * ctx(cand) } else ctx,
                 allowDistance2 = touchCorrections == null,
+                twoEdits = twoEditWords,
             )
             val distance1Empty = stringReading.distance1Empty
             val merged = CorrectionReaders.merge(
@@ -2378,8 +2387,10 @@ class LatinLanguageProvider internal constructor(
             }
             val leadText: String?
             val allowLead: Boolean
-            // v3 (phase 4a, rule 7): whether the lead only finishes the typed letters, which waits for the word's end.
-            var leadCompletes = false
+            // v3 (phase 4a, rule 7): whether the lead waits for the word's end: a word the typed letters only begin,
+            // and (phase 5) one two edits away, which an apostrophe or a hyphen may yet show was meant as typed
+            // (`lookn'`).
+            var leadWaits = false
             if (phase3) {
                 // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
                 // A lead below the confidence the gate asks for still leads the strip, one tap away; it is only
@@ -2405,17 +2416,22 @@ class LatinLanguageProvider internal constructor(
                         // v3 (phase 5): where the taps landed, for the words two edits away.
                         points = TouchTrace.pointsFor(word),
                         layout = KeyProximityInfo.snapshot(),
+                        twoEditWords = twoEditWords,
+                        checkCancelled = { stillWanted.ensureActive() },
                     )
                 } else null
                 lastDecision = decision
-                leadCompletes = decision?.path == AutoCommitGate.Path.COMPLETION
+                leadWaits = decision?.path == AutoCommitGate.Path.COMPLETION ||
+                    decision?.path == AutoCommitGate.Path.TWO_EDITS
                 leadText = decision?.lead?.let { index.canonical[it] ?: it }
-                // v3 (phase 5): a word only the two-edit search puts forward may be kept to the strip (issue #432).
+                // v3 (phase 5): a word only the two-edit search puts forward may be kept to the strip (issue #432),
+                // and is kept there when it is a swear word or a slur ([AutoCommitGate.isTaboo]).
                 // v3 (phase 5): and a rare word Hunspell accepts needs a wider lead before Space changes it.
                 val rareLead = if (decision != null && isRareForm(word, before)) tuning.rareWordLead else 0.0
                 allowLead = autoCorrectOn && !slotClaimed && decision != null &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
-                    (decision.path != AutoCommitGate.Path.TWO_EDITS || tuning.twoEditsAtSpace)
+                    (decision.path != AutoCommitGate.Path.TWO_EDITS ||
+                        tuning.twoEditsAtSpace && !AutoCommitGate.isTaboo(decision.lead))
             } else {
                 // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
                 // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
@@ -2500,7 +2516,7 @@ class LatinLanguageProvider internal constructor(
                     confidence = freq / 255.0,
                     isEligibleForAutoCommit = eligible,
                     sourceProvider = this,
-                    onlyAtWordEnd = eligible && leadCompletes,
+                    onlyAtWordEnd = eligible && leadWaits,
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion; it stays where it is, as the word Space takes.

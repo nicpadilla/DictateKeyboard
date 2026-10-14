@@ -292,8 +292,9 @@ internal object CorrectionReaders {
 
     /**
      * What the edit-distance reader offers the strip: [words] as folded keys, best first, and whether
-     * distance 1 found nothing — in which case [words] came from distance 2, which is never trusted enough
-     * to be swapped in silently.
+     * distance 1 found nothing — in which case [words] came from distance 2, which this reader never trusts
+     * enough to be swapped in silently. (In English the decision weighs words two edits away by its own model,
+     * [decide].)
      */
     class StringReading(val words: List<String>, val distance1Empty: Boolean)
 
@@ -304,7 +305,9 @@ internal object CorrectionReaders {
      * Distance 2 is what makes that restriction necessary. It walks every edit of every edit, measured at
      * 84 ms per word on a desktop JVM (p90 144 ms) against 0.19 ms for distance 1, and this runs on every
      * keystroke. Running it beside a beam that had already spoken bought nothing: in `ReaderMergeEvalTest`
-     * the fixes found were the same to the word, with or without it.
+     * the fixes found were the same to the word, with or without it. English's decision searches two edits
+     * away under its own conditions ([decide]); [twoEdits], when given, is that same search for this word, so
+     * the walk runs once whoever asks first.
      */
     fun byString(
         folded: String,
@@ -314,13 +317,16 @@ internal object CorrectionReaders {
         sqDistance: (Char, Char) -> Float?,
         contextScore: (cand: String) -> Double,
         allowDistance2: Boolean,
+        twoEdits: TwoEditWords? = null,
     ): StringReading {
         val near = byEditDistance(folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, false, sqDistance, contextScore)
         if (near.isNotEmpty() || !allowDistance2 || folded.length > MAX_DISTANCE2_LEN) {
             return StringReading(near, near.isEmpty())
         }
         return StringReading(
-            words = byEditDistance(folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, true, sqDistance, contextScore),
+            words = byEditDistance(
+                folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, true, sqDistance, contextScore, twoEdits,
+            ),
             distance1Empty = true,
         )
     }
@@ -328,7 +334,8 @@ internal object CorrectionReaders {
     /**
      * Dictionary words closest to (a misspelling of) [folded], as folded keys, best first. Distance 2 only
      * when [allowDistance2] and distance 1 found nothing, and only with a [prefixIndex] to search — its
-     * words are [freq]'s keys, so without one there is nothing to find anyway.
+     * words are [freq]'s keys, so without one there is nothing to find anyway. [twoEdits], when given, is that
+     * search already set up for [folded] ([TwoEditWords]).
      *
      * [sqDistance] is the squared distance between two keys in key-width², or null when the geometry does
      * not know one of them — which reduces the ranking to frequency alone.
@@ -342,10 +349,11 @@ internal object CorrectionReaders {
         allowDistance2: Boolean,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (cand: String) -> Double = { 0.0 },
+        twoEdits: TwoEditWords? = null,
     ): List<String> {
         var known: Set<String> = EditDistance.edits1(folded, alphabet).filterTo(HashSet()) { freq.containsKey(it) }
         if (known.isEmpty() && allowDistance2 && prefixIndex != null) {
-            known = distance2(folded, alphabet, prefixIndex)
+            known = twoEdits?.words ?: distance2(folded, alphabet, prefixIndex)
         }
         // Noisy-channel ranking (Tier 1): combine the unigram prior with a keyboard-proximity likelihood,
         // so a fat-finger substitution of an adjacent key beats a merely more frequent but far-away word,
@@ -372,11 +380,35 @@ internal object CorrectionReaders {
      * they are the two extra moves below. `Distance2EquivalenceTest` checks the result against the old way,
      * word for word.
      */
-    fun distance2(folded: String, alphabet: Set<Char>, index: TouchBeamDecoder.PrefixIndex): Set<String> {
+    fun distance2(
+        folded: String,
+        alphabet: Set<Char>,
+        index: TouchBeamDecoder.PrefixIndex,
+        checkCancelled: () -> Unit = {},
+    ): Set<String> {
         val out = HashSet<String>()
-        if (index.words.isNotEmpty()) Distance2Walk(folded, alphabet, index, out).walk(0, 0, index.words.size, 0, 2)
+        if (index.words.isNotEmpty()) {
+            Distance2Walk(folded, alphabet, index, out, checkCancelled).walk(0, 0, index.words.size, 0, 2)
+        }
         return out
     }
+
+    /**
+     * The words two edits from [folded] ([distance2]), walked at most once however many readers of the word ask for
+     * them: the strip's ([byString]) and English's decision ([decide]) (keyboards project, phase 5). The walk calls
+     * [checkCancelled] every [CANCEL_CHECK_STEPS] steps, so a search the next key press has made stale stops.
+     */
+    class TwoEditWords(
+        private val folded: String,
+        private val alphabet: Set<Char>,
+        private val index: TouchBeamDecoder.PrefixIndex,
+        private val checkCancelled: () -> Unit = {},
+    ) {
+        val words: Set<String> by lazy(LazyThreadSafetyMode.NONE) { distance2(folded, alphabet, index, checkCancelled) }
+    }
+
+    /** How many steps of the two-edit walk, or candidates weighed after it, go between checks for cancellation. */
+    private const val CANCEL_CHECK_STEPS = 256
 
     /** The walk behind [distance2]: [typed] is read at `pos`, the index is narrowed to `[lo, hi)` at `depth`. */
     private class Distance2Walk(
@@ -384,8 +416,12 @@ internal object CorrectionReaders {
         val alphabet: Set<Char>,
         val index: TouchBeamDecoder.PrefixIndex,
         val out: MutableSet<String>,
+        val checkCancelled: () -> Unit,
     ) {
+        private var steps = 0
+
         fun walk(pos: Int, lo: Int, hi: Int, depth: Int, budget: Int) {
+            if (++steps % CANCEL_CHECK_STEPS == 0) checkCancelled()
             val n = typed.length
             // Everything typed has been read: the entry exactly this long, if there is one, is a word.
             if (pos == n) index.exactWord((lo.toLong() shl 32) or (hi.toLong() and 0xFFFFFFFFL), depth)?.let { out.add(it) }
@@ -548,10 +584,10 @@ internal object CorrectionReaders {
         val capitalRatio: Double = 10.0,
         /**
          * The search two edits away (keyboards project, phase 5): it runs for an unknown word of [twoEditMinLength]
-         * letters or more that no word begins with, when no closer reading would be taken at Space. Each edit costs
-         * what a one-edit reading of its kind costs, a letter read as another key what the tap says ([SpellingErrors]);
-         * the second edit costs [secondEditCost] more, and a word that sounds like the typed one [soundAlikeBonus]
-         * less.
+         * letters or more that no word begins with and that is not drawn out ([isElongated]), when no closer reading
+         * would be taken at Space. Each edit costs what a one-edit reading of its kind costs, a letter read as another
+         * key what the tap says ([SpellingErrors]); the second edit costs [secondEditCost] more, and a word that
+         * sounds like the typed one [soundAlikeBonus] less.
          */
         val twoEditMinLength: Int = 5,
         val secondEditCost: Double = 1.5,
@@ -624,10 +660,14 @@ internal object CorrectionReaders {
      * other reading, keeping the typed word as it stands included. [hasContext] records whether there were
      * words before to weigh, which the threshold depends on.
      *
-     * Where none of these would be taken at Space and the typed letters begin no word, the words two edits away
-     * are weighed too (keyboards project, phase 5), each at what [SpellingErrors] says reading it costs, with the
-     * taps ([points], [layout]) where there are any:
+     * Where none of these would be taken at Space, the typed letters begin no word and the word is not drawn out
+     * ([isElongated]), the words two edits away are weighed too (keyboards project, phase 5), each at what
+     * [SpellingErrors] says reading it costs, with the taps ([points], [layout]) where there are any, and
+     * [Tuning.soundAlikeBonus] less if it sounds like the typed word:
      *  - [TWO_EDITS][AutoCommitGate.Path.TWO_EDITS]: it is one of those, and the word may be spelled over.
+     *
+     * [twoEditWords] is that search for this word when the caller shares it with the strip's reading ([byString]);
+     * [checkCancelled] is called every few hundred candidates, so a key press the next one has made stale stops.
      *
      * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
      */
@@ -649,6 +689,8 @@ internal object CorrectionReaders {
         tuning: Tuning = Tuning(),
         points: FloatArray? = null,
         layout: KeyProximityInfo.Layout? = null,
+        twoEditWords: TwoEditWords? = null,
+        checkCancelled: () -> Unit = {},
     ): AutoCommitGate.Decision? {
         if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
@@ -704,21 +746,62 @@ internal object CorrectionReaders {
         val closer = choose()
         // v3 (phase 5): two edits away only where no closer reading would be taken, and never beside taps that
         // support their own reading, which no other lead may overrule. Nor while the typed letters still begin a
-        // word: on every key press of a long word typed right, the walk would cost the most and find nothing.
+        // word: on every key press of a long word typed right, the walk would cost the most and find nothing. Nor
+        // for a word drawn out on purpose, which two edits would take back to the plain word.
         if (closer != null && closer.confidence >= tuning.minConfidence || touchSupported || !mayUseSpelling ||
             prefixIndex == null || folded.length !in tuning.twoEditMinLength..MAX_DISTANCE2_LEN ||
-            prefixIndex.rangeOf(folded) >= 0
+            isElongated(folded) || prefixIndex.rangeOf(folded) >= 0
         ) {
             return closer
         }
+        // A key press the next one has already made stale does not start the search.
+        checkCancelled()
         val errors = SpellingErrors(folded, points, layout, sqDistance, tuning)
-        for (cand in distance2(folded, alphabet, prefixIndex)) {
+        val found = (twoEditWords ?: TwoEditWords(folded, alphabet, prefixIndex, checkCancelled)).words
+        var weighed = 0
+        for (cand in found) {
+            if (++weighed % CANCEL_CHECK_STEPS == 0) checkCancelled()
             if (cand in scores) continue
             val f = freq[cand] ?: continue
             scores[cand] = TouchScoring.lmPrior(f) + contextScore(cand) - errors.cost(cand)
             twoEdits.add(cand)
         }
+        // A word that sounds like the typed one costs less. That can change what leads, or by how much, only for a
+        // word the discount lifts to the second score or above, so the sound codes are worked out for those alone.
+        if (tuning.soundAlikeBonus > 0.0 && twoEdits.isNotEmpty()) {
+            var first = Double.NEGATIVE_INFINITY
+            var second = Double.NEGATIVE_INFINITY
+            for (score in scores.values) {
+                if (score > first) {
+                    second = first
+                    first = score
+                } else if (score > second) {
+                    second = score
+                }
+            }
+            for (cand in twoEdits) {
+                val score = scores.getValue(cand)
+                if (score + tuning.soundAlikeBonus >= second && errors.soundsAlike(cand)) {
+                    scores[cand] = score + tuning.soundAlikeBonus
+                }
+            }
+        }
         return choose()
+    }
+
+    /**
+     * Whether [folded] is drawn out the way chat draws words out: three or more of one letter at its end (`pleaseee`,
+     * `sooo`, `tiredddd`), or three of one vowel anywhere (`gooood`) (keyboards project, phase 5). Two edits away
+     * lies the plain word, which is not what was meant. Three of a consonant inside a word are as often a slip
+     * (`suppprt`), and those still search.
+     */
+    fun isElongated(folded: String): Boolean {
+        val n = folded.length
+        if (n >= 3 && folded[n - 1] == folded[n - 2] && folded[n - 2] == folded[n - 3]) return true
+        for (i in 2 until n) {
+            if (folded[i] in VOWELS && folded[i] == folded[i - 1] && folded[i] == folded[i - 2]) return true
+        }
+        return false
     }
 
     /**

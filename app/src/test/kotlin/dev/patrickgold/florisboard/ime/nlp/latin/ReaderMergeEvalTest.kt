@@ -32,6 +32,10 @@ import kotlin.test.assertTrue
  *  - **with d2** — the shipped merge, but distance 2 also beside a beam that spoke. Finds the same words
  *    and costs two orders of magnitude more per keystroke; the timings are printed with the table.
  *
+ * And two for English, whose decision ([CorrectionReaders.decide], keyboards project, phases 3 and 5) puts its
+ * lead in front of the shipped merge, as the keyboard does: **decided** without the search two edits away, and
+ * **two edits** with it. Both are taken to the first three, the fixes this table counts.
+ *
  * What it leaves out, deliberately: the bigram context bonus (as in [AutocorrectEvalTest]), and prefix
  * completions — a typo inside a half-typed word (`dixt` for `dictionary`) is a different question, and
  * neither reader can answer it.
@@ -70,13 +74,22 @@ class ReaderMergeEvalTest {
         val appended: List<String>,
         val shipped: List<String>,
         val withD2: List<String>,
+        /** The shipped merge behind the English decision's lead, without and with the search two edits away. */
+        val decided: List<String>,
+        val twoEdits: List<String>,
         val beamSpoke: Boolean,
         /** Nanoseconds a distance-2 search took, when one ran for the "with d2" rule; 0 otherwise. */
         val d2Nanos: Long,
         val d1Nanos: Long,
     )
 
-    private class Dict(val freq: Map<String, Int>, val alphabet: Set<Char>, val index: TouchBeamDecoder.PrefixIndex)
+    private class Dict(
+        val freq: Map<String, Int>,
+        val alphabet: Set<Char>,
+        val index: TouchBeamDecoder.PrefixIndex,
+        /** The same words with their frequencies, which the English decision reads for the words cut short. */
+        val ranked: TouchBeamDecoder.PrefixIndex,
+    )
 
     private fun read(typed: String, taps: FloatArray, dict: Dict, intended: String, kind: String): Reading {
         val touch = CorrectionReaders.byTouch(
@@ -101,14 +114,27 @@ class ReaderMergeEvalTest {
         val d2Nanos = if (always.distance1Empty) System.nanoTime() - started else 0L
 
         val touchWords = touch?.words.orEmpty()
+        val merged = CorrectionReaders.merge(touchWords, shipped.words, MAX)
+        fun decided(tuning: CorrectionReaders.Tuning): List<String> {
+            val lead = CorrectionReaders.decide(
+                word = typed, folded = typed, freq = dict.freq, alphabet = dict.alphabet, prefixIndex = dict.ranked,
+                touch = touch, stringTop = shipped.words.firstOrNull(), distance1Empty = shipped.distance1Empty,
+                hadCandidatesBefore = dict.ranked.rangeOf(typed) >= 0, mayUseSpelling = typed.length >= 4,
+                mayComplete = typed.length >= 3, sqDistance = sqDistance, contextScore = { 0.0 }, hasContext = false,
+                tuning = tuning, points = taps, layout = layout,
+            )?.lead
+            return (listOfNotNull(lead) + merged).distinct().take(MAX)
+        }
         return Reading(
             intended = intended,
             typed = typed,
             kind = kind,
             before = touch?.words ?: shipped.words,
             appended = appended(touchWords, shipped.words),
-            shipped = CorrectionReaders.merge(touchWords, shipped.words, MAX),
+            shipped = merged,
             withD2 = CorrectionReaders.merge(touchWords, always.words, MAX),
+            decided = decided(CorrectionReaders.Tuning(twoEditMinLength = Int.MAX_VALUE)),
+            twoEdits = decided(CorrectionReaders.Tuning()),
             beamSpoke = touch != null,
             d2Nanos = d2Nanos,
             d1Nanos = d1Nanos,
@@ -144,10 +170,12 @@ class ReaderMergeEvalTest {
     @Test
     fun measureWhichFixesReachTheStrip() {
         val en = EvalKeyboard.readDict("en.json").filterKeys { EvalKeyboard.typeable(it) }
+        val sorted = en.keys.sorted().toTypedArray()
         val dict = Dict(
             freq = en,
             alphabet = en.keys.flatMapTo(HashSet()) { it.asIterable() },
-            index = TouchBeamDecoder.PrefixIndex(en.keys.sorted().toTypedArray()),
+            index = TouchBeamDecoder.PrefixIndex(sorted),
+            ranked = TouchBeamDecoder.PrefixIndex(sorted, IntArray(sorted.size) { en.getValue(sorted[it]) }),
         )
 
         val rng = Random(SEED)
@@ -176,28 +204,38 @@ class ReaderMergeEvalTest {
         println()
         println("=== #381 · is the intended word among the offered fixes? ================")
         println(
-            "%-10s %6s %9s %9s %9s %9s %11s".format("slip", "n", "before", "appended", "SHIPPED", "with d2", "beam spoke"),
+            "%-10s %6s %9s %9s %9s %9s %9s %9s %11s".format(
+                "slip", "n", "before", "appended", "SHIPPED", "with d2", "decided", "two edits", "beam spoke",
+            ),
         )
-        println("-".repeat(70))
+        println("-".repeat(90))
         val kinds = readings.map { it.kind }.distinct()
         for (kind in kinds + "ALL") {
             val rs = if (kind == "ALL") readings else readings.filter { it.kind == kind }
             fun pct(pick: (Reading) -> List<String>) = rs.count { it.intended in pick(it) } * 100.0 / rs.size
             println(
-                "%-10s %6d %8.1f%% %8.1f%% %8.1f%% %8.1f%% %10.1f%%".format(
+                "%-10s %6d %8.1f%% %8.1f%% %8.1f%% %8.1f%% %8.1f%% %8.1f%% %10.1f%%".format(
                     kind, rs.size, pct { it.before }, pct { it.appended }, pct { it.shipped }, pct { it.withD2 },
-                    rs.count { it.beamSpoke } * 100.0 / rs.size,
+                    pct { it.decided }, pct { it.twoEdits }, rs.count { it.beamSpoke } * 100.0 / rs.size,
                 ),
             )
         }
-        println("-".repeat(70))
+        println("-".repeat(90))
         for ((name, pick) in listOf<Pair<String, (Reading) -> List<String>>>(
             "appended" to { it.appended }, "SHIPPED" to { it.shipped }, "with d2" to { it.withD2 },
+            "decided" to { it.decided }, "two edits" to { it.twoEdits },
         )) {
             val won = readings.count { it.intended !in it.before && it.intended in pick(it) }
             val lost = readings.count { it.intended in it.before && it.intended !in pick(it) }
             println("%-9s vs before: +%d found, −%d lost".format(name, won, lost))
         }
+        // What the search two edits away does to the strip on its own.
+        println(
+            "two edits vs decided: +%d found, −%d lost".format(
+                readings.count { it.intended !in it.decided && it.intended in it.twoEdits },
+                readings.count { it.intended in it.decided && it.intended !in it.twoEdits },
+            ),
+        )
         val d1 = readings.filter { it.beamSpoke }.map { it.d1Nanos }
         val d2 = readings.filter { it.beamSpoke && it.d2Nanos > 0 }.map { it.d2Nanos }.sorted()
         println("added per keystroke beside a beam, on this JVM:")

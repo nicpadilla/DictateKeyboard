@@ -10,8 +10,11 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -305,14 +308,25 @@ class CorrectionReadersTest {
         context: (String) -> Double = { 0.0 },
         points: FloatArray? = null,
         tuning: CorrectionReaders.Tuning = this.tuning,
+        freq: Map<String, Int> = wide,
+        mayUseSpelling: Boolean = true,
+        touch: CorrectionReaders.TouchReading? = null,
+        checkCancelled: () -> Unit = {},
     ): AutoCommitGate.Decision? {
-        val reading = CorrectionReaders.byString(typed, wide, wideAlphabet, wideIndex, ::keySq, context, true)
+        val index = if (freq === wide) {
+            wideIndex
+        } else {
+            freq.keys.sorted().toTypedArray()
+                .let { words -> TouchBeamDecoder.PrefixIndex(words, IntArray(words.size) { freq.getValue(words[it]) }) }
+        }
+        val alphabet = wideAlphabet + freq.keys.flatMap { it.asIterable() }
+        val reading = CorrectionReaders.byString(typed, freq, alphabet, index, ::keySq, context, true)
         return CorrectionReaders.decide(
-            word = typed, folded = typed, freq = wide, alphabet = wideAlphabet, prefixIndex = wideIndex, touch = null,
+            word = typed, folded = typed, freq = freq, alphabet = alphabet, prefixIndex = index, touch = touch,
             stringTop = reading.words.firstOrNull(), distance1Empty = reading.distance1Empty,
-            hadCandidatesBefore = wideIndex.rangeOf(typed) >= 0, mayUseSpelling = true, mayComplete = true,
+            hadCandidatesBefore = index.rangeOf(typed) >= 0, mayUseSpelling = mayUseSpelling, mayComplete = true,
             sqDistance = ::keySq, contextScore = context, hasContext = true, tuning = tuning, points = points,
-            layout = EvalKeyboard.layout.takeIf { points != null },
+            layout = EvalKeyboard.layout.takeIf { points != null }, checkCancelled = checkCancelled,
         )
     }
 
@@ -350,6 +364,77 @@ class CorrectionReadersTest {
         val decision = decideTwoEdits("becuase")
         assertEquals(AutoCommitGate.Path.SPELLING, decision?.path)
         assertTrue(confident(decision), "confidence ${decision?.confidence}")
+    }
+
+    @Test
+    fun theSearchRunsOnlyWhereItsConditionsHold() {
+        // The search checks for cancellation before it starts, so counting the checks tells whether it ran.
+        fun searched(
+            typed: String,
+            tuning: CorrectionReaders.Tuning = this.tuning,
+            freq: Map<String, Int> = wide,
+            mayUseSpelling: Boolean = true,
+            touch: CorrectionReaders.TouchReading? = null,
+        ): Boolean {
+            var checks = 0
+            decideTwoEdits(typed, tuning = tuning, freq = freq, mayUseSpelling = mayUseSpelling, touch = touch) {
+                checks++
+            }
+            return checks > 0
+        }
+        assertTrue(searched("becuaes"), "two pairs swapped, and nothing closer")
+        assertTrue(!searched("becuase"), "a closer reading would be taken")
+        assertTrue(
+            !searched("becuaes", touch = CorrectionReaders.TouchReading(listOf("beach"), 0f, mapOf("beach" to 0.0))),
+            "taps that support their own reading",
+        )
+        assertTrue(!searched("becuaes", mayUseSpelling = false), "a name in mid-sentence or a mixed-case token")
+        assertTrue(!searched("becuaes", tuning = tuning.copy(twoEditMinLength = 8)), "shorter than the minimum")
+        assertTrue(searched("becuaesbecua"), "twelve letters")
+        assertTrue(!searched("becuaesbecuae"), "thirteen letters, longer than the walk is allowed")
+        assertTrue(!searched("becuaes", freq = wide + ("becuaesque" to 130)), "the letters begin a word")
+        assertTrue(!searched("becauseee"), "drawn out at the end")
+        assertTrue(!searched("beecaaause"), "three of a vowel")
+        assertTrue(searched("becccause"), "three of a consonant inside: as often a slip")
+    }
+
+    @Test
+    fun aKeyPressMadeStaleStopsTheWalk() {
+        val words = EvalKeyboard.readDict("en.json").keys.sorted().toTypedArray()
+        val index = TouchBeamDecoder.PrefixIndex(words)
+        val alphabet = words.flatMapTo(HashSet()) { it.asIterable() }
+        var checks = 0
+        val found = CorrectionReaders.distance2("intersetign", alphabet, index) { checks++ }
+        assertTrue("interesting" in found)
+        assertTrue(checks > 0, "the walk never asked whether it was still wanted")
+        val stale = CancellationException("the next key press came")
+        val thrown = assertFailsWith<CancellationException> {
+            CorrectionReaders.TwoEditWords("intersetign", alphabet, index) { throw stale }.words
+        }
+        assertSame(stale, thrown)
+    }
+
+    @Test
+    fun wordsDrawnOutOnPurposeAreTold() {
+        for (word in listOf("pleaseee", "sorryyy", "gooood", "thanksss", "tiredddd", "amazinggg", "coool", "hiii")) {
+            assertTrue(CorrectionReaders.isElongated(word), word)
+        }
+        for (word in listOf("suppprt", "committee", "bookkeeper", "pleasee", "sooner")) {
+            assertTrue(!CorrectionReaders.isElongated(word), word)
+        }
+    }
+
+    @Test
+    fun aWordTwoEditsAwayThatSoundsLikeTheTypedOneIsDiscounted() {
+        // `phonetic` sounds like `fonetic`; `frenetic` does not.
+        val freq = mapOf("phonetic" to 250, "frenetic" to 130)
+        val plain = decideTwoEdits("fonetic", freq = freq, tuning = tuning.copy(soundAlikeBonus = 0.0))
+        val discounted = decideTwoEdits("fonetic", freq = freq)
+        assertEquals("phonetic", plain?.lead)
+        assertEquals("phonetic", discounted?.lead)
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, discounted?.path)
+        assertEquals(plain!!.score + tuning.soundAlikeBonus, discounted!!.score, 1e-9)
+        assertEquals(plain.rival, discounted.rival, 1e-9)
     }
 
     @Test

@@ -305,6 +305,9 @@ class AutocorrectEvalTest {
                 contextScore = { 0.0 },
                 hasContext = false,
                 tuning = tuning,
+                // As the keyboard passes them, for the words two edits away (keyboards project, phase 5).
+                points = taps,
+                layout = EvalKeyboard.layout,
             ) ?: return null
             return decision.lead.takeIf {
                 decision.confidence >= gate && (en[it] ?: 0) >= MIN_FREQ

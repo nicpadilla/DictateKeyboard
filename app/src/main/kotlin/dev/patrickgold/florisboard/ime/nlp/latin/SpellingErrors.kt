@@ -22,8 +22,8 @@ import org.apache.commons.codec.language.DoubleMetaphone
  * charges ([TouchScoring]), so a tap near the edge of the meant key costs little. That is the second error real
  * taps add to a misspelling (`grammer` tapped as `grammee`), which neither the beam, reading the taps letter by
  * letter, nor the one-edit readings of the typed string reach. The second edit costs
- * [CorrectionReaders.Tuning.secondEditCost] more, and a word that sounds like the typed one (Double Metaphone,
- * Apache Commons Codec) [CorrectionReaders.Tuning.soundAlikeBonus] less.
+ * [CorrectionReaders.Tuning.secondEditCost] more. Whether a word sounds like the typed one (Double Metaphone, Apache
+ * Commons Codec) is a separate question, [soundsAlike], which the decision asks only of a word that could lead.
  *
  * [points] are the taps as [TouchBeamDecoder.decode] takes them, one for each letter of [typed], or null; [layout]
  * the keys they were read against.
@@ -65,7 +65,7 @@ internal class SpellingErrors(
 
     /**
      * The cost, in [TouchScoring]'s nats, of [cand] having been meant where [typed] was typed: the cheapest
-     * alignment of the two, then the second edit's surcharge and the sound-alike discount.
+     * alignment of the two, then the second edit's surcharge.
      */
     fun cost(cand: String): Double {
         val m = cand.length
@@ -124,9 +124,7 @@ internal class SpellingErrors(
             }
         }
         val end = n * width + m
-        var total = costs[end] + tuning.secondEditCost * (edits[end] - 1).coerceAtLeast(0)
-        if (tuning.soundAlikeBonus != 0.0 && soundsAlike(cand)) total -= tuning.soundAlikeBonus
-        return total
+        return costs[end] + tuning.secondEditCost * (edits[end] - 1).coerceAtLeast(0)
     }
 
     /** Whether [cand] shares a primary or an alternate Double Metaphone code with the typed word. */
@@ -185,7 +183,17 @@ internal class SpellingErrors(
         }
     }
 
-    /** The letter at [j] of the meant word was left out: an apostrophe, one of a pair typed once, or any other. */
+    /**
+     * The letter at [j] of the meant word was left out: an apostrophe, one of a pair typed once, or any other.
+     *
+     * One of a pair typed once costs what a key pressed twice costs, where the one-edit readings of
+     * [CorrectionReaders.decide] charge any missing letter [CorrectionReaders.Tuning.slipCost]. Both were measured the
+     * other way on the development and correct-text replays (October 14), and each lost: at the slip cost here, five
+     * words misspelt twice are no longer fixed (`expecialy`, `sucessot`, `aprecaite`, and with noisy taps `posrssion`
+     * and `emnarass`); at the doubled cost there, a word with the letter doubled overtakes the fix (`jewellery` for
+     * `jewelery`, `butter` for `buter`) and a name is changed (`Monson`). Two errors are the mark of a speller unsure
+     * of the word, whose commonest doubt is a double letter; one missing letter is as often a slip of another word.
+     */
     private fun missing(cand: String, j: Int): Double = when {
         cand[j] == '\'' || cand[j] == '’' -> tuning.missingApostropheCost
         cand[j] == cand.getOrNull(j - 1) || cand[j] == cand.getOrNull(j + 1) -> tuning.doubledLetterCost

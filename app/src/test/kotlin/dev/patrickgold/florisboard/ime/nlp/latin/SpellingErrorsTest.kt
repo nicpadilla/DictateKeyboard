@@ -69,11 +69,11 @@ class SpellingErrorsTest {
     }
 
     @Test
-    fun `a word that sounds like the typed one costs less`() {
+    fun `whether a word sounds like the typed one is asked apart from its cost`() {
         val errors = SpellingErrors("fonetic", null, null, ::keySq, CorrectionReaders.Tuning())
         assertTrue(errors.soundsAlike("phonetic"))
         assertFalse(errors.soundsAlike("frenetic"))
-        val bonus = CorrectionReaders.Tuning().soundAlikeBonus
-        assertEquals(cost("fonetic", "phonetic") - bonus, errors.cost("phonetic"), 1e-9)
+        // The decision takes the discount off, and only for a word that could lead (`CorrectionReadersTest`).
+        assertEquals(cost("fonetic", "phonetic"), errors.cost("phonetic"), 1e-9)
     }
 }

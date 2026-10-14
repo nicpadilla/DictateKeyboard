@@ -36,13 +36,42 @@ class SpellingSpeedTest {
         "It is " to "probabley", "We need " to "infromatoin",
     )
 
+    /** Which key presses of the words are timed. */
+    private enum class Presses(val label: String) {
+        SPACE("at Space,"),
+        EVERY_KEY("every key press,"),
+        /**
+         * The key presses at which the search may run: five letters or more that begin no word. It is skipped there
+         * too where a closer reading would be taken.
+         */
+        MAY_SEARCH("where it may search,"),
+    }
+
+    private val beginsAWord: (String) -> Boolean by lazy {
+        val words = EvalKeyboard.readDict("en.json").keys.map { it.lowercase() }.sorted().toTypedArray()
+        val index = TouchBeamDecoder.PrefixIndex(words)
+        val begins: (String) -> Boolean = { index.rangeOf(it.lowercase()) >= 0 }
+        begins
+    }
+
+    private fun lettersTimed(word: String, presses: Presses): List<Int> = when (presses) {
+        Presses.SPACE -> listOf(word.length)
+        Presses.EVERY_KEY -> (3..word.length).toList()
+        Presses.MAY_SEARCH -> (CorrectionReaders.Tuning().twoEditMinLength..word.length)
+            .filter { !beginsAWord(word.take(it)) }
+    }
+
     /**
-     * Microseconds per `suggest()` for the words, at Space only, or [keyByKey] for every letter from the third on,
-     * as the keyboard asks while the word is typed.
+     * Microseconds per `suggest()` for the words, at Space only, at every letter from the third on, as the keyboard
+     * asks while the word is typed, or at the key presses where the search may run ([Presses]).
      */
-    private fun microsPerSuggest(provider: LatinLanguageProvider, rounds: Int, keyByKey: Boolean = false): Double {
+    private fun microsPerSuggest(
+        provider: LatinLanguageProvider,
+        rounds: Int,
+        presses: Presses = Presses.SPACE,
+    ): Double {
         val contents = typed.flatMap { (prefix, word) ->
-            (if (keyByKey) (3..word.length) else listOf(word.length)).map { letters ->
+            lettersTimed(word, presses).map { letters ->
                 val text = prefix + word.take(letters)
                 val composing = EditorRange(prefix.length, text.length)
                 EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
@@ -72,19 +101,22 @@ class SpellingSpeedTest {
         // the next.
         println()
         println("=== keyboards phase 5 · suggest() for words with two errors, median of 9 ===")
-        for (keyByKey in listOf(false, true)) {
-            val rounds = if (keyByKey) 10 else 40
+        for (presses in Presses.entries) {
+            val rounds = if (presses == Presses.EVERY_KEY) 10 else 40
             val withTimes = ArrayList<Double>()
             val withoutTimes = ArrayList<Double>()
             repeat(9) {
-                withTimes.add(microsPerSuggest(with, rounds, keyByKey))
-                withoutTimes.add(microsPerSuggest(without, rounds, keyByKey))
+                withTimes.add(microsPerSuggest(with, rounds, presses))
+                withoutTimes.add(microsPerSuggest(without, rounds, presses))
             }
             val withMedian = withTimes.sorted()[withTimes.size / 2]
             val withoutMedian = withoutTimes.sorted()[withoutTimes.size / 2]
-            val at = if (keyByKey) "every key press," else "at Space,"
+            val at = presses.label
+            if (presses == Presses.MAY_SEARCH) {
+                println("(${typed.sumOf { lettersTimed(it.second, presses).size }} key presses where it may search)")
+            }
             fun line(what: String, micros: Double) =
-                println(String.format(Locale.ROOT, "%-42s %8.1f us per call", "$at $what", micros))
+                println(String.format(Locale.ROOT, "%-46s %8.1f us per call", "$at $what", micros))
             line("with the two-edit search:", withMedian)
             line("without it:", withoutMedian)
             line("the search:", withMedian - withoutMedian)
