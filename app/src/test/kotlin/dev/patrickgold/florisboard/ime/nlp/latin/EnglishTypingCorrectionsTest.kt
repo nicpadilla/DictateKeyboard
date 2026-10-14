@@ -126,9 +126,12 @@ class EnglishTypingCorrectionsTest {
         assertTrue(lowerWords.none { it.startsWith("occured") })
         // Names and brands are left alone, and so are words cut short of a word other than their fix, which
         // completion is for. Where the fix is the completion, the table and completion agree.
-        for (word in listOf("segway", "carmel", "gir", "abandone")) {
+        for (word in listOf("segway", "gir", "abandone")) {
             assertNull(EnglishTypingCorrections.correctionFor(word, "en", true, merged), word)
         }
+        // A misspelling the corpus also writes as a name is corrected in lower case: in mid-sentence the provider
+        // leaves the capitalised name alone (keyboards phase 4a, ProtectionRulesTest).
+        assertEquals("caramel", EnglishTypingCorrections.correctionFor("carmel", "en", true, merged))
         assertEquals("always", EnglishTypingCorrections.correctionFor("alway", "en", true, merged))
         // A misspelling that one source fixes in several ways is left out, whatever the other source says.
         assertNull(EnglishTypingCorrections.correctionFor("alse", "en", true, merged))

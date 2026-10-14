@@ -136,26 +136,18 @@ class Prune(unittest.TestCase):
              "alway": "always", "grammer": "grammar", "dota": "data"}
     WORDS = {"segue": 150, "caramel": 160, "git": 170, "girl": 240, "with": 254, "without": 245, "the": 255,
              "always": 250, "grammar": 200, "data": 230}
-    FORMS = {"carmel": {"Carmel": 21, "carmel": 3}, "teh": {"teh": 2},  # load_mid_sentence_forms' shape
-             "grammer": {"Grammer": 1}, "dota": {"Dota": 3, "dota": 1}}
 
     def test_names_and_words_cut_short_go(self):
-        table, dropped = prune_keys(self.TABLE, self.WORDS, {"Segway"}, set(), self.FORMS)
-        self.assertEqual({"witho": "with", "teh": "the", "alway": "always", "grammer": "grammar", "dota": "data"},
-                         table)
+        table, dropped = prune_keys(self.TABLE, self.WORDS, {"Segway"}, set())
+        self.assertEqual({"carmel": "caramel", "witho": "with", "teh": "the", "alway": "always",
+                          "grammer": "grammar", "dota": "data"}, table)
         self.assertEqual(collections.Counter({
             "a name to Hunspell": 1,     # Segway
-            "a name in the corpus": 1,   # Carmel, 21 of 24 sightings
             "cut short of a word": 1,    # girl starts with gir, is one letter longer and commoner than git
         }), dropped)
         # `witho` stays: `without` is on its way, but rarer than the fix `with`. `alway` stays: the word it is
-        # on its way to is its fix. `grammer` stays on one capitalised sighting (a title-cased heading, say),
-        # and `dota` on 3 of 4, under NAME_SHARE.
-
-    def test_without_a_corpus_only_the_corpus_rule_is_skipped(self):
-        table, dropped = prune_keys(self.TABLE, self.WORDS, {"Segway"}, set())
-        self.assertIn("carmel", table)
-        self.assertNotIn("a name in the corpus", dropped)
+        # on its way to is its fix. `carmel` stays though the corpus writes it as a name: the keyboard leaves
+        # a capitalised word in mid-sentence alone (phase 4a), so only a lower-case `carmel` is corrected.
 
 
 class Sightings(unittest.TestCase):

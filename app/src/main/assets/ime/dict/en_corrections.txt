@@ -9,7 +9,6 @@
 #     https://github.com/codespell-project/codespell
 #     License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
 # Filtered against the English word list (ime/dict/en.json, sha256 1623e1d8585085aab4352cbaf37a0e2c3ed81b846c35e9b1a587ec18a7cfa627) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
-# Names and brands found in the Leipzig Corpora Collection's eng-com_web-public_2018_1M (CC BY) were left out.
 # Pairs held out for the keyboard benchmark's scoring were left out: misspellings-split.tsv (sha256 b653ccb36b02135ef2da273b9d757b1eda83a8a3f3757ff8157d678aa03bb5b2).
 #
 # This file is shared under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ . It adapts
@@ -30,6 +29,7 @@ aaggregation	aggregation
 aanother	another
 aapply	apply
 aaproximation	approximation
+aare	are
 aassign	assign
 aassignment	assignment
 aassignments	assignments
@@ -236,6 +236,7 @@ absolune	absolute
 absolunely	absolutely
 absolure	absolute
 absolurely	absolutely
+absolut	absolute
 absolutelly	absolutely
 absolutelys	absolutes
 absoluth	absolute
@@ -2222,6 +2223,7 @@ agumented	augmented
 agumenting	augmenting
 agurement	argument
 aheared	adhered
+ahed	ahead
 ahev	have
 ahlpa	alpha
 ahlpas	alphas
@@ -2747,6 +2749,7 @@ alllow	allow
 alllowed	allowed
 alllows	allows
 allmost	almost
+allo	allow
 alloacate	allocate
 allocae	allocate
 allocaed	allocated
@@ -3102,6 +3105,7 @@ ambassodors	ambassadors
 ambedded	embedded
 ambibuity	ambiguity
 ambidexterous	ambidextrous
+ambien	ambient
 ambigious	ambiguous
 ambigous	ambiguous
 ambiguious	ambiguous
@@ -5384,6 +5388,7 @@ artifcat	artifact
 artifcats	artifacts
 artificail	artificial
 artificailly	artificially
+artifical	artificial
 artifically	artificially
 artificialy	artificially
 artificiel	artificial
@@ -7878,7 +7883,9 @@ brigthly	brightly
 brigthnes	brightness
 brigthness	brightness
 brimestone	brimstone
+brin	bring
 bringin	bringing
+brite	bright
 briten	brighten
 britened	brightened
 britener	brightener
@@ -8561,6 +8568,7 @@ canges	changes
 canging	changing
 canidate	candidate
 canidates	candidates
+cann	can
 cann't	can't
 cannabile	cannibal
 cannabiles	cannibals
@@ -8650,6 +8658,7 @@ capcities	capacities
 capcitor	capacitor
 capcitors	capacitors
 capcity	capacity
+capela	capella
 caperbility	capability
 capibilities	capabilities
 capibility	capability
@@ -8737,6 +8746,7 @@ carinomies	ceremonies
 carinomy	ceremony
 carisma	charisma
 carismatic	charismatic
+carmel	caramel
 carmels	caramels
 carmonies	ceremonies
 carmony	ceremony
@@ -9616,6 +9626,7 @@ cheeper	cheaper
 cheeta	cheetah
 cheif	chief
 cheifs	chiefs
+chek	check
 chekbox	checkbox
 chekboxes	checkboxes
 chekc	check
@@ -10079,6 +10090,7 @@ clearifying	clarifying
 clearity	clarity
 clearling	clearing
 clearted	cleared
+cleary	clearly
 cleaup	cleanup
 cleaups	cleanups
 cleck	check
@@ -10158,6 +10170,7 @@ clonne	clone
 clonnes	clones
 cloreen	chlorine
 clory	glory
+clos	close
 closeed	closed
 closeely	closely
 closeer	closer
@@ -12411,6 +12424,7 @@ constaints	constraints
 constallation	constellation
 constallations	constellations
 constan	constant
+constand	constant
 constandly	constantly
 constands	constants
 constanly	constantly
@@ -13988,6 +14002,7 @@ cricital	critical
 cricitally	critically
 crirical	critical
 crirically	critically
+cristal	crystal
 cristalline	crystalline
 cristallization	crystallization
 cristallize	crystallize
@@ -14071,6 +14086,7 @@ crusor	cursor
 crutial	crucial
 crutially	crucially
 crutialy	crucially
+cruze	cruise
 cruzed	cruised
 cruzer	cruiser
 cruzes	cruises
@@ -16173,6 +16189,7 @@ dicussion	discussion
 dicussions	discussions
 did'nt	didn't
 didactical	didactic
+didi	did
 didnt	didn't
 didnt'	didn't
 didnt't	didn't
@@ -21133,6 +21150,7 @@ feezes	freezes
 feezing	freezing
 feild	field
 feilds	fields
+feld	field
 felds	fields
 femminist	feminist
 fequencies	frequencies
@@ -21374,6 +21392,7 @@ flacorings	flavorings
 flacors	flavors
 flaged	flagged
 flages	flags
+flagg	flag
 flahsed	flashed
 flahses	flashes
 flahsing	flashing
@@ -21983,6 +22002,7 @@ fricton	friction
 fridey	Friday
 frimware	firmware
 frisday	Friday
+frist	first
 frition	friction
 frivilous	frivolous
 frmat	format
@@ -22825,6 +22845,7 @@ grahpical	graphical
 grahpics	graphics
 grainery	granary
 gramar	grammar
+grammer	grammar
 grammers	grammars
 granchildren	grandchildren
 grandeeos	grandiose
@@ -23478,6 +23499,7 @@ hoeks	hoax
 hoever	however
 hokay	okay
 holf	hold
+holliday	holiday
 hollowcost	holocaust
 homapage	homepage
 homapages	homepages
@@ -23599,6 +23621,7 @@ htting	hitting
 htts	https
 hueristic	heuristic
 hueristics	heuristics
+humber	number
 huminoid	humanoid
 hunderd	hundred
 hunderds	hundreds
@@ -26708,6 +26731,7 @@ judisuary	judiciary
 juducial	judicial
 juge	judge
 juipter	Jupiter
+juli	July
 jumo	jump
 jumoed	jumped
 jumpimng	jumping
@@ -27360,6 +27384,7 @@ likleihood	likelihood
 liklelihood	likelihood
 likley	likely
 liklihood	likelihood
+likly	likely
 lileral	literal
 limiation	limitation
 limiations	limitations
@@ -27989,6 +28014,7 @@ marixsts	Marxists
 marjority	majority
 markaup	markup
 marketting	marketing
+markey	marquee
 marmelade	marmalade
 marrtyred	martyred
 marryied	married
@@ -30705,6 +30731,7 @@ offlaod	offload
 offlaoded	offloaded
 offlaoding	offloading
 offloded	offloaded
+offred	offered
 offsense	offense
 offsenses	offenses
 offsetes	offsets
@@ -30762,6 +30789,7 @@ oldes	oldest
 olny	only
 olt	old
 olther	other
+oly	only
 omage	homage
 omaje	homage
 omishience	omniscience
@@ -32251,6 +32279,7 @@ patttern	pattern
 pattterns	patterns
 pauload	payload
 pauloads	payloads
+pavillion	pavilion
 pavillions	pavilions
 pblisher	publisher
 pbulisher	publisher
@@ -35011,6 +35040,7 @@ radeus	radius
 radiactive	radioactive
 radiaton	radiation
 radify	ratify
+rady	ready
 raed	read
 raeding	reading
 raedme	readme
@@ -39114,6 +39144,7 @@ shufle	shuffle
 shuld	should
 shuold	should
 shuoldnt	shouldn't
+shure	sure
 shurely	surely
 shutdownm	shutdown
 shuting	shutting
@@ -39489,6 +39520,7 @@ skateing	skating
 skecth	sketch
 skecthes	sketches
 skeep	skip
+skelton	skeleton
 skept	skipped
 sketchs	sketches
 skipd	skipped
@@ -41264,6 +41296,7 @@ sugguesting	suggesting
 sugguestion	suggestion
 sugguestions	suggestions
 sugguests	suggests
+suh	such
 suiete	suite
 suiteable	suitable
 sumamry	summary
@@ -44286,6 +44319,7 @@ univeral	universal
 univerally	universally
 univeriality	universality
 univeristies	universities
+univeristy	university
 univerities	universities
 univerity	university
 universell	universal
@@ -45166,6 +45200,7 @@ varialbe	variable
 varialbes	variables
 varialble	variable
 varialbles	variables
+varian	variant
 varians	variants
 variantion	variation
 variantions	variations
@@ -45375,6 +45410,7 @@ veritcally	vertically
 veritical	vertical
 verivy	verify
 vermen	vermin
+vermillion	vermilion
 vermuth	vermouth
 verndor	vendor
 verrical	vertical
@@ -46063,6 +46099,7 @@ windos	windows
 windowz	windows
 windwo	window
 windwos	windows
+winn	win
 winndow	window
 winndows	windows
 winodw	window

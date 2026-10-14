@@ -21,6 +21,13 @@ internal fun autoCommitContextMatches(source: EditorContent, current: EditorCont
 internal const val AUTO_COMMIT_WAIT_MS = 200L
 
 /**
+ * The marks that end a word typed so far while the word goes on (keyboards phase 4a): the apostrophe, its
+ * typographic form, and the hyphen. A candidate that fits only a finished word ([SuggestionCandidate.onlyAtWordEnd])
+ * is not taken at one of them.
+ */
+internal const val WORD_JOINERS = "'’-"
+
+/**
  * Whether Space may ask for the suggestion of the word it ends itself, when the newest request is for an earlier
  * state of the field (keyboards phase 4b).
  *

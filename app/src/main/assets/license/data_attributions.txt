@@ -213,7 +213,7 @@ correction is one, by the English word list in section 1:
   - codespell's dictionary (codespell_lib/data/dictionary.txt at commit 0e4af6b3), by the
     codespell contributors. License: CC BY-SA 3.0, which allows an adaptation to be shared
     under a later version. https://github.com/codespell-project/codespell
-Names and brands, as the Leipzig corpus in section 2 writes them, were left out.
+Names and brands, as Hunspell en_US and en_GB spell them, were left out.
 The table is an adaptation of both lists and is shared under CC BY-SA 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/), not under the Apache-2.0 license of the
 app's code. Its header names the exact sources. Regenerate it with

@@ -183,6 +183,17 @@ class LatinLanguageProvider internal constructor(
         // except for bare forms people often mean as typed.
         private const val CONTRACTION_MARGIN = 12
         private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
+        // v3 (phase 4a, rule 3): after an article or a possessive no contraction can follow, so a word that looks
+        // like one there ("his wont", "the id", "my shell") was meant as typed.
+        private val ARTICLES_AND_POSSESSIVES =
+            setOf("a", "an", "the", "my", "your", "his", "her", "its", "our", "their")
+        // v3 (phase 4a, rule 4): the words whose `'s` most often stands for "is", "has" or the "us" of `let's`.
+        // Any other `'s` the restoration would add is a possessive.
+        private val CONTRACTION_S_STEMS = setOf(
+            "he", "she", "it", "that", "what", "who", "where", "when", "why", "how", "there", "here", "let",
+            "someone", "everyone", "anyone", "somebody", "everybody", "anybody", "nobody",
+            "something", "everything", "nothing", "anything",
+        )
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
 
@@ -433,6 +444,38 @@ class LatinLanguageProvider internal constructor(
 
         /** The characters that only ever hold an address together — never a word the dictionary knows. */
         private const val RUN_PUNCTUATION = "@_+:/"
+
+        /**
+         * Whether [word], after [before], is written that way on purpose, so that no rule may correct it or
+         * change its case at Space (keyboards project, phase 4a, rule 1): a handle or a hashtag (`@dana`,
+         * `#monday`); a word in capitals or in mixed case (`JSON`, `iOS`, `GitHub`); one with a digit; one held
+         * together by a mark other than an apostrophe (`package.json`, `node.js`). Each is a common word or two
+         * away from one, and phase 2's preview turned `JSON` into `Son` and `@dana` into `@Dana`. The strip
+         * still offers what the rules find.
+         */
+        internal fun isProtectedToken(word: String, before: CharSequence): Boolean =
+            before.lastOrNull().let { it == '@' || it == '#' } ||
+                word.drop(1).any { it.isUpperCase() } ||
+                word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
+
+        /**
+         * Whether the word after [before] begins a sentence: nothing before it, a line break, or a sentence's
+         * last mark. Not a title's full stop (keyboards project, phase 4a, rule 6): the name in "Ms. Rafuse"
+         * stands in the middle of a sentence, so it is left alone as names there are. With [afterColon], a colon
+         * and a space count too, as people often begin a sentence after one ("Note: Their"); the rules that leave
+         * a name alone ask with it (rules 2 and 5).
+         */
+        internal fun startsSentence(before: CharSequence, afterColon: Boolean = false): Boolean {
+            val text = before.trimEnd(' ')
+            val last = text.lastOrNull() ?: return true
+            if (last == '\n') return true
+            if (afterColon && last == ':' && text.length < before.length) return true
+            if (last !in ".!?") return false
+            return last != '.' || text.dropLast(1).takeLastWhile { it.isLetter() }.toString().lowercase() !in TITLES
+        }
+
+        /** Titles whose full stop ends the abbreviation and not the sentence. */
+        private val TITLES = setOf("mr", "ms", "mrs", "dr", "st")
 
         /**
          * The form [word] must take in a language that always capitalises it, or null (issue #333).
@@ -1059,13 +1102,13 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v2: a capitalised word in mid-sentence is most likely a name, and mixed case is deliberate. v3 (phase 3):
-     * a word cut short is completed from three letters ([minLength]), as the corrector reads it from three.
+     * a word cut short is completed from three letters ([minLength]), as the corrector reads it from three. v3
+     * (phase 4a): a title's full stop does not start a sentence ([startsSentence]).
      */
     private fun mayLeadWithSpelling(word: String, content: EditorContent, minLength: Int = 4): Boolean {
         if (word.length < minLength || word.drop(1).any { it.isUpperCase() }) return false
         if (!word.first().isUpperCase()) return true
-        val before = content.textBeforeSelection.dropLast(word.length).trimEnd(' ')
-        return before.isEmpty() || before.last() in ".!?\n"
+        return startsSentence(content.textBeforeSelection.dropLast(word.length))
     }
 
     /**
@@ -1619,6 +1662,12 @@ class LatinLanguageProvider internal constructor(
         // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
         val out = LinkedHashMap<String, SuggestionCandidate>()
         val index = lowerIndexFor(subtype)
+        // v3 (phase 4a): a token written that way on purpose is changed by no rule at Space (rule 1), and in English a
+        // capitalised word in mid-sentence, most likely a name, only ever by a change of case (rules 2, 5 and 6).
+        val before = content.textBeforeSelection.removeSuffix(word)
+        val untouchable = isProtectedToken(word, before)
+        val nameInSentence =
+            index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, afterColon = true)
         // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
         // strip either way; this only ever decides `isEligibleForAutoCommit` (issue #381). It used to gate
         // the fixes themselves, so switching autocorrect off — which the setting describes as "fix typos
@@ -1636,12 +1685,16 @@ class LatinLanguageProvider internal constructor(
                 if (index.lang == "en") englishCorrections else null,
             )
         } else null
-        if (englishFix != null && !isInUserDictionary(word, subtype) &&
+        // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone.
+        if (englishFix != null && !untouchable && !nameInSentence && !isInUserDictionary(word, subtype) &&
             !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+            // v3 (phase 4a, rule 7): a fix that only finishes the typed letters (`nothin` → `nothing`) waits for the
+            // word's real end, not for an apostrophe or a hyphen inside it.
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
+                onlyAtWordEnd = completes(word, englishFix),
             )
             // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
             // to be ready when a quick Space arrives, not after the whole pass below.
@@ -1821,16 +1874,27 @@ class LatinLanguageProvider internal constructor(
             // v3 (phase 3): nor when the words before expect the bare form more than the apostrophe one: "closed
             // on mondays" is a plural, whatever the two spellings' frequencies say, and the capital is left to
             // the noun rule below.
+            // v3 (phase 4a): nor, for a word that is one as typed, a contraction after an article or a possessive,
+            // where none can stand (rule 3: "his wont"), or a possessive (rule 4: `apples`, `mondays`). Both are
+            // still offered in the strip.
             val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&
                 out.values.none { it.isEligibleForAutoCommit }
             ) {
                 val ranked = forms.entries.toList()
+                val previous = previousWordsOf(content, index, 2, stopAtLineBreak = true)
                 ranked.firstOrNull()?.takeIf { (_, top) ->
                     top.first - typedFreq >= CONTRACTION_MARGIN &&
                         (ranked.getOrNull(1)?.value?.first ?: 0) < top.first
                 }?.takeIf { (_, top) ->
-                    val ctx = contextScoreFor(subtype, previousWordsOf(content, index, 2, stopAtLineBreak = true))
+                    val ctx = contextScoreFor(subtype, previous)
                     ctx(index.fold(top.second)) >= ctx(index.fold(word))
+                }?.takeIf { (_, top) ->
+                    // Only for a word that is one as typed. Rule 3 leaves `'s` alone: after "her" it is often a
+                    // contraction ("tell her what's new"), and a possessive is rule 4's.
+                    val form = index.fold(top.second)
+                    val contractionAfterArticle =
+                        previous.lastOrNull() in ARTICLES_AND_POSSESSIVES && !form.endsWith("'s")
+                    typedFreq == 0 || !contractionAfterArticle && !isPossessiveOf(index.fold(word), form)
                 }?.key
             } else null
             val autoCommitKey = frenchKey ?: englishKey
@@ -1932,6 +1996,8 @@ class LatinLanguageProvider internal constructor(
                     confidence = (index.freq[lower] ?: 0) / 255.0,
                     isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE,
                     sourceProvider = this,
+                    // v3 (phase 4a, rule 7): the word before speaks for this word only once the word has ended.
+                    onlyAtWordEnd = true,
                 )
             }
         }
@@ -2234,6 +2300,8 @@ class LatinLanguageProvider internal constructor(
             }
             val leadText: String?
             val allowLead: Boolean
+            // v3 (phase 4a, rule 7): whether the lead only finishes the typed letters, which waits for the word's end.
+            var leadCompletes = false
             if (phase3) {
                 // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
                 // A lead below the confidence the gate asks for still leads the strip, one tap away; it is only
@@ -2259,6 +2327,7 @@ class LatinLanguageProvider internal constructor(
                     )
                 } else null
                 lastDecision = decision
+                leadCompletes = decision?.path == AutoCommitGate.Path.COMPLETION
                 leadText = decision?.lead?.let { index.canonical[it] ?: it }
                 allowLead = autoCorrectOn && !slotClaimed && decision != null &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext)
@@ -2326,7 +2395,13 @@ class LatinLanguageProvider internal constructor(
             }
             val lead = corrections.firstOrNull()
             offers.forEach { correction ->
-                val text = cased(correction)
+                // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
+                // apostrophe restoration and the standalone capital write it.
+                val text = if (index.lang == "en" && correction.lowercase() in englishPronounForms) {
+                    "I" + correction.substring(1)
+                } else {
+                    cased(correction)
+                }
                 val freq = index.freq[index.fold(correction)] ?: 0
                 // Only when nothing of the user's own already took the auto-commit slot: two bold
                 // candidates would be a lie about which one space is going to take.
@@ -2337,6 +2412,7 @@ class LatinLanguageProvider internal constructor(
                     confidence = freq / 255.0,
                     isEligibleForAutoCommit = eligible,
                     sourceProvider = this,
+                    onlyAtWordEnd = eligible && leadCompletes,
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion; it stays where it is, as the word Space takes.
@@ -2359,7 +2435,35 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        return out.values.take(maxCandidateCount)
+        val candidates = out.values.take(maxCandidateCount)
+        // v3 (phase 4a, rules 1 and 5): over every path above, so that none can forget it. A token written on purpose
+        // is taken over by nothing at Space, and a name in mid-sentence by nothing but a change of case — or by the
+        // pronoun it spells without its apostrophe (`Im`, `Ive`), which is no name.
+        if (!untouchable && !nameInSentence) return candidates
+        return candidates.map { candidate ->
+            val text = candidate.text.toString()
+            val stays = !untouchable &&
+                (text.equals(word, ignoreCase = true) || text.lowercase() in englishPronounForms)
+            if (!candidate.isEligibleForAutoCommit || stays) {
+                candidate
+            } else {
+                (candidate as? WordSuggestionCandidate)?.copy(isEligibleForAutoCommit = false) ?: candidate
+            }
+        }
+    }
+
+    /** Whether [fix] only finishes [typed]: the letters typed, then more (keyboards project, phase 4a, rule 7). */
+    private fun completes(typed: String, fix: String): Boolean =
+        fix.length > typed.length && fix.startsWith(typed, ignoreCase = true)
+
+    /**
+     * Whether [form] is [typed] made a possessive: `apple's` of `apples`, `monday's` of `mondays`, both folded
+     * (keyboards project, phase 4a, rule 4). Not when the `'s` is a contraction (`what's`, `he's`).
+     */
+    private fun isPossessiveOf(typed: String, form: String): Boolean {
+        if (!typed.endsWith("s") || !form.endsWith("'s")) return false
+        val stem = form.dropLast(2)
+        return stem + "s" == typed && stem !in CONTRACTION_S_STEMS
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------

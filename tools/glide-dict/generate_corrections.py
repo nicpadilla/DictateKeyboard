@@ -28,18 +28,20 @@ the keyboard does not know into words it does:
 A misspelling whose surviving pairs disagree (`eles`: Wikipedia says `eels`, codespell `else`) is dropped
 whole. Two sources that cannot agree on what was meant are no reason to choose for the user.
 
-Then whole misspellings go (prune_keys): names and brands, which Hunspell takes capitalised (`segway`) or the
-corpus writes capitalised (`carmel`, with --corpus-case), and words cut short of a word other than their fix
-(`gir`, on its way to `girl` rather than `git`), which are for completion to finish rather than for this table
-to replace.
+Then whole misspellings go (prune_keys): names and brands, which Hunspell takes capitalised (`segway`), and
+words cut short of a word other than their fix (`gir`, on its way to `girl` rather than `git`), which are for
+completion to finish rather than for this table to replace.
+
+Misspellings the corpus writes capitalised (`grammer`, as the actor's name) used to go too, with --corpus-case.
+They stay since the keyboard leaves a capitalised word in mid-sentence alone, this table included (keyboards
+project, phase 4a): written in lower case they are misspellings, and as a name they are no longer touched.
 
 `--hold-out` takes the keyboards benchmark's split of Wikipedia's list (its split_misspellings.py), which
 keeps a development and a test share of the misspellings for scoring. Every pair in those shares, and
 every pair from either source with the same misspelling or word family, is left out before anything else,
 so the table never holds a case the benchmark scores. It is required.
 
-    python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M \\
-        [--words en.json] [--out PATH]
+    python generate_corrections.py --hold-out misspellings-split.tsv [--words en.json] [--out PATH]
 
 The table is shared under CC BY-SA 4.0: it adapts Wikipedia's text (CC BY-SA 4.0) and codespell's
 dictionary (CC BY-SA 3.0, which allows an adaptation to be shared under a later version).
@@ -50,7 +52,6 @@ dist/corrections and checked against the hashes below, so the table cannot chang
 """
 import argparse, bisect, collections, hashlib, json, os, re, sys, urllib.request
 
-import generate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
@@ -382,20 +383,11 @@ def build_table(pairs: list, words, hunspell: set, british: set = frozenset()) -
     return table, dropped
 
 
-# A key the corpus writes capitalised in at least this share of at least NAME_MIN mid-sentence sightings is a
-# name or a brand: `carmel`, 21 of 24. Fewer sightings say too little: a typo in a title-cased heading
-# (`Andriod`, `Grammer`) is a sighting too.
-NAME_SHARE = 0.8
-NAME_MIN = 3
-
-
-def prune_keys(table: dict, words, hunspell: set, british: set, forms: dict = None) -> tuple[dict, collections.Counter]:
+def prune_keys(table: dict, words, hunspell: set, british: set) -> tuple[dict, collections.Counter]:
     """[table] without the misspellings a keyboard must leave alone, or leave to completion, and how many
     each rule took (the first rule a misspelling fails is the one it is counted under):
 
       * a name or a brand to Hunspell: en_US or en_GB accepts it capitalised (`segway` is `Segway`);
-      * a name or a brand to the corpus: [forms], from generate.py's load_mid_sentence_forms, writes it
-        capitalised in at least NAME_SHARE of at least NAME_MIN mid-sentence sightings (`carmel`);
       * cut short: a word of the list other than the fix starts with it, is one or two letters longer, and
         is at least as frequent as the fix (`gir` is on its way to `girl`, not `git`). Completing those is
         for the decoder. Where the fix is itself the completion (`alway`, `always`), the two agree and the
@@ -409,11 +401,6 @@ def prune_keys(table: dict, words, hunspell: set, british: set, forms: dict = No
         if accepts(hunspell, capital) or accepts(british, capital):
             dropped["a name to Hunspell"] += 1
             continue
-        if forms is not None:
-            title, _, _, seen = sightings(forms, typed)
-            if seen >= NAME_MIN and title >= NAME_SHARE * seen:
-                dropped["a name in the corpus"] += 1
-                continue
         least = min(freq.get(w.lower(), 0) for w in fix.split())
         i = bisect.bisect_left(ordered, typed)
         cut = False
@@ -444,8 +431,6 @@ def main():
     ap.add_argument("--words", default=os.path.join(ASSETS, "en.json"), help="the English word list it must agree with")
     ap.add_argument("--hold-out", required=True,
                     help="the benchmark's misspellings-split.tsv: its held-out pairs must never reach the table")
-    ap.add_argument("--corpus-case", default="",
-                    help="Leipzig package whose mid-sentence spellings show which misspellings are names (prune_keys)")
     ap.add_argument("--out", default=os.path.join(ASSETS, "en_corrections.txt"))
     a = ap.parse_args()
 
@@ -454,8 +439,7 @@ def main():
     words = json.loads(words_blob.decode("utf-8"))
     hunspell, british = load_hunspell("en"), load_hunspell("en-GB")
     table, dropped = build_table(pairs, words, hunspell, british)
-    forms = generate.load_mid_sentence_forms(a.corpus_case) if a.corpus_case else None
-    table, pruned = prune_keys(table, words, hunspell, british, forms)
+    table, pruned = prune_keys(table, words, hunspell, british)
 
     header = [
         "Common English misspellings, and the word(s) autocorrect puts in their place: misspelling<TAB>correction.",
@@ -472,8 +456,6 @@ def main():
         f"{hashlib.sha256(words_blob).hexdigest()}) and Hunspell en_US and en_GB from wooorm/dictionaries at commit "
         f"{WOOORM_COMMIT}.",
     ]
-    if forms is not None:
-        header.append(f"Names and brands found in the Leipzig Corpora Collection's {a.corpus_case} (CC BY) were left out.")
     header += [
         f"Pairs held out for the keyboard benchmark's scoring were left out: {info['hold_out']}.",
         "",

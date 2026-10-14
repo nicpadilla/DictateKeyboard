@@ -122,6 +122,16 @@ interface SuggestionCandidate {
      */
     val keepsTailWhenShortened: Boolean
         get() = false
+
+    /**
+     * True when this candidate may replace the word only where the word really ends, at a space or at a mark
+     * that ends words, and not at an apostrophe or a hyphen, where the word goes on (keyboards project, phase
+     * 4a). The letters typed by then are often the beginning of a longer word: a completion taken at the
+     * apostrophe of `nothin'` writes `nothing'`, and a capital the word before asks for, taken at the hyphen
+     * of `north-central`, writes `North-central`.
+     */
+    val onlyAtWordEnd: Boolean
+        get() = false
 }
 
 /**
@@ -137,6 +147,7 @@ data class WordSuggestionCandidate(
     override val isEligibleForUserRemoval: Boolean = true,
     override val sourceProvider: SuggestionProvider? = null,
     override val isLearned: Boolean = false,
+    override val onlyAtWordEnd: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
 }

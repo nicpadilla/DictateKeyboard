@@ -787,9 +787,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Returns the correction that was applied, or null when the word stood as typed — the hardware-space
      * path needs to know, and asking [NlpManager] a second time after the commit would be a different
      * question.
+     *
+     * [endingChar] is the mark that ends the word, or null for a space: at an apostrophe or a hyphen the word
+     * goes on, and what fits only a finished word is left for its end (keyboards phase 4a).
      */
-    private fun endOfWord(): SuggestionCandidate? {
-        val candidate = nlpManager.getAutoCommitCandidate()
+    private fun endOfWord(endingChar: Char? = null): SuggestionCandidate? {
+        val candidate = nlpManager.getAutoCommitCandidate(endingChar)
         if (candidate != null) {
             commitAutoCorrection(candidate)
             lastTypedWord = null
@@ -1606,6 +1609,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (content.selection.isSelectionMode) return null
         val word = content.composingText
         if (word.isEmpty()) return null
+        // Not a handle or a hashtag, `@i` or `#monday`, which are written as they are (keyboards phase 4a).
+        val before = content.textBeforeSelection.removeSuffix(word)
+        if (before.endsWith('@') || before.endsWith('#')) return null
         val capitalized = nlpManager.standaloneCapitalization(word) ?: return null
         return word to capitalized
     }
@@ -2437,7 +2443,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                             lastWordCorrection?.let { boundaryAfter(it) } == " "
                                         // Punctuation ends the word: correct it or learn it, then drop
                                         // the tap evidence (issues #242, #318).
-                                        endOfWord()
+                                        endOfWord(text.singleOrNull())
                                         editorInstance.commitChar(text, spaceConfirmedCorrection)
                                     }
                                 }

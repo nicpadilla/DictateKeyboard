@@ -26,6 +26,7 @@ import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardState
 import dev.patrickgold.florisboard.ime.keyboard.LayoutArrangement
 import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
+import dev.patrickgold.florisboard.ime.nlp.WORD_JOINERS
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.AutoTextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
@@ -302,19 +303,33 @@ internal class DevSetReplay(
     /**
      * Types [typed] after [prefix], one key at a time as the runner does, then presses Space.
      *
+     * Each letter is tapped at its key's point in the key map, or, given [letterTaps], at the screen point
+     * recorded for it, one per letter in order (keyboards project, phase 4a): an emulator run's noisy taps,
+     * typed again with the letters the device read from them.
+     *
      * This and [autoCommitCandidate] are the replay's copy of what `KeyboardManager` and `NlpManager` do with a
      * word, so a change there has to be made here too, or the replay goes on measuring the old keyboard: the
-     * memory of undone corrections ([undone], phase 4b), and revising a word once the next one is typed (phase 6).
-     * Space waiting for a late suggestion (phase 4b) needs nothing here: the replay's suggestion is never late.
+     * memory of undone corrections ([undone], phase 4b), what a mark inside a word may take (phase 4a), and
+     * revising a word once the next one is typed (phase 6). Space waiting for a late suggestion (phase 4b) needs
+     * nothing here: the replay's suggestion is never late.
      */
-    fun type(prefix: String, typed: String): Result {
+    fun type(prefix: String, typed: String, letterTaps: List<Pair<Float, Float>>? = null): Result {
         require(' ' !in typed) { "the replay types one word and then Space; `$typed` holds a space of its own" }
+        require(letterTaps == null || letterTaps.size == typed.count { it.isLetter() }) {
+            "one recorded tap for each letter of `$typed`"
+        }
         TouchTrace.reset()
         var text = prefix
         val earlier = ArrayList<String>()
+        var letter = 0
         for (ch in typed) {
             // Touch-down on a character key records where the finger landed (TextKeyboardLayout).
-            keyMap.keyFor(ch)?.let { TouchTrace.pendingTap(it.x, it.y) }
+            val tap = if (ch.isLetter() && letterTaps != null) {
+                letterTaps[letter++]
+            } else {
+                keyMap.keyFor(ch)?.let { it.x to it.y }
+            }
+            tap?.let { (x, y) -> TouchTrace.pendingTap(x, y) }
             when {
                 ch.isLetter() -> TouchTrace.commit(ch.toString())
                 // A digit continues the word and is recorded as chosen deliberately (KeyboardManager.onInputKeyUp).
@@ -329,7 +344,7 @@ internal class DevSetReplay(
                         TouchTrace.commit(ch.toString())
                     } else {
                         // The mark ends the word: endOfWord() takes the correction the strip had marked.
-                        autoCommitCandidate(text, word)?.let { fix ->
+                        autoCommitCandidate(text, word, endingChar = ch)?.let { fix ->
                             earlier.add("$word→$fix")
                             text = text.dropLast(word.length) + fix
                         }
@@ -344,7 +359,8 @@ internal class DevSetReplay(
         // correction, and the capital is written only when it took none.
         val word = composingWordOf(text)
         val hadTaps = TouchTrace.pointsFor(word) != null
-        val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty()) {
+        val handle = text.dropLast(word.length).let { it.endsWith('@') || it.endsWith('#') }
+        val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty() && !handle) {
             provider.standaloneCapitalization(word, subtype)
                 ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
         } else {
@@ -371,10 +387,11 @@ internal class DevSetReplay(
     /**
      * `NlpManager.getAutoCommitCandidate` for a suggestion that had time to finish: nothing unless word
      * suggestions and autocorrect are on and a word is composing, otherwise the first candidate the provider
-     * marked eligible — unless the user took that change back ([undone]). The editor content is the one the
-     * editor reports for this text.
+     * marked eligible — unless the user took that change back ([undone]), or [endingChar] is a mark inside a word
+     * and the candidate fits only a finished one (phase 4a). The editor content is the one the editor reports for
+     * this text.
      */
-    private fun autoCommitCandidate(text: String, word: String): String? {
+    private fun autoCommitCandidate(text: String, word: String, endingChar: Char? = null): String? {
         // Cleared first: a word that never reaches the provider, such as none at all after an apostrophe, must
         // not be reported with the decision about the word before it.
         lastDecision = null
@@ -386,8 +403,10 @@ internal class DevSetReplay(
             provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
         }
         lastDecision = provider.lastDecision?.takeIf { it.word == word }
-        return candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
-            ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
+        val candidate = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return null
+        if (candidate.onlyAtWordEnd && endingChar != null && endingChar in WORD_JOINERS) return null
+        return candidate.text.toString()
+            .takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
     }
 
     /**

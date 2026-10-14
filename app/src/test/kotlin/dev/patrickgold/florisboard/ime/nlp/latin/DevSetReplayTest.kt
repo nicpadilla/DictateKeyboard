@@ -17,11 +17,13 @@ import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -59,6 +61,7 @@ import kotlin.test.assertTrue
  *
  *  - `replay.cases`: the cases, `benchmark/corpus/dev2-en-US.jsonl`; or a text file of correct sentences,
  *    `benchmark/corpus/clean-text-en-US.txt`, to count what Space changes in it ([typeCorrectTextWordByWord]);
+ *    or a noisy-tap run's `results.jsonl`, to type its recorded taps again ([replayRecordedTaps]);
  *  - `replay.keymap`: the key map the run used, `benchmark/calibration/dictate_v2-keymap.json`;
  *  - `replay.compare`, optional: a results file to compare with — a run's `results.jsonl`, or the
  *    `results.jsonl` an earlier replay wrote, to see which cases a change moved. A `nocontext/results.jsonl`
@@ -97,11 +100,20 @@ class DevSetReplayTest {
         val intent: String,
         val category: String,
         val acceptable: List<String>,
+        /**
+         * The field before the boundary in a noisy-tap trial: the prefix and what the taps produced (phase 4a).
+         * Leaving it is a miss, not a wrong word, and for a word to keep a slip the taps made is `noise_kept`.
+         */
+        val noisyInput: String? = null,
     ) {
         val shown get() = "$prefix[$typed]$boundary".replace("\n", "\\n")
 
         /** The same case typed after [lead] instead of its own prefix, as the runner's `--context none` does. */
         fun after(lead: String) = Case(id, lead, typed, boundary, intent, category, acceptable)
+
+        /** The same case as noisy taps typed it: [produced] after its prefix, [input] the field before Space. */
+        fun typedAs(produced: String, input: String) =
+            Case(id, prefix, produced, boundary, intent, category, acceptable, noisyInput = input)
 
         companion object {
             fun of(json: JsonObject) = Case(
@@ -142,7 +154,8 @@ class DevSetReplayTest {
     fun replayTheDevelopmentCases() {
         val casesFile = System.getProperty("replay.cases")?.let(::File)
         val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
-        if (casesFile?.isFile != true || casesFile.extension == "txt" || keyMapFile?.isFile != true) {
+        val otherMode = casesFile?.isFile == true && (casesFile.extension == "txt" || isRun(casesFile))
+        if (casesFile?.isFile != true || otherMode || keyMapFile?.isFile != true) {
             println("\n=== keyboards phase 3a · development-set replay ===")
             println("skipped: give -Dreplay.cases=<cases .jsonl> and -Dreplay.keymap=<key map .json>")
             return
@@ -489,11 +502,111 @@ class DevSetReplayTest {
                         put("taken", r.taken)
                         put("capital", r.capital)
                         putJsonArray("earlier") { r.earlier.forEach { add(JsonPrimitive(it)) } }
+                        // The corrector's decision, when it weighed the word: phase 4a's rules 8 and 9 are bars on it.
+                        r.decision?.let { put("decision", decisionJson(it)) }
                     }.toString()
                 },
             )
         }
         assertEquals(0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data")
+    }
+
+    /**
+     * An emulator run's noisy taps typed again (keyboards project, phase 4a). With `replay.cases` naming the
+     * `results.jsonl` of a run made with `--taps tsi`, beside its `manifest.json`, each case is typed the way the
+     * device read the run's taps: the letters it produced, each tapped at the screen point the finger landed on.
+     * Then Space, and the field is compared with the one the run held 500 ms after Space. The cases come from the
+     * file the manifest names, under its context condition.
+     *
+     * Scored as `benchmark/runner/score.py` scores noisy runs: leaving what the taps produced is a miss, and a
+     * slip they made in a word to keep, left alone, is `noise_kept` rather than harm. A trial whose field before
+     * the word was not the case's prefix, or whose letters do not match its taps one for one, is set aside.
+     * Writes `results.jsonl` and `report.md` to `replay.out`.
+     */
+    @Test
+    fun replayRecordedTaps() {
+        val runFile = System.getProperty("replay.cases")?.let(::File)?.takeIf { it.isFile && isRun(it) }
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (runFile == null || keyMapFile?.isFile != true) {
+            println("\n=== keyboards phase 4a · recorded taps typed again ===")
+            println("skipped: give -Dreplay.cases=<a noisy-tap run's results.jsonl> and -Dreplay.keymap=<key map>")
+            return
+        }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+        val manifest = Json.parseToJsonElement(File(runFile.parentFile, "manifest.json").readText()).jsonObject
+        val casesFile = File(manifest.getValue("cases").jsonObject.str("path")!!)
+        val noContext = (manifest["context"] as? JsonObject)?.str("mode") == "none"
+        val cases = casesFile.readLines().filter { it.isNotBlank() }
+            .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
+            .filter { !noContext || it.category !in NEEDS_CONTEXT }
+            .map { if (noContext) it.after(NO_CONTEXT_LEAD_IN) else it }
+            .associateBy { it.id }
+
+        class Typing(val case: Case, val taps: List<Pair<Float, Float>>)
+        val typings = ArrayList<Typing>()
+        val setAside = LinkedHashMap<String, String>()
+        for (line in runFile.readLines()) {
+            if (line.isBlank()) continue
+            val trial = Json.parseToJsonElement(line).jsonObject
+            val repetition = trial["repetition"]?.jsonPrimitive?.intOrNull ?: 0
+            if (repetition != 0 || trial.str("status") != "completed") continue
+            val case = trial.str("case_id")?.let(cases::get) ?: continue
+            val input = trial.str("actual_input")
+            val taps = (trial["tap_offsets"] as? JsonArray)?.map { tap ->
+                tap.jsonObject.let { it.getValue("x").jsonPrimitive.float to it.getValue("y").jsonPrimitive.float }
+            }
+            val produced = input?.removePrefix(case.prefix)
+            when {
+                input == null || taps == null -> setAside[case.id] = "no recorded taps"
+                case.boundary != " " -> setAside[case.id] = "ended by `${case.boundary}`, not Space"
+                !input.startsWith(case.prefix) -> setAside[case.id] = "the field before the word was `$input`"
+                produced.isNullOrEmpty() || ' ' in produced -> setAside[case.id] = "the taps gave `$produced`"
+                produced.count { it.isLetter() } != taps.size ->
+                    setAside[case.id] = "${taps.size} letter taps gave `$produced`"
+                else -> typings.add(Typing(case.typedAs(produced, input), taps))
+            }
+        }
+
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        var contextReads = 0
+        val results = LinkedHashMap<String, DevSetReplay.Result>()
+        val millis = LinkedHashMap<String, Double>()
+        DevSetReplay(keyMap, prefs).use { replay ->
+            for (typing in typings) {
+                val start = System.nanoTime()
+                results[typing.case.id] = replay.type(typing.case.prefix, typing.case.typed, typing.taps)
+                millis[typing.case.id] = (System.nanoTime() - start) / 1e6
+            }
+            contextReads = replay.host.contextReads
+        }
+        val typed = typings.map { it.case }
+        val outcomes = typed.associate { it.id to classify(it, results.getValue(it.id).text) }
+        val report = buildString {
+            appendLine("=== keyboards phase 4a · recorded taps typed again ===")
+            appendLine()
+            appendLine(
+                "- Run: `${runFile.parentFile.name}`, ${typed.size} trials typed again from `${casesFile.name}`" +
+                    (if (noContext) " with no word before" else "") + ".",
+            )
+            val asideList = setAside.entries.joinToString { "${it.key} (${it.value})" }
+            appendLine("- Set aside: ${setAside.size}" + (if (setAside.isEmpty()) "." else ": $asideList."))
+            appendLine("- Taps changed the word in ${typed.count { it.typed != cases.getValue(it.id).typed }} trials.")
+            appendLine("- Reads that went around the provider's host: $contextReads.")
+            appendLine("- Reference: the run itself, the field 500 ms after Space.")
+            appendLine()
+            appendComparison(typed, results, outcomes, readTrials(runFile))
+        }
+        println()
+        println(report)
+        if (outDir != null) {
+            outDir.mkdirs()
+            File(outDir, "report.md").writeText(report)
+            writeResults(File(outDir, "results.jsonl"), typed, Pass(results, millis), outcomes, nearThreshold = null)
+        }
+        assertEquals(
+            0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
+        )
     }
 
     // The two halves of the replay that run on a clean checkout, so the seam and the editor model stay honest
@@ -608,7 +721,9 @@ class DevSetReplayTest {
             listOfNotNull("Replay", "Reference".takeIf { refOutcomes != null }, "Replay, all cases".takeIf { alsoAll })
         appendLine("| Outcome | ${heads.joinToString(" | ")} |")
         appendLine("| --- |" + " ---: |".repeat(heads.size))
+        val noisy = cases.any { it.noisyInput != null }
         for ((label, intent, outcome) in OUTCOMES) {
+            if (outcome == "noise_kept" && !noisy) continue
             fun group(of: List<Case>) = of.filter { (it.intent == "correct") == (intent == "correct") }
             val cells = listOfNotNull(
                 rate(group(shared).count { outcomes[it.id] == outcome }, group(shared).size),
@@ -843,7 +958,7 @@ class DevSetReplayTest {
     private fun classify(case: Case, text: String?): String? {
         if (text == null) return null
         val full = case.acceptable.map { nfc(case.prefix + it + case.boundary) }.toSet()
-        val unchanged = nfc(case.prefix + case.typed + case.boundary)
+        val unchanged = nfc((case.noisyInput ?: (case.prefix + case.typed)) + case.boundary)
         val t = nfc(text)
         return if (case.intent == "correct") {
             when (t) {
@@ -852,9 +967,16 @@ class DevSetReplayTest {
                 else -> "wrong_replacement"
             }
         } else {
-            if (t in full) "preserved" else "harmed"
+            when (t) {
+                in full -> "preserved"
+                unchanged -> if (case.noisyInput != null) "noise_kept" else "harmed"
+                else -> "harmed"
+            }
         }
     }
+
+    /** Whether [file] is an emulator run's `results.jsonl`, which has its `manifest.json` beside it. */
+    private fun isRun(file: File) = File(file.parentFile, "manifest.json").isFile
 
     private fun nfc(s: String) = Normalizer.normalize(s, Normalizer.Form.NFC)
 
@@ -947,7 +1069,8 @@ class DevSetReplayTest {
                 if (r["timing_valid"]?.jsonPrimitive?.booleanOrNull == false) {
                     add("taps late (up to ${r.str("max_down_late_ms")} ms)")
                 }
-                if (r["input_matches"]?.jsonPrimitive?.booleanOrNull == false) {
+                // Noisy taps are meant to reach other keys now and then (`score.py`'s `noisy_taps`).
+                if (r["input_matches"]?.jsonPrimitive?.booleanOrNull == false && r["tap_offsets"] == null) {
                     add("text before Space was `${r.str("actual_input")}`")
                 }
             }
@@ -1014,6 +1137,7 @@ class DevSetReplayTest {
             Triple("Missed", "correct", "missed"),
             Triple("Wrong word", "correct", "wrong_replacement"),
             Triple("Correct text harmed", "preserve", "harmed"),
+            Triple("Noisy slip kept in a word to keep", "preserve", "noise_kept"),
             Triple("Preserved", "preserve", "preserved"),
         )
 

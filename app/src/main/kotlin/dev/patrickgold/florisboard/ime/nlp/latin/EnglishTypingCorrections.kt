@@ -62,7 +62,8 @@ internal object EnglishTypingCorrections {
     ): String? {
         if (!language.equals("en", ignoreCase = true)) return null
         val lower = word.lowercase(Locale.ROOT)
-        // Preserve acronyms and mixed-case identifiers. Title case still works at a sentence start.
+        // Preserve acronyms and mixed-case identifiers. Title case is answered here; the caller leaves a
+        // capitalised word alone in mid-sentence, where it is most likely a name (keyboards phase 4a, rule 2).
         if (word != lower && word != lower.replaceFirstChar { it.titlecase(Locale.ROOT) }) return null
         val replacement = (corrections ?: replacements)[lower] ?: return null
         return when {
