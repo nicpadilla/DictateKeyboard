@@ -632,6 +632,25 @@ internal object CorrectionReaders {
         val realWordBefore: Double = 3.0,
         val realWordAfter: Double = 1.0,
         val realWordTotal: Double = 0.0,
+        /**
+         * Two words typed as one ([splits], keyboards project, phase 7), each of the list at [splitMinFreq] or more,
+         * are weighed where no reading of one word would be taken. Such a reading scores as its first word would, plus
+         * how much the words before that first word and the first word itself expect the second (the triple, else the
+         * pair), less [splitCost]; [spaceLetterCost] more where a letter beside the space bar stands for the space
+         * (`thisbis`). One whose second word the tables expect there by less than [splitMinPair] is not weighed: a
+         * compound written as one word on purpose (`photobomb`, `rideshare`) has two words the tables seldom see side
+         * by side.
+         *
+         * Measured on the development replay, every cost from 5 to 8.75 fixes the same eight cases and harms nothing.
+         * 8 leaves each of them, with no words before, at least 0.29 nats above the threshold; at 9 `incthe` is lost.
+         * The pair floor keeps compounds whole where the cost alone would not: without it, a cost of 6 split
+         * `rideshare` and `backorder`. With [weighSplits] off, none is weighed and nothing about them is asked.
+         */
+        val splitMinFreq: Int = 200,
+        val splitCost: Double = 8.0,
+        val spaceLetterCost: Double = 0.5,
+        val splitMinPair: Double = 4.5,
+        val weighSplits: Boolean = true,
     ) {
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
@@ -690,6 +709,13 @@ internal object CorrectionReaders {
      * [twoEditWords] is that search for this word when the caller shares it with the strip's reading ([byString]);
      * [checkCancelled] is called every few hundred candidates, so a key press the next one has made stale stops.
      *
+     * Where even so no reading of one word would be taken, and the typed letters begin no word, the readings as two
+     * words typed as one ([splits]) are weighed too (keyboards project, phase 7), as [Tuning.splitCost] describes, with
+     * what the words before and the first word expect of the second. [splitContext] gives that, asked only once there
+     * is such a reading to weigh; null from it, or no [splitContext] at all, and none is weighed:
+     *  - [SPLIT][AutoCommitGate.Path.SPLIT]: it is one of those, it leads every reading of one word, and the word may
+     *    be spelled over. One that does not lead is no rival either: the decision is then the one without them.
+     *
      * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
      */
     fun decide(
@@ -712,6 +738,7 @@ internal object CorrectionReaders {
         layout: KeyProximityInfo.Layout? = null,
         twoEditWords: TwoEditWords? = null,
         checkCancelled: () -> Unit = {},
+        splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
     ): AutoCommitGate.Decision? {
         if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
@@ -743,6 +770,7 @@ internal object CorrectionReaders {
         val touchSupported = touch?.topCost
             ?.let { AutoCommitGate.allows(it, word.length, AutoCorrectStrength.BALANCED) } == true
         val twoEdits = HashSet<String>()
+        val twoWords = HashSet<String>()
 
         fun choose(): AutoCommitGate.Decision? {
             val lead = scores.maxByOrNull { it.value } ?: return null
@@ -759,9 +787,35 @@ internal object CorrectionReaders {
                 touch == null && lead.key == stringTop && !hadCandidatesBefore && !distance1Empty ->
                     AutoCommitGate.Path.CLASSIC
                 mayUseSpelling && lead.key in twoEdits -> AutoCommitGate.Path.TWO_EDITS
+                mayUseSpelling && lead.key in twoWords -> AutoCommitGate.Path.SPLIT
                 else -> null
             } ?: return null
             return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
+        }
+
+        // v3 (phase 7): two words typed as one only where no reading of one word would be taken either, on the same
+        // terms: never beside taps that support their own reading, and not while the typed letters begin a word, which
+        // is most often one cut short (`butto`, not "but to"). One that does not lead stays out of the decision.
+        fun orTwoWords(oneWord: AutoCommitGate.Decision?): AutoCommitGate.Decision? {
+            if (splitContext == null || oneWord != null && oneWord.confidence >= tuning.minConfidence ||
+                touchSupported || !mayUseSpelling || prefixIndex == null || prefixIndex.rangeOf(folded) >= 0
+            ) {
+                return oneWord
+            }
+            val found = splits(folded, freq, layout?.besideSpaceBar.orEmpty(), tuning.splitMinFreq)
+            if (found.isEmpty()) return oneWord
+            // Asked for only now: the caller may refuse the word here, and the tables cost something to reach.
+            val pairContext = splitContext() ?: return oneWord
+            for (split in found) {
+                val pair = pairContext(split.first)(split.second)
+                if (pair < tuning.splitMinPair) continue
+                val cost = tuning.splitCost + if (split.spaceTypedAs != null) tuning.spaceLetterCost else 0.0
+                val first = TouchScoring.lmPrior(freq[split.first] ?: 0) + contextScore(split.first)
+                offer(split.text, first + pair - cost)
+                twoWords.add(split.text)
+            }
+            if (twoWords.isEmpty()) return oneWord
+            return choose()?.takeIf { it.path == AutoCommitGate.Path.SPLIT } ?: oneWord
         }
 
         val closer = choose()
@@ -773,7 +827,7 @@ internal object CorrectionReaders {
             prefixIndex == null || folded.length !in tuning.twoEditMinLength..MAX_DISTANCE2_LEN ||
             isElongated(folded) || prefixIndex.rangeOf(folded) >= 0
         ) {
-            return closer
+            return orTwoWords(closer)
         }
         // A key press the next one has already made stale does not start the search.
         checkCancelled()
@@ -807,7 +861,48 @@ internal object CorrectionReaders {
                 }
             }
         }
-        return choose()
+        return orTwoWords(choose())
+    }
+
+    /**
+     * Two words typed as one, as [splits] reads them (keyboards project, phase 7): [first] and [second], with the space
+     * between them left out, or typed as [spaceTypedAs].
+     */
+    class Split(val first: String, val second: String, val spaceTypedAs: Char? = null) {
+        /** Both words with the space between them, as the decision names the reading. */
+        val text: String get() = "$first $second"
+    }
+
+    /**
+     * Every way [folded] reads as two words of [freq] typed as one (keyboards project, phase 7): with the space between
+     * them left out (`forthe`), or typed as a letter of [besideSpace], those whose keys sit beside the space bar
+     * (`thisbis`, [KeyProximityInfo.Layout.besideSpaceBar]). Both words are at [minFreq] or more, and of two letters or
+     * more but for `a` and `i`. Which of them was meant, if any, is [decide]'s to weigh.
+     *
+     * A letter is not read as the space where it begins a word of the list with what follows it: `wideband` is no
+     * "wide and", `oncall` no "on all" and `tryna` no "try a". Words such as `and`, `a` and `on` follow almost any
+     * word, so the words before would vouch for the reading; but `band`, `call` and `na` show the letter was typed.
+     *
+     * Nor is the second word `or` or a lone `i`: in the four Leipzig packages, a word that ends so was far more often
+     * written as one on purpose than typed for two. `payor`, `offeror` and `acceptor` end as agent nouns do, and `tipi`
+     * and `sitesi` are no "tip I" or "sites I".
+     */
+    fun splits(folded: String, freq: Map<String, Int>, besideSpace: Set<Char>, minFreq: Int): List<Split> {
+        fun isWord(part: String) = (part.length >= 2 || part == "a" || part == "i") && (freq[part] ?: 0) >= minFreq
+        fun mayEnd(second: String) = second != "or" && second != "i"
+        val out = ArrayList<Split>()
+        for (i in 1 until folded.length) {
+            val first = folded.substring(0, i)
+            if (!isWord(first)) continue
+            val rest = folded.substring(i)
+            val restIsWord = isWord(rest)
+            if (restIsWord && mayEnd(rest)) out.add(Split(first, rest))
+            val afterLetter = rest.substring(1)
+            if (folded[i] in besideSpace && !restIsWord && isWord(afterLetter) && mayEnd(afterLetter)) {
+                out.add(Split(first, afterLetter, folded[i]))
+            }
+        }
+        return out
     }
 
     /**
