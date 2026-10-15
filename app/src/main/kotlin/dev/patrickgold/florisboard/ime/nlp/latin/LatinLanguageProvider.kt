@@ -1089,11 +1089,12 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3 (phase 8): what the word pairs this user wrote ([learnedPairScore]) after the word before, the last of
-     * [context], add to the English corrector's context score, beside the corpus tables; null where none do. Only
-     * while word learning is on, as for the learned words, and never for a word the user typed and kept before
-     * ([typedLearnedScore] above 0): that one is not replaced because of a learned pair. Phase 6's real-word readings
-     * and revisions, the apostrophe restoration and the spell checker keep the corpus alone, and so does a completion
-     * Space would take ([CorrectionReaders.decide]).
+     * [context], add to the English corrector's context score, beside the corpus tables; null where none do, as always
+     * unless [CorrectionReaders.Tuning.learnedPairsInCorrection] is turned on. Only while word learning is on, as for
+     * the learned words, and never for a word the user typed and kept before ([typedLearnedScore] above 0): that one is
+     * not replaced because of a learned pair. Phase 6's real-word readings and revisions, the apostrophe restoration
+     * and the spell checker keep the corpus alone, and so does a completion Space would take
+     * ([CorrectionReaders.decide]).
      */
     private suspend fun learnedPairsFor(
         index: LowerIndex,
@@ -1640,13 +1641,14 @@ class LatinLanguageProvider internal constructor(
         // word learning people recognise as the keyboard knowing them: a learned single word only helps
         // while that word is being typed, but a learned *pair* answers before they have typed anything.
         //
-        // For a long time only here, and not in the corrector's context: context that re-ranks a silent
+        // Here, and not in the corrector's context unless that is turned on: context that re-ranks a silent
         // replacement was measured to mangle 2.4–9.2 % of correctly typed words even with the large corpus
-        // tables, and a handful of personal pairs is far thinner evidence. The English corrector weighs them
-        // since keyboards phase 8, under limits of its own ([learnedPairsFor]): only pairs seen as often as a
-        // prediction needs, only beside readings the typed letters already put forward and never for a completion
-        // Space would take, capped, and never against a word the user typed and kept before. Offering a prediction
-        // still risks nothing — it sits in the strip until it is chosen.
+        // tables, and a handful of personal pairs is far thinner evidence. The English corrector can weigh them
+        // since keyboards phase 8 ([CorrectionReaders.Tuning.learnedPairsInCorrection], off), under limits of its
+        // own ([learnedPairsFor]): only pairs seen as often as a prediction needs, only beside readings the typed
+        // letters already put forward and never for a completion Space would take, capped, and never against a
+        // word the user typed and kept before. Offering a prediction still risks nothing — it sits in the strip
+        // until it is chosen.
         val learnedPairs = if (prefs.wordLearningIsOn) {
             dictLangFor(subtype)
                 ?.let { lang -> runCatching { host.learnedPairs(lang) }.getOrNull() }

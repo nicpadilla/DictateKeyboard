@@ -177,6 +177,34 @@ class LearningTrackerTest {
     }
 
     @Test
+    fun `a field sent lets its last word teach, as it stands as sent`() {
+        val tracker = LearningTracker()
+        tracker.type("see", "")
+        tracker.type("you", "see ")
+        tracker.type("soon", "see you ")
+        val soon = assertNotNull(tracker.sent("see you soon "), "sent after a Space")
+        assertEquals("soon", soon.word)
+        assertEquals("you", soon.pairBefore)
+        assertNotNull(soon.taps)
+        assertNull(tracker.sent("see you soon "), "once")
+        // Sent right after the word, or after a mark.
+        tracker.type("bye", "")
+        tracker.end("now", "bye ")
+        tracker.stood("now", "bye ", wasTyped = true, mayLearn = true)
+        assertEquals("bye", tracker.sent("bye now")?.pairBefore)
+        tracker.type("thanks", "")
+        assertEquals("thanks", tracker.sent("thanks!")?.word)
+        // Not a word changed or deleted before the send, nor one ended where nothing may be learned.
+        tracker.type("got", "I ")
+        tracker.type("hone", "I got ")
+        assertNull(tracker.sent("I got home "))
+        tracker.type("home", "I got ")
+        assertNull(tracker.sent("I got "))
+        tracker.type("secret", "", mayLearn = false)
+        assertNull(tracker.sent("secret "))
+    }
+
+    @Test
     fun `a pick ends the word before, holds its own pair, and a new field lets go`() {
         val tracker = LearningTracker()
         tracker.type("see", "")

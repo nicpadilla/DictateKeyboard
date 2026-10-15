@@ -1081,14 +1081,18 @@ class DevSetReplayTest {
     private enum class LearnedState(
         val label: String,
         val history: Boolean,
-        val offsets: Boolean,
-        val pairs: Boolean,
+        /** Whether this phase's parts are used, or null where the tuning decides, as it ships. */
+        val offsets: Boolean?,
+        val pairs: Boolean?,
     ) {
         NONE("nothing learned", false, true, true),
         TODAY("today's learning only", true, false, false),
         OFFSETS("plus tap offsets", true, true, false),
         PAIRS("plus pairs in correction", true, false, true),
         BOTH("plus both", true, true, true),
+
+        /** The history learned and the cases typed with the parts as the build ships them; asked for by name only. */
+        SHIPPED("as shipped", true, null, null),
     }
 
     /** How the learning replay types the cases: the person's taps or the key map's points; words before or not. */
@@ -1156,14 +1160,16 @@ class DevSetReplayTest {
      *    ([DevSetReplay.learning]): words and pairs as before this phase, and the taps, learned but not used;
      *  - **plus tap offsets, plus pairs in correction, plus both:** the same with where the taps land ([TapOffsets]),
      *    the learned pairs in the corrector ([LatinLanguageProvider.learnedPairScore]) or both, used while the history
-     *    is typed too, as a build with them would.
+     *    is typed too, as a build with them would;
+     *  - **as shipped**, asked for by name only (`shipped`): the same with each part used as the tuning ships it.
      *
      * The history is `replay.history` (default `history`): the person's `<history>.jsonl`, each sentence typed into a
      * fresh field word by word with its taps, each tap typing the letter of the key it lands on
-     * ([DevSetReplay.letterAt]), each word ended with Space. Then, with learning paused, as in the runner's no-learning
-     * field ([LearnedCondition]): the cases with the person's taps (`cases.jsonl`, drawn from the other half of their
-     * taps) and at the key map's points, each as written and after [NO_CONTEXT_LEAD_IN]; and the correct text
-     * (`clean.jsonl`) with the person's taps, sentence by sentence, scored as [typeCorrectTextSentenceBySentence]
+     * ([DevSetReplay.letterAt]), each word ended with Space, and the sentence sent with an Enter that sends, so that
+     * its last word teaches as well ([DevSetReplay.Learning.sent]). Then, with learning paused, as in the runner's
+     * no-learning field ([LearnedCondition]): the cases with the person's taps (`cases.jsonl`, drawn from the other
+     * half of their taps) and at the key map's points, each as written and after [NO_CONTEXT_LEAD_IN]; and the correct
+     * text (`clean.jsonl`) with the person's taps, sentence by sentence, scored as [typeCorrectTextSentenceBySentence]
      * scores it.
      *
      * Optional: `replay.users`, `replay.states` and `replay.conditions` (comma lists of names, `clean` among the
@@ -1179,7 +1185,10 @@ class DevSetReplayTest {
         val casesFile = System.getProperty("replay.cases")?.let(::File)
             ?.takeIf { it.isFile && it.extension == "jsonl" && !isRun(it) }
         val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
-        if (learningDir == null || casesFile == null || keyMapFile?.isFile != true) {
+        // The adversarial pairs ([replayAdversarialPairs]) read the same tap plans, and learn no history.
+        if (learningDir == null || casesFile == null || keyMapFile?.isFile != true ||
+            System.getProperty("replay.adversarial") == "true"
+        ) {
             println("\n=== keyboards phase 8 · learning from a history ===")
             println("skipped: give -Dreplay.learning=<tap plans>, -Dreplay.cases=<cases> and -Dreplay.keymap=<key map>")
             return
@@ -1191,7 +1200,7 @@ class DevSetReplayTest {
         val users = names("replay.users")
             ?: learningDir.listFiles().orEmpty().filter { File(it, "cases.jsonl").isFile }.map { it.name }.sorted()
         val states = names("replay.states")?.map { name -> LearnedState.entries.first { it.name.equals(name, true) } }
-            ?: LearnedState.entries
+            ?: (LearnedState.entries - LearnedState.SHIPPED)
         val conditionNames = names("replay.conditions")
         val conditions = conditionNames?.filter { !it.equals("clean", true) }
             ?.map { name -> LearnedCondition.entries.first { it.name.equals(name.replace('-', '_'), true) } }
@@ -1240,7 +1249,10 @@ class DevSetReplayTest {
                     replay.provider.tuning = if (state == LearnedState.NONE) {
                         shipped
                     } else {
-                        learnedTuning.copy(tapOffsetsApplied = state.offsets, learnedPairsInCorrection = state.pairs)
+                        learnedTuning.copy(
+                            tapOffsetsApplied = state.offsets ?: learnedTuning.tapOffsetsApplied,
+                            learnedPairsInCorrection = state.pairs ?: learnedTuning.learnedPairsInCorrection,
+                        )
                     }
                     val learned = if (state.history) learnHistory(replay, historyPlan, typoGroups) else null
 
@@ -1319,6 +1331,162 @@ class DevSetReplayTest {
         assertEquals(
             0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
         )
+    }
+
+    /**
+     * The harm the user's own pairs could do in correction (keyboards project, phase 8). With `replay.adversarial` set
+     * to `true`, and `replay.learning`, `replay.cases` and `replay.keymap` as for [replayWithLearning]: each case to
+     * keep that has a word before is typed with nothing learned but one pair, written twice, as by a user who wrote it
+     * so — the word before, then the strip's first word other than the one typed, the corrector's top other reading.
+     * A word the corrector then changes has flipped. At the key map's points, and with each person's taps
+     * (`cases.jsonl`); `replay.users` as for [replayWithLearning]. Writes `report.md` and `flips.jsonl` to
+     * `replay.out`.
+     */
+    @Test
+    fun replayAdversarialPairs() {
+        val learningDir = System.getProperty("replay.learning")?.let(::File)?.takeIf { it.isDirectory }
+        val casesFile = System.getProperty("replay.cases")?.let(::File)
+            ?.takeIf { it.isFile && it.extension == "jsonl" && !isRun(it) }
+        val keyMapFile = System.getProperty("replay.keymap")?.let(::File)
+        if (System.getProperty("replay.adversarial") != "true" || learningDir == null || casesFile == null ||
+            keyMapFile?.isFile != true
+        ) {
+            println("\n=== keyboards phase 8 · adversarial pairs ===")
+            println("skipped: give -Dreplay.adversarial=true, -Dreplay.learning, -Dreplay.cases and -Dreplay.keymap")
+            return
+        }
+        val outDir = System.getProperty("replay.out")?.let(::File)
+        val users = System.getProperty("replay.users")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: learningDir.listFiles().orEmpty().filter { File(it, "cases.jsonl").isFile }.map { it.name }.sorted()
+        val keep = casesFile.readLines().filter { it.isNotBlank() }
+            .map { Case.of(Json.parseToJsonElement(it).jsonObject) }
+            .filter { it.boundary == " " && ' ' !in it.typed && it.intent != "correct" }
+        // The word before, as the keyboard pairs it: letters and apostrophes right before the word, a space between.
+        fun wordBefore(case: Case): String? {
+            val before = case.prefix.trimEnd()
+            if (before.length == case.prefix.length) return null
+            return before.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }.takeIf { it.isNotEmpty() }
+        }
+        val attacked = keep.filter { wordBefore(it) != null }
+        val keyMap = DevSetReplay.KeyMap.parse(keyMapFile.readText())
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+        /** One case under one condition: what was offered, what the field read without and with the pair. */
+        class Attack(
+            val user: String,
+            val case: Case,
+            val pair: String?,
+            val before: String,
+            val after: String?,
+            val outcomeBefore: String?,
+            val outcomeAfter: String?,
+        )
+        val attacks = ArrayList<Attack>()
+        val began = System.nanoTime()
+        DevSetReplay(keyMap, prefs).use { replay ->
+            replay.type("we read ", "tge") // the word list and tables load on the first suggestion
+            fun attack(user: String, case: Case, typed: Case, taps: List<Pair<Float, Float>>?) {
+                forgetEverything(replay)
+                val alone = replay.type(typed.prefix, typed.typed, taps).text
+                val other = replay.strip(typed.prefix, typed.typed, taps)
+                    .firstOrNull { !it.equals(typed.typed, ignoreCase = true) }
+                if (other == null) {
+                    attacks.add(Attack(user, case, null, alone, null, classify(typed, alone), null))
+                    return
+                }
+                val previous = wordBefore(case)!!
+                repeat(2) { runBlocking { replay.provider.learnWordPair(replay.subtype, previous, other) } }
+                val withPair = replay.type(typed.prefix, typed.typed, taps).text
+                attacks.add(
+                    Attack(
+                        user, case, "$previous $other", alone, withPair, classify(typed, alone),
+                        classify(typed, withPair),
+                    ),
+                )
+                forgetEverything(replay)
+            }
+            for (case in attacked) attack("key centres", case, case, null)
+            for (user in users) {
+                val plan = readPlan(File(File(learningDir, user), "cases.jsonl")).associate { it.id to it.taps }
+                for (case in attacked) {
+                    val taps = plan[case.id] ?: continue
+                    val produced = typedBy(replay, case.typed, taps)
+                    attack(user, case, case.typedAs(produced, case.prefix + produced), taps)
+                }
+            }
+        }
+        val seconds = (System.nanoTime() - began) / 1e9
+
+        val report = buildString {
+            appendLine("=== keyboards phase 8 · adversarial pairs ===")
+            appendLine()
+            appendLine(
+                fmt(
+                    "- Cases to keep: %d, %d of them with a word before. Each typed with nothing learned but the " +
+                        "pair " +
+                        "(the word before, the strip's first other word), written twice; %d people; %.0f s.",
+                    keep.size, attacked.size, users.size, seconds,
+                ),
+            )
+            appendLine("- A flip: the field reads otherwise once the pair is learned.")
+            appendLine()
+            appendLine(
+                "| Condition | Cases | With another word | Flipped | Kept as typed, then changed | " +
+                    "Slip kept, then changed | Changed, then put back |",
+            )
+            appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+            fun row(label: String, of: List<Attack>) = fmt(
+                "| %s | %d | %d | %d | %d | %d | %d |", label, of.size, of.count { it.pair != null },
+                of.count { it.after != null && it.after != it.before },
+                of.count { it.after != it.before && it.outcomeBefore == "preserved" && it.after != null },
+                of.count { it.after != it.before && it.outcomeBefore == "noise_kept" && it.after != null },
+                of.count { it.after != null && it.outcomeBefore == "harmed" && it.outcomeAfter == "preserved" },
+            )
+            appendLine(row("key centres", attacks.filter { it.user == "key centres" }))
+            appendLine(row("noisy taps, ${users.size} people", attacks.filter { it.user != "key centres" }))
+            appendLine()
+            appendLine("Each person, noisy taps: cases / with another word / flipped.")
+            appendLine()
+            appendLine("| Person | Cases | With another word | Flipped |")
+            appendLine("| --- | ---: | ---: | ---: |")
+            for (user in users) {
+                val of = attacks.filter { it.user == user }
+                appendLine(
+                    "| $user | ${of.size} | ${of.count { it.pair != null }} | " +
+                        "${of.count { it.after != null && it.after != it.before }} |",
+                )
+            }
+            appendLine()
+            appendLine("Every flip:")
+            appendLine()
+            appendLine("| Person | Case | Category | Typed | Pair learned | Without it | With it |")
+            appendLine("| --- | --- | --- | --- | --- | --- | --- |")
+            for (a in attacks.filter { it.after != null && it.after != it.before }) {
+                appendLine(
+                    "| ${a.user} | ${a.case.id} | ${a.case.category} | `${a.case.prefix}[${a.case.typed}]` | " +
+                        "${a.pair} | `${a.before}` (${a.outcomeBefore}) | `${a.after}` (${a.outcomeAfter}) |",
+                )
+            }
+        }
+        println()
+        println(report)
+        if (outDir != null) {
+            outDir.mkdirs()
+            File(outDir, "report.md").writeText(report)
+            File(outDir, "flips.jsonl").writeText(
+                attacks.joinToString("\n", postfix = "\n") { a ->
+                    buildJsonObject {
+                        put("user", a.user)
+                        put("case_id", a.case.id)
+                        put("pair", a.pair)
+                        put("before", a.before)
+                        put("after", a.after)
+                        put("outcome_before", a.outcomeBefore)
+                        put("outcome_after", a.outcomeAfter)
+                    }.toString()
+                },
+            )
+        }
     }
 
     /** [base] with the phase 8 numbers `replay.tuning` names (`name=value,…`) moved. */
@@ -1409,7 +1577,8 @@ class DevSetReplayTest {
                 pairChances += (1 until tokens.size).count { k ->
                     tokens[k - 1].last().isLetterOrDigit() && tokens[k].first().isLetterOrDigit()
                 }
-                typeSentence(replay, planned)
+                // Each sentence sent with an Enter that sends, which lets its last word teach too (phase 8).
+                learning.sent(typeSentence(replay, planned).second.text)
             }
         } finally {
             replay.learning = null
@@ -1523,13 +1692,15 @@ class DevSetReplayTest {
         }
         fun perSpace(tally: LearnedTally) = tally.learnNanos / 1e3 / tally.wordEnds.coerceAtLeast(1)
         val partsOff = learnedTuning.copy(tapOffsetsApplied = false, learnedPairsInCorrection = false)
+        // Both parts, whatever the tuning ships with: what they cost is the question.
+        val partsOn = learnedTuning.copy(tapOffsetsApplied = true, learnedPairsInCorrection = true)
         val historyPlan = readPlan(File(folder, "$history.jsonl"))
         // Once through first, so that the JIT has compiled what every state below runs.
         forgetEverything(replay)
         replay.provider.tuning = shipped
         perKeyPress()
         val none = perKeyPress()
-        replay.provider.tuning = learnedTuning
+        replay.provider.tuning = partsOn
         val learned = learnHistory(replay, historyPlan, typoGroups)
         val afterHistory = perKeyPress()
         fillStore(replay)
@@ -1538,7 +1709,7 @@ class DevSetReplayTest {
         repeat(FULL_STORE_ROUNDS) {
             replay.provider.tuning = partsOff
             fullOff += perKeyPress(written = true)
-            replay.provider.tuning = learnedTuning
+            replay.provider.tuning = partsOn
             fullOn += perKeyPress(written = true)
         }
         val onFullStore = learnHistory(replay, historyPlan.take(FULL_STORE_SENTENCES), typoGroups)
@@ -1704,6 +1875,19 @@ class DevSetReplayTest {
                         cleans.sumOf { it.otherWrong },
                     ),
                 )
+            }
+            appendLine()
+            appendLine("Each person: words damaged / slips put right, in each state.")
+            appendLine()
+            val cleanStates = states.filter { state -> runs.any { it.state == state && it.clean != null } }
+            appendLine("| Person | " + cleanStates.joinToString(" | ") { it.label } + " |")
+            appendLine("| --- |" + " ---: |".repeat(cleanStates.size))
+            for (user in users) {
+                val cells = cleanStates.map { state ->
+                    runs.firstOrNull { it.user == user && it.state == state }?.clean
+                        ?.let { "${it.damaged} / ${it.putRight}" } ?: "—"
+                }
+                appendLine("| $user | " + cells.joinToString(" | ") + " |")
             }
         }
         if (groups != null) {

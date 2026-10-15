@@ -24,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -80,10 +81,29 @@ class LearnedStateTest {
         assertEquals(0.0, fromOne("coat"))
     }
 
+    /** A provider on [host] with the user's pairs weighed in correction, which they are not as shipped. */
+    private fun withPairs(host: LatinLanguageProvider.Host) =
+        LatinLanguageProvider(host).apply { tuning = tuning.copy(learnedPairsInCorrection = true) }
+
+    @Test
+    fun `pairs are weighed in correction only when turned on, and feed next-word prediction either way`() {
+        val host = ShippedHost(prefs)
+        val provider = LatinLanguageProvider(host)
+        assertFalse(provider.tuning.learnedPairsInCorrection, "off as shipped")
+        repeat(2) { host.learned.notePair("blue", "shirt", "en") }
+        assertNull(taken(provider, "He wore a blue ", "shrt"))
+        val predicted = runBlocking {
+            provider.suggest(Subtype.DEFAULT, content("He wore a blue ", ""), provider.maxCandidates, true, true)
+        }
+        val offered = predicted.map { it.text.toString() }
+        assertTrue("shirt" in offered, "offered after `blue`: $offered")
+        assertEquals("shirt", taken(withPairs(host), "He wore a blue ", "shrt"))
+    }
+
     @Test
     fun `a pair the user wrote twice lifts the reading it names after that word`() {
         val host = ShippedHost(prefs)
-        val provider = LatinLanguageProvider(host)
+        val provider = withPairs(host)
         // `short` and `shirt` are both a letter away; neither leads far enough to be taken unasked.
         assertNull(taken(provider, "He wore a blue ", "shrt"))
         host.learned.notePair("blue", "shirt", "en")
@@ -105,7 +125,7 @@ class LearnedStateTest {
     @Test
     fun `a learned pair neither lifts nor hides a completion Space would take`() {
         val host = ShippedHost(prefs)
-        val provider = LatinLanguageProvider(host)
+        val provider = withPairs(host)
         // `dinn` begins `dinner`, which leads, but not by enough to be taken unasked.
         assertNull(taken(provider, "We had a great ", "dinn"))
         val alone = provider.lastDecision
@@ -126,8 +146,9 @@ class LearnedStateTest {
     @Test
     fun `learned pairs count only while word learning is on, and while the tuning lets them`() {
         val host = ShippedHost(prefs)
-        val provider = LatinLanguageProvider(host)
+        val provider = withPairs(host)
         repeat(2) { host.learned.notePair("blue", "shirt", "en") }
+        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
         withLearningOff { assertNull(taken(provider, "He wore a blue ", "shrt")) }
         provider.tuning = provider.tuning.copy(learnedPairsInCorrection = false)
         assertNull(taken(provider, "He wore a blue ", "shrt"))
@@ -143,7 +164,7 @@ class LearnedStateTest {
                 return shipped.learnedPairs(lang)
             }
         }
-        val provider = LatinLanguageProvider(host)
+        val provider = withPairs(host)
         repeat(2) { shipped.learned.notePair("blue", "shirt", "en") }
         for (prefix in listOf("s", "sh", "shr", "shrt")) strip(provider, "He wore a blue ", prefix)
         assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
@@ -153,8 +174,9 @@ class LearnedStateTest {
     @Test
     fun `a word the user typed and kept before is not replaced because of a learned pair`() {
         val host = ShippedHost(prefs)
-        val provider = LatinLanguageProvider(host)
+        val provider = withPairs(host)
         repeat(2) { host.learned.notePair("blue", "shirt", "en") }
+        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
         host.learned.noteWord("shrt", "shrt", "en", 1)
         assertNull(taken(provider, "He wore a blue ", "shrt"))
     }
@@ -268,7 +290,7 @@ class LearnedStateTest {
         val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
         val fresh = LatinLanguageProvider(ShippedHost(prefs))
         val host = ShippedHost(prefs)
-        val taught = LatinLanguageProvider(host).apply { tuning = tuning.copy(tapOffsetMinTaps = 10) }
+        val taught = withPairs(host).apply { tuning = tuning.copy(tapOffsetMinTaps = 10) }
         learnHabit(host, taught.tuning)
         for (lang in listOf("de", "en")) repeat(3) { host.learned.notePair("ich", "will", lang) }
         for ((prefix, word) in listOf(
@@ -284,7 +306,7 @@ class LearnedStateTest {
 
     @Test
     fun `with nothing learned, the parts of this phase change nothing`() {
-        val on = LatinLanguageProvider(ShippedHost(prefs))
+        val on = withPairs(ShippedHost(prefs))
         val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
             tuning = tuning.copy(tapOffsetsApplied = false, learnedPairsInCorrection = false)
         }

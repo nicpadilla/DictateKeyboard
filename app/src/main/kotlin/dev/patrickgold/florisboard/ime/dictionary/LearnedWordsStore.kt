@@ -34,9 +34,11 @@ import org.florisboard.lib.kotlin.guardedByLock
  *  - [bigramsAfter] — the pairs one word begins, for the corrector (keyboards phase 8), which reads them
  *    on a key press: a few rows by the index rather than the whole table after every write.
  *
- * The first two are dropped on any write. The third only changes with the pairs: a word's sighting
- * leaves it, and a pair's drops only the word it begins, so the key presses after a word end do not
- * wait on the database again for the pairs they already read.
+ * The table of pairs is dropped on any write, the words on any write of words. The third only changes
+ * with the pairs: a word's sighting leaves it, and a pair's drops only the word it begins (keyboards
+ * phase 8). So the pair a word end learns before the word itself (`LearningTracker`) does not make the
+ * word's learning read every learned word again, and the key presses after a word end do not wait on
+ * the database again for the pairs they already read.
  *
  * Dropping the whole cache on a write is deliberately blunt. Writes happen once per finished word;
  * rebuilding is a sorted copy of a few thousand strings, and the alternative — maintaining the sorted
@@ -96,10 +98,10 @@ object LearnedWordsStore {
     /**
      * Drops what was worked out from [lang]'s rows, or every language's. [pairsAfter] says how much of [bigramsAfter]
      * goes with it: all of the language's (null), what one word begins (a word), or nothing ("", a write of words
-     * alone).
+     * alone); and [words], whether the words' [snapshot] does, which a write of pairs alone leaves.
      */
-    private suspend fun invalidate(lang: String? = null, pairsAfter: String? = null) {
-        snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
+    private suspend fun invalidate(lang: String? = null, pairsAfter: String? = null, words: Boolean = true) {
+        if (words) snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramCache.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramsAfterCache.withLock { cache ->
             when {
@@ -169,7 +171,7 @@ object LearnedWordsStore {
     /** Records that [word] followed [prev] (both folded by the caller for [prev]). */
     suspend fun noteBigram(context: Context, prev: String, word: String, lang: String) {
         db(context).dao().noteBigram(prev, word, lang, nowSeconds())
-        invalidate(lang, pairsAfter = prev)
+        invalidate(lang, pairsAfter = prev, words = false)
     }
 
     /** Marks [id] as living in the personal dictionary from now on (or no longer). */

@@ -128,6 +128,14 @@ private const val TAIL_MATCH_LENGTH = 120
 private const val READ_BACK_SLACK = 8
 
 /**
+ * The Enter actions that send the field as it stands (keyboards phase 8): its last word then stood, as the next word
+ * shows of any other ([LearningTracker.sent]). Not Next or Previous, which only move to another field.
+ */
+private val SENDING_ACTIONS = setOf(
+    ImeOptions.Action.SEND, ImeOptions.Action.DONE, ImeOptions.Action.GO, ImeOptions.Action.SEARCH,
+)
+
+/**
  * Whether a keystroke belongs to an open in-keyboard search rather than to the app's text field.
  *
  * Stated as what a search *takes*, not as the one thing it refuses. The rule used to name the single
@@ -1622,6 +1630,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 ImeOptions.Action.PREVIOUS,
                 ImeOptions.Action.SEARCH,
                 ImeOptions.Action.SEND -> {
+                    // v3 (phase 8): a field sent, finished or searched keeps its last word as sent, and no next word
+                    // will come to show that it stood: its taps and its pair are learned now.
+                    if (action in SENDING_ACTIONS) {
+                        learning.sent(editorInstance.activeContent.textBeforeSelection)?.let(::learnKept)
+                    }
                     // Deliberately no snippet expansion here (issue #283): this Enter submits the field,
                     // so expanding would insert the block and send it in the same keystroke, unread.
                     editorInstance.performEnterAction(action)

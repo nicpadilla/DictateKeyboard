@@ -670,8 +670,13 @@ internal object CorrectionReaders {
          * [LatinLanguageProvider.learnedPairScore]): used at all ([learnedPairsInCorrection]); a pair seen
          * [learnedPairMinCount] times or more adds [learnedPairWeight] · ln(1 + sightings) nats to the reading it names
          * after the word before, at most [learnedPairCap].
+         *
+         * Off unless turned on: on the learning replay (16 TSI people) the pairs fixed more only for a user who repeats
+         * phrases (24 typos with the pairs history, 2 with one sighting of each pair, none without), cost a wrong word
+         * on the plain history (`luchy` became "much" after "so much"), and a pair naming another reading of an
+         * uncommon word the user meant flipped 2.6–3.5 % of them. Learned pairs still feed next-word prediction.
          */
-        val learnedPairsInCorrection: Boolean = true,
+        val learnedPairsInCorrection: Boolean = false,
         val learnedPairMinCount: Int = WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS,
         val learnedPairWeight: Double = 1.5,
         val learnedPairCap: Double = 3.0,

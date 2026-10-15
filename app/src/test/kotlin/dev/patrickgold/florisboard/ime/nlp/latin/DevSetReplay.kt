@@ -254,16 +254,7 @@ internal class DevSetReplay(
             tracker.wordEnded(
                 word, start, textBefore, taken == null && fullyTyped, endingChar, points, KeyProximityInfo.snapshot(),
                 revisingBefore, mayLearn = true,
-            )?.let { kept ->
-                kept.taps?.let { taps ->
-                    runBlocking { provider.learnTaps(subtype, taps.word, taps.points, taps.layout) }
-                    keptWords++
-                }
-                kept.pairBefore?.let { previous ->
-                    runBlocking { provider.learnWordPair(subtype, previous, kept.word) }
-                    pairs++
-                }
-            }
+            )?.let(::learnKept)
             if (taken != null) {
                 tracker.chainBroken()
                 return
@@ -279,6 +270,28 @@ internal class DevSetReplay(
                     runBlocking { provider.onPersonalVocabularyChanged() }
                     promoted++
                 }
+            }
+        }
+
+        /** The field, [text], sent with an Enter that sends (`KeyboardManager`): its last word stands as sent. */
+        fun sent(text: String) {
+            val began = System.nanoTime()
+            try {
+                tracker.sent(text)?.let(::learnKept)
+            } finally {
+                nanos += System.nanoTime() - began
+            }
+        }
+
+        /** What a word that stood teaches (`KeyboardManager.learnKept`): its taps, and the pair it closed. */
+        private fun learnKept(kept: LearningTracker.Kept) {
+            kept.taps?.let { taps ->
+                runBlocking { provider.learnTaps(subtype, taps.word, taps.points, taps.layout) }
+                keptWords++
+            }
+            kept.pairBefore?.let { previous ->
+                runBlocking { provider.learnWordPair(subtype, previous, kept.word) }
+                pairs++
             }
         }
     }
@@ -477,6 +490,41 @@ internal class DevSetReplay(
         }
         TouchTrace.reset()
         return times
+    }
+
+    /**
+     * The strip as it stands once [typed] is typed after [prefix], as [Stretch.word] types it: each letter tapped at
+     * [letterTaps]' point for it or at its key's point, a digit or a mark within the word chosen as such (keyboards
+     * project, phase 8). The words it offers, in order; none for a word a mark in it would end.
+     */
+    fun strip(prefix: String, typed: String, letterTaps: List<Pair<Float, Float>>? = null): List<String> {
+        require(letterTaps == null || letterTaps.size == typed.count { it.isLetter() })
+        TouchTrace.reset()
+        var shown = emptyList<String>()
+        var letter = 0
+        try {
+            for ((i, ch) in typed.withIndex()) {
+                val tap = if (ch.isLetter() && letterTaps != null) {
+                    letterTaps[letter++]
+                } else {
+                    keyMap.keyFor(ch)?.let { it.x to it.y }
+                }
+                tap?.let { (x, y) -> TouchTrace.pendingTap(x, y) }
+                if (!ch.isLetter()) {
+                    if (!ch.isDigit() && !provider.continuesWord(typed.substring(0, i), ch)) return emptyList()
+                    TouchTrace.markPendingExact()
+                }
+                TouchTrace.commit(ch.toString())
+                val text = prefix + typed.substring(0, i + 1)
+                val composing = EditorRange(prefix.length, text.length)
+                val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+                shown = runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, true) }
+                    .map { it.text.toString() }
+            }
+        } finally {
+            TouchTrace.reset()
+        }
+        return shown
     }
 
     inner class Stretch internal constructor(prefix: String) {
@@ -856,8 +904,8 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
  * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
  * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
  * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
- * built again after each write, as the store's caches are: every write drops the words and the whole table of pairs,
- * and a pair's drops what was read of the pairs its first word begins ([pairsAfter]).
+ * built again after each write, as the store's caches are: every write drops the whole table of pairs, a write of words
+ * the words, and a pair's what was read of the pairs its first word begins ([pairsAfter]).
  */
 internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val words = LinkedHashMap<String, LearnedWordEntry>()
@@ -898,7 +946,8 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         if (existing == null) pairsByPrev.getOrPut("$lang\u0000$prev") { ArrayList() }.add(id)
         wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = now())
             ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = now())
-        wordsWritten()
+        // A write of pairs alone leaves the words.
+        pairMaps.clear()
         pairsAfterMaps.remove("$lang\u0000$prev")
     }
 
@@ -908,7 +957,7 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         return words.remove(id)
     }
 
-    /** What every write drops (`LearnedWordsStore.invalidate`): the words, and the whole table of pairs. */
+    /** What a write of words drops (`LearnedWordsStore.invalidate`): the words, and the whole table of pairs. */
     private fun wordsWritten() {
         snapshots.clear()
         pairMaps.clear()

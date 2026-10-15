@@ -126,6 +126,17 @@ internal class LearningTracker {
         return kept
     }
 
+    /**
+     * The field is sent, finished or searched, after [textBefore] (phase 8): the last word that ended stands as sent,
+     * and no next word will come to show it, so what it teaches is returned now, when it still stands at the end of
+     * [textBefore], with nothing but marks and spaces after it.
+     */
+    fun sent(textBefore: CharSequence): Kept? {
+        val last = pending ?: return null
+        pending = null
+        return last.keptBefore(textBefore, textBefore.length, gapNeeded = false)
+    }
+
     /** The keyboard starts on a field or leaves one: the word waiting there is no longer judged (phase 8). */
     fun letGo() {
         pending = null
@@ -134,14 +145,15 @@ internal class LearningTracker {
     companion object {
         /**
          * What [Pending] teaches when it still stands right before a word that starts at [start] after [textBefore]:
-         * the text ends in it, as a whole word, with nothing but marks and spaces after it, at its own place where
-         * both are known; and its pair, when the word it closed still stands right before it, with only spaces
-         * between. Null when it no longer stands, or has nothing to teach.
+         * the text ends in it, as a whole word, with nothing but marks and spaces after it — at least one where
+         * [gapNeeded], as between two words — at its own place where both are known; and its pair, when the word it
+         * closed still stands right before it, with only spaces between. Null when it no longer stands, or has
+         * nothing to teach.
          */
-        private fun Pending.keptBefore(textBefore: CharSequence, start: Int): Kept? {
+        private fun Pending.keptBefore(textBefore: CharSequence, start: Int, gapNeeded: Boolean = true): Kept? {
             if (taps == null && pairBefore == null) return null
             val gap = textBefore.takeLastWhile { !isWordChar(it) }
-            if (gap.isEmpty()) return null
+            if (gap.isEmpty() && gapNeeded) return null
             val body = textBefore.subSequence(0, textBefore.length - gap.length)
             if (!body.endsWith(word, ignoreCase = true)) return null
             val head = body.subSequence(0, body.length - word.length)
