@@ -32,6 +32,7 @@ import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
 import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionProvider
@@ -815,6 +816,29 @@ class NlpManager(context: Context) {
         scope.launch {
             (getSuggestionProvider(subtype) as? LearningProvider)?.learnWordPair(subtype, previousWord, word)
         }
+    }
+
+    /**
+     * Learns where the fingers landed on the keys of a word the user typed and kept ([LearningTracker], keyboards phase
+     * 8), where words may be learned: learning on, neither an incognito field nor word suggestions off — the rule
+     * [learnFinishedWord] follows.
+     */
+    internal fun learnTaps(taps: LearningTracker.Taps) {
+        if (!prefs.wordLearningIsOn) return
+        if (keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()) return
+        val subtype = subtypeManager.activeSubtype
+        scope.launch {
+            val provider = getSuggestionProvider(subtype) as? LearningProvider ?: return@launch
+            provider.learnTaps(subtype, taps.word, taps.points, taps.layout)
+        }
+    }
+
+    /**
+     * The field's input ended: what was learned there of where the taps land is written to its file, which is
+     * otherwise written only every so many kept words (keyboards phase 8, [TapOffsetsStore.save]).
+     */
+    fun saveLearnedTaps() {
+        scope.launch { runCatching { TapOffsetsStore.save(appContext) } }
     }
 
     fun removeSuggestion(subtype: Subtype, candidate: SuggestionCandidate): Boolean {

@@ -57,6 +57,7 @@ import dev.patrickgold.florisboard.ime.input.InputShiftState
 import dev.patrickgold.florisboard.ime.input.RepeatableKeyCodes
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.LearningTracker
 import dev.patrickgold.florisboard.ime.nlp.NlpManager
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
@@ -67,6 +68,7 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
@@ -773,15 +775,24 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * The last word this keyboard saw finished that was genuinely typed, so the pair it forms with the
-     * next one can be learned (issue #318).
-     *
-     * Not cleared on cursor moves, because it does not need to be: [endOfWord] only believes it when the
-     * text in front of the new word actually ends with it. Same self-validating shape as [TouchTrace] —
-     * a remembered value that proves itself against the editor beats a value that relies on every
-     * possible invalidation site having been found.
+     * What is kept to learn from the words that end: the last word genuinely typed, for the pair it forms with the
+     * next one (issue #318), and the last word that ended, with its taps and that pair, until the next word ends and
+     * shows whether it was kept (keyboards phase 8). One class with the development replay, so that it learns by these
+     * rules.
      */
-    private var lastTypedWord: String? = null
+    private val learning = LearningTracker()
+
+    /**
+     * Whether what is typed here may be learned: word learning on and no incognito field. Each word is judged by it
+     * where it ends ([LearningTracker]), so a word typed in incognito teaches nothing once incognito is switched off.
+     */
+    private fun mayLearnHere(): Boolean = prefs.wordLearningIsOn && !activeState.isIncognitoMode
+
+    /** What a word that stood teaches once the next one ended (keyboards phase 8): its taps, and its pair. */
+    private fun learnKept(kept: LearningTracker.Kept) {
+        kept.taps?.let(nlpManager::learnTaps)
+        kept.pairBefore?.let { nlpManager.learnWordPair(it, kept.word) }
+    }
 
     /**
      * Everything that has to happen when a word ends: apply the correction the strip had marked, or —
@@ -809,15 +820,37 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val fullyTyped = TouchTrace.wasFullyTyped(word)
         val candidate = nlpManager.getAutoCommitCandidate(endingChar)
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
+        noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
             commitAutoCorrection(candidate)
-            lastTypedWord = null
+            learning.chainBroken()
         } else {
             lastWordCorrection = null
             offerFinishedWordForLearning()
         }
         TouchTrace.reset() // word boundary (issue #242)
         return candidate
+    }
+
+    /**
+     * A word ended in [content], at [start]: the word before it teaches its taps and its pair if the user kept it —
+     * it still stands right before this one as typed, and is not about to be revised (keyboards phase 6) — and this
+     * word is held for the next word end to judge, with its taps when it stands as typed ([asTyped]). Read while the
+     * word still composes and its taps are still in the trace (keyboards phase 8).
+     */
+    private fun noteWordEndForLearning(content: EditorContent, start: Int, asTyped: Boolean, endingChar: Char?) {
+        val word = content.composingText
+        learning.wordEnded(
+            word = word,
+            start = start,
+            textBefore = content.textBeforeSelection.removeSuffix(word),
+            asTyped = asTyped,
+            endingChar = endingChar,
+            points = TouchTrace.pointsFor(word),
+            layout = KeyProximityInfo.snapshot(),
+            revisingBefore = revisions.pending != null,
+            mayLearn = mayLearnHere(),
+        )?.let(::learnKept)
     }
 
     /**
@@ -893,23 +926,20 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun offerFinishedWordForLearning() {
         val content = editorInstance.activeContent
         val word = content.composingText
-        if (word.isBlank()) {
-            lastTypedWord = null
-            return
-        }
-        val wasTyped = TouchTrace.wasFullyTyped(word)
-        val textBefore = content.textBeforeSelection.removeSuffix(word)
-        nlpManager.learnFinishedWord(
+        // The word, by [LearningTracker.stood]'s rules (issue #318). The pair it forms with the last one typed is held
+        // until the next word ends with this one still standing (keyboards phase 8): a word undone, deleted or
+        // revised there pairs with nothing.
+        val stood = learning.stood(
             word = word,
-            origin = if (wasTyped) WordOrigin.TYPED else WordOrigin.OTHER,
+            textBefore = content.textBeforeSelection.removeSuffix(word),
+            wasTyped = TouchTrace.wasFullyTyped(word),
+            mayLearn = mayLearnHere(),
+        ) ?: return
+        nlpManager.learnFinishedWord(
+            word = stood.word,
+            origin = stood.origin,
             tapPoints = TouchTrace.pointsFor(word),
         )
-        if (wasTyped) {
-            lastTypedWord
-                ?.takeIf { textBefore.trimEnd().endsWith(it, ignoreCase = true) }
-                ?.let { nlpManager.learnWordPair(it, word) }
-        }
-        lastTypedWord = word.takeIf { wasTyped }
     }
 
     /**
@@ -969,16 +999,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }
                 ?.let { typed -> nlpManager.forgetUndoneCorrection(typed, picked) }
             val content = editorInstance.activeContent
-            val before = content.textBeforeSelection.removeSuffix(content.composingText).trimEnd()
-            val previous = before.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
-            if (previous.isNotEmpty()) {
-                nlpManager.learnWordPair(previous, picked)
-            }
-            // A picked word is a finished word, so the *next* one pairs with it. Without this the chain
-            // broke at every tap: `lastTypedWord` still held the word before the pick, the anchor guard
-            // in [offerFinishedWordForLearning] then failed against text that no longer ends in it, and
-            // the pair was silently dropped rather than recorded wrongly.
-            lastTypedWord = picked
+            val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+            val previous = textBefore.trimEnd().takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
+            // The pair is held until the next word ends with the picked one still standing, as a typed word's is
+            // (keyboards phase 8). A picked word is a finished word, so the *next* one pairs with it. Without this the
+            // chain broke at every tap: the last typed word was still the one before the pick, the anchor guard in
+            // [offerFinishedWordForLearning] then failed against text that no longer ends in it, and the pair was
+            // silently dropped rather than recorded wrongly. And it ends the word before it, whose taps and pair are
+            // learned if that one still stands as typed.
+            learning.picked(picked, wordStartOf(content), textBefore, previous, mayLearnHere())?.let(::learnKept)
         }
         // The composing word is being replaced wholesale, so its tap evidence no longer describes what is
         // in the editor (issue #242).
@@ -1398,7 +1427,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // What taking it back says about the word is counted only once the word has stood: the next key
         // decides ([PendingUndo], keyboards phase 4b).
         pendingUndo.hold(correction)?.let(::confirmUndo)
-        lastTypedWord = null
+        learning.chainBroken()
         return true
     }
 
@@ -1435,8 +1464,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingUndo.release()?.let(::confirmUndo)
         pendingAutoCorrection = null
         lastWordCorrection = null
-        // And of the words kept for a revision, the field's refusal of one included (keyboards phase 6).
+        // And of the words kept for a revision, the field's refusal of one included (keyboards phase 6), and of the
+        // taps waiting to be judged (keyboards phase 8).
         revisions.fieldChanged()
+        learning.letGo()
     }
 
     /** The keyboard starts on a field, a new one or the same one restarted. */
@@ -1451,6 +1482,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     fun onEditorInputFinished() {
         letGoOfCorrections()
         nlpManager.endFieldUndos()
+        // And what was learned there of where the taps land is written out (keyboards phase 8).
+        nlpManager.saveLearnedTaps()
     }
 
     /**
@@ -1530,7 +1563,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // the long-press on its suggestion and the Learned words screen, both of which are deliberate.
             // Deleting a word right after typing it is usually editing this text, not a statement about
             // your vocabulary — and promotion needs three sightings, so there is room to change your mind.
-            lastTypedWord = null
+            learning.chainBroken()
         }
         editorInstance.deleteBackwards(unit)
     }
@@ -1564,7 +1597,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // A pending snippet trigger is skipped for the same reason the space path skips it: there,
         // `expandSnippet` runs before `endOfWord` and the trigger never reaches the vocabulary (issue
         // #283). A shortcut somebody invented is not a word they typed.
-        if (pendingSnippetTrigger() == null) offerFinishedWordForLearning()
+        if (pendingSnippetTrigger() == null) {
+            // A word end for the taps and pairs too, of the word before and of this one (keyboards phase 8).
+            val content = editorInstance.activeContent
+            noteWordEndForLearning(content, wordStartOf(content), TouchTrace.wasFullyTyped(content.composingText), '\n')
+            offerFinishedWordForLearning()
+        }
         TouchTrace.reset() // word boundary (issue #242)
         // A hardware Enter does not pass through onInputKeyUp: an undo waiting for the next key has stood.
         pendingUndo.release()?.let(::confirmUndo)

@@ -32,25 +32,62 @@ object KeyProximityInfo {
     /**
      * Immutable view of one keyboard layout, in key-width units. Primitive arrays throughout: this is a
      * per-keystroke hot path and the decoder queries it thousands of times per word.
+     *
+     * A data class so that [aimedAt] is a [copy]: every field it does not change, whoever added it, comes along
+     * (keyboards project, phase 8). Its equality is the arrays' identity, and nothing compares layouts anyway.
      */
-    class Layout(
+    data class Layout(
         private val codes: IntArray,
         private val xs: FloatArray,
         private val ys: FloatArray,
+        /**
+         * Where taps on each key are expected to land, in the same units: its centre, unless this user's taps were
+         * learned to land elsewhere (keyboards project, phase 8, [TapOffsets.applyTo]). Only the distance from a tap
+         * to a key reads them; the distance between two keys stays the one between their centres.
+         */
+        private val aimXs: FloatArray = xs,
+        private val aimYs: FloatArray = ys,
+        /** The width of one unit in pixels, the key width everything is divided by, or 0 where it is not known. */
+        val unitPx: Float = 0f,
+        /** Whether the keyboard was laid out for a device held sideways (phase 8). */
+        val landscape: Boolean = false,
+        /**
+         * Whether taps on these keys may teach where this user's fingers land (phase 8): not on a floating keyboard,
+         * nor on one split in two halves.
+         */
+        val adaptable: Boolean = true,
     ) {
         val size: Int get() = codes.size
 
         fun codeAt(index: Int): Int = codes[index]
 
-        /** Squared distance from the normalized point ([x], [y]) to the key at [index], in key-width². */
+        /** The centre of the key at [index], in key-width units (phase 8). */
+        fun centreX(index: Int): Float = xs[index]
+
+        fun centreY(index: Int): Float = ys[index]
+
+        /**
+         * This layout with the taps on each key expected at [aimXs], [aimYs] rather than at its centre (phase 8), and
+         * every other field as it is.
+         */
+        fun aimedAt(aimXs: FloatArray, aimYs: FloatArray): Layout = copy(aimXs = aimXs, aimYs = aimYs)
+
+        /**
+         * Squared distance from the normalized point ([x], [y]) to the key at [index], in key-width²: to where taps on
+         * it are expected, its centre unless learned otherwise (phase 8).
+         */
         fun sqDistance(index: Int, x: Float, y: Float): Float {
-            val dx = xs[index] - x
-            val dy = ys[index] - y
+            val dx = aimXs[index] - x
+            val dy = aimYs[index] - y
             return dx * dx + dy * dy
         }
 
-        /** Squared distance between two keys of this layout, in key-width². */
-        fun sqDistanceBetween(a: Int, b: Int): Float = sqDistance(a, xs[b], ys[b])
+        /** Squared distance between the centres of two keys of this layout, in key-width². */
+        fun sqDistanceBetween(a: Int, b: Int): Float {
+            val dx = xs[a] - xs[b]
+            val dy = ys[a] - ys[b]
+            return dx * dx + dy * dy
+        }
 
         /** Squared distance to the closest key of all — the reference cost for a likelihood ratio. */
         fun nearestSqDistance(x: Float, y: Float): Float {
@@ -108,8 +145,12 @@ object KeyProximityInfo {
     @Volatile
     private var keyWidthPx: Float = 0f
 
-    /** Update from the currently rendered character keys. Cheap; called on each layout of the letters view. */
-    fun update(keys: List<TextKey>) {
+    /**
+     * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [landscape]
+     * and [adaptable] say how the keyboard is shown, for the learned tap offsets (keyboards project, phase 8): which
+     * way the device is held, and whether taps on these keys may teach them.
+     */
+    fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true) {
         if (keys.isEmpty()) return
         var width = 0f
         for (k in keys) {
@@ -135,7 +176,10 @@ object KeyProximityInfo {
         }
         if (codes.isEmpty()) return
         keyWidthPx = width
-        layout = Layout(codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray())
+        layout = Layout(
+            codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray(),
+            unitPx = width, landscape = landscape, adaptable = adaptable,
+        )
     }
 
     /**

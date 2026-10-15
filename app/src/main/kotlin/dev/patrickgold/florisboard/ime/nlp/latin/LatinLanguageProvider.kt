@@ -26,7 +26,10 @@ import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
+import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
+import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
 import dev.patrickgold.florisboard.ime.nlp.LearnOutcome
 import dev.patrickgold.florisboard.ime.nlp.LearningProvider
@@ -37,6 +40,7 @@ import dev.patrickgold.florisboard.ime.nlp.SuggestionProvider
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.florisboard.lib.devtools.flogDebug
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,10 +73,10 @@ class LatinLanguageProvider internal constructor(
         val prefs: FlorisPreferenceModel
 
         /**
-         * The application itself, for what the suggestion path never reads: dictionary downloads and the
-         * learned-word store's writes. Two reads still go through it, both off the default path: the subtype
-         * list behind multilingual typing, which is off by default ([acceptedDictLangs]), and the learned word
-         * pairs behind next-word prediction, which runs only between words ([nextWordPredictions]).
+         * The application itself, for what the suggestion path never reads: dictionary downloads. One read still
+         * goes through it, off the default path: the subtype list behind multilingual typing, which is off by
+         * default ([acceptedDictLangs]). What is learned from the user's typing, words, pairs and taps alike, is
+         * read and written through the methods below (keyboards project, phase 8), so that a replay can learn too.
          *
          * Anything new the suggestion path reads — a bundled table, say — belongs in this interface instead,
          * [assetText] for an asset. Read through here inside a `runCatching`, it fails on the JVM as empty data
@@ -99,10 +103,62 @@ class LatinLanguageProvider internal constructor(
         fun tableText(lang: String, kind: String): String?
 
         /** The user's dictionaries, or null when there are none to ask. */
-        fun userDictionary(): DictionaryManager?
+        fun userDictionary(): UserWords?
 
         /** What the keyboard has learned for [lang] (issue #318). */
         suspend fun learnedSnapshot(lang: String): LearnedSnapshot
+
+        /** The word pairs learned for [lang], `"previous word"` → sightings, the previous word folded (issue #318). */
+        suspend fun learnedPairs(lang: String): Map<String, Int>
+
+        /** The words learned after [previous], folded, in [lang], as typed → sightings (issue #318; phase 8). */
+        suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int>
+
+        /** Records one sighting of [word], [key] folded, and returns its row as it now stands (issue #318). */
+        suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry?
+
+        /** Records that [word] followed [prev], folded (issue #318). */
+        suspend fun noteLearnedPair(prev: String, word: String, lang: String)
+
+        /** Forgets the learned [word] and returns the row that was there, or null (issue #318). */
+        suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry?
+
+        /** Drops what is no longer worth keeping of [lang]'s learned words (issue #318). */
+        suspend fun pruneLearned(lang: String)
+
+        /** Where this user's taps land on the keys, as far as learned (keyboards project, phase 8), or null. */
+        fun tapOffsets(): TapOffsets?
+
+        /** Learns where the taps of [word], a word the user kept, landed on [layout]'s keys (phase 8). */
+        suspend fun noteTaps(
+            word: String,
+            points: FloatArray,
+            layout: KeyProximityInfo.Layout,
+            tuning: CorrectionReaders.Tuning,
+        )
+    }
+
+    /**
+     * The user's dictionaries as the provider reads them ([Host.userDictionary]): the app's [DictionaryManager], or a
+     * replay's own words, which learned words are promoted into as on the device (keyboards project, phase 8).
+     */
+    internal interface UserWords {
+        /** Opens the dictionaries if that has not been done ([DictionaryManager.loadUserDictionariesIfNecessary]). */
+        fun load()
+
+        /** Changes whenever the words may have changed ([DictionaryManager.userVocabularyVersion]). */
+        val version: Int
+
+        /** Every word that applies while typing in [locale] ([DictionaryManager.queryAllUserWords]). */
+        fun allFor(locale: FlorisLocale): List<UserDictionaryEntry>
+    }
+
+    private class DictionaryUserWords(private val dm: DictionaryManager) : UserWords {
+        override fun load() = dm.loadUserDictionariesIfNecessary()
+
+        override val version: Int get() = dm.userVocabularyVersion
+
+        override fun allFor(locale: FlorisLocale): List<UserDictionaryEntry> = dm.queryAllUserWords(locale)
     }
 
     private class AppHost(context: Context) : Host {
@@ -140,9 +196,34 @@ class LatinLanguageProvider internal constructor(
             }.getOrNull()
         }
 
-        override fun userDictionary(): DictionaryManager = DictionaryManager.default()
+        override fun userDictionary(): UserWords = DictionaryUserWords(DictionaryManager.default())
 
         override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = LearnedWordsStore.snapshot(appContext, lang)
+
+        override suspend fun learnedPairs(lang: String): Map<String, Int> = LearnedWordsStore.bigrams(appContext, lang)
+
+        override suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int> =
+            LearnedWordsStore.bigramsAfter(appContext, previous, lang)
+
+        override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry? =
+            LearnedWordsStore.note(appContext, word, key, lang, weight)
+
+        override suspend fun noteLearnedPair(prev: String, word: String, lang: String) =
+            LearnedWordsStore.noteBigram(appContext, prev, word, lang)
+
+        override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+            LearnedWordsStore.forgetWord(appContext, word, lang)
+
+        override suspend fun pruneLearned(lang: String) = LearnedWordsStore.prune(appContext, lang)
+
+        override fun tapOffsets(): TapOffsets = TapOffsetsStore.offsets(appContext)
+
+        override suspend fun noteTaps(
+            word: String,
+            points: FloatArray,
+            layout: KeyProximityInfo.Layout,
+            tuning: CorrectionReaders.Tuning,
+        ) = TapOffsetsStore.note(appContext, word, points, layout, tuning)
     }
 
     companion object {
@@ -643,6 +724,27 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
+        /**
+         * What the word pairs this user wrote add to [contextScore] for the English corrector (keyboards project,
+         * phase 8): [after] holds the words, folded, that they followed the word before with, and how often. A reading
+         * they followed it with [CorrectionReaders.Tuning.learnedPairMinCount] times or more gets
+         * [CorrectionReaders.Tuning.learnedPairWeight] · ln(1 + sightings) nats, at most
+         * [CorrectionReaders.Tuning.learnedPairCap]; any other nothing.
+         *
+         * Read from the pairs the keyboard learns for next-word prediction (issue #318), the one store: a store of the
+         * user's own word triples, as issue #432 proposes, would answer here too, ahead of the pair as the corpus
+         * triple is. It only weighs readings the taps and the typed letters already put forward, and never creates one.
+         */
+        internal fun learnedPairScore(after: Map<String, Int>, tuning: CorrectionReaders.Tuning): (String) -> Double =
+            { cand ->
+                val sightings = after[cand] ?: 0
+                if (sightings < tuning.learnedPairMinCount) {
+                    0.0
+                } else {
+                    minOf(tuning.learnedPairCap, tuning.learnedPairWeight * ln(1.0 + sightings))
+                }
+            }
+
         // Legacy ISO-639 codes that java.util.Locale still reports; map them to the modern code the
         // dictionary files use.
         private val LANG_ALIASES = mapOf("iw" to "he", "in" to "id", "ji" to "yi")
@@ -968,6 +1070,55 @@ class LatinLanguageProvider internal constructor(
             val trigrams = if (context.size >= 2) trigramsFor(subtype) else NgramIndex.EMPTY
             contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
         }
+
+    /**
+     * v3 (phase 8): what the word pairs this user wrote ([learnedPairScore]) after the word before, the last of
+     * [context], add to the English corrector's context score, beside the corpus tables; null where none do. Only
+     * while word learning is on, as for the learned words, and never for a word the user typed and kept before
+     * ([typedLearnedScore] above 0): that one is not replaced because of a learned pair. Phase 6's real-word readings
+     * and revisions, the apostrophe restoration and the spell checker keep the corpus alone, and so does a completion
+     * Space would take ([CorrectionReaders.decide]).
+     */
+    private suspend fun learnedPairsFor(
+        index: LowerIndex,
+        context: List<String>,
+        typedLearnedScore: Double,
+    ): ((String) -> Double)? {
+        val previous = context.lastOrNull() ?: return null
+        if (!tuning.learnedPairsInCorrection || !prefs.wordLearningIsOn || typedLearnedScore > 0.0) return null
+        val after = learnedPairsAfter(previous, index)
+        if (after.isEmpty()) return null
+        return learnedPairScore(after, tuning)
+    }
+
+    /**
+     * The words this user followed [previous] with, folded as the corrector's readings are, and how often (phase 8):
+     * the few pairs [previous] begins ([Host.learnedPairsAfter]), not the whole store, since this is read on a key
+     * press.
+     */
+    private suspend fun learnedPairsAfter(previous: String, index: LowerIndex): Map<String, Int> {
+        val pairs = runCatching { host.learnedPairsAfter(previous, index.lang) }.getOrNull().orEmpty()
+        if (pairs.isEmpty()) return pairs
+        val after = HashMap<String, Int>()
+        for ((word, count) in pairs) {
+            val folded = index.fold(word)
+            if (folded.isNotEmpty()) after[folded] = (after[folded] ?: 0) + count
+        }
+        return after
+    }
+
+    /**
+     * v3 (phase 8): the keys the decoder measures taps against, laid out as on screen ([KeyProximityInfo.snapshot]),
+     * each aimed where this user's taps on its group land once enough have been learned ([TapOffsets.applyTo]). In
+     * English only, as everything this project measured, and while word learning is on, as for the learned words;
+     * elsewhere, and on a floating or split keyboard, the key centres as before.
+     */
+    private fun tapLayout(lang: String): KeyProximityInfo.Layout? {
+        val layout = KeyProximityInfo.snapshot() ?: return null
+        if (lang != "en" || !tuning.tapOffsetsApplied || !layout.adaptable || !prefs.wordLearningIsOn) return layout
+        val offsets = runCatching { host.tapOffsets() }.getOrNull() ?: return layout
+        return offsets.applyTo(layout, tuning)
+    }
 
     /**
      * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
@@ -1399,14 +1550,16 @@ class LatinLanguageProvider internal constructor(
         // word learning people recognise as the keyboard knowing them: a learned single word only helps
         // while that word is being typed, but a learned *pair* answers before they have typed anything.
         //
-        // Deliberately only here, and not in `contextScore`, which feeds the *corrector*. Context
-        // that re-ranks a silent replacement was measured to mangle 2.4–9.2 % of correctly typed words
-        // even with the large corpus tables; a handful of personal pairs is far thinner evidence and the
-        // failure would be a word the user never typed appearing in place of one they did. Offering a
-        // prediction risks nothing — it sits in the strip until it is chosen.
+        // For a long time only here, and not in the corrector's context: context that re-ranks a silent
+        // replacement was measured to mangle 2.4–9.2 % of correctly typed words even with the large corpus
+        // tables, and a handful of personal pairs is far thinner evidence. The English corrector weighs them
+        // since keyboards phase 8, under limits of its own ([learnedPairsFor]): only pairs seen as often as a
+        // prediction needs, only beside readings the typed letters already put forward and never for a completion
+        // Space would take, capped, and never against a word the user typed and kept before. Offering a prediction
+        // still risks nothing — it sits in the strip until it is chosen.
         val learnedPairs = if (prefs.wordLearningIsOn) {
             dictLangFor(subtype)
-                ?.let { lang -> runCatching { LearnedWordsStore.bigrams(appContext, lang) }.getOrNull() }
+                ?.let { lang -> runCatching { host.learnedPairs(lang) }.getOrNull() }
                 .orEmpty()
                 .asSequence()
                 .filter { it.key.startsWith(prefix) && it.value >= WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS }
@@ -1467,9 +1620,9 @@ class LatinLanguageProvider internal constructor(
     // --- Touch-decoded corrections (issue #242) -----------------------------------------------------
 
     /**
-     * Corrections decoded from where the user's fingers actually landed (see [CorrectionReaders.byTouch]), as
-     * folded keys, or null when that is not possible — no tap evidence for this exact word, no captured key
-     * geometry, or the beam found nothing.
+     * Corrections decoded from where the user's fingers actually landed (see [CorrectionReaders.byTouch]) on the keys
+     * of [layout] ([tapLayout]), as folded keys, or null when that is not possible — no tap evidence for this exact
+     * word, no captured key geometry, or the beam found nothing.
      */
     private suspend fun touchCorrectionsFor(
         word: String,
@@ -1477,9 +1630,10 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         maxCount: Int,
         contextScore: (cand: String) -> Double,
+        layout: KeyProximityInfo.Layout?,
     ): CorrectionReaders.TouchReading? {
         val points = TouchTrace.pointsFor(word) ?: return null
-        val layout = KeyProximityInfo.snapshot() ?: return null
+        if (layout == null) return null
         val prefixIndex = prefixIndexFor(subtype) ?: return null
         val reading = CorrectionReaders.byTouch(
             points = points,
@@ -1496,8 +1650,8 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Longer words a half-typed word with a slip in it probably belongs to (issue #381): from the taps where
-     * there are any, and from the typed string always — see [CorrectionReaders.completions].
+     * Longer words a half-typed word with a slip in it probably belongs to (issue #381): from the taps on the keys of
+     * [layout] where there are any, and from the typed string always — see [CorrectionReaders.completions].
      */
     private suspend fun completionsFor(
         word: String,
@@ -1505,11 +1659,11 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         maxCount: Int,
         contextScore: (cand: String) -> Double,
+        layout: KeyProximityInfo.Layout?,
     ): List<String> {
         val prefixIndex = prefixIndexFor(subtype) ?: return emptyList()
         val folded = index.fold(word)
         val points = TouchTrace.pointsFor(word)
-        val layout = KeyProximityInfo.snapshot()
         val byTouch = if (points != null && layout != null) {
             CorrectionReaders.completionsByTouch(points, word, folded, prefixIndex, layout, maxCount, contextScore)
         } else {
@@ -1621,14 +1775,14 @@ class LatinLanguageProvider internal constructor(
     private suspend fun userVocabularyFor(subtype: Subtype): UserVocabulary? {
         val lang = dictLangFor(subtype) ?: return null
         val dm = runCatching { host.userDictionary() }.getOrNull() ?: return null
-        runCatching { dm.loadUserDictionariesIfNecessary() }
+        runCatching { dm.load() }
         // Read before the query, so a write that lands while the copy is being built makes the next
         // keystroke build it again rather than keep a copy that already missed it.
-        val version = dm.userVocabularyVersion
+        val version = dm.version
         val key = "$lang|${subtype.primaryLocale.localeTag()}"
         return userVocabularyByLocale.withLock { cache ->
             cache[key]?.takeIf { it.version == version } ?: run {
-                val entries = runCatching { dm.queryAllUserWords(subtype.primaryLocale) }.getOrDefault(emptyList())
+                val entries = runCatching { dm.allFor(subtype.primaryLocale) }.getOrDefault(emptyList())
                 val byFold = HashMap<String, String>()
                 val words = ArrayList<Pair<String, String>>(entries.size)
                 val lowercase = HashSet<String>()
@@ -1738,11 +1892,13 @@ class LatinLanguageProvider internal constructor(
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
         }
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
-        // language change that is already off the typing path and already expected to touch storage.
+        // language change that is already off the typing path and already expected to touch storage. So does
+        // reading where the user's taps land (keyboards phase 8), which the first key press would read otherwise.
         if (prefs.wordLearningIsOn) {
             dictLangFor(subtype)?.let { lang ->
-                runCatching { LearnedWordsStore.prune(appContext, lang) }
+                runCatching { host.pruneLearned(lang) }
             }
+            runCatching { host.tapOffsets() }
         }
         Unit
     }
@@ -2447,16 +2603,28 @@ class LatinLanguageProvider internal constructor(
             // measured: the raw pair count, and v2's clear spelling fix.
             val phase3 = index.lang == "en"
             val context = if (phase3) previousWordsOf(content, index, 2, stopAtLineBreak = true) else emptyList()
-            val ctx = if (phase3) {
-                contextScoreFor(subtype, context)
+            val corpusCtx = if (phase3) contextScoreFor(subtype, context) else null
+            // v3 (phase 8): and the word pairs this user wrote, beside the corpus tables.
+            val pairCtx = if (phase3) {
+                learnedPairsFor(index, context, learnedSnapshot?.scoreOfKey(index.fold(word)) ?: 0.0)
             } else {
-                val prevWord = previousWordOf(content, index)
-                bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+                null
             }
+            val ctx: (String) -> Double = when {
+                corpusCtx == null -> {
+                    val prevWord = previousWordOf(content, index)
+                    bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+                }
+                pairCtx == null -> corpusCtx
+                else -> { cand -> corpusCtx(cand) + pairCtx(cand) }
+            }
+            // v3 (phase 8): the keys as this key press reads them, aimed where this user's taps land, once, so that the
+            // touch reading, the completions and the decision all measure against the same aims.
+            val tapKeys = tapLayout(index.lang)
             // Preferred: decode from the actual tap positions (issue #242). Null whenever no usable tap
             // evidence exists — hardware keyboard, glide, pasted or dictated text, or a cursor jump that
             // desynced the trace.
-            val touchCorrections = touchCorrectionsFor(word, subtype, index, CORRECTION_MAX, ctx)
+            val touchCorrections = touchCorrectionsFor(word, subtype, index, CORRECTION_MAX, ctx, tapKeys)
             // And the reading of the string, always (issue #381). It used to run only when the beam found
             // nothing, so a beam that found *anything* hid it: every tap of `helwo` sits on a neighbour of
             // `growl`, and `hello` — one letter away — never reached the strip. It gets one slot of its own
@@ -2532,12 +2700,15 @@ class LatinLanguageProvider internal constructor(
                         mayUseSpelling = mayLeadWithSpelling(word, content),
                         mayComplete = mayLeadWithSpelling(word, content, minLength = 3),
                         sqDistance = KeyProximityInfo::normSqDistance,
-                        contextScore = ctx,
+                        contextScore = corpusCtx ?: ctx,
                         hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                         tuning = tuning,
+                        // v3 (phase 8): the user's pairs apart, which weigh the readings but not a completion Space
+                        // would take; the strip's completions below may weigh them.
+                        pairScore = pairCtx,
                         // v3 (phase 5): where the taps landed, for the words two edits away.
                         points = TouchTrace.pointsFor(word),
-                        layout = KeyProximityInfo.snapshot(),
+                        layout = tapKeys,
                         twoEditWords = twoEditWords,
                         checkCancelled = { stillWanted.ensureActive() },
                     )
@@ -2583,7 +2754,7 @@ class LatinLanguageProvider internal constructor(
             currentCoroutineContext().ensureActive()
             val offers = CorrectionReaders.withCompletions(
                 fixes = corrections,
-                completions = completionsFor(word, subtype, index, maxCandidateCount, ctx),
+                completions = completionsFor(word, subtype, index, maxCandidateCount, ctx, tapKeys),
                 freqOf = { index.freq[index.fold(it)] ?: 0 },
             )
             // Keep the exact typed word tappable, left-most, to bypass the auto-correction (issue #150) —
@@ -2747,7 +2918,7 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         points: FloatArray,
     ): Pair<String, Float>? {
-        val layout = KeyProximityInfo.snapshot() ?: return null
+        val layout = tapLayout(index.lang) ?: return null
         val prefixIndex = prefixIndexFor(subtype) ?: return null
         val beam = TouchBeamDecoder.decode(points, word, prefixIndex, layout, CorrectionReaders.BEAM_CANDIDATES)
         var best: TouchBeamDecoder.Candidate? = null
@@ -2830,7 +3001,7 @@ class LatinLanguageProvider internal constructor(
         )
         if (!mayLearn) return LearnOutcome.NOTHING
 
-        val entry = LearnedWordsStore.note(appContext, trimmed, folded, lang, weight)
+        val entry = host.noteLearnedWord(trimmed, folded, lang, weight)
             ?: return LearnOutcome.NOTHING
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
@@ -2853,7 +3024,7 @@ class LatinLanguageProvider internal constructor(
         // nothing to judge — letting one in here would be a door around the gate rather than a sighting
         // of something already through it.
         if ((learnedSnapshotFor(subtype)?.scoreOfKey(folded) ?: 0.0) <= 0.0) return LearnOutcome.NOTHING
-        val entry = LearnedWordsStore.note(appContext, trimmed, folded, lang) ?: return LearnOutcome.NOTHING
+        val entry = host.noteLearnedWord(trimmed, folded, lang, weight = 1) ?: return LearnOutcome.NOTHING
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
             learned = true,
@@ -2867,7 +3038,7 @@ class LatinLanguageProvider internal constructor(
 
     override suspend fun forgetLearnedWord(subtype: Subtype, word: String): Boolean {
         val lang = dictLangFor(subtype) ?: return false
-        return LearnedWordsStore.forgetWord(appContext, word.trim(), lang)?.promoted == true
+        return host.forgetLearnedWord(word.trim(), lang)?.promoted == true
     }
 
     override suspend fun learnWordPair(subtype: Subtype, previousWord: String, word: String) {
@@ -2877,7 +3048,22 @@ class LatinLanguageProvider internal constructor(
         val prev = index.fold(previousWord.trim())
         val next = word.trim()
         if (prev.isEmpty() || next.isEmpty()) return
-        LearnedWordsStore.noteBigram(appContext, prev, next, lang)
+        host.noteLearnedPair(prev, next, lang)
+    }
+
+    /**
+     * v3 (phase 8): where the taps of [word], a word the user typed and kept, landed on [layout]'s keys ([TapOffsets]).
+     * Learned while word learning is on, in any language, since the fingers are the same; the caller has already left
+     * out incognito fields and those that ask for no learning. Used in English only ([tapLayout]).
+     */
+    override suspend fun learnTaps(
+        subtype: Subtype,
+        word: String,
+        tapPoints: FloatArray,
+        layout: KeyProximityInfo.Layout,
+    ) {
+        if (!prefs.wordLearningIsOn || !layout.adaptable) return
+        host.noteTaps(word, tapPoints, layout, tuning)
     }
 
     override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {
@@ -2932,9 +3118,9 @@ class LatinLanguageProvider internal constructor(
      */
     private fun userGlideWords(subtype: Subtype): Map<String, Int> = runCatching {
         val dm = host.userDictionary() ?: return@runCatching emptyMap()
-        dm.loadUserDictionariesIfNecessary()
+        dm.load()
         buildMap {
-            for (entry in dm.queryAllUserWords(subtype.primaryLocale)) {
+            for (entry in dm.allFor(subtype.primaryLocale)) {
                 val word = entry.word.trim()
                 if (word.isNotEmpty()) put(word, USER_DICTIONARY_RANK_FREQ)
             }

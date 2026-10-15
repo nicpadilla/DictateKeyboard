@@ -14,8 +14,10 @@ import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.DisplayLanguageNamesIn
 import dev.patrickgold.florisboard.ime.core.Subtype
-import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.LearnedBigramEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
+import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
+import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
@@ -25,6 +27,7 @@ import dev.patrickgold.florisboard.ime.keyboard.Keyboard
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardState
 import dev.patrickgold.florisboard.ime.keyboard.LayoutArrangement
+import dev.patrickgold.florisboard.ime.nlp.LearningTracker
 import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
@@ -35,6 +38,7 @@ import dev.patrickgold.florisboard.ime.text.keyboard.AutoTextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKeyData
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKeyboard
+import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.florisboard.lib.io.loadJsonAsset
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -184,6 +188,101 @@ internal class DevSetReplay(
      */
     val undone = UndoneCorrections()
 
+    /**
+     * Learning from what is typed, as the keyboard does in a field that allows it (keyboards project, phase 8), or
+     * null while it is paused — as in the no-learning field the runner types cases into, and in every replay but the
+     * learning one.
+     */
+    var learning: Learning? = null
+
+    /**
+     * What the keyboard learns when a word ends: `KeyboardManager.endOfWord` and `offerFinishedWordForLearning` with
+     * the keyboard's own [LearningTracker], then `NlpManager`'s calls into the provider's own learning — in a field
+     * that allows learning, so none of the manager's refusals applies — and the promotion it carries out
+     * (`NlpManager.promoteLearnedWord`), into [host]'s personal words.
+     */
+    inner class Learning {
+        private val tracker = LearningTracker()
+
+        /** Words offered to the learner and learned, pairs learned, and words promoted into the personal words. */
+        var words = 0
+            private set
+        var pairs = 0
+            private set
+        var promoted = 0
+            private set
+
+        /** Words whose taps were handed to the learner, kept until the next word ended. */
+        var keptWords = 0
+            private set
+
+        /** How long the learning took at the word ends, in nanoseconds, and how many word ends there were. */
+        var nanos = 0L
+            private set
+        var wordEnds = 0
+            private set
+
+        /** [word] ended at [start] after [textBefore], at [endingChar], Space having taken [taken] or nothing. */
+        internal fun wordEnded(
+            word: String,
+            start: Int,
+            textBefore: String,
+            fullyTyped: Boolean,
+            taken: String?,
+            endingChar: Char?,
+            revisingBefore: Boolean,
+        ) {
+            val began = System.nanoTime()
+            try {
+                learnAt(word, start, textBefore, fullyTyped, taken, endingChar, revisingBefore)
+            } finally {
+                nanos += System.nanoTime() - began
+                wordEnds++
+            }
+        }
+
+        private fun learnAt(
+            word: String,
+            start: Int,
+            textBefore: String,
+            fullyTyped: Boolean,
+            taken: String?,
+            endingChar: Char?,
+            revisingBefore: Boolean,
+        ) {
+            val points = TouchTrace.pointsFor(word)
+            tracker.wordEnded(
+                word, start, textBefore, taken == null && fullyTyped, endingChar, points, KeyProximityInfo.snapshot(),
+                revisingBefore, mayLearn = true,
+            )?.let { kept ->
+                kept.taps?.let { taps ->
+                    runBlocking { provider.learnTaps(subtype, taps.word, taps.points, taps.layout) }
+                    keptWords++
+                }
+                kept.pairBefore?.let { previous ->
+                    runBlocking { provider.learnWordPair(subtype, previous, kept.word) }
+                    pairs++
+                }
+            }
+            if (taken != null) {
+                tracker.chainBroken()
+                return
+            }
+            val stood = tracker.stood(word, textBefore, fullyTyped, mayLearn = true) ?: return
+            val outcome = runBlocking {
+                provider.learnTypedWord(subtype, stood.word, stood.origin, points, isPrivateSession = false)
+            }
+            if (outcome.learned) {
+                words++
+                if (outcome.readyForPromotion) {
+                    host.learned.promote(outcome.word, outcome.entryId, subtype.primaryLocale.localeTag())
+                    runBlocking { provider.onPersonalVocabularyChanged() }
+                    promoted++
+                }
+            }
+        }
+    }
+
     private val lang = LatinLanguageProvider.normalizeLang(subtype.primaryLocale.language)
 
     /**
@@ -194,8 +293,11 @@ internal class DevSetReplay(
     val rowPitchPx: Float
     val worstMisfitPx: Float
 
+    /** The letters page as laid out, for [letterAt]. */
+    private val page: LettersPage
+
     init {
-        val page = deviceKeys()
+        page = deviceKeys()
         keyWidthPx = page.keyWidthPx
         rowPitchPx = page.rowPitchPx
         worstMisfitPx = page.worstMisfitPx
@@ -203,7 +305,23 @@ internal class DevSetReplay(
         TouchTrace.reset()
     }
 
-    private class LettersPage(val keys: List<TextKey>, val keyWidthPx: Float, val rowPitchPx: Float, val worstMisfitPx: Float)
+    private class LettersPage(
+        val keyboard: TextKeyboard,
+        val keys: List<TextKey>,
+        val keyWidthPx: Float,
+        val rowPitchPx: Float,
+        val worstMisfitPx: Float,
+    )
+
+    /**
+     * The letter a tap at screen point ([x], [y]) types, in lower case, or null when it lands on no letter key: the key
+     * whose touch area holds it, as `TextKeyboardLayout` finds the key under a finger (keyboards project, phase 8). The
+     * learning replay reads a tap plan's letters this way, where a device run would record what it typed.
+     */
+    fun letterAt(x: Float, y: Float): Char? {
+        val code = page.keyboard.getKeyForPos(x, y)?.computedData?.code ?: return null
+        return code.takeIf { Character.isLetter(it) && Character.isBmpCodePoint(it) }?.toChar()?.lowercaseChar()
+    }
 
     override fun close() {
         TouchTrace.reset()
@@ -254,7 +372,11 @@ internal class DevSetReplay(
         }
         keyboard.layout(width, keyboard.rowCount * pitch, desired, true, 0f)
         val keys = keyboard.keys().asSequence().toList()
-        for (key in keys) key.visibleBounds.translateBy(keyMap.imeLeft, firstRowY - pitch / 2)
+        for (key in keys) {
+            key.visibleBounds.translateBy(keyMap.imeLeft, firstRowY - pitch / 2)
+            // The touch areas too, for the letters a tap plan types ([letterAt], phase 8).
+            key.touchBounds.translateBy(keyMap.imeLeft, firstRowY - pitch / 2)
+        }
 
         var worstMisfit = 0f
         for (key in keys) {
@@ -277,7 +399,7 @@ internal class DevSetReplay(
             unit.visibleBounds.left = centre - scaled / 2
             unit.visibleBounds.right = centre + scaled / 2
         }
-        return LettersPage(keys, keyWidth, pitch, worstMisfit)
+        return LettersPage(keyboard, keys, keyWidth, pitch, worstMisfit)
     }
 
     /** The letters page's rows from the shipped layouts, merged as `LayoutManager.mergeLayouts` merges them. */
@@ -333,6 +455,30 @@ internal class DevSetReplay(
      */
     fun stretch(prefix: String): Stretch = Stretch(prefix)
 
+    /**
+     * How long each suggestion takes, in nanoseconds, that the keyboard asks for while [typed], letters only, is typed
+     * after [prefix]: one at every key press, the last one the answer Space takes (keyboards project, phase 8). Each
+     * letter is tapped at [letterTaps]' point for it, or at its key's point.
+     */
+    fun suggestionTimes(prefix: String, typed: String, letterTaps: List<Pair<Float, Float>>? = null): LongArray {
+        require(typed.all { it.isLetter() } && (letterTaps == null || letterTaps.size == typed.length))
+        TouchTrace.reset()
+        val times = LongArray(typed.length)
+        for ((i, ch) in typed.withIndex()) {
+            val (x, y) = letterTaps?.get(i) ?: keyMap.keyFor(ch)?.let { it.x to it.y } ?: (Float.NaN to Float.NaN)
+            TouchTrace.pendingTap(x, y)
+            TouchTrace.commit(ch.toString())
+            val text = prefix + typed.substring(0, i + 1)
+            val composing = EditorRange(prefix.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            val start = System.nanoTime()
+            runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, true) }
+            times[i] = System.nanoTime() - start
+        }
+        TouchTrace.reset()
+        return times
+    }
+
     inner class Stretch internal constructor(prefix: String) {
         /** The field: everything written so far. */
         var text: String = prefix
@@ -383,6 +529,7 @@ internal class DevSetReplay(
                             val fullyTyped = TouchTrace.wasFullyTyped(word)
                             val fix = autoCommitCandidate(text, word, endingChar = ch)
                             finished(word, fullyTyped, fix, endingChar = ch)
+                            learn(word, fullyTyped, fix, endingChar = ch)
                             fix?.let {
                                 earlier.add("$word→$it")
                                 text = text.dropLast(word.length) + it
@@ -413,6 +560,7 @@ internal class DevSetReplay(
             val decision = lastDecision
             val stripFirst = lastStripFirst
             finished(word, fullyTyped, taken, endingChar = null)
+            learn(word, fullyTyped, taken, endingChar = null)
             TouchTrace.reset()
             val written = taken ?: capital ?: word
             text = text.dropLast(word.length) + written + " "
@@ -445,6 +593,24 @@ internal class DevSetReplay(
                 endingChar = endingChar,
                 revision = revisionAnswer,
                 isUndone = { undone.contains(lang, it.typed, it.revised, withStored = learning) },
+            )
+        }
+
+        /**
+         * What `KeyboardManager.endOfWord` learns from [word] (phase 8), while [learning] is on: read, like the
+         * revision, before a correction is written over the word, and with the revision of the word before it known.
+         * Also for no word at all, a Space after a mark: the keyboard ends the pair there too.
+         */
+        private fun learn(word: String, fullyTyped: Boolean, taken: String?, endingChar: Char?) {
+            val learning = learning ?: return
+            learning.wordEnded(
+                word = word,
+                start = text.length - word.length,
+                textBefore = text.dropLast(word.length),
+                fullyTyped = fullyTyped,
+                taken = taken,
+                endingChar = endingChar,
+                revisingBefore = tracker.pending != null,
             )
         }
 
@@ -595,8 +761,9 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
      * How often anything asked for the app context. The provider reads it inside `runCatching` in several
      * places, so a read that went around this host would not fail the replay: it would come back empty, and
      * the replay would quietly measure a keyboard without that data. So the reads are counted, and the replay
-     * expects none. Two are known, both off its default path: the subtype list behind multilingual typing
-     * (`acceptedDictLangs`) and the learned word pairs behind next-word prediction (`nextWordPredictions`).
+     * expects none. One is known, off its default path: the subtype list behind multilingual typing
+     * (`acceptedDictLangs`). The learned word pairs behind next-word prediction come through [learnedPairs] since
+     * phase 8.
      */
     var contextReads = 0
         private set
@@ -622,10 +789,43 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
     override fun tableText(lang: String, kind: String): String? =
         runCatching { assetText("ime/dict/${lang}_$kind.txt") }.getOrNull()
 
-    override fun userDictionary(): DictionaryManager? = null
+    /**
+     * What the keyboard has learned, in memory (keyboards project, phase 8): nothing, unless the learning replay types
+     * a history ([DevSetReplay.learning]).
+     */
+    val learned = LearnedMemory()
 
-    override suspend fun learnedSnapshot(lang: String): LearnedSnapshot =
-        LearnedSnapshot(lang, emptyArray(), emptyArray(), DoubleArray(0))
+    /** No user dictionary, as on the benchmark's keyboard, until a learned word is promoted into it (phase 8). */
+    override fun userDictionary(): LatinLanguageProvider.UserWords? = learned.takeIf { it.hasPersonalWords }
+
+    override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = learned.snapshot(lang)
+
+    override suspend fun learnedPairs(lang: String): Map<String, Int> = learned.pairs(lang)
+
+    override suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int> =
+        learned.pairsAfter(previous, lang)
+
+    override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry =
+        learned.noteWord(word, key, lang, weight)
+
+    override suspend fun noteLearnedPair(prev: String, word: String, lang: String) = learned.notePair(prev, word, lang)
+
+    override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+        learned.forgetWord(word, lang)
+
+    /** `LearnedWordsStore.prune` drops only words months old and stores of ten thousand: none in a replay. */
+    override suspend fun pruneLearned(lang: String) = Unit
+
+    override fun tapOffsets(): TapOffsets = learned.taps
+
+    override suspend fun noteTaps(
+        word: String,
+        points: FloatArray,
+        layout: KeyProximityInfo.Layout,
+        tuning: CorrectionReaders.Tuning,
+    ) {
+        learned.tapsLearned += learned.taps.learn(word, points, layout, tuning)
+    }
 
     companion object {
         /**
@@ -643,5 +843,123 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
             }
             error("could not locate the asset $path — run from the repository or the app module")
         }
+    }
+}
+
+/**
+ * What the keyboard learns, kept in memory for the replay (keyboards project, phase 8): the learned words and pairs by
+ * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
+ * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
+ * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
+ * built again after each write, as the store's caches are: every write drops the words and the whole table of pairs,
+ * and a pair's drops what was read of the pairs its first word begins ([pairsAfter]).
+ */
+internal class LearnedMemory : LatinLanguageProvider.UserWords {
+    private val words = LinkedHashMap<String, LearnedWordEntry>()
+    private val wordPairs = LinkedHashMap<String, LearnedBigramEntry>()
+    private val personal = ArrayList<UserDictionaryEntry>()
+    private val snapshots = HashMap<String, LearnedSnapshot>()
+    private val pairMaps = HashMap<String, Map<String, Int>>()
+
+    /** The pairs each word begins, as the database's index on (lang, prev) finds them, and what was read by it. */
+    private val pairsByPrev = HashMap<String, MutableList<String>>()
+    private val pairsAfterMaps = HashMap<String, Map<String, Int>>()
+    private var nextId = 1L
+
+    /** Where the taps land, learned from the words kept, and how many taps it has learned. */
+    val taps = TapOffsets()
+    var tapsLearned = 0
+
+    val hasPersonalWords: Boolean get() = personal.isNotEmpty()
+
+    override var version = 0
+        private set
+
+    private fun now() = System.currentTimeMillis() / 1000L
+
+    fun noteWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry {
+        val id = "$lang\u0000$key"
+        val existing = words[id]
+        val entry = existing?.copy(word = word, count = existing.count + weight, lastUsed = now())
+            ?: LearnedWordEntry(id = nextId++, word = word, key = key, lang = lang, count = weight, lastUsed = now())
+        words[id] = entry
+        wordsWritten()
+        return entry
+    }
+
+    fun notePair(prev: String, word: String, lang: String) {
+        val id = "$lang\u0000$prev\u0000$word"
+        val existing = wordPairs[id]
+        if (existing == null) pairsByPrev.getOrPut("$lang\u0000$prev") { ArrayList() }.add(id)
+        wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = now())
+            ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = now())
+        wordsWritten()
+        pairsAfterMaps.remove("$lang\u0000$prev")
+    }
+
+    fun forgetWord(word: String, lang: String): LearnedWordEntry? {
+        val id = words.entries.firstOrNull { it.value.lang == lang && it.value.word == word }?.key ?: return null
+        wordsWritten()
+        return words.remove(id)
+    }
+
+    /** What every write drops (`LearnedWordsStore.invalidate`): the words, and the whole table of pairs. */
+    private fun wordsWritten() {
+        snapshots.clear()
+        pairMaps.clear()
+    }
+
+    fun snapshot(lang: String): LearnedSnapshot = snapshots.getOrPut(lang) {
+        LearnedSnapshot.of(lang, words.values.filter { it.lang == lang }, now())
+    }
+
+    fun pairs(lang: String): Map<String, Int> = pairMaps.getOrPut(lang) {
+        wordPairs.values.filter { it.lang == lang }.associate { "${it.prev} ${it.word}" to it.count }
+    }
+
+    /** `LearnedWordsStore.bigramsAfter`: the words that followed [prev], as typed → count. */
+    fun pairsAfter(prev: String, lang: String): Map<String, Int> = pairsAfterMaps.getOrPut("$lang\u0000$prev") {
+        pairsByPrev["$lang\u0000$prev"].orEmpty().map(wordPairs::getValue).associate { it.word to it.count }
+    }
+
+    /**
+     * Drops everything worked out from the store, and nothing else: what the next word finds after a word end's
+     * writes, for the timing — the learned words read again, and the pairs after the word before not yet read.
+     */
+    fun written() {
+        wordsWritten()
+        pairsAfterMaps.clear()
+    }
+
+    /** `NlpManager.promoteLearnedWord`: [word] into the personal words unless there already, and its row marked. */
+    fun promote(word: String, entryId: Long, locale: String) {
+        if (personal.none { it.word == word }) {
+            personal.add(UserDictionaryEntry(id = nextId++, word = word, freq = 255, locale = locale, shortcut = null))
+            version++
+        }
+        val id = words.entries.firstOrNull { it.value.id == entryId }?.key ?: return
+        words[id] = words.getValue(id).copy(promoted = true)
+        wordsWritten()
+    }
+
+    override fun load() = Unit
+
+    override fun allFor(locale: FlorisLocale): List<UserDictionaryEntry> = personal.toList()
+
+    /** Every learned word of [lang], and every learned pair, for reports. */
+    fun wordsOf(lang: String): List<LearnedWordEntry> = words.values.filter { it.lang == lang }
+
+    fun pairsOf(lang: String): List<LearnedBigramEntry> = wordPairs.values.filter { it.lang == lang }
+
+    /** Forgets everything, as a fresh install. */
+    fun clear() {
+        words.clear()
+        wordPairs.clear()
+        personal.clear()
+        pairsByPrev.clear()
+        written()
+        taps.clear()
+        tapsLearned = 0
+        version++
     }
 }

@@ -26,11 +26,17 @@ import org.florisboard.lib.kotlin.guardedByLock
  *
  * ### Caching
  *
- * Two caches, both keyed by language and both dropped on any write:
+ * Three caches, all keyed by language:
  *
  *  - [snapshot] — the words, sorted and decayed, for the suggestion strip.
  *  - [bigrams] — `"prev word" → count`, shaped exactly like the static bigram tables so next-word
  *    prediction can consult both without knowing they came from different places.
+ *  - [bigramsAfter] — the pairs one word begins, for the corrector (keyboards phase 8), which reads them
+ *    on a key press: a few rows by the index rather than the whole table after every write.
+ *
+ * The first two are dropped on any write. The third only changes with the pairs: a word's sighting
+ * leaves it, and a pair's drops only the word it begins, so the key presses after a word end do not
+ * wait on the database again for the pairs they already read.
  *
  * Dropping the whole cache on a write is deliberately blunt. Writes happen once per finished word;
  * rebuilding is a sorted copy of a few thousand strings, and the alternative — maintaining the sorted
@@ -50,6 +56,9 @@ object LearnedWordsStore {
 
     /** Pairs kept per language. Higher than the word cap because pairs are inherently sparser. */
     const val MAX_BIGRAMS_PER_LANG = 20_000
+
+    /** Words whose pairs [bigramsAfter] keeps between writes (keyboards phase 8). */
+    private const val MAX_CACHED_PAIRS_AFTER = 64
 
     /** Below this decayed score a word is only kept if it is recent; see [prune]. */
     private const val PRUNE_MIN_SCORE = 0.5
@@ -75,6 +84,7 @@ object LearnedWordsStore {
 
     private val snapshots = guardedByLock { mutableMapOf<String, LearnedSnapshot>() }
     private val bigramCache = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
+    private val bigramsAfterCache = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
 
     private fun db(context: Context): LearnedWordsDatabase =
         instance ?: synchronized(this) {
@@ -83,9 +93,21 @@ object LearnedWordsStore {
 
     private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
 
-    private suspend fun invalidate(lang: String? = null) {
+    /**
+     * Drops what was worked out from [lang]'s rows, or every language's. [pairsAfter] says how much of [bigramsAfter]
+     * goes with it: all of the language's (null), what one word begins (a word), or nothing ("", a write of words
+     * alone).
+     */
+    private suspend fun invalidate(lang: String? = null, pairsAfter: String? = null) {
         snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramCache.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
+        bigramsAfterCache.withLock { cache ->
+            when {
+                lang == null -> cache.clear()
+                pairsAfter == null -> cache.keys.removeAll { it.startsWith("$lang ") }
+                pairsAfter.isNotEmpty() -> cache.remove("$lang $pairsAfter")
+            }
+        }
     }
 
     // ── Reading (the typing path) ────────────────────────────────────────────────────────────────
@@ -109,6 +131,22 @@ object LearnedWordsStore {
             }
         }
 
+    /**
+     * The words that followed [prev], folded, in [lang], as typed → count: the pairs it begins, for the English
+     * corrector (keyboards phase 8). Read by the index on (lang, prev), since the corrector asks on a key press;
+     * cached until a pair [prev] begins is written.
+     */
+    suspend fun bigramsAfter(context: Context, prev: String, lang: String): Map<String, Int> =
+        bigramsAfterCache.withLock { cache ->
+            val key = "$lang $prev"
+            cache[key] ?: db(context).dao().bigramsAfter(lang, prev).associate { it.word to it.count }.also {
+                // The writes at almost every word end keep this to a word or two; the cap is for a field that learns
+                // nothing, such as an incognito one, where what was learned is still read.
+                if (cache.size >= MAX_CACHED_PAIRS_AFTER) cache.clear()
+                cache[key] = it
+            }
+        }
+
     // ── Writing ──────────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -124,20 +162,20 @@ object LearnedWordsStore {
         weight: Int = 1,
     ): LearnedWordEntry? {
         val entry = db(context).dao().noteWord(word, key, lang, weight, nowSeconds())
-        invalidate(lang)
+        invalidate(lang, pairsAfter = "")
         return entry
     }
 
     /** Records that [word] followed [prev] (both folded by the caller for [prev]). */
     suspend fun noteBigram(context: Context, prev: String, word: String, lang: String) {
         db(context).dao().noteBigram(prev, word, lang, nowSeconds())
-        invalidate(lang)
+        invalidate(lang, pairsAfter = prev)
     }
 
     /** Marks [id] as living in the personal dictionary from now on (or no longer). */
     suspend fun setPromoted(context: Context, id: Long, promoted: Boolean, lang: String) {
         db(context).dao().setPromoted(id, promoted)
-        invalidate(lang)
+        invalidate(lang, pairsAfter = "")
     }
 
     // ── The settings screen ──────────────────────────────────────────────────────────────────────
@@ -147,7 +185,7 @@ object LearnedWordsStore {
 
     suspend fun forget(context: Context, entry: LearnedWordEntry) {
         db(context).dao().deleteWord(entry.id)
-        invalidate(entry.lang)
+        invalidate(entry.lang, pairsAfter = "")
     }
 
     /**
@@ -159,7 +197,7 @@ object LearnedWordsStore {
      */
     suspend fun forgetWord(context: Context, word: String, lang: String): LearnedWordEntry? {
         val removed = db(context).dao().deleteWordByName(lang, word)
-        if (removed != null) invalidate(lang)
+        if (removed != null) invalidate(lang, pairsAfter = "")
         return removed
     }
 
@@ -179,15 +217,17 @@ object LearnedWordsStore {
         db(context).dao().deleteUnpromotedWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
-        // The corrections the user took back are observations too, kept beside these (keyboards phase 4b).
+        // The corrections the user took back are observations too, kept beside these (keyboards phase 4b), and so is
+        // where their taps land (keyboards phase 8).
         UndoneCorrectionsStore.forgetAll(context)
+        TapOffsetsStore.forgetAll(context)
     }
 
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
     suspend fun forgetAll(context: Context, lang: String, entries: List<LearnedWordEntry>) {
         if (entries.isEmpty()) return
         db(context).dao().deleteWords(lang, entries.map { it.id })
-        invalidate(lang)
+        invalidate(lang, pairsAfter = "")
     }
 
     /**
@@ -203,7 +243,8 @@ object LearnedWordsStore {
         db(context).dao().deleteAllWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
-        // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b).
+        // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b). Where this user's
+        // taps land stays (phase 8): it is about this device and their fingers, not the words a backup brings.
         UndoneCorrectionsStore.forgetAll(context)
     }
 

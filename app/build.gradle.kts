@@ -224,17 +224,22 @@ tasks.withType<Test> {
 // cache: the replay writes its report outside the task's outputs, so a run skipped as up to date would leave
 // the last report standing as if it were new.
 // Phase 6 adds the continuations (replay.next), the sentence-by-sentence mode (replay.sentences) and its noisy taps
-// (replay.taps).
+// (replay.taps). Phase 8 adds the learning replay: its tap plans (replay.learning, a folder too large to fingerprint
+// on every run, so not an input: the task reruns whenever replay.cases is given anyway), the history, the people,
+// states and conditions, the numbers moved, and the history's pairs (replay.pairs).
 tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
     val replay = listOf(
         "replay.cases", "replay.keymap", "replay.compare", "replay.out", "replay.next", "replay.sentences",
-        "replay.taps",
+        "replay.taps", "replay.learning", "replay.history", "replay.users", "replay.states", "replay.conditions",
+        "replay.tuning", "replay.pairs",
     )
         .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }
         .toMap()
     replay.forEach { (key, value) -> systemProperty(key, value) }
     if ("replay.cases" in replay) {
-        val files = listOf("replay.cases", "replay.keymap", "replay.compare", "replay.next", "replay.taps")
+        val files = listOf(
+            "replay.cases", "replay.keymap", "replay.compare", "replay.next", "replay.taps", "replay.pairs",
+        )
         inputs.files(files.mapNotNull { replay[it] })
             .withPropertyName("replayInputs")
         outputs.upToDateWhen { false }

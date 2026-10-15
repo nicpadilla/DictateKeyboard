@@ -632,6 +632,30 @@ internal object CorrectionReaders {
         val realWordBefore: Double = 3.0,
         val realWordAfter: Double = 1.0,
         val realWordTotal: Double = 0.0,
+        /**
+         * Where this user's taps land ([TapOffsets], keyboards project, phase 8): used at all ([tapOffsetsApplied]);
+         * a tap [tapOffsetMemory] taps back keeps 1/e of its weight; a group of keys moves its keys once
+         * [tapOffsetMinTaps] taps' worth of weight stands behind it, by its mean offset times [tapOffsetScale], at
+         * most [tapOffsetCap] key pitches across and down; a key's own taps count against [tapOffsetKeyPrior] taps of
+         * its group's mean (infinite: the group's mean alone). Chosen on the learning replay (16 TSI people): a cap of
+         * 0.3 fixed as much with noisy taps, but six times turned a word typed at the key centres into another word.
+         */
+        val tapOffsetsApplied: Boolean = true,
+        val tapOffsetMemory: Int = 2000,
+        val tapOffsetMinTaps: Int = 100,
+        val tapOffsetCap: Double = 0.2,
+        val tapOffsetScale: Double = 1.0,
+        val tapOffsetKeyPrior: Double = Double.POSITIVE_INFINITY,
+        /**
+         * The word pairs this user wrote, in the English corrector's context score (phase 8,
+         * [LatinLanguageProvider.learnedPairScore]): used at all ([learnedPairsInCorrection]); a pair seen
+         * [learnedPairMinCount] times or more adds [learnedPairWeight] · ln(1 + sightings) nats to the reading it names
+         * after the word before, at most [learnedPairCap].
+         */
+        val learnedPairsInCorrection: Boolean = true,
+        val learnedPairMinCount: Int = WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS,
+        val learnedPairWeight: Double = 1.5,
+        val learnedPairCap: Double = 3.0,
     ) {
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
@@ -690,6 +714,11 @@ internal object CorrectionReaders {
      * [twoEditWords] is that search for this word when the caller shares it with the strip's reading ([byString]);
      * [checkCancelled] is called every few hundred candidates, so a key press the next one has made stale stops.
      *
+     * [pairScore] is what the word pairs the user wrote add to the corpus's [contextScore], or null where they add
+     * nothing (keyboards project, phase 8). They weigh every reading of the typed letters and the typed word's own
+     * keep ([touch] has weighed them already), but no word the letters only begin: a completion Space would take is
+     * the one the scores without them make, so the user's pairs neither lift nor hide one.
+     *
      * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
      */
     fun decide(
@@ -708,6 +737,7 @@ internal object CorrectionReaders {
         contextScore: (cand: String) -> Double,
         hasContext: Boolean,
         tuning: Tuning = Tuning(),
+        pairScore: ((cand: String) -> Double)? = null,
         points: FloatArray? = null,
         layout: KeyProximityInfo.Layout? = null,
         twoEditWords: TwoEditWords? = null,
@@ -715,10 +745,14 @@ internal object CorrectionReaders {
     ): AutoCommitGate.Decision? {
         if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
-        fun offer(cand: String, score: Double) {
+        // v3 (phase 8): the same scores without the user's pairs, for a completion Space would take.
+        val plain = if (pairScore != null) HashMap<String, Double>() else scores
+        fun pairOf(cand: String): Double = pairScore?.invoke(cand) ?: 0.0
+        fun offer(cand: String, score: Double, pair: Double) {
             if (score > (scores[cand] ?: Double.NEGATIVE_INFINITY)) scores[cand] = score
+            if (plain !== scores && score - pair > (plain[cand] ?: Double.NEGATIVE_INFINITY)) plain[cand] = score - pair
         }
-        touch?.scores?.forEach { (cand, score) -> offer(cand, score) }
+        touch?.scores?.forEach { (cand, score) -> offer(cand, score, pairOf(cand)) }
         val slips = HashSet<String>()
         for (edit in EditDistance.edits1(folded, alphabet)) {
             if (edit == folded) continue
@@ -730,21 +764,24 @@ internal object CorrectionReaders {
                 isDoubledLetter(folded, edit) -> tuning.doubledLetterCost
                 else -> tuning.slipCost
             }
-            offer(edit, TouchScoring.lmPrior(f) + contextScore(edit) - cost)
+            val pair = pairOf(edit)
+            offer(edit, TouchScoring.lmPrior(f) + contextScore(edit) + pair - cost, pair)
         }
         val cutShort = prefixIndex?.let { cutShort(folded, it, CUT_SHORT_MAX) }.orEmpty()
         for ((cand, f) in cutShort) {
             val missing = cand.length - folded.length
-            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) - tuning.cutShortCost * missing)
+            // What the typed letters only begin, the user's pairs do not weigh.
+            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) - tuning.cutShortCost * missing, 0.0)
         }
         // A name or brand the tables know after these very words is less likely to be a slip of something else.
-        val keep = tuning.keepScore - tuning.keepPerLetter * word.length + contextScore(folded)
+        val plainKeep = tuning.keepScore - tuning.keepPerLetter * word.length + contextScore(folded)
+        val keep = plainKeep + pairOf(folded)
         val touchTop = touch?.words?.firstOrNull()
         val touchSupported = touch?.topCost
             ?.let { AutoCommitGate.allows(it, word.length, AutoCorrectStrength.BALANCED) } == true
         val twoEdits = HashSet<String>()
 
-        fun choose(): AutoCommitGate.Decision? {
+        fun choose(scores: Map<String, Double>, keep: Double): AutoCommitGate.Decision? {
             val lead = scores.maxByOrNull { it.value } ?: return null
             var rival = Double.NEGATIVE_INFINITY
             for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
@@ -764,7 +801,14 @@ internal object CorrectionReaders {
             return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
         }
 
-        val closer = choose()
+        // A completion is decided as if the user had written no pairs (phase 8).
+        fun decision(): AutoCommitGate.Decision? {
+            val weighed = choose(scores, keep)
+            if (plain === scores || weighed?.path != AutoCommitGate.Path.COMPLETION) return weighed
+            return choose(plain, plainKeep)
+        }
+
+        val closer = decision()
         // v3 (phase 5): two edits away only where no closer reading would be taken, and never beside taps that
         // support their own reading, which no other lead may overrule. Nor while the typed letters still begin a
         // word: on every key press of a long word typed right, the walk would cost the most and find nothing. Nor
@@ -784,30 +828,41 @@ internal object CorrectionReaders {
             if (++weighed % CANCEL_CHECK_STEPS == 0) checkCancelled()
             if (cand in scores) continue
             val f = freq[cand] ?: continue
-            scores[cand] = TouchScoring.lmPrior(f) + contextScore(cand) - errors.cost(cand)
+            val pair = pairOf(cand)
+            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) + pair - errors.cost(cand), pair)
             twoEdits.add(cand)
         }
         // A word that sounds like the typed one costs less. That can change what leads, or by how much, only for a
         // word the discount lifts to the second score or above, so the sound codes are worked out for those alone.
         if (tuning.soundAlikeBonus > 0.0 && twoEdits.isNotEmpty()) {
-            var first = Double.NEGATIVE_INFINITY
-            var second = Double.NEGATIVE_INFINITY
-            for (score in scores.values) {
-                if (score > first) {
-                    second = first
-                    first = score
-                } else if (score > second) {
-                    second = score
-                }
-            }
+            val second = secondBest(scores.values)
+            val plainSecond = if (plain === scores) second else secondBest(plain.values)
+            val bonus = tuning.soundAlikeBonus
             for (cand in twoEdits) {
                 val score = scores.getValue(cand)
-                if (score + tuning.soundAlikeBonus >= second && errors.soundsAlike(cand)) {
-                    scores[cand] = score + tuning.soundAlikeBonus
+                val plainScore = plain.getValue(cand)
+                if ((score + bonus >= second || plainScore + bonus >= plainSecond) && errors.soundsAlike(cand)) {
+                    scores[cand] = score + bonus
+                    if (plain !== scores) plain[cand] = plainScore + bonus
                 }
             }
         }
-        return choose()
+        return decision()
+    }
+
+    /** The second highest of [values], or negative infinity. */
+    private fun secondBest(values: Collection<Double>): Double {
+        var first = Double.NEGATIVE_INFINITY
+        var second = Double.NEGATIVE_INFINITY
+        for (score in values) {
+            if (score > first) {
+                second = first
+                first = score
+            } else if (score > second) {
+                second = score
+            }
+        }
+        return second
     }
 
     /**
