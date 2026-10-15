@@ -592,14 +592,17 @@ class NlpManager(context: Context) {
     fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
 
     /**
-     * The English corrector's decision on [word], for the phone trial's typing log (keyboards phase 11): the one the
-     * provider made last, when it was made for this very word, or null. Asked right after [getAutoCommitCandidate], it is
-     * the decision behind that answer.
+     * Why the English provider would change [word], for the phone trial's typing log (keyboards phase 11): the
+     * corrector's decision and the misspelling table's fix, each as the provider last made it, when made for this very
+     * word, or null. The table answers first: a word it fixes that no word begins with (`chekc`) has no decision at all.
+     * Asked right after [getAutoCommitCandidate], they are the reasons behind its answer.
      */
-    fun decisionFor(word: String): AutoCommitGate.Decision? {
-        if (word.isEmpty()) return null
+    fun correctionReasonsFor(word: String): Pair<AutoCommitGate.Decision?, String?> {
+        if (word.isEmpty()) return null to null
         val provider = runBlocking { getSuggestionProvider(subtypeManager.activeSubtype) } as? LatinLanguageProvider
-        return provider?.lastDecision?.takeIf { it.word == word }
+            ?: return null to null
+        return provider.lastDecision?.takeIf { it.word == word } to
+            provider.lastTableFix?.takeIf { it.first == word }?.second
     }
 
     /**

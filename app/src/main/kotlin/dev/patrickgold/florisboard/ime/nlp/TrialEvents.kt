@@ -34,7 +34,9 @@ import kotlinx.serialization.json.putJsonArray
  *    the English corrector decided on the word: `path` (TOUCH, SPELLING, CLASSIC, COMPLETION, TWO_EDITS or SPLIT),
  *    `conf` (how far the lead led every other reading, in nats), `lead`, `runnerUp` (the best other reading, or the
  *    word as typed when keeping it came second) and `context` (whether there were words before to weigh), whether or
- *    not the keyboard took it. Where the keyboard changed the word unasked, `src` says what changed it: `decision`,
+ *    not the keyboard took it. `table` is the bundled misspelling table's fix for the word: the table answers before
+ *    the corrector, which is never asked about a word the table fixes and no word begins with (`chekc`), so such a
+ *    word has no `path`. Where the keyboard changed the word unasked, `src` says what changed it: `table`, `decision`,
  *    `personal` (one of the user's own words) or `other` (a capital, an apostrophe or a letter put back, another
  *    language). `strip` holds the strip's first [STRIP_WORDS] words when the word stood as typed, `slot` the place in
  *    the strip of a word picked from it;
@@ -168,8 +170,9 @@ internal object TrialEvents {
 
     /**
      * A word that ended: [typed], written as [wrote], ended by [end], after the field's text [before] it, with the English
-     * corrector's [decision] when it was made for this very word, [personal] when one of the user's own words replaced
-     * it, the strip [candidates] for a word left as typed, and the [slot] in the strip of a word picked from it.
+     * corrector's [decision] when it was made for this very word, the misspelling table's [tableFix] for it, [personal]
+     * when one of the user's own words replaced it, the strip [candidates] for a word left as typed, and the [slot] in
+     * the strip of a word picked from it.
      */
     fun word(
         here: Here,
@@ -180,6 +183,7 @@ internal object TrialEvents {
         end: String,
         before: CharSequence,
         decision: AutoCommitGate.Decision?,
+        tableFix: String?,
         personal: Boolean,
         candidates: List<SuggestionCandidate>,
         slot: Int = -1,
@@ -191,11 +195,14 @@ internal object TrialEvents {
         putWords("before", wordsBefore(before))
         val decided = decision?.takeIf { it.word == typed }
         if (decided != null) putDecision(decided, typed)
+        if (tableFix != null) put("table", tableFix)
         if (end != END_PICK && wrote != typed) {
             put(
                 "src",
                 when {
                     personal -> "personal"
+                    // The table holds the slot before the corrector decides, and keeps it.
+                    tableFix != null && tableFix.equals(wrote, ignoreCase = true) -> "table"
                     decided != null && decided.lead.equals(wrote, ignoreCase = true) -> "decision"
                     else -> "other"
                 },

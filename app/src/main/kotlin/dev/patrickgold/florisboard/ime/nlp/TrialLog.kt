@@ -76,13 +76,14 @@ internal object TrialLog {
         end: String,
         before: String,
         decision: AutoCommitGate.Decision?,
+        tableFix: String?,
         personal: Boolean,
         candidates: List<SuggestionCandidate>,
         slot: Int,
     ) {
         field.wordRecorded()
         post(here) { zone ->
-            TrialEvents.word(here, zone, lang, typed, wrote, end, before, decision, personal, candidates, slot)
+            TrialEvents.word(here, zone, lang, typed, wrote, end, before, decision, tableFix, personal, candidates, slot)
         }
     }
 

@@ -1536,7 +1536,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /**
      * Records a word that ended in the trial log (keyboards phase 11): [typed] in [content], written as [candidate]'s
-     * text or as typed, ended by [end]; with the corrector's decision for it and the strip as it stands.
+     * text or as typed, ended by [end]; with the corrector's decision and the misspelling table's fix for it, and the
+     * strip as it stands.
      */
     private fun logTrialWord(
         content: EditorContent,
@@ -1547,6 +1548,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     ) {
         if (typed.isEmpty() && candidate == null) return
         val here = trialHere() ?: return
+        val (decision, tableFix) = nlpManager.correctionReasonsFor(typed)
         TrialLog.word(
             here = here,
             lang = subtypeManager.activeSubtype.primaryLocale.languageTag(),
@@ -1554,7 +1556,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             wrote = candidate?.text?.toString() ?: typed,
             end = end,
             before = content.textBeforeSelection.removeSuffix(typed),
-            decision = nlpManager.decisionFor(typed),
+            decision = decision,
+            tableFix = tableFix,
             personal = candidate?.isLearned == true,
             candidates = nlpManager.activeCandidates,
             slot = slot,

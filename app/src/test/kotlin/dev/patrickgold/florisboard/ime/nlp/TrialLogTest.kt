@@ -13,13 +13,21 @@ package dev.patrickgold.florisboard.ime.nlp
 import android.text.InputType
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.view.inputmethod.EditorInfoCompat
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.latin.AutoCommitGate
 import dev.patrickgold.florisboard.ime.nlp.latin.CorrectionReaders
+import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
+import dev.patrickgold.florisboard.ime.nlp.latin.ShippedHost
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchBeamDecoder
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import java.io.File
 import java.nio.file.Files
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -43,6 +51,10 @@ class TrialLogTest {
         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
     private val here = TrialEvents.Here(time, "org.example.chat", chat)
 
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    private val provider by lazy { LatinLanguageProvider(ShippedHost(prefs)) }
+
     private fun parse(line: String): JsonObject = Json.parseToJsonElement(line).jsonObject
 
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
@@ -50,6 +62,20 @@ class TrialLogTest {
     private fun JsonObject.strings(vararg keys: String) = keys.map { string(it) }
 
     private fun JsonObject.words(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
+
+    /** The line [TrialEvents.word] makes for [typed], written as [wrote], parsed. */
+    private fun wordLine(
+        typed: String,
+        wrote: String,
+        end: String = "space",
+        before: String = "",
+        decision: AutoCommitGate.Decision? = null,
+        tableFix: String? = null,
+        personal: Boolean = false,
+        strip: List<SuggestionCandidate> = emptyList(),
+        slot: Int = -1,
+    ): JsonObject =
+        parse(TrialEvents.word(here, zone, "en-US", typed, wrote, end, before, decision, tableFix, personal, strip, slot))
 
     private fun tempDir(): File = Files.createTempDirectory("trial-log").toFile().apply { deleteOnExit() }
 
@@ -153,9 +179,7 @@ class TrialLogTest {
         assertNotNull(decision)
         assertEquals("dream", decision.lead)
         assertEquals("dread", decision.rivalWord, "the reading the rival score is")
-        val line = parse(
-            TrialEvents.word(here, zone, "en-US", "drea", "dream", "space", "I had a", decision, false, emptyList()),
-        )
+        val line = wordLine("drea", "dream", before = "I had a", decision = decision)
         assertEquals("2026-10-15T09:12:03.123+02:00", line.string("t"))
         assertEquals("word", line.string("e"))
         assertEquals("org.example.chat", line.string("app"))
@@ -181,7 +205,7 @@ class TrialLogTest {
         val decision = decide(mapOf("dream" to 250), "drea")
         assertNotNull(decision)
         assertNull(decision.rivalWord)
-        val line = parse(TrialEvents.word(here, zone, "en-US", "drea", "drea", ".", "", decision, false, emptyList()))
+        val line = wordLine("drea", "drea", end = ".", decision = decision)
         assertEquals("drea", line.string("runnerUp"))
         assertEquals("dream", line.string("lead"), "a decision Space did not take is still recorded")
         assertFalse("src" in line, "the word stood as typed")
@@ -190,7 +214,7 @@ class TrialLogTest {
     @Test
     fun `a decision made for another word is not recorded with this one`() {
         val decision = decide(mapOf("dream" to 250), "drea")
-        val line = parse(TrialEvents.word(here, zone, "en-US", "dre", "dre", "space", "", decision, false, emptyList()))
+        val line = wordLine("dre", "dre", decision = decision)
         assertFalse("path" in line)
         assertFalse("lead" in line)
     }
@@ -207,7 +231,7 @@ class TrialLogTest {
             override val sourceProvider: SuggestionProvider? = null
         }
         val strip = listOf(clip) + listOf("Strava", "Strata", "strata", "stray").map { WordSuggestionCandidate(it) }
-        val line = parse(TrialEvents.word(here, zone, "en-US", "Strava", "Strava", "space", "", null, false, strip))
+        val line = wordLine("Strava", "Strava", strip = strip)
         assertEquals(listOf("Strava", "Strata", "strata"), line.words("strip"))
         assertEquals(emptyList(), line.words("before"))
         assertFalse("path" in line)
@@ -216,17 +240,50 @@ class TrialLogTest {
 
     @Test
     fun `a change the decision did not make says where it came from`() {
-        val personal = parse(TrialEvents.word(here, zone, "en-US", "monzo", "Monzo", "space", "", null, true, emptyList()))
-        assertEquals("personal", personal.string("src"))
-        val other = parse(TrialEvents.word(here, zone, "en-US", "dont", "don't", "space", "", null, false, emptyList()))
-        assertEquals("other", other.string("src"))
+        assertEquals("personal", wordLine("monzo", "Monzo", personal = true).string("src"))
+        assertEquals("other", wordLine("dont", "don't").string("src"))
+    }
+
+    @Test
+    fun `a word the misspelling table fixed says so, with or without a decision of its own`() {
+        // As on the phone: the corrector was never asked about `chekc`, which no word begins with.
+        val alone = wordLine("chekc", "check", tableFix = "check")
+        assertEquals("table", alone.string("src"))
+        assertEquals("check", alone.string("table"))
+        assertFalse("path" in alone)
+        // A table word that begins a word is weighed by the corrector too, but the table holds the slot.
+        val decision = decide(mapOf("check" to 250), "chekc")
+        assertNotNull(decision)
+        val weighed = wordLine("chekc", "check", decision = decision, tableFix = "check")
+        assertEquals("table", weighed.string("src"))
+        assertEquals("check", weighed.string("lead"))
+        // Its fix taken back: the word stands, and the line still says what the table offered.
+        val stood = wordLine("chekc", "chekc", tableFix = "check")
+        assertFalse("src" in stood)
+        assertEquals("check", stood.string("table"))
+    }
+
+    @Test
+    fun `the corrector is never asked about a word the table fixes and no word begins with`() {
+        // The phone's case, on the shipped word list and tables: a word the corrector decides, then `chekc`.
+        fun suggest(prefix: String, word: String): List<SuggestionCandidate> {
+            val text = prefix + word
+            val composing = EditorRange(prefix.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+        }
+        suggest("Can you ", "cjeck")
+        assertEquals("cjeck", provider.lastDecision?.word, "the corrector decides a word the table does not hold")
+        val fixed = suggest("Can you ", "chekc")
+        assertEquals("check", fixed.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString())
+        // No decision of its own: the one about the word before stands, and the log must not take it for this one.
+        assertEquals("cjeck", provider.lastDecision?.word)
+        assertEquals("chekc" to "check", provider.lastTableFix)
     }
 
     @Test
     fun `a strip pick carries the typed word, the word picked and its place`() {
-        val line = parse(
-            TrialEvents.word(here, zone, "en-US", "helo", "hello", TrialEvents.END_PICK, "", null, false, emptyList(), 1),
-        )
+        val line = wordLine("helo", "hello", end = TrialEvents.END_PICK, slot = 1)
         assertEquals("helo", line.string("typed"))
         assertEquals("hello", line.string("wrote"))
         assertEquals("pick", line.string("end"))

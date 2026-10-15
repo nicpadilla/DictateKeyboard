@@ -823,6 +823,15 @@ class LatinLanguageProvider internal constructor(
     @Volatile
     internal var lastDecision: AutoCommitGate.Decision? = null
 
+    /**
+     * The fix the misspelling table put forward last, with the word it was for, for the typing log of the phone trial's
+     * build (keyboards project, phase 11); nothing else reads it. The table answers before the corrector decides
+     * anything, and where no word begins with the typed one (`chekc`) the corrector is never asked: such a word has no
+     * [lastDecision] of its own.
+     */
+    @Volatile
+    internal var lastTableFix: Pair<String, String>? = null
+
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     /**
@@ -2310,6 +2319,7 @@ class LatinLanguageProvider internal constructor(
         if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
             !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
+            lastTableFix = word to englishFix
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
