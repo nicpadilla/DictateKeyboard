@@ -461,9 +461,13 @@ class DevSetReplayTest {
         val seconds = (System.nanoTime() - start) / 1e9
 
         fun written(i: Int) = results[i].text.removePrefix(words[i].prefix).removeSuffix(" ")
-        // A change of case alone is a capital, whichever rule wrote it; anything else is a correction.
-        fun by(i: Int) = (if (written(i).equals(words[i].typed, ignoreCase = true)) "a capital" else "a correction") +
-            (if (results[i].earlier.isNotEmpty()) " at a mark before Space" else " at Space")
+        // A change of case alone is a capital, whichever rule wrote it; two words for one, a split (phase 7); anything
+        // else is a correction.
+        fun by(i: Int) = when {
+            written(i).equals(words[i].typed, ignoreCase = true) -> "a capital"
+            ' ' in written(i) -> "a split"
+            else -> "a correction"
+        } + (if (results[i].earlier.isNotEmpty()) " at a mark before Space" else " at Space")
         val damaged = words.indices.filter { results[it].text != words[it].prefix + words[it].typed + " " }
         val report = buildString {
             appendLine("=== keyboards phase 3 · correct text typed word by word ===")
@@ -816,15 +820,26 @@ class DevSetReplayTest {
                 val stretch = replay.stretch("")
                 val revisedAt = HashMap<Int, String>()
                 val stripAt = HashMap<Int, String>()
+                // How many words each token left: two where it was split in two (phase 7), so that one more space
+                // stands after it than it was typed with.
+                val pieces = IntArray(tokens.size)
                 tokens.forEachIndexed { k, token ->
+                    val spaces = stretch.text.count { it == ' ' }
                     val result = stretch.word(token.typed, token.taps)
+                    pieces[k] = stretch.text.count { it == ' ' } - spaces
                     // A revision at a word's end changes the word right before it, the only one it can reach.
                     result.revised?.let { revisedAt[k - 1] = it }
                     result.stripFirst?.takeIf { result.taken == null && !it.equals(result.word, ignoreCase = true) }
                         ?.let { stripAt[k] = it }
                 }
                 val words = stretch.text.removeSuffix(" ").split(' ')
-                Typed(words.takeIf { it.size == tokens.size }, stretch.text, revisedAt, stripAt)
+                var at = 0
+                val final = if (words.size != pieces.sum()) {
+                    null
+                } else {
+                    pieces.map { n -> words.subList(at, at + n).joinToString(" ").also { at += n } }
+                }
+                Typed(final, stretch.text, revisedAt, stripAt)
             }.also { contextReads = replay.host.contextReads }
         }
         val seconds = (System.nanoTime() - start) / 1e9
@@ -860,7 +875,8 @@ class DevSetReplayTest {
                 outcomeCounts[outcome] = (outcomeCounts[outcome] ?: 0) + 1
                 val revision = typed[i].revisedAt[k]
                 if (written != token.typed || revision != null) {
-                    val by = revision?.let { "revised ($it)" } ?: "at its end"
+                    val by = revision?.let { "revised ($it)" }
+                        ?: if (' ' in written) "split at its end" else "at its end"
                     changed.add(Changed(sentence, token, written, outcome, by))
                 }
             }
@@ -887,6 +903,13 @@ class DevSetReplayTest {
                         "%d other.",
                     revisions.size, per100(revisions.size), revisions.count { it.outcome == "put right" },
                     revisions.count { it.damaged }, revisions.count { it.outcome != "put right" && !it.damaged },
+                ),
+            )
+            val splits = changed.filter { it.by.startsWith("split") }
+            appendLine(
+                fmt(
+                    "- Words split in two (phase 7): %d (%.2f per 100 words): %d damaged a word typed right, %d other.",
+                    splits.size, per100(splits.size), splits.count { it.damaged }, splits.count { !it.damaged },
                 ),
             )
             val stripLeads = typed.sumOf { it.stripAt.size }
@@ -1621,6 +1644,12 @@ class DevSetReplayTest {
                 t.copy(capitalMinCount = (t.capitalMinCount * f).roundToInt())
             },
             Tuned("capitalRatio", { it.capitalRatio }) { t, f -> t.copy(capitalRatio = t.capitalRatio * f) },
+            // Two words typed as one (phase 7).
+            Tuned("splitCost", { it.splitCost }) { t, f -> t.copy(splitCost = t.splitCost * f) },
+            Tuned("spaceLetterCost", { it.spaceLetterCost }) { t, f ->
+                t.copy(spaceLetterCost = t.spaceLetterCost * f)
+            },
+            Tuned("splitMinPair", { it.splitMinPair }) { t, f -> t.copy(splitMinPair = t.splitMinPair * f) },
         )
     }
 }

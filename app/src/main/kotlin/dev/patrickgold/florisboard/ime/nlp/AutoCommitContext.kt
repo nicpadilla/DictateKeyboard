@@ -26,13 +26,16 @@ internal const val AUTO_COMMIT_WAIT_MS = 200L
  * At an apostrophe the word often goes on (`sayin'`, `nothin'`, `didn't`), so nothing that only adds letters to
  * the typed ones is taken there, whatever put it forward: the table, any of the corrector's rules or the user's own
  * words. At a hyphen only what fits a finished word waits ([SuggestionCandidate.onlyAtWordEnd]), so a misspelt
- * first half is still fixed (`wel-known`). Every other mark ends the word.
+ * first half is still fixed (`wel-known`). At a full stop two words typed as one are not taken (phase 7,
+ * [SuggestionCandidate.notAtFullStop]): the stop may hold an address together (`bestbuy.com`). Every other mark ends
+ * the word.
  */
 internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean =
     when (endingChar) {
         '\'', '’' -> !candidate.onlyAtWordEnd &&
             !(candidate.text.length > typed.length && candidate.text.startsWith(typed, ignoreCase = true))
         '-' -> !candidate.onlyAtWordEnd
+        '.' -> !candidate.notAtFullStop
         else -> true
     }
 

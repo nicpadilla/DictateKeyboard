@@ -20,6 +20,7 @@ import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.appContext
+import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.subtypeManager
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
@@ -37,6 +38,7 @@ import dev.patrickgold.florisboard.ime.nlp.SuggestionProvider
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.text.key.KeyVariation
 import dev.patrickgold.florisboard.lib.devtools.flogDebug
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +105,12 @@ class LatinLanguageProvider internal constructor(
 
         /** What the keyboard has learned for [lang] (issue #318). */
         suspend fun learnedSnapshot(lang: String): LearnedSnapshot
+
+        /**
+         * Whether the field being typed in holds a web or email address (keyboards project, phase 7), where a word is
+         * never read as two: no address can hold the space between them.
+         */
+        fun isAddressField(): Boolean
     }
 
     private class AppHost(context: Context) : Host {
@@ -143,6 +151,10 @@ class LatinLanguageProvider internal constructor(
         override fun userDictionary(): DictionaryManager = DictionaryManager.default()
 
         override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = LearnedWordsStore.snapshot(appContext, lang)
+
+        override fun isAddressField(): Boolean = appContext.keyboardManager().value.activeState.keyVariation.let {
+            it == KeyVariation.URI || it == KeyVariation.EMAIL_ADDRESS
+        }
     }
 
     companion object {
@@ -203,6 +215,9 @@ class LatinLanguageProvider internal constructor(
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
         // v3 (phase 5): the words Hunspell en_US accepts that the list leaves out, see [englishRareForms].
         private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
+        // v3 (phase 5, rule 8): the fewest letters a rare form has for Space to change it only with a wider lead.
+        // Phase 7 splits none, of any length.
+        private const val RARE_WORD_LEAD_MIN_LENGTH = 7
 
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
@@ -774,10 +789,11 @@ class LatinLanguageProvider internal constructor(
         }
 
     /**
-     * v3 (phase 5): the words Hunspell en_US accepts that the English list leaves out, of seven letters or more, as
+     * v3 (phase 5): the words Hunspell en_US accepts that the English list leaves out, of four letters or more, as
      * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
-     * changes one of them only when a correction leads by [CorrectionReaders.Tuning.rareWordLead] more. Read once,
-     * beside the English word list, and kept as a sorted array: a third of the memory a set would take.
+     * changes one of [RARE_WORD_LEAD_MIN_LENGTH] letters or more only when a correction leads by
+     * [CorrectionReaders.Tuning.rareWordLead] more, and (phase 7) reads none of them as two words typed as one. Read
+     * once, beside the English word list, and kept as a sorted array: a third of the memory a set would take.
      */
     private val englishRareForms: Array<String> by lazy {
         runCatching { host.assetText(ENGLISH_RARE_FORMS) }.getOrDefault("")
@@ -968,6 +984,80 @@ class LatinLanguageProvider internal constructor(
             val trigrams = if (context.size >= 2) trigramsFor(subtype) else NgramIndex.EMPTY
             contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
         }
+
+    /**
+     * For two words typed as one ([CorrectionReaders.splits], keyboards project, phase 7), what
+     * [CorrectionReaders.decide] asks only once it weighs such a reading of [word], after [before]: how much the word
+     * before them, the last of [context], and the first word expect the second — the triple, else the pair, as
+     * [contextScore] reads it — or null, where the word is not to be split:
+     *  - it stands earlier in the field, typed so or put back ([standsBefore]);
+     *  - Hunspell accepts it ([isRareForm]): `seethe` is no "see the";
+     *  - it is a spelling of chat ([RealWords.isChatSpelling]): `tryna`, `shoulda`;
+     *  - it stands in a code span ([inCodeSpan]): `sizeof`;
+     *  - the field holds an address ([Host.isAddressField]), which no space can be part of: `bestbuy.com`.
+     *
+     * The tables are reached only for a word the typed letters begin no word of, the one the decision may split.
+     */
+    private suspend fun splitContextFor(
+        subtype: Subtype,
+        index: LowerIndex,
+        word: String,
+        before: CharSequence,
+        context: List<String>,
+    ): (() -> ((String) -> (String) -> Double)?)? {
+        if (!tuning.weighSplits) return null
+        val folded = index.fold(word)
+        if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: 0L) >= 0L) return null
+        val bigrams = bigramsFor(subtype)
+        val trigrams = if (context.isNotEmpty()) trigramsFor(subtype) else NgramIndex.EMPTY
+        return {
+            if (standsBefore(word, before) || isRareForm(word, before) || RealWords.isChatSpelling(folded) ||
+                inCodeSpan(before) || host.isAddressField()
+            ) {
+                null
+            } else {
+                { first ->
+                    contextScore(
+                        listOfNotNull(context.lastOrNull(), first), bigrams, trigrams, englishHistoryTotals, tuning,
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the word after [before] stands in a code span: after an odd number of backticks on its line (keyboards
+     * project, phase 7), as in "call `sizeof".
+     */
+    private fun inCodeSpan(before: CharSequence): Boolean =
+        before.subSequence(before.lastIndexOf('\n') + 1, before.length).count { it == '`' } % 2 == 1
+
+    /**
+     * Whether [word] stands in [before], the field's text before it, as a word of its own, in any case (keyboards
+     * project, phase 7): typed so, or put back, earlier in the field, it was meant as one word, and is not split.
+     */
+    private fun standsBefore(word: String, before: CharSequence): Boolean {
+        fun inWord(c: Char) = DictFold.isWordChar(c) || c.isDigit() || c == '\'' || c == '’'
+        var at = before.indexOf(word, ignoreCase = true)
+        while (at >= 0) {
+            val end = at + word.length
+            if ((at == 0 || !inWord(before[at - 1])) && (end == before.length || !inWord(before[end]))) return true
+            at = before.indexOf(word, at + 1, ignoreCase = true)
+        }
+        return false
+    }
+
+    /**
+     * Two words typed as one, [lead] as the decision names them, each spelled as the list spells it, and the pronoun
+     * with its capital while auto-capitalisation is on (keyboards project, phase 7): "and I", "in America".
+     */
+    private fun twoWordsAsWritten(lead: String, index: LowerIndex): String = lead.split(' ').joinToString(" ") { part ->
+        if (part in englishPronounForms && prefs.correction.autoCapitalization.get()) {
+            "I" + part.substring(1)
+        } else {
+            index.canonical[part] ?: part
+        }
+    }
 
     /**
      * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
@@ -2511,8 +2601,10 @@ class LatinLanguageProvider internal constructor(
             val allowLead: Boolean
             // v3 (phase 4a, rule 7): whether the lead waits for the word's end: a word the typed letters only begin,
             // and (phase 5) one two edits away, which an apostrophe or a hyphen may yet show was meant as typed
-            // (`lookn'`).
+            // (`lookn'`), and (phase 7) two words typed as one, which a hyphen may yet join (`lifehack-`).
             var leadWaits = false
+            // v3 (phase 7): and whether it is two words typed as one, which a full stop does not take (`bestbuy.com`).
+            var leadSplits = false
             if (phase3) {
                 // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
                 // A lead below the confidence the gate asks for still leads the strip, one tap away; it is only
@@ -2540,16 +2632,32 @@ class LatinLanguageProvider internal constructor(
                         layout = KeyProximityInfo.snapshot(),
                         twoEditWords = twoEditWords,
                         checkCancelled = { stillWanted.ensureActive() },
+                        // v3 (phase 7): two words typed as one, where the word may be split at all.
+                        splitContext = splitContextFor(subtype, index, word, before, context),
                     )
                 } else null
                 lastDecision = decision
                 leadWaits = decision?.path == AutoCommitGate.Path.COMPLETION ||
-                    decision?.path == AutoCommitGate.Path.TWO_EDITS
-                leadText = decision?.lead?.let { index.canonical[it] ?: it }
+                    decision?.path == AutoCommitGate.Path.TWO_EDITS || decision?.path == AutoCommitGate.Path.SPLIT
+                leadSplits = decision?.path == AutoCommitGate.Path.SPLIT
+                leadText = decision?.lead?.let { lead ->
+                    if (decision.path == AutoCommitGate.Path.SPLIT) {
+                        twoWordsAsWritten(lead, index)
+                    } else {
+                        index.canonical[lead] ?: lead
+                    }
+                }
                 // v3 (phase 5): a word only the two-edit search puts forward may be kept to the strip (issue #432),
                 // and is kept there when it is a swear word or a slur ([AutoCommitGate.isTaboo]).
-                // v3 (phase 5): and a rare word Hunspell accepts needs a wider lead before Space changes it.
-                val rareLead = if (decision != null && isRareForm(word, before)) tuning.rareWordLead else 0.0
+                // v3 (phase 5): and a rare word Hunspell accepts, of seven letters or more, needs a wider lead before
+                // Space changes it.
+                val rareLead = if (decision != null && word.length >= RARE_WORD_LEAD_MIN_LENGTH &&
+                    isRareForm(word, before)
+                ) {
+                    tuning.rareWordLead
+                } else {
+                    0.0
+                }
                 allowLead = autoCorrectOn && !slotClaimed && decision != null &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
                     (decision.path != AutoCommitGate.Path.TWO_EDITS ||
@@ -2628,7 +2736,8 @@ class LatinLanguageProvider internal constructor(
                 } else {
                     cased(correction)
                 }
-                val freq = index.freq[index.fold(correction)] ?: 0
+                // v3 (phase 7): two words typed as one count as the rarer of them.
+                val freq = correction.split(' ').minOf { index.freq[index.fold(it)] ?: 0 }
                 // Only when nothing of the user's own already took the auto-commit slot: two bold
                 // candidates would be a lie about which one space is going to take.
                 val eligible = allowLead && correction == lead &&
@@ -2639,6 +2748,7 @@ class LatinLanguageProvider internal constructor(
                     isEligibleForAutoCommit = eligible,
                     sourceProvider = this,
                     onlyAtWordEnd = eligible && leadWaits,
+                    notAtFullStop = eligible && leadSplits,
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion; it stays where it is, as the word Space takes.

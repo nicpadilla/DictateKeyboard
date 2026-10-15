@@ -135,6 +135,12 @@ object AutoCommitGate {
          * be taken (keyboards project, phase 5).
          */
         TWO_EDITS,
+        /**
+         * Two words typed as one, the space left out or typed as a letter beside the space bar
+         * ([CorrectionReaders.splits]), where no reading of one word would be taken (keyboards project, phase 7).
+         * [Decision.lead] holds both, a space between them.
+         */
+        SPLIT,
     }
 
     /**

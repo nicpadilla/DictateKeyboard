@@ -182,4 +182,55 @@ class SpellingSpeedTest {
         line("revisionBefore():", reviseOn)
         line("revisionBefore(), with no partners:", reviseOff)
     }
+
+    // Two words typed as one (keyboards project, phase 7), each after the words before it, typed without taps.
+    private val joined = listOf(
+        "Thanks again " to "forthe", "You nailed it, " to "thatis", "Tell me " to "whatis", "Thanks " to "alot",
+        "Yes " to "ithink", "Before we start, I have a few questions " to "aboutthe", "Just stack them " to "overthere",
+        "Note: " to "itis", "Where " to "isthe", "We sat on the porch for hours " to "andthen",
+    )
+
+    @Test
+    fun `two words typed as one cost Space little`() {
+        val on = LatinLanguageProvider(ShippedHost(prefs))
+        // Splits switched off: none is weighed, and nothing about them is worked out.
+        val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
+            tuning = CorrectionReaders.Tuning(weighSplits = false)
+        }
+        val atSpace = joined.map { (prefix, word) -> composing(prefix + word, word) }
+        val everyKey = joined.flatMap { (prefix, word) ->
+            (3..word.length).map { composing(prefix + word.take(it), word.take(it)) }
+        }
+        suspend fun suggest(p: LatinLanguageProvider, c: EditorContent) {
+            p.suggest(Subtype.DEFAULT, c, p.maxCandidates, true, true)
+        }
+        /** Microseconds per call over [contents], for one round of [rounds]. */
+        fun micros(p: LatinLanguageProvider, contents: List<EditorContent>, rounds: Int): Double {
+            val start = System.nanoTime()
+            runBlocking { repeat(rounds) { for (content in contents) suggest(p, content) } }
+            return (System.nanoTime() - start) / 1e3 / (rounds * contents.size)
+        }
+        repeat(5) {
+            micros(on, everyKey, 5)
+            micros(off, everyKey, 5)
+        }
+        println()
+        println("=== keyboards phase 7 · two words typed as one, median of 9 ===")
+        fun line(what: String, micros: Double) =
+            println(String.format(Locale.ROOT, "%-46s %8.1f us per call", what, micros))
+        for ((label, contents) in listOf("at Space," to atSpace, "every key press," to everyKey)) {
+            // Alternated, as above: a desktop JVM's timings wander from one run to the next.
+            val withSplits = ArrayList<Double>()
+            val without = ArrayList<Double>()
+            repeat(9) {
+                withSplits.add(micros(on, contents, 40))
+                without.add(micros(off, contents, 40))
+            }
+            val withMedian = withSplits.sorted()[4]
+            val withoutMedian = without.sorted()[4]
+            line("$label with splits:", withMedian)
+            line("$label without them:", withoutMedian)
+            line("$label the splits:", withMedian - withoutMedian)
+        }
+    }
 }
