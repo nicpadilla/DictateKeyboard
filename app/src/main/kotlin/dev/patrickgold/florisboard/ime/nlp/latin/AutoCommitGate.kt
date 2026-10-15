@@ -148,7 +148,8 @@ object AutoCommitGate {
      * [TouchScoring]'s scale, the best other reading's [rival] score, and [confidence], the margin in the same
      * nats by which it leads every other reading of the word, keeping the word as typed included. [hasContext]
      * says whether there were words before it to weigh, which decides the threshold
-     * ([CorrectionReaders.Tuning.threshold]).
+     * ([CorrectionReaders.Tuning.threshold]). [rivalWord] is the reading [rival] scores, or null when there was
+     * none: what the phone trial's typing log names as the runner-up (keyboards project, phase 11).
      */
     class Decision(
         val word: String,
@@ -158,5 +159,6 @@ object AutoCommitGate {
         val rival: Double,
         val confidence: Double,
         val hasContext: Boolean,
+        val rivalWord: String? = null,
     )
 }

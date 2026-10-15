@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The phone trial's typing log (keyboards project, phase 11): no_backup/trial-log, and nothing else. FileProvider has
+  no element for the no_backup folder, which lies beside files/; it resolves the path before serving anything.
+-->
+<paths>
+    <files-path
+        name="trial_log"
+        path="../no_backup/trial-log/"/>
+</paths>

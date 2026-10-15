@@ -90,6 +90,9 @@ configure<ApplicationExtension> {
         buildConfigField("String", "BUILD_COMMIT_HASH", "\"${getGitCommitHash().get()}\"")
         buildConfigField("String", "FLADDONS_API_VERSION", "\"v~draft2\"")
         buildConfigField("String", "FLADDONS_STORE_URL", "\"beta.addons.florisboard.org\"")
+        // The phone trial's typing log (keyboards project, phase 11): on in the benchmark build alone, and every call to
+        // it stands behind this constant, so R8 leaves it out of every other build.
+        buildConfigField("boolean", "TRIAL_LOG", "false")
 
         sourceSets {
             maybeCreate("main").apply {
@@ -175,6 +178,10 @@ configure<ApplicationExtension> {
 
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+
+            // The phone trial installs this build: it keeps a typing log (keyboards project, phase 11), with its file
+            // provider in src/benchmark.
+            buildConfigField("boolean", "TRIAL_LOG", "true")
         }
     }
 

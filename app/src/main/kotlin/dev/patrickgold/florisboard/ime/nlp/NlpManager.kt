@@ -39,6 +39,7 @@ import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionProvider
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
 import dev.patrickgold.florisboard.ime.media.emoji.emojiQuerySource
 import dev.patrickgold.florisboard.ime.nlp.han.HanShapeBasedLanguageProvider
+import dev.patrickgold.florisboard.ime.nlp.latin.AutoCommitGate
 import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
 import dev.patrickgold.florisboard.ime.nlp.math.Calculator
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
@@ -589,6 +590,17 @@ class NlpManager(context: Context) {
      * there was nothing to revise.
      */
     fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
+
+    /**
+     * The English corrector's decision on [word], for the phone trial's typing log (keyboards phase 11): the one the
+     * provider made last, when it was made for this very word, or null. Asked right after [getAutoCommitCandidate], it is
+     * the decision behind that answer.
+     */
+    fun decisionFor(word: String): AutoCommitGate.Decision? {
+        if (word.isEmpty()) return null
+        val provider = runBlocking { getSuggestionProvider(subtypeManager.activeSubtype) } as? LatinLanguageProvider
+        return provider?.lastDecision?.takeIf { it.word == word }
+    }
 
     /**
      * Whether the user took [revision]'s very change back before ([noteUndoneCorrection], keyboards phase 6): a

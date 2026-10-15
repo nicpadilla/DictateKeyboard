@@ -885,7 +885,13 @@ internal object CorrectionReaders {
         fun choose(scores: Map<String, Double>, keep: Double): AutoCommitGate.Decision? {
             val lead = scores.maxByOrNull { it.value } ?: return null
             var rival = Double.NEGATIVE_INFINITY
-            for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
+            var rivalWord: String? = null
+            for ((cand, score) in scores) {
+                if (cand != lead.key && score > rival) {
+                    rival = score
+                    rivalWord = cand
+                }
+            }
             val confidence = lead.value - maxOf(rival, keep)
             val path = when {
                 touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
@@ -900,7 +906,7 @@ internal object CorrectionReaders {
                 mayUseSpelling && lead.key in twoWords -> AutoCommitGate.Path.SPLIT
                 else -> null
             } ?: return null
-            return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
+            return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext, rivalWord)
         }
 
         // A completion is decided as if the user had written no pairs (phase 8).

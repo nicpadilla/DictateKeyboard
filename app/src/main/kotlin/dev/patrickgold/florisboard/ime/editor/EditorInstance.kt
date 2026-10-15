@@ -27,6 +27,7 @@ import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.appContext
@@ -215,6 +216,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
     override fun handleStartInput(editorInfo: FlorisEditorInfo) {
+        // Before the reset, while the content still holds the text of a field that restarts: one that starts again
+        // empty was most often sent, and the phone trial's typing log records what was left in it (keyboards phase 11).
+        if (BuildConfig.TRIAL_LOG) keyboardManager.logTrialFieldRestarting(editorInfo)
         super.handleStartInput(editorInfo)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
@@ -225,6 +229,13 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         // Before the reset, while the field that is ending is still the one the keyboard's state describes.
         keyboardManager.onEditorInputFinished()
         super.handleFinishInput()
+    }
+
+    override fun handleFinishInputView() {
+        // Before the reset empties the content: the field's text as the keyboard closes over it, for the phone trial's
+        // typing log (keyboards phase 11).
+        if (BuildConfig.TRIAL_LOG) keyboardManager.logTrialFieldLeft("hidden")
+        super.handleFinishInputView()
     }
 
     override fun handleStartInputView(editorInfo: FlorisEditorInfo, isRestart: Boolean) {

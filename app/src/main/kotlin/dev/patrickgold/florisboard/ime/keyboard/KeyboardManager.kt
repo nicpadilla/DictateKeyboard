@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -63,6 +64,8 @@ import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.TrialEvents
+import dev.patrickgold.florisboard.ime.nlp.TrialLog
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
@@ -827,6 +830,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val wordStart = wordStartOf(content)
         val fullyTyped = TouchTrace.wasFullyTyped(word)
         val candidate = nlpManager.getAutoCommitCandidate(endingChar)
+        // The phone trial's typing log (keyboards phase 11): the word, and what its end wrote for it.
+        if (BuildConfig.TRIAL_LOG) logTrialWord(content, word, candidate, endingChar?.toString() ?: "space")
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
@@ -910,6 +915,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         revisions.revisionWritten(edit, revision.start)
         // The capital Space may have written behind it moved with it.
         shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
+        // The phone trial's typing log (keyboards phase 11): the revision, after the words in front of it, which the
+        // content kept in step with the edit holds.
+        if (BuildConfig.TRIAL_LOG) trialHere()?.let { here ->
+            val text = editorInstance.activeContent.textBeforeSelection
+            val head = if (text.endsWith(edit.revised + edit.tail)) text.dropLast(edit.restoreDeleteBefore) else ""
+            TrialLog.revision(here, edit.typed, edit.revised, revision.next, head)
+        }
     }
 
     /**
@@ -1007,6 +1019,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }
                 ?.let { typed -> nlpManager.forgetUndoneCorrection(typed, picked) }
             val content = editorInstance.activeContent
+            // The phone trial's typing log (keyboards phase 11): the word as typed, the one picked, and its place.
+            if (BuildConfig.TRIAL_LOG) {
+                val slot = nlpManager.activeCandidates.indexOf(candidate)
+                logTrialWord(content, editorInstance.textCompletionWouldReplace(), candidate, TrialEvents.END_PICK, slot)
+            }
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val previous = textBefore.trimEnd().takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
             // The pair is held until the next word ends with the picked one still standing, as a typed word's is
@@ -1066,7 +1083,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (candidate.text.toString() != correction.replaced) return
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
         pendingAutoCorrection = null
-        takeBack(correction)
+        val takenBack = takeBack(correction)
+        // The phone trial's typing log (keyboards phase 11) records the take-back.
+        if (BuildConfig.TRIAL_LOG && takenBack) logTrialUndo("chip", correction)
     }
 
     fun commitGesture(word: String) {
@@ -1315,6 +1334,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         revisions.takenBack(written)
         shiftCorrectionsAfter(written.start, edit.revised.length, edit.typed.length - edit.revised.length)
+        // The phone trial's typing log (keyboards phase 11) records the take-back.
+        if (BuildConfig.TRIAL_LOG) trialHere()?.let { TrialLog.undo(it, "chip", "revision", edit.typed, edit.revised) }
         // Writing on from the strip: an undo still waiting for its next key has stood (keyboards phase 4b).
         pendingUndo.release()?.let(::confirmUndo)
         confirmUndo(
@@ -1410,7 +1431,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
-        return takeBack(correction)
+        val takenBack = takeBack(correction)
+        // The phone trial's typing log (keyboards phase 11) records the take-back.
+        if (BuildConfig.TRIAL_LOG && takenBack) logTrialUndo("backspace", correction)
+        return takenBack
     }
 
     /**
@@ -1441,6 +1465,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /** Counts a correction that was taken back and whose restored word then stood (keyboards phase 4b). */
     private fun confirmUndo(correction: AutoCorrection) {
+        // The phone trial's typing log (keyboards phase 11): the take-back stood.
+        if (BuildConfig.TRIAL_LOG) trialHere()?.let { TrialLog.undoKept(it, correction.replaced, correction.inserted) }
         // Taking a correction back is the plainest thing a user can say about a word: *that spelling
         // was intended* (issue #318). It counts double, and it bypasses the slip reasoning, which would
         // otherwise reject it for certain — a word restored from a correction is one cheap edit from a
@@ -1492,6 +1518,90 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         nlpManager.endFieldUndos()
         // And what was learned there of where the taps land is written out (keyboards phase 8).
         nlpManager.saveLearnedTaps()
+        // And the phone trial's typing log records the field's text as the user left it, and is done with the field
+        // (keyboards phase 11). Not when the field restarts: it may keep text typed while incognito was on.
+        if (BuildConfig.TRIAL_LOG) {
+            logTrialFieldLeft("finish")
+            TrialLog.fieldFinished()
+        }
+    }
+
+    /**
+     * The phone trial's typing log (keyboards phase 11), where it may record what happens in this field now, or null:
+     * never in a password field, one that asks for no learning or one that holds no words, nor while incognito is or was
+     * on in it ([TrialLog.at]). Every use stands behind [BuildConfig.TRIAL_LOG], which the benchmark build alone sets.
+     */
+    private fun trialHere(): TrialEvents.Here? =
+        TrialLog.at(appContext, editorInstance.activeInfo, activeState.isIncognitoMode)
+
+    /**
+     * Records a word that ended in the trial log (keyboards phase 11): [typed] in [content], written as [candidate]'s
+     * text or as typed, ended by [end]; with the corrector's decision for it and the strip as it stands.
+     */
+    private fun logTrialWord(
+        content: EditorContent,
+        typed: String,
+        candidate: SuggestionCandidate?,
+        end: String,
+        slot: Int = -1,
+    ) {
+        if (typed.isEmpty() && candidate == null) return
+        val here = trialHere() ?: return
+        TrialLog.word(
+            here = here,
+            lang = subtypeManager.activeSubtype.primaryLocale.languageTag(),
+            typed = typed,
+            wrote = candidate?.text?.toString() ?: typed,
+            end = end,
+            before = content.textBeforeSelection.removeSuffix(typed),
+            decision = nlpManager.decisionFor(typed),
+            personal = candidate?.isLearned == true,
+            candidates = nlpManager.activeCandidates,
+            slot = slot,
+        )
+    }
+
+    /** Records [correction] taken back in the trial log (keyboards phase 11), by the backspace or the chip ([by]). */
+    private fun logTrialUndo(by: String, correction: AutoCorrection) {
+        val here = trialHere() ?: return
+        TrialLog.undo(here, by, correction.change.name.lowercase(), correction.replaced, correction.inserted)
+    }
+
+    /**
+     * Records the field's text in the trial log as the user leaves it, for [reason] (keyboards phase 11): asked of the
+     * editor, which gives more than the content keeps, and taken from the content where it gives nothing.
+     */
+    internal fun logTrialFieldLeft(reason: String) {
+        val here = trialHere() ?: return
+        TrialLog.fieldLeft(
+            here = here,
+            reason = reason,
+            fresh = editorInstance.textBeforeCursorFromEditor(TrialEvents.FIELD_TEXT),
+            cached = editorInstance.activeContent.textBeforeSelection,
+        )
+    }
+
+    /**
+     * The field restarts as [next] (keyboards phase 11). An app most often empties its field by restarting it once it
+     * sends: when [next] starts out empty, the text the content still holds is recorded in the trial log as left.
+     */
+    internal fun logTrialFieldRestarting(next: FlorisEditorInfo) {
+        val selection = next.initialSelection
+        if (selection.start != 0 || selection.end != 0 || !next.getInitialTextAfterCursor(1).isNullOrEmpty()) return
+        val here = trialHere() ?: return
+        TrialLog.fieldLeft(here, "emptied", fresh = null, cached = editorInstance.activeContent.textBeforeSelection)
+    }
+
+    /**
+     * The app moved the cursor to the start of its field (keyboards phase 11): when nothing follows it either, the app
+     * emptied the field, as most do once they send, and the text the content still holds is recorded in the trial log
+     * as left.
+     */
+    private fun logTrialFieldEmptied() {
+        val here = trialHere() ?: return
+        val after = FlorisImeService.currentInputConnection()?.getTextAfterCursor(1, 0) ?: return
+        if (after.isNotEmpty()) return
+        TrialLog.fieldLeft(here, "emptied", fresh = null, cached = editorInstance.activeContent.textBeforeSelection)
     }
 
     /**
@@ -1608,6 +1718,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (pendingSnippetTrigger() == null) {
             // A word end for the taps and pairs too, of the word before and of this one (keyboards phase 8).
             val content = editorInstance.activeContent
+            // And for the phone trial's typing log, which records the word as it stands (keyboards phase 11).
+            if (BuildConfig.TRIAL_LOG) logTrialWord(content, content.composingText, null, "enter")
             noteWordEndForLearning(content, wordStartOf(content), TouchTrace.wasFullyTyped(content.composingText), '\n')
             offerFinishedWordForLearning()
         }
@@ -1635,6 +1747,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     if (action in SENDING_ACTIONS) {
                         learning.sent(editorInstance.activeContent.textBeforeSelection)?.let(::learnKept)
                     }
+                    // The phone trial's typing log (keyboards phase 11): the field's text, before the action takes it.
+                    if (BuildConfig.TRIAL_LOG) logTrialFieldLeft(action.name.lowercase())
                     // Deliberately no snippet expansion here (issue #283): this Enter submits the field,
                     // so expanding would insert the block and send it in the same keystroke, unread.
                     editorInstance.performEnterAction(action)
@@ -1842,6 +1956,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             start = start,
         )
         lastWordCorrection = pendingAutoCorrection
+        // The phone trial's typing log (keyboards phase 11): the capital, written after the word stood as typed.
+        if (BuildConfig.TRIAL_LOG) trialHere()?.let { TrialLog.capital(it, word, capitalized) }
     }
 
     /**
@@ -1921,6 +2037,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         prefs.suggestion.forceIncognitoModeFromDynamic.set(!prefs.suggestion.forceIncognitoModeFromDynamic.get())
         val newState = !activeState.isIncognitoMode
         activeState.isIncognitoMode = newState
+        // The phone trial's typing log (keyboards phase 11) records nothing more of a field incognito was on in.
+        if (BuildConfig.TRIAL_LOG && newState) TrialLog.incognitoOn()
         lastToastReference.get()?.cancel()
         lastToastReference = WeakReference(
             if (newState) {
@@ -2225,6 +2343,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * tap itself — and closes the search the same way.
      */
     fun onAppSelectionChanged(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int) {
+        // The phone trial's typing log (keyboards phase 11): an app empties its field when it sends. Read before the
+        // content takes the new selection in. A backspace over a field's only character is no such thing.
+        if (BuildConfig.TRIAL_LOG && newStart == 0 && newEnd == 0 && oldStart > 1) logTrialFieldEmptied()
         letGoOfCorrectionsLeftBehind(oldStart, newStart, newEnd)
         if (translateQuery.value != null) {
             translateBar.onSelectionChanged(oldStart, oldEnd, newStart, newEnd)

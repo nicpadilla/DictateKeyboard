@@ -816,7 +816,10 @@ class LatinLanguageProvider internal constructor(
      */
     internal var tuning = CorrectionReaders.Tuning()
 
-    /** The corrector's last [AutoCommitGate.Decision], for the development replay to read; nothing else does. */
+    /**
+     * The corrector's last [AutoCommitGate.Decision], for the development replay to read, and the typing log of the
+     * phone trial's build (keyboards project, phase 11); nothing else does.
+     */
     @Volatile
     internal var lastDecision: AutoCommitGate.Decision? = null
 

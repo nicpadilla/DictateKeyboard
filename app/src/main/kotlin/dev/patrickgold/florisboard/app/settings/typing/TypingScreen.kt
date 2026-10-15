@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.settings.search.settingsSearchAnchor
 import dev.patrickgold.florisboard.app.LocalNavController
@@ -238,5 +239,11 @@ fun TypingScreen() = FlorisScreen {
             )
         }
 
+        // The phone trial's typing log (keyboards project, phase 11), in the benchmark build alone.
+        if (BuildConfig.TRIAL_LOG) {
+            PreferenceGroup(title = "Trial typing log") {
+                TrialLogPreferences()
+            }
+        }
     }
 }
