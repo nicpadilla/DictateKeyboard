@@ -102,8 +102,9 @@ the code; its header says so and names the exact sources.
 
 ## Rare words (English)
 `en_rare_forms.txt` ships beside `en.json`: the forms Hunspell en_US accepts that the word list leaves out, of
-seven letters or more (keyboards project, phase 5). The keyboard changes one of them only when a correction leads
-by a wider margin, and never corrects into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
+four letters or more (keyboards project, phase 5). The keyboard changes one of seven letters or more only when a
+correction leads by a wider margin, reads none of them as two words typed as one (phase 7), and never corrects
+into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
 `en` dictionary at the commit `generate_corrections.py` pins, made from **SCOWL** (<http://wordlist.aspell.net>,
 MIT-like with BSD parts). Unlike the other files here, it redistributes Hunspell words, so it carries SCOWL's
 copyright and permission notice in its header, and the script writes SCOWL's full notice to

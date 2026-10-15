@@ -133,6 +133,15 @@ interface SuggestionCandidate {
      */
     val onlyAtWordEnd: Boolean
         get() = false
+
+    /**
+     * True when this candidate may not replace the word at a full stop, and is only offered in the strip there, as a
+     * reading below the threshold is (keyboards project, phase 7): two words typed as one, as the stop may hold an
+     * address together (`bestbuy.com`), which no space can be part of. A comma, like every other mark that ends
+     * words, still takes it ([mayTakeAtMark]).
+     */
+    val notAtFullStop: Boolean
+        get() = false
 }
 
 /**
@@ -149,6 +158,7 @@ data class WordSuggestionCandidate(
     override val sourceProvider: SuggestionProvider? = null,
     override val isLearned: Boolean = false,
     override val onlyAtWordEnd: Boolean = false,
+    override val notAtFullStop: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
 }

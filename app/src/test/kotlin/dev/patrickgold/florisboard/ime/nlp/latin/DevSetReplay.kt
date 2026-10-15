@@ -827,6 +827,11 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
         learned.tapsLearned += learned.taps.learn(word, points, layout, tuning)
     }
 
+    /** Whether the field holds an address (keyboards project, phase 7): the benchmark types into a plain text field. */
+    var addressField = false
+
+    override fun isAddressField(): Boolean = addressField
+
     companion object {
         /**
          * The shipped asset at [path]. Walks up from the working directory like [EvalKeyboard.dictFile], so it

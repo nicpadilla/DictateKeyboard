@@ -226,10 +226,11 @@ tools/glide-dict/generate_corrections.py.
 ------------------------------------
 File: ime/dict/en_rare_forms.txt  (bundled)
 
-English words of seven letters or more that the en_US Hunspell dictionary accepts and the English
-word list in section 1 leaves out. Autocorrect changes one of them only when a correction clearly
-leads, so a rare word written on purpose stays as typed. Never used as a correction. From the en_US
-dictionary of wooorm/dictionaries (commit 8cfea406), made from SCOWL (http://wordlist.aspell.net):
+English words of four letters or more that the en_US Hunspell dictionary accepts and the English
+word list in section 1 leaves out. Autocorrect changes one of seven letters or more only when a
+correction clearly leads, and never reads one as two words typed as one, so a rare word written on
+purpose stays as typed. Never used as a correction. From the en_US dictionary of wooorm/dictionaries
+(commit 8cfea406), made from SCOWL (http://wordlist.aspell.net):
 
   Copyright 2000-2018 by Kevin Atkinson
 

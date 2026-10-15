@@ -145,14 +145,20 @@ internal object RealWords {
     private const val ENDINGS = "sdr"
 
     /**
+     * Whether [folded] is a spelling of chat, written that way on purpose ([CHAT_SPELLINGS]): never revised into
+     * another word, nor (keyboards project, phase 7) read as two words typed as one (`tryna`, `shoulda`).
+     */
+    fun isChatSpelling(folded: String): Boolean = folded in CHAT_SPELLINGS
+
+    /**
      * Spellings of chat, written that way on purpose (`ur` for "your", `thx`, `idk`): never read as a slip of the word
      * one key away (`ur` → `our`). Short and obvious on purpose; the words shorter than
      * [CorrectionReaders.Tuning.realWordMinLength] are listed too, so the list says what it means on its own.
      */
     private val CHAT_SPELLINGS = setOf(
-        "b", "bc", "bout", "brb", "btw", "c", "cos", "cuz", "dat", "dis", "dunno", "em", "fr", "gonna", "gotta", "idk",
-        "im", "imo", "ive", "jk", "k", "kk", "lmao", "lol", "n", "nah", "ngl", "np", "nvm", "omg", "omw", "pls", "plz",
-        "ppl", "r", "rn", "tbh", "til", "tho", "thru", "thx", "ttyl", "ty", "u", "ur", "wanna", "wat", "y", "ya",
-        "yea", "yr",
+        "b", "bc", "bout", "brb", "btw", "c", "cos", "coulda", "cuz", "dat", "dis", "dunno", "em", "fr", "gonna",
+        "gotta", "idk", "im", "imo", "ive", "jk", "k", "kinda", "kk", "lmao", "lol", "lotta", "n", "nah", "ngl", "np",
+        "nvm", "omg", "omw", "outta", "pls", "plz", "ppl", "r", "rn", "shoulda", "sorta", "tbh", "til", "tho", "thru",
+        "thx", "tryna", "ttyl", "ty", "u", "ur", "wanna", "wat", "woulda", "y", "ya", "yea", "yr",
     )
 }

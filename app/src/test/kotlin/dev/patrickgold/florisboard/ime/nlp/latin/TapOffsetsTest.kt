@@ -40,9 +40,11 @@ class TapOffsetsTest {
         codes.add(' '.code)
         xs.add(4.5f)
         ys.add(3 * EvalKeyboard.ROW_HEIGHT)
+        // Its box, as `KeyProximityInfo.update` captures one (keyboards project, phase 7): five keys wide, a row high.
+        val bar = floatArrayOf(2f, 2.5f * EvalKeyboard.ROW_HEIGHT, 7f, 3.5f * EvalKeyboard.ROW_HEIGHT)
         return KeyProximityInfo.Layout(
             codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray(),
-            unitPx = unitPx, landscape = landscape, adaptable = adaptable,
+            unitPx = unitPx, landscape = landscape, adaptable = adaptable, spaceBars = listOf(bar),
         )
     }
 
@@ -179,13 +181,17 @@ class TapOffsetsTest {
         offsets.taps(layout, "qwertyuiopasdfghjklzxcvbnm", 0.2f, 0.25f, times = 60)
         val aimed = offsets.applyTo(layout, tuning)
         assertNotSame(layout, aimed)
-        // Read field by field, so that a field another change adds to the layout is checked too.
+        // Read field by field, so that a field another change adds to the layout is checked too. What a layout works
+        // out for itself on first use (a `by lazy`, such as the letters beside the space bar) is its own, not a field
+        // carried over.
         val moved = setOf("aimXs", "aimYs")
         val fields = KeyProximityInfo.Layout::class.java.declaredFields
-            .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && !it.name.endsWith("\$delegate") }
             .onEach { it.isAccessible = true }
-        val known = setOf("codes", "xs", "ys", "unitPx", "landscape", "adaptable")
+        val known = setOf("codes", "xs", "ys", "unitPx", "landscape", "adaptable", "spaceBars")
         assertTrue(fields.map { it.name }.containsAll(moved + known), "the fields read: ${fields.map { it.name }}")
+        assertTrue(layout.besideSpaceBar.isNotEmpty(), "the layout has a space bar, and letters above it")
+        assertEquals(layout.besideSpaceBar, aimed.besideSpaceBar)
         for (field in fields) {
             val was = field.get(layout)
             val now = field.get(aimed)
