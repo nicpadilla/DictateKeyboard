@@ -46,6 +46,7 @@ import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.florisboard.lib.devtools.flogDebug
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -75,19 +76,38 @@ class LatinLanguageProvider internal constructor(
         val prefs: FlorisPreferenceModel
 
         /**
-         * The application itself, for what the suggestion path never reads: dictionary downloads. One read still
-         * goes through it, off the default path: the subtype list behind multilingual typing, which is off by
-         * default ([acceptedDictLangs]). What is learned from the user's typing, words, pairs and taps alike, is
-         * read and written through the methods below (keyboards project, phase 8), so that a replay can learn too.
+         * The application itself, for what the suggestion path never reads. What is learned from the user's typing,
+         * words, pairs and taps alike, is read and written through the methods below (keyboards project, phase 8), so
+         * that a replay can learn too; and so are, since the apostrophe pairs, the subtype list behind multilingual
+         * typing ([keyboardSubtypes]) and [preload]'s downloads ([ensureDownloaded]), so that a test can reach both.
          *
          * Anything new the suggestion path reads — a bundled table, say — belongs in this interface instead,
-         * [assetText] for an asset. Read through here inside a `runCatching`, it fails on the JVM as empty data
-         * rather than as the error it is.
+         * [assetText] or [assetBytes] for an asset. Read through here inside a `runCatching`, it fails on the JVM as
+         * empty data rather than as the error it is.
          */
         val appContext: Context
 
+        /**
+         * The subtypes the user set up, whose languages multilingual typing accepts words from ([acceptedDictLangs],
+         * issue #190); none where there is no keyboard to ask.
+         */
+        fun keyboardSubtypes(): List<Subtype> = emptyList()
+
+        /**
+         * Starts downloading [lang]'s word list and context tables where they are missing (issue #127), as [preload]
+         * asks on each subtype; nothing where there is nothing to download.
+         */
+        fun ensureDownloaded(lang: String, dictBundled: Boolean) = Unit
+
         /** The text of the bundled asset at [path], such as `ime/dict/en.json`. Throws when there is none. */
         fun assetText(path: String): String
+
+        /**
+         * The bytes of the bundled asset at [path], for a table read byte by byte rather than as text: the apostrophe
+         * pairs' n-grams ([BackoffModel]), 10.8 MB, which as a string would take twice that while it is read.
+         * Throws when there is none.
+         */
+        fun assetBytes(path: String): ByteArray = assetText(path).toByteArray(Charsets.UTF_8)
 
         /** The languages whose word list ships as a bundled `ime/dict/<lang>.json`, or null if unlisted. */
         fun bundledDictLangs(): Set<String>?
@@ -174,6 +194,16 @@ class LatinLanguageProvider internal constructor(
         override val appContext by context.appContext()
 
         override fun assetText(path: String): String = appContext.assets.readText(path)
+
+        override fun assetBytes(path: String): ByteArray = appContext.assets.open(path).use { it.readBytes() }
+
+        // Fully lazy so nothing is touched during construction (cf. issue #193).
+        private val subtypeManager by lazy { appContext.subtypeManager().value }
+
+        override fun keyboardSubtypes(): List<Subtype> = subtypeManager.subtypes
+
+        override fun ensureDownloaded(lang: String, dictBundled: Boolean) =
+            GlideDictionaryManager.ensureDownloaded(appContext, lang, dictBundled)
 
         override fun bundledDictLangs(): Set<String>? = appContext.assets.list("ime/dict")
             ?.mapNotNull { name -> name.takeIf { it.endsWith(".json") }?.removeSuffix(".json") }
@@ -278,8 +308,9 @@ class LatinLanguageProvider internal constructor(
         private const val CONTRACTION_MARGIN = 12
         private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
         // v3 (phase 4a, rule 3): after an article or a possessive no contraction can follow, so a word that looks
-        // like one there ("his wont", "the id", "my shell") was meant as typed.
-        private val ARTICLES_AND_POSSESSIVES =
+        // like one there ("his wont", "the id", "my shell") was meant as typed. The apostrophe pairs' revision keeps it
+        // too ([ApostrophePairs.isGuarded]).
+        internal val ARTICLES_AND_POSSESSIVES =
             setOf("a", "an", "the", "my", "your", "his", "her", "its", "our", "their")
         // v3 (phase 4a, rules 4 and 5): words whose form with an `s` is no plural. Their `'s` is a contraction (`he's`,
         // `what's`, `let's`) or, for `someone` and the like, a contraction or a possessive: the apostrophe belongs
@@ -661,6 +692,11 @@ class LatinLanguageProvider internal constructor(
         private const val ENGLISH_CAPITALS = "ime/dict/en_capitals.txt"
         private const val ENGLISH_HISTORY_TOTALS = "ime/dict/en_history_totals.txt"
 
+        // v3 (apostrophe pairs): the bundled tables behind [ApostrophePairs], written by
+        // tools/glide-dict/generate_apostrophes.py.
+        private const val ENGLISH_APOSTROPHE_WINDOWS = "ime/dict/en_apostrophe_windows.txt"
+        private const val ENGLISH_APOSTROPHE_NGRAMS = "ime/dict/en_apostrophe_ngrams.txt"
+
         /**
          * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip. Strip
          * only. Averaged over web text the rule is right 95.9 % of the times it writes one (Leipzig's Canadian
@@ -771,7 +807,6 @@ class LatinLanguageProvider internal constructor(
     }
 
     private val prefs get() = host.prefs
-    private val appContext get() = host.appContext
 
     /**
      * The numbers the English decision runs on, [CorrectionReaders.Tuning]'s defaults in the app. The development
@@ -784,10 +819,6 @@ class LatinLanguageProvider internal constructor(
     /** The corrector's last [AutoCommitGate.Decision], for the development replay to read; nothing else does. */
     @Volatile
     internal var lastDecision: AutoCommitGate.Decision? = null
-
-    // Used to enumerate the user's configured keyboard languages for multilingual typing (issue #190).
-    // Fully lazy so nothing is touched during construction (cf. issue #193).
-    private val subtypeManager by lazy { appContext.subtypeManager().value }
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -863,7 +894,7 @@ class LatinLanguageProvider internal constructor(
     private fun maybeDownloadDict(subtype: Subtype) {
         val lang = normalizeLang(subtype.primaryLocale.language)
         if (lang.isBlank()) return
-        GlideDictionaryManager.ensureDownloaded(appContext, lang, dictBundled = lang in bundledDictLangs)
+        host.ensureDownloaded(lang, dictBundled = lang in bundledDictLangs)
     }
 
     /** Loads (and caches) the word→frequency map for [subtype]'s resolved dictionary language. */
@@ -942,6 +973,47 @@ class LatinLanguageProvider internal constructor(
     private val englishHistoryTotals: NgramIndex by lazy {
         runCatching { NgramIndex.parse(host.assetText(ENGLISH_HISTORY_TOTALS)) }.getOrDefault(NgramIndex.EMPTY)
     }
+
+    /**
+     * v3 (apostrophe pairs): the window table and the conversational n-grams [ApostrophePairs] weighs a plain word's
+     * two forms by, about 9 MB once read, or null until they are. Read in a job of their own ([readApostropheTables]),
+     * which [preload] starts and never waits for: it runs while `NlpManager` holds the providers' lock, and a reading
+     * of 150 ms or more there would hold every key press's suggestions, and Space's wait for them, behind it. Until the
+     * tables are in — and where they cannot be read, until a later preload reads them — the pairs are skipped, never
+     * waited for, and the ten words keep the rules there were before them: phase 6's revision, and Space's restoration
+     * of `can't` and `won't`.
+     */
+    @Volatile
+    private var englishApostrophes: ApostrophePairs.Tables? = null
+
+    @Volatile
+    private var apostropheTablesRead: Job? = null
+
+    private val apostropheTablesLock = Any()
+
+    /**
+     * Starts reading the apostrophe pairs' tables ([englishApostrophes]) once, and returns the job reading them: what
+     * [preload] starts, and a test or the replay waits for.
+     */
+    internal fun readApostropheTables(): Job = synchronized(apostropheTablesLock) {
+        apostropheTablesRead ?: ioScope.launch {
+            val tables = runCatching {
+                ApostrophePairs.Tables(
+                    NgramIndex.parse(host.assetText(ENGLISH_APOSTROPHE_WINDOWS)),
+                    BackoffModel.parse(host.assetBytes(ENGLISH_APOSTROPHE_NGRAMS)),
+                )
+            }.getOrNull()?.takeIf { it.isUsable }
+            englishApostrophes = tables
+            // A reading that failed, short of memory at start-up say, is tried again at the next English preload.
+            if (tables == null) synchronized(apostropheTablesLock) { apostropheTablesRead = null }
+        }.also { apostropheTablesRead = it }
+    }
+
+    /** Whether the reading of the apostrophe pairs' tables has been started ([readApostropheTables]), for a test. */
+    internal val apostropheTablesStarted: Boolean get() = apostropheTablesRead != null
+
+    /** Whether the apostrophe pairs decide the ten words: switched on, and their tables read. */
+    private val apostrophesDecide: Boolean get() = tuning.apostrophePairs && englishApostrophes != null
 
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
     // downloaded <lang>_bigrams.txt / <lang>_trigrams.txt or the bundled English bigram asset. A
@@ -1253,6 +1325,9 @@ class LatinLanguageProvider internal constructor(
      * and only for a word in lower case with words before it to judge by, followed by nothing but spaces and the
      * composing word, and never one of the user's own words. Worked out from the text alone; whether both words stood
      * as typed, the keyboard knows and asks.
+     *
+     * v3 (apostrophe pairs): the ten plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
+     * alone ([apostropheRevisionOf]), also at a sentence start, where the clause start is what speaks for `We're`.
      */
     override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
         val next = content.composingText
@@ -1266,13 +1341,21 @@ class LatinLanguageProvider internal constructor(
         if (between.isEmpty()) return null
         val untilGap = untilNext.dropLast(between.length)
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
+        if (typed.isEmpty()) return null
+        val textBefore = untilGap.dropLast(typed.length)
+        val start = if (content.offset >= 0) content.offset + textBefore.length else -1
+        // v3 (apostrophe pairs): once their tables are read, the ten plain words are revised by the pairs alone, into their
+        // contraction or not at all. Phase 6 below would weigh them against partners of its own: the contraction itself
+        // (`we're` is `were` with a character added), not by the limits measured for it, and vowels far apart, `all` for
+        // `ill`, which is almost never a slip.
+        if (apostrophesDecide && index.fold(typed) in ApostrophePairs.PAIRS) {
+            return apostropheRevisionOf(subtype, index, typed, textBefore, start, between, next)
+        }
         // In lower case only: a capital in mid-sentence is most likely a name, and one at a sentence start has no words
         // before it to judge by.
-        if (typed.isEmpty() || typed.any { it.isUpperCase() }) return null
-        val textBefore = untilGap.dropLast(typed.length)
+        if (typed.any { it.isUpperCase() }) return null
         if (isProtectedToken(typed, textBefore) || isInUserDictionary(typed, subtype)) return null
         val folded = index.fold(typed)
-        val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val context = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
         if (context.isEmpty()) return null
         val judged = judgedBefore(subtype, index, folded, start, context)
@@ -1323,6 +1406,87 @@ class LatinLanguageProvider internal constructor(
         val score = contextScoreFor(subtype, context)
         val before = (partners + folded).associateWith { score(it) }
         return JudgedBefore(key, partners, before).also { lastJudgedBefore = it }
+    }
+
+    /**
+     * v3 (apostrophe pairs): the words around [word], a plain word of a pair typed after [before] and followed by
+     * [after] — the spaces and the next word, or nothing at Space — where the pairs may weigh it at all
+     * ([ApostrophePairs.contextOf]), or null. In English, with the pairs' tables read; never a token written so on
+     * purpose (rule 1) or a word in a code span, never one of the user's own words or a word of another of their
+     * languages (`hell` in German); and only typed as the keyboard treats a typed word, in lower case or capitalised at
+     * a sentence start, so that a name in mid-sentence is left alone (rules 2, 5 and 6).
+     */
+    private suspend fun apostropheContextOf(
+        subtype: Subtype,
+        index: LowerIndex,
+        word: String,
+        before: String,
+        after: String,
+    ): ApostrophePairs.Context? {
+        val plain = index.fold(word)
+        if (!tuning.apostrophePairs || index.lang != "en" || plain !in ApostrophePairs.PAIRS) return null
+        if (isProtectedToken(word, before) || inCodeSpan(before)) return null
+        val context = ApostrophePairs.contextOf(before, word, after)?.takeIf { it.eligible } ?: return null
+        if (isInUserDictionary(word, subtype) || isLowercaseWordInAnotherLanguage(plain, subtype)) return null
+        return context
+    }
+
+    /**
+     * v3 (apostrophe pairs): [typed], a plain word of a pair after [textBefore], revised into its contraction now that
+     * [next] follows it after [between], where the words around it favour the contraction by more than its pair's limit
+     * ([CorrectionReaders.Tuning.apostropheThreshold]): the one for a next word counted beside either form, or the
+     * higher one where the next word is a number, a symbol or a word never counted there, and the words before speak
+     * almost alone ("If your 2 kids"). Or null. Never after an article or a possessive ([ApostrophePairs.isGuarded]).
+     * Asked at every key press of [next], like phase 6's revision: a few lookups.
+     */
+    private suspend fun apostropheRevisionOf(
+        subtype: Subtype,
+        index: LowerIndex,
+        typed: String,
+        textBefore: String,
+        start: Int,
+        between: String,
+        next: String,
+    ): WordRevision? {
+        val context = apostropheContextOf(subtype, index, typed, textBefore, between + next) ?: return null
+        val tables = englishApostrophes ?: return null
+        val plain = index.fold(typed)
+        // `your` before a number or a symbol, "Hi, your 2 orders shipped", is left as typed: on held-out web text the
+        // revision there changed 3 of 463 correct uses and put back none of 13 missing apostrophes. `its` keeps it, 15
+        // of 124 put back against 4 of 438 changed.
+        if (plain == "your" && context.r1 == null) return null
+        val contraction = ApostrophePairs.PAIRS.getValue(plain)
+        val limits = tuning.apostropheThreshold(plain) ?: return null
+        if (ApostrophePairs.isGuarded(contraction, context.l1)) return null
+        val leads = ApostrophePairs.leads(plain, context, tables)
+        if (!ApostrophePairs.exceeds(leads.withNext, if (leads.nextSeen) limits.seen else limits.unseen)) return null
+        // With the typed word's capital, and the pronoun's in `I'll` while auto-capitalisation is on, as the corrector
+        // writes `I'll` (phase 4a).
+        val revised = when {
+            contraction in englishPronounForms &&
+                (typed.first().isUpperCase() || prefs.correction.autoCapitalization.get()) -> "I" + contraction.substring(1)
+            typed.first().isUpperCase() -> contraction.replaceFirstChar { it.uppercaseChar() }
+            else -> contraction
+        }
+        return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
+    }
+
+    /**
+     * v3 (apostrophe pairs): whether the strip shows [word]'s contraction first, at Space or while [word] is typed after
+     * [before] — where the words before favour it ([ApostrophePairs.Leads.atSpace]), as the offline check ranked the
+     * strip — or null where the pairs do not weigh [word] ([apostropheContextOf]).
+     */
+    private suspend fun apostropheLeadsStrip(
+        subtype: Subtype,
+        index: LowerIndex,
+        word: String,
+        before: String,
+    ): Boolean? {
+        val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
+        val tables = englishApostrophes ?: return null
+        val plain = index.fold(word)
+        return !ApostrophePairs.isGuarded(ApostrophePairs.PAIRS.getValue(plain), context.l1) &&
+            ApostrophePairs.exceeds(ApostrophePairs.leads(plain, context, tables).atSpace, 0.0)
     }
 
     /** Frequency-sorted (descending) word list for [subtype]'s dictionary language, cached per language. */
@@ -1500,7 +1664,7 @@ class LatinLanguageProvider internal constructor(
         // A subtype without a dictionary contributes nothing rather than dragging English in (#265) —
         // otherwise turning multilingual typing on would quietly restore the fallback this removed.
         val langs = LinkedHashSet<String>().apply { active?.let { add(it) } }
-        runCatching { subtypeManager.subtypes.forEach { s -> dictLangFor(s)?.let { langs.add(it) } } }
+        runCatching { host.keyboardSubtypes().forEach { s -> dictLangFor(s)?.let { langs.add(it) } } }
         return langs.toList()
     }
 
@@ -1982,6 +2146,9 @@ class LatinLanguageProvider internal constructor(
             englishRareForms.size
             englishHistoryTotals.size
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
+            // v3 (apostrophe pairs): and the pairs' tables are started, in a job of their own: not waited for under the
+            // lock this runs in ([englishApostrophes]).
+            if (tuning.apostrophePairs) readApostropheTables()
         }
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
         // language change that is already off the typing path and already expected to touch storage. So does
@@ -2325,8 +2492,14 @@ class LatinLanguageProvider internal constructor(
             // v3 (phase 4a): nor, for a word that is one as typed, a contraction after an article or a possessive,
             // where none can stand (rule 3: "his wont"), or a possessive (rule 4: `apples`, `mondays`). Both are
             // still offered in the strip.
+            // v3 (apostrophe pairs): of the pairs' plain words, only `cant` and `wont` get this far, the others being bare
+            // words or rarer as contractions; once the pairs' tables are read, and unless
+            // [CorrectionReaders.Tuning.apostropheCantWontAtSpace] keeps them here, they are left to the pairs' revision
+            // once the next word is typed, as the other eight are.
+            val leftToRevision = apostrophesDecide && !tuning.apostropheCantWontAtSpace &&
+                index.fold(word) in ApostrophePairs.PAIRS
             val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&
-                out.values.none { it.isEligibleForAutoCommit }
+                !leftToRevision && out.values.none { it.isEligibleForAutoCommit }
             ) {
                 val ranked = forms.entries.toList()
                 val previous = previousWordsOf(content, index, 2, stopAtLineBreak = true)
@@ -2966,6 +3139,45 @@ class LatinLanguageProvider internal constructor(
                 out.clear()
                 out[key] = first
                 out.putAll(rest)
+            }
+        }
+
+        // v3 (apostrophe pairs): a plain word of a pair (`were`, `its`) has its contraction lead the strip where the words
+        // before favour it ([apostropheLeadsStrip]), and stand behind the word typed where they do not — the restoration
+        // above offers `it's` first after any word, for being the commoner spelling. Never marked for Space: from the
+        // words before alone, changing the word would cost too many meant as typed, so the change waits for the next
+        // word ([revisionBefore]). Only where Space keeps the typed word, as for phase 6's partners above.
+        if (index.lang == "en" && !untouchable && out.values.none { it.isEligibleForAutoCommit }) {
+            apostropheLeadsStrip(subtype, index, word, before)?.let { leads ->
+                val canonical = ApostrophePairs.PAIRS.getValue(index.fold(word)).let { index.canonical[it] ?: it }
+                // As the restoration above shows it: `I'll` with its capital.
+                val display = if (canonical.startsWith("i'")) "I" + canonical.substring(1) else cased(canonical)
+                val key = display.lowercase()
+                val keys = out.keys.toList()
+                val at = keys.indexOf(key)
+                val typedAt = keys.indexOf(word.lowercase())
+                if (leads) {
+                    val first = out.remove(key) ?: WordSuggestionCandidate(
+                        text = display,
+                        confidence = (index.freq[index.fold(canonical)] ?: 0) / 255.0,
+                        isEligibleForAutoCommit = false,
+                        sourceProvider = this,
+                    )
+                    val rest = LinkedHashMap(out)
+                    out.clear()
+                    out[key] = first
+                    out.putAll(rest)
+                } else if (at >= 0 && typedAt > at) {
+                    val behind = out.getValue(key)
+                    val ordered = LinkedHashMap<String, SuggestionCandidate>()
+                    for (k in keys) {
+                        if (k == key) continue
+                        ordered[k] = out.getValue(k)
+                        if (k == keys[typedAt]) ordered[key] = behind
+                    }
+                    out.clear()
+                    out.putAll(ordered)
+                }
             }
         }
 

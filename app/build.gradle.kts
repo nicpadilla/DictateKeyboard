@@ -229,12 +229,14 @@ tasks.withType<Test> {
 // a configuration of the build, so a phase's replays now pay for one instead of one each. Phase 8 adds the learning
 // replay: its tap plans (replay.learning, a folder too large to fingerprint on every run, so not an input: the task
 // reruns whenever replay.cases is given anyway), the history, the people, states and conditions, the numbers moved,
-// the history's pairs (replay.pairs), and the adversarial pairs (replay.adversarial).
+// the history's pairs (replay.pairs), and the adversarial pairs (replay.adversarial). The apostrophe pairs add their
+// two switches (replay.apostrophePairs, replay.cantWontAtSpace).
 tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
     val replay = listOf(
         "replay.cases", "replay.keymap", "replay.compare", "replay.out", "replay.next", "replay.sentences",
         "replay.taps", "replay.quick", "replay.batch", "replay.learning", "replay.history", "replay.users",
         "replay.states", "replay.conditions", "replay.tuning", "replay.pairs", "replay.adversarial",
+        "replay.apostrophePairs", "replay.cantWontAtSpace",
     )
         .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }
         .toMap()

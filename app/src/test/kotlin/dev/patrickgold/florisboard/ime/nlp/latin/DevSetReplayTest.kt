@@ -78,6 +78,8 @@ import kotlin.test.assertTrue
  *    decision: its lead, the rule that chose it and its confidence;
  *  - `replay.quick`, optional: `true` keeps to the passes a phase's decision needs, and leaves out the open gate,
  *    the other strengths and the tuned numbers moved, which serve threshold tuning;
+ *  - `replay.apostrophePairs` and `replay.cantWontAtSpace`, optional, in every mode: `false` turns the apostrophe
+ *    pairs off; `true` has Space restore `can't` and `won't` as before them ([DevSetReplay.shippedTuning]);
  *  - `replay.batch`, instead of the others: a file of jobs, each with settings of its own, all run in one test
  *    ([replayBatch]).
  *
@@ -219,7 +221,7 @@ class DevSetReplayTest {
             return Pass(results, millis)
         }
 
-        val shipped = CorrectionReaders.Tuning()
+        val shipped = DevSetReplay.shippedTuning()
         val levels = listOf(AutoCorrectStrength.CAUTIOUS, AutoCorrectStrength.BALANCED, AutoCorrectStrength.AGGRESSIVE)
         lateinit var main: Pass
         lateinit var none: Pass
@@ -1014,6 +1016,8 @@ class DevSetReplayTest {
             val on = replay.provider
             val off = LatinLanguageProvider(replay.host).apply {
                 tuning = on.tuning.copy(realWordTypedMinFreq = Int.MAX_VALUE)
+                // With the apostrophe pairs' tables, as `on` has them, so that only phase 6 tells the two strips apart.
+                runBlocking { readApostropheTables().join() }
             }
             fun first(provider: LatinLanguageProvider, content: EditorContent) = runBlocking {
                 provider.suggest(replay.subtype, content, provider.maxCandidates, true, true)
@@ -2233,18 +2237,21 @@ class DevSetReplayTest {
         assertEquals("I", provider.standaloneCapitalization("i", Subtype.DEFAULT))
         assertEquals(0, host.contextReads, "the suggestion path read around the host")
 
-        // And the count sees a read that goes around the host: with multilingual typing on, the provider asks the
-        // app for its subtype list, inside a runCatching that would otherwise hide the failure.
-        // Set back afterwards: the replay, in the same JVM, reads the same settings.
+        // With multilingual typing on, the provider asks the host for the subtype list too (since the apostrophe pairs;
+        // it asked the app before, inside a runCatching that hid the failure). Set back afterwards: the replay, in the
+        // same JVM, reads the same settings.
         val multilingualWas = prefs.suggestion.multilingualTyping.get()
         runBlocking { prefs.suggestion.multilingualTyping.set(true) }
         try {
             assertTrue(prefs.suggestion.multilingualTyping.get(), "the test's own settings take a change")
             taken("say ", "hello")
-            assertTrue(host.contextReads > 0, "a read around the host went uncounted")
+            assertEquals(0, host.contextReads, "the subtype list read around the host")
         } finally {
             runBlocking { prefs.suggestion.multilingualTyping.set(multilingualWas) }
         }
+        // And the count sees a read that goes around the host, inside a runCatching as the provider's would be.
+        runCatching { host.appContext }
+        assertEquals(1, host.contextReads, "a read around the host went uncounted")
     }
 
     /**
@@ -2737,10 +2744,14 @@ class DevSetReplayTest {
          * The runner's `--context none` (`benchmark/runner/conditions.py`): every case typed after this lead-in,
          * which leaves no word before the typed one, leaving out the kinds of case whose right answer is the
          * words before — capitals that depend on meaning, look-alikes of contractions, a word typed earlier in
-         * the same field, and real-word typos.
+         * the same field, and real-word typos; and the apostrophe pairs' cases, a missing apostrophe and the plain
+         * word meant (`benchmark/corpus/dev-apostrophe-en-US.jsonl`).
          */
         const val NO_CONTEXT_LEAD_IN = "Note: "
-        val NEEDS_CONTEXT = listOf("capital_by_meaning", "contraction_neighbor", "field_repeat", "real_word")
+        val NEEDS_CONTEXT = listOf(
+            "capital_by_meaning", "contraction_neighbor", "field_repeat", "real_word", "apostrophe_missing",
+            "apostrophe_lookalike",
+        )
 
         /** The learning replay's timing on the full store: turns of each state, and history sentences typed on it. */
         const val FULL_STORE_ROUNDS = 3

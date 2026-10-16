@@ -49,6 +49,24 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun `an apostrophe the pairs put back is held for the session but never stored`() {
+        // A restore of `were`→`we're` from the strip (keyboards project, apostrophe pairs): one stray tap must not
+        // switch so common a fix off for good.
+        val undone = UndoneCorrections()
+        assertFalse(undone.note("en", "were", "we're", learningAllowed = true), "not stored")
+        assertTrue(undone.contains("en", "were", "we're", withStored = false), "but held for the session")
+        undone.endField()
+        assertTrue(undone.contains("en", "were", "we're", withStored = false), "past the field")
+        assertFalse(undone.note("en", "Ill", "I'll", learningAllowed = true), "with the pronoun's capital")
+        assertFalse(undone.note("en", "its", "it’s", learningAllowed = true), "with a curly apostrophe")
+        assertFalse(undone.note("en", "were", "we're", learningAllowed = false), "nor where nothing may be learned")
+        // Every other undo is stored as before: another apostrophe, another word for a pair's word, another language.
+        assertTrue(undone.note("en", "dont", "don't", learningAllowed = true))
+        assertTrue(undone.note("en", "were", "where", learningAllowed = true))
+        assertTrue(undone.note("de", "hell", "he'll", learningAllowed = true))
+    }
+
+    @Test
     fun `only the pair that was taken back is remembered`() {
         val undone = UndoneCorrections()
         undone.note("en", "yurt", "hurt", learningAllowed = true)

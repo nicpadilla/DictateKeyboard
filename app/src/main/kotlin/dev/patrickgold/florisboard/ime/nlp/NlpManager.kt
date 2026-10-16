@@ -603,7 +603,8 @@ class NlpManager(context: Context) {
      *
      * Where a word could be learned — learning on, neither an incognito field nor word suggestions off, the rule
      * [learnFinishedWord] follows — it is kept for the session, and stored for later ones unless it was a change
-     * of case alone. Anywhere else it is kept only until this field's input ends ([endFieldUndos]).
+     * of case alone or an apostrophe the pairs put back ([UndoneCorrections.note]). Anywhere else it is kept only until
+     * this field's input ends ([endFieldUndos]).
      */
     fun noteUndoneCorrection(typed: String, corrected: String) {
         val lang = undoLangOf(subtypeManager.activeSubtype)

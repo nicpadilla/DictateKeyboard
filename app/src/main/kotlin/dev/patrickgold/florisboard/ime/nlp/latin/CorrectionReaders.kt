@@ -680,7 +680,74 @@ internal object CorrectionReaders {
         val learnedPairMinCount: Int = WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS,
         val learnedPairWeight: Double = 1.5,
         val learnedPairCap: Double = 3.0,
+        /**
+         * Missing apostrophes that leave a real word ([ApostrophePairs], keyboards project, apostrophe pairs): used at
+         * all ([apostrophePairs]). Once the next word is typed, a plain word becomes its contraction where the
+         * contraction leads by more than its pair's limit below, in nats of both tables together, rounded to four places
+         * ([ApostrophePairs.exceeds]): [ApostrophePairs.Limits.seen] where the next word was counted beside either form,
+         * [ApostrophePairs.Limits.unseen] where it was not, or is a number or a symbol. At Space the lead only ranks the
+         * strip.
+         *
+         * Tuned where the revision acts, the next word typed after a space (`benchmark/lm/apostrophe_check.py reach`;
+         * reports/apostrophe-offline-check.md), on held-out web text no table was counted from (Leipzig's Canadian
+         * package): `seen`, the smallest lead that changes at most 1 % of the plain word's correct uses with a counted
+         * next word (0.5 % for `your`), and never less than a lead; `unseen`, the larger of the pair's limit at Space and
+         * its `seen` one, and, where 100 correct uses or more tune it, of its own budget's limit. Neither lies below the
+         * pair's largest lead among the development words meant as typed, rounded up to a tenth. The correct uses of all
+         * but `were` and `well` were read by hand, since web text holds the slip itself. Correct uses changed (two-fold
+         * in brackets) and the contraction's uses put back, written without the apostrophe, seen and unseen:
+         *  - `were` 0.6908 / 1.8714 (its own; the larger rule's 1.6490 changed 32 of 3,086, budget 30):
+         *    288 of 33,106 (322) and 23 of 3,086 (28); put back 2,987 of 4,028 and 72 of 143;
+         *  - `its` 2.2951 / 3.0518: 187 of 18,714 (197), 21 of 2,961 (21); 13,947 of 15,113, 96 of 715;
+         *  - `your`, a lead / 1.3898: 97 of 45,174 (97), 19 of 4,465 (18); 3,429 of 3,756, 40 of 232;
+         *  - `well`, a lead / 0.5858 (its own; a lead changed 9 of 512, budget 5): 34 of 11,870 (34), 4 of 512 (7);
+         *    1,139 of 1,258, 35 of 114;
+         *  - `lets` 2.8856 / 3.5919: 1 of 306 (3), 1 of 32 (1); 930 of 945, 51 of 87;
+         *  - `cant` 4.6 / 5.6422: no correct use where the revision acts (the two that set the offline check's 10.37,
+         *    "(Cant. viii." and "Cant, A.", are followed by a mark), so the development floor: its rare senses lead by
+         *    0.60 to 4.57. Puts back 2,973 of 3,061 and 47 of 181;
+         *  - `wont`, a lead / 4.2344: 0 of 12, 0 of 1; 1,287 of 1,295, 45 of 131;
+         *  - `ill` 5.8163 / 8.1511: 2 of 225 (2), 0 of 54; 1,507 of 1,543, 68 of 155;
+         *  - `hell`, a lead / 1.6583: 0 of 126, 0 of 36; 107 of 113, 10 of 37;
+         *  - `wed` 5.2 (the development floor; tuned 3.5459) / 7.3183: 0 of 4, 0 of 10 (1); 298 of 311, 6 of 49.
+         *
+         * Together, 677 correct uses changed where the revision acts (731 two-fold) against 835 for one limit a pair
+         * tuned on every position, and 29,074 of 33,267 contractions put back against 28,125. On the development cases:
+         * 99 of 112 missing apostrophes, at least half in each pair, and none of the 109 plain words meant as typed.
+         *
+         * [apostropheCantWontAtSpace]: whether Space still restores `can't` and `won't` where the word list makes them
+         * far commoner than `cant` and `wont` (the restoration's `CONTRACTION_MARGIN`), as it did before the pairs. Off,
+         * Space leaves both to the revision, as it leaves the other eight words: on the development cases, the Space
+         * rule turned 11 of the 13 meant as typed ("a noticeable cant", "cats are wont to nap") into contractions.
+         */
+        val apostrophePairs: Boolean = true,
+        val apostropheWere: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.6908, unseen = 1.8714),
+        val apostropheIts: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 2.2951, unseen = 3.0518),
+        val apostropheYour: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.0, unseen = 1.3898),
+        val apostropheWell: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.0, unseen = 0.5858),
+        val apostropheLets: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 2.8856, unseen = 3.5919),
+        val apostropheCant: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 4.6, unseen = 5.6422),
+        val apostropheWont: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.0, unseen = 4.2344),
+        val apostropheIll: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 5.8163, unseen = 8.1511),
+        val apostropheHell: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.0, unseen = 1.6583),
+        val apostropheWed: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 5.2, unseen = 7.3183),
+        val apostropheCantWontAtSpace: Boolean = false,
     ) {
+        /** What [plain]'s contraction must lead by to be put in its place ([apostropheWere] and the rest), or null. */
+        fun apostropheThreshold(plain: String): ApostrophePairs.Limits? = when (plain) {
+            "were" -> apostropheWere
+            "its" -> apostropheIts
+            "your" -> apostropheYour
+            "well" -> apostropheWell
+            "lets" -> apostropheLets
+            "cant" -> apostropheCant
+            "wont" -> apostropheWont
+            "ill" -> apostropheIll
+            "hell" -> apostropheHell
+            "wed" -> apostropheWed
+            else -> null
+        }
+
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
 

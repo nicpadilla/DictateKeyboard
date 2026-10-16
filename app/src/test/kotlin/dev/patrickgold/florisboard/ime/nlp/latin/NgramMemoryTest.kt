@@ -126,4 +126,37 @@ class NgramMemoryTest {
             assertTrue(keys > 0, "$name is empty")
         }
     }
+
+    /**
+     * What the apostrophe pairs add (keyboards project): the window table, read through the same index, and the
+     * conversational n-grams, read by [BackoffModel] from the file's bytes; with how long each takes to read here.
+     */
+    @Test
+    fun `the apostrophe pairs' tables`() {
+        println()
+        println("=== the apostrophe pairs' tables, JVM heap ===")
+        val windowsText = EvalKeyboard.dictFile("en_apostrophe_windows.txt").readText()
+        val ngramBytes = EvalKeyboard.dictFile("en_apostrophe_ngrams.txt").readBytes()
+        var start = System.nanoTime()
+        val (_, windows) = cost("windows") { NgramIndex.parse(windowsText) }
+        val windowsMillis = (System.nanoTime() - start) / 1e6
+        start = System.nanoTime()
+        val (_, ngrams) = cost("n-grams") { BackoffModel.parse(ngramBytes) }
+        val ngramMillis = (System.nanoTime() - start) / 1e6
+        println("%-28s %.2f MB on the heap (%.1f MB of text), read with the heap measured in %.0f ms".format(
+            "en_apostrophe_windows.txt", windows / 1e6, windowsText.length / 1e6, windowsMillis,
+        ))
+        println("%-28s %.2f MB on the heap (%.1f MB of text), read with the heap measured in %.0f ms".format(
+            "en_apostrophe_ngrams.txt", ngrams / 1e6, ngramBytes.size / 1e6, ngramMillis,
+        ))
+        // Read again alone, for how long reading takes without the heap measured around it.
+        val times = (1..5).map {
+            val t = System.nanoTime()
+            BackoffModel.parse(ngramBytes)
+            NgramIndex.parse(windowsText)
+            (System.nanoTime() - t) / 1e6
+        }
+        println("both read, median of 5: %.0f ms".format(times.sorted()[2]))
+        assertTrue(windows > 0 && ngrams > 0)
+    }
 }

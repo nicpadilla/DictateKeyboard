@@ -177,9 +177,13 @@ internal class DevSetReplay(
     /**
      * The provider every case is typed into. The replay moves its [LatinLanguageProvider.tuning] between passes:
      * the confidence gate open, to see every change the corrector would make, and each tuned number in turn
-     * (keyboards project, phase 3).
+     * (keyboards project, phase 3). It starts from [shippedTuning], with the apostrophe pairs' tables read, as the
+     * keyboard has them once `preload` has started their reading and it has ended.
      */
-    val provider = LatinLanguageProvider(host)
+    val provider = LatinLanguageProvider(host).apply {
+        tuning = shippedTuning()
+        runBlocking { readApostropheTables().join() }
+    }
 
     /**
      * The changes the user took back, which Space does not make again (`NlpManager`, phase 4b). Empty: no case
@@ -737,6 +741,25 @@ internal class DevSetReplay(
     }
 
     companion object {
+        /**
+         * The tuning as it ships, with the apostrophe pairs' switches set by `replay.apostrophePairs` and
+         * `replay.cantWontAtSpace` where given (`true` or `false`; keyboards project, apostrophe pairs): every mode can
+         * then measure the pairs off, or Space restoring `can't` and `won't` as it did before them, with the build as it
+         * is.
+         */
+        fun shippedTuning(): CorrectionReaders.Tuning {
+            val shipped = CorrectionReaders.Tuning()
+            fun switch(name: String, default: Boolean): Boolean = when (val value = System.getProperty(name)) {
+                null -> default
+                "true", "false" -> value.toBoolean()
+                else -> error("$name: `$value` is neither true nor false")
+            }
+            return shipped.copy(
+                apostrophePairs = switch("replay.apostrophePairs", shipped.apostrophePairs),
+                apostropheCantWontAtSpace = switch("replay.cantWontAtSpace", shipped.apostropheCantWontAtSpace),
+            )
+        }
+
         /** FlorisBoard's key margins for a phone held upright (`ImeWindowConstraints`), at the default spacing. */
         private const val KEY_MARGIN_H_DP = 2f
         private const val KEY_MARGIN_V_DP = 5f
@@ -809,9 +832,8 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
      * How often anything asked for the app context. The provider reads it inside `runCatching` in several
      * places, so a read that went around this host would not fail the replay: it would come back empty, and
      * the replay would quietly measure a keyboard without that data. So the reads are counted, and the replay
-     * expects none. One is known, off its default path: the subtype list behind multilingual typing
-     * (`acceptedDictLangs`). The learned word pairs behind next-word prediction come through [learnedPairs] since
-     * phase 8.
+     * expects none. The learned word pairs behind next-word prediction come through [learnedPairs] since phase 8, and
+     * the subtype list behind multilingual typing through [keyboardSubtypes] since the apostrophe pairs.
      */
     var contextReads = 0
         private set
@@ -823,6 +845,8 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
         }
 
     override fun assetText(path: String): String = assetFile(path).readText()
+
+    override fun assetBytes(path: String): ByteArray = assetFile(path).readBytes()
 
     override fun bundledDictLangs(): Set<String> =
         assetFile("ime/dict").listFiles().orEmpty()
@@ -879,6 +903,14 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
     var addressField = false
 
     override fun isAddressField(): Boolean = addressField
+
+    /**
+     * The subtypes set up, for multilingual typing (apostrophe pairs): none beyond the one typed in, as on the
+     * benchmark's keyboard, unless a test sets a second language.
+     */
+    var subtypes: List<Subtype> = emptyList()
+
+    override fun keyboardSubtypes(): List<Subtype> = subtypes
 
     companion object {
         /**

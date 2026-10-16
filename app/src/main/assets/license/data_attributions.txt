@@ -256,3 +256,26 @@ licensed under the Apache License 2.0. Its NOTICE file reads:
 
   This product includes software developed at
   The Apache Software Foundation (https://www.apache.org/).
+
+
+14. Missing apostrophes (autocorrect)
+-------------------------------------
+Files: ime/dict/en_apostrophe_windows.txt  (bundled)
+       ime/dict/en_apostrophe_ngrams.txt   (bundled)
+
+Ten English words are words with and without their apostrophe: were and we're, its and it's, your
+and you're, well and we'll, lets and let's, cant and can't, wont and won't, ill and I'll, hell and
+he'll, wed and we'd. Once the next word is typed, autocorrect puts the apostrophe back where the
+words around such a word favour the contraction, judged from two tables:
+  - en_apostrophe_windows.txt: how often each of the twenty forms stands beside the words around it,
+    counted from the Leipzig Corpora Collection's English packages eng_news_2024_1M, eng_web_2014_1M
+    and eng-com_web-public_2018_1M, used under CC BY and cited in section 2 above. Only the counts
+    are shipped.
+  - en_apostrophe_ngrams.txt: part of the Imagine AAC conversational language model
+    lm_mix_top3_3gram_abs-0.3 (https://aactext.org/imagine/), by Keith Vertanen and Per Ola
+    Kristensson, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+    Please cite: K. Vertanen & P. O. Kristensson (2011), "The Imagination of Crowds: Conversational
+    AAC Language Modeling using Crowdsourcing and Large Data Sources", EMNLP 2011.
+    Changed from the original: only the n-grams these ten pairs need are kept (every word, and the
+    two- and three-word sequences that hold one of the twenty forms or stand before one).
+Regenerate both with tools/glide-dict/generate_apostrophes.py.

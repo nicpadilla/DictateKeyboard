@@ -51,6 +51,22 @@ class WordRevisionTest {
     }
 
     @Test
+    fun `an apostrophe put back lengthens the word, and the chip takes it back`() {
+        // The apostrophe pairs (keyboards project): "Hello, were going" once "going" has ended.
+        val were = WordRevision(typed = "were", revised = "we're", start = 7, between = " ", next = "going")
+        val field = "Hello, were going "
+        val edit = assertNotNull(revisionEdit(field, were))
+        val revised = write(field, edit.deleteBefore, edit.revised + edit.tail)
+        assertEquals("Hello, we're going ", revised)
+        assertTrue(revisionStands(revised, edit))
+        assertEquals(field, write(revised, edit.restoreDeleteBefore, edit.typed + edit.tail))
+        // At the field's start, with the keyboard's capital.
+        val start = WordRevision(typed = "Were", revised = "We're", start = 0, between = " ", next = "heading")
+        val atStart = assertNotNull(revisionEdit("Were heading. ", start))
+        assertEquals("We're heading. ", write("Were heading. ", atStart.deleteBefore, atStart.revised + atStart.tail))
+    }
+
+    @Test
     fun `a mark or a capital written at the next word's end does not stop the revision`() {
         val marked = assertNotNull(revisionEdit("I just got hone from. ", hone))
         assertEquals(" from. ", marked.tail)

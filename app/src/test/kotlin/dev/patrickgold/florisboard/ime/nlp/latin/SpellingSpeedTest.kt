@@ -183,6 +183,100 @@ class SpellingSpeedTest {
         line("revisionBefore(), with no partners:", reviseOff)
     }
 
+    // The apostrophe pairs' plain words (keyboards project, apostrophe pairs), half with the apostrophe missing and half
+    // meant as typed, each with the next word typed after it, as the revision is asked at each of its letters.
+    private val plainWords = listOf(
+        "Hello, " to "were", "Hey, " to "its", "Hi Sam, " to "your", "Hi Dad, " to "well", "Hey Alex, " to "lets",
+        "I knew we " to "were", "The bakery kept " to "its", "I missed " to "your", "You might as " to "well",
+        "My sister has been " to "ill",
+    )
+    private val afterPlain = listOf("going", "me", "invited", "be", "grab", "late", "doors", "party", "come", "since")
+
+    @Test
+    fun `the apostrophe pairs cost the keystroke little`() {
+        val on = LatinLanguageProvider(ShippedHost(prefs))
+        val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
+            tuning = CorrectionReaders.Tuning(apostrophePairs = false)
+        }
+        val atSpace = plainWords.map { (prefix, word) -> composing(prefix + word, word) }
+        val everyKeyOfNext = plainWords.zip(afterPlain).flatMap { (pair, next) ->
+            (1..next.length).map { composing(pair.first + pair.second + " " + next.take(it), next.take(it)) }
+        }
+        // Words of no pair, as most are: what the pairs add where they do not apply.
+        val otherWords = known.map { (prefix, word) -> composing(prefix + word, word) }
+        suspend fun suggest(p: LatinLanguageProvider, c: EditorContent) {
+            p.suggest(Subtype.DEFAULT, c, p.maxCandidates, true, true)
+        }
+        // The pairs' tables, read in their own job as `preload` starts it, and waited for here; timed apart, once the word
+        // list and the other tables are in.
+        runBlocking { suggest(on, otherWords.first()) }
+        val loadStart = System.nanoTime()
+        runBlocking { on.readApostropheTables().join() }
+        val loadMillis = (System.nanoTime() - loadStart) / 1e6
+        repeat(5) {
+            medianMicros(atSpace, 5) { suggest(on, it) }
+            medianMicros(atSpace, 5) { suggest(off, it) }
+            medianMicros(everyKeyOfNext, 5) { on.revisionBefore(Subtype.DEFAULT, it) }
+            medianMicros(everyKeyOfNext, 5) { off.revisionBefore(Subtype.DEFAULT, it) }
+        }
+        println()
+        println("=== keyboards · apostrophe pairs, median of 9 ===")
+        println(String.format(Locale.ROOT, "%-46s %8.1f ms", "the tables read, in their own job:", loadMillis))
+        fun line(what: String, micros: Double) =
+            println(String.format(Locale.ROOT, "%-46s %8.1f us per call", what, micros))
+        val spaceOn = medianMicros(atSpace, 40) { suggest(on, it) }
+        val spaceOff = medianMicros(atSpace, 40) { suggest(off, it) }
+        line("suggest() at a plain word, with the pairs:", spaceOn)
+        line("suggest() at a plain word, without them:", spaceOff)
+        line("the strip's ranking:", spaceOn - spaceOff)
+        val otherOn = medianMicros(otherWords, 40) { suggest(on, it) }
+        val otherOff = medianMicros(otherWords, 40) { suggest(off, it) }
+        line("suggest() at other words, with the pairs:", otherOn)
+        line("suggest() at other words, without them:", otherOff)
+        val reviseOn = medianMicros(everyKeyOfNext, 40) { on.revisionBefore(Subtype.DEFAULT, it) }
+        val reviseOff = medianMicros(everyKeyOfNext, 40) { off.revisionBefore(Subtype.DEFAULT, it) }
+        line("revisionBefore() at each key of the next word:", reviseOn)
+        line("the same without the pairs:", reviseOff)
+        line("the revision's weighing:", reviseOn - reviseOff)
+    }
+
+    /**
+     * How long `preload` takes for English with the apostrophe pairs and without them (keyboards project): it starts
+     * the pairs' tables in a job of their own and returns without waiting for them, since `NlpManager` holds the
+     * providers' lock while it runs. Each round on fresh providers, so that every table is read again; and how long the
+     * pairs' job then takes to end.
+     */
+    @Test
+    fun `preload does not wait for the apostrophe pairs' tables`() {
+        fun preloadMillis(pairs: Boolean): Pair<Double, Double> {
+            val provider = LatinLanguageProvider(ShippedHost(prefs)).apply {
+                tuning = CorrectionReaders.Tuning(apostrophePairs = pairs)
+            }
+            val start = System.nanoTime()
+            runBlocking { provider.preload(Subtype.DEFAULT) }
+            val preloaded = System.nanoTime()
+            if (pairs) runBlocking { provider.readApostropheTables().join() }
+            return (preloaded - start) / 1e6 to (System.nanoTime() - preloaded) / 1e6
+        }
+        repeat(2) {
+            preloadMillis(true)
+            preloadMillis(false)
+        }
+        val with = ArrayList<Pair<Double, Double>>()
+        val without = ArrayList<Double>()
+        repeat(7) {
+            with.add(preloadMillis(true))
+            without.add(preloadMillis(false).first)
+        }
+        fun median(xs: List<Double>) = xs.sorted()[xs.size / 2]
+        println()
+        println("=== keyboards · preload for English, median of 7 ===")
+        fun line(what: String, millis: Double) = println(String.format(Locale.ROOT, "%-46s %8.1f ms", what, millis))
+        line("preload(), with the apostrophe pairs:", median(with.map { it.first }))
+        line("preload(), without them:", median(without))
+        line("the pairs' tables, after preload() returned:", median(with.map { it.second }))
+    }
+
     // Two words typed as one (keyboards project, phase 7), each after the words before it, typed without taps.
     private val joined = listOf(
         "Thanks again " to "forthe", "You nailed it, " to "thatis", "Tell me " to "whatis", "Thanks " to "alot",
