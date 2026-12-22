@@ -3255,6 +3255,7 @@ class LatinLanguageProvider internal constructor(
                         hadCandidatesBefore = hadCandidatesBefore,
                         mayUseSpelling = mayLeadWithSpelling(word, content),
                         mayComplete = mayLeadWithSpelling(word, content, minLength = 3),
+                        maySwap = mayLeadWithSpelling(word, content, minLength = 3),
                         sqDistance = KeyProximityInfo::normSqDistance,
                         contextScore = corpusCtx ?: ctx,
                         hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,

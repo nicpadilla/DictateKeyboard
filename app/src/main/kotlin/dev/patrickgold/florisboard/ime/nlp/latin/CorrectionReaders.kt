@@ -592,6 +592,12 @@ internal object CorrectionReaders {
         val twoEditMinLength: Int = 5,
         val secondEditCost: Double = 1.5,
         val soundAlikeBonus: Double = 1.0,
+        /**
+         * How frequent a word of three letters must be before Space makes it of an unknown one with two neighbours
+         * swapped (`adn`, `wsa`, `ofr`). Other slips of so short a word are left to the taps: too many abbreviations
+         * and names are one letter from a word.
+         */
+        val shortSwapMinFreq: Int = 240,
         /** An apostrophe left out, as people leave it out on purpose: `theyve` for `they've`. */
         val missingApostropheCost: Double = 1.0,
         /**
@@ -782,8 +788,9 @@ internal object CorrectionReaders {
      *  - [TOUCH][AutoCommitGate.Path.TOUCH]: it is the taps' own reading, within the per-tap budget. When the
      *    taps support their own reading and another one leads, nothing is put forward;
      *  - [SPELLING][AutoCommitGate.Path.SPELLING]: it is a typing slip, the taps do not support their own
-     *    reading, and the word may be spelled over ([mayUseSpelling]: not a name in mid-sentence or a
-     *    mixed-case token);
+     *    reading, and the word may be spelled over ([mayUseSpelling]: not a name in mid-sentence, a
+     *    mixed-case token or a word of three letters). A word of three letters only where [maySwap] and two
+     *    neighbours swapped make a word of [Tuning.shortSwapMinFreq] or more (`adn`, `ofr`, `nto`);
      *  - [COMPLETION][AutoCommitGate.Path.COMPLETION]: it is what the typed letters begin, it leads every other
      *    such word as long or shorter by frequency plus context ([leadsShorterCompletions]), and the word may
      *    be completed ([mayComplete], the same guard from three letters);
@@ -842,6 +849,7 @@ internal object CorrectionReaders {
         twoEditWords: TwoEditWords? = null,
         checkCancelled: () -> Unit = {},
         splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
+        maySwap: Boolean = false,
     ): AutoCommitGate.Decision? {
         if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
         val scores = HashMap<String, Double>()
@@ -882,6 +890,9 @@ internal object CorrectionReaders {
         val twoEdits = HashSet<String>()
         val twoWords = HashSet<String>()
 
+        fun mayTakeSlip(cand: String) = cand in slips &&
+            (mayUseSpelling || maySwap && isSwap(folded, cand) && (freq[cand] ?: 0) >= tuning.shortSwapMinFreq)
+
         fun choose(scores: Map<String, Double>, keep: Double): AutoCommitGate.Decision? {
             val lead = scores.maxByOrNull { it.value } ?: return null
             var rival = Double.NEGATIVE_INFINITY
@@ -889,7 +900,7 @@ internal object CorrectionReaders {
             val confidence = lead.value - maxOf(rival, keep)
             val path = when {
                 touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
-                mayUseSpelling && !distance1Empty && lead.key in slips -> AutoCommitGate.Path.SPELLING
+                !distance1Empty && mayTakeSlip(lead.key) -> AutoCommitGate.Path.SPELLING
                 mayComplete && cutShort.any { it.first == lead.key } &&
                     leadsShorterCompletions(lead.key, cutShort, contextScore) -> AutoCommitGate.Path.COMPLETION
                 touch != null && touch.topCost == null && lead.key == touchTop && !hadCandidatesBefore ->
@@ -1102,13 +1113,20 @@ internal object CorrectionReaders {
                         val b = cand[diffs[0]]
                         (a in VOWELS && b in VOWELS) || (sqDistance(a, b) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
                     }
-                    2 -> diffs[1] == diffs[0] + 1 &&
-                        typed[diffs[0]] == cand[diffs[1]] && typed[diffs[1]] == cand[diffs[0]]
+                    2 -> isSwap(typed, cand)
                     else -> false
                 }
             }
             else -> false
         }
+
+    /** True when [typed] is [cand] with two neighbouring letters swapped. */
+    fun isSwap(typed: String, cand: String): Boolean {
+        if (typed.length != cand.length) return false
+        val i = typed.indices.firstOrNull { typed[it] != cand[it] } ?: return false
+        return i + 1 < typed.length && typed[i] == cand[i + 1] && typed[i + 1] == cand[i] &&
+            typed.substring(i + 2) == cand.substring(i + 2)
+    }
 
     /** True when [typed] is [cand] with one extra letter that doubles or sits beside a neighbouring letter. */
     private fun isExtraLetterSlip(typed: String, cand: String, sqDistance: (Char, Char) -> Float?): Boolean =

@@ -240,6 +240,20 @@ class ProtectionRulesTest {
         assertEquals("y'all", taken("How are ", "yall"))
     }
 
+    // ── A word of three letters ──────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `two letters swapped are put right in a word of three, where a common word results`() {
+        assertEquals("and", taken("Tom ", "adn"))
+        assertEquals("was", taken("Then it ", "wsa"))
+        assertEquals("not", taken("That is ", "nto"))
+        assertEquals("had", taken("They ", "ahd"))
+        // Other slips of so short a word stay as typed: too many abbreviations are one letter from a word.
+        for (word in listOf("idk", "smh", "btw", "omw", "tbh", "aws", "hdr", "nba")) {
+            assertNull(taken("So ", word), word)
+        }
+    }
+
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
 
     @Test
