@@ -214,6 +214,32 @@ class ProtectionRulesTest {
         assertEquals("someone's", taken("I think ", "someones"))
     }
 
+    @Test
+    fun `a plural the list leaves out stays as typed`() {
+        // The list holds `iphone's`, `gpu's` and `tesla's` but not the plurals, so nothing weighed against the possessive.
+        for ((prefix, plural) in listOf(
+            "They sell " to "iphones", "She bought two " to "gpus", "I like " to "teslas", "Two " to "citadels",
+        )) {
+            assertNull(taken(prefix, plural), plural)
+        }
+        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString().equals("iphone's", ignoreCase = true) })
+        // Words without a plural `s` are a possessive that lost its apostrophe.
+        assertEquals("women's", taken("The ", "womens"))
+        assertEquals("tonight's", taken("What is ", "tonights"))
+        assertEquals("today's", taken("What is ", "todays"))
+    }
+
+    @Test
+    fun `a rare apostrophe form is only offered, and a contraction is still taken`() {
+        assertNull(taken("Put ", "dor"))
+        assertNull(taken("A ", "lil"))
+        assertEquals("don't", taken("I ", "dont"))
+        assertEquals("I'm", taken("Now ", "im"))
+        assertEquals("they've", taken("And ", "theyve"))
+        assertEquals("o'clock", taken("At five ", "oclock"))
+        assertEquals("y'all", taken("How are ", "yall"))
+    }
+
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
 
     @Test

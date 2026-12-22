@@ -338,6 +338,14 @@ class LatinLanguageProvider internal constructor(
             "someone", "everyone", "anyone", "somebody", "everybody", "anybody", "nobody",
             "something", "everything", "nothing", "anything",
         )
+        // Words that take no plural `s`: with one, they are a possessive that lost its apostrophe (`womens`, `tonights`),
+        // where after any other noun it is a plural as likely as not (`iphones`).
+        private val UNCOUNTED_STEMS = setOf(
+            "men", "women", "children", "else", "another", "today", "tonight", "tomorrow", "yesterday",
+        )
+        // How frequent an apostrophe form that is no contraction must be before Space puts it in the place of a word the
+        // list does not hold: `o'clock` 178 and `ma'am` 153, but not `d'or` 138 for `dor` or `li'l` 128 for `lil`.
+        private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "'re", "'ve", "'ll", "'d")
         // v3: the bundled table of common English misspellings, see [englishCorrections].
@@ -2746,7 +2754,8 @@ class LatinLanguageProvider internal constructor(
             // the noun rule below.
             // v3 (phase 4a): nor, for a word that is one as typed, a contraction after an article or a possessive,
             // where none can stand (rule 3: "his wont"), or a possessive (rule 4: `apples`, `mondays`). Both are
-            // still offered in the strip.
+            // still offered in the strip. Rule 4 holds for a word the list leaves out too: `iphones`, `gpus` and `ubers`
+            // are missing from it, and their possessives are not.
             // v3 (apostrophe pairs): of the pairs' plain words, only `cant` and `wont` get this far, the others being bare
             // words or rarer as contractions; once the pairs' tables are read, and unless
             // [CorrectionReaders.Tuning.apostropheCantWontAtSpace] keeps them here, they are left to the pairs' revision
@@ -2770,7 +2779,14 @@ class LatinLanguageProvider internal constructor(
                     val form = index.fold(top.second)
                     val contractionAfterArticle =
                         previous.lastOrNull() in ARTICLES_AND_POSSESSIVES && !form.endsWith("'s")
-                    typedFreq == 0 || !contractionAfterArticle && !isPossessiveOf(index.fold(word), form)
+                    // Nor, for any word, one that is as likely a plural as a possessive (rule 4, `iphones`), and for a word
+                    // the list leaves out no rare form that is no contraction either (`d'or`).
+                    !isPossessiveOf(index.fold(word), form) &&
+                        if (typedFreq == 0) {
+                            top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form)
+                        } else {
+                            !contractionAfterArticle
+                        }
                 }?.key
             } else null
             val autoCommitKey = frenchKey ?: englishKey
@@ -3277,7 +3293,7 @@ class LatinLanguageProvider internal constructor(
                 } else {
                     0.0
                 }
-                allowLead = autoCorrectOn && !slotClaimed && decision != null &&
+                allowLead = autoCorrectOn && !slotClaimed && decision != null && !isUnlistedPlural(word, index) &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
                     (decision.path != AutoCommitGate.Path.TWO_EDITS ||
                         tuning.twoEditsAtSpace && !AutoCommitGate.isTaboo(decision.lead))
@@ -3490,9 +3506,7 @@ class LatinLanguageProvider internal constructor(
      * case or a possessive (`Whistlers` → `Whistles`, `Fergusons` → `Ferguson's`).
      */
     private fun mayReplaceName(word: String, fix: String, index: LowerIndex): Boolean {
-        val folded = fix.lowercase().replace('’', '\'')
-        if (folded in englishPronounForms || CONTRACTION_ENDINGS.any { folded.endsWith(it) }) return true
-        if (folded.endsWith("'s") && folded.dropLast(2) in CONTRACTION_S_STEMS) return true
+        if (isContraction(fix.lowercase().replace('’', '\''))) return true
         fun apostrophes(s: String) = s.count { it == '\'' || it == '’' }
         if (apostrophes(fix) > apostrophes(word)) return false
         val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
@@ -3500,14 +3514,35 @@ class LatinLanguageProvider internal constructor(
         return fromTable?.first()?.isUpperCase() == true || fromList?.first()?.isUpperCase() == true
     }
 
+    /** Whether [form], folded, is a contraction (`don't`, `I'm`, `what's`) and not a possessive or a name. */
+    private fun isContraction(form: String): Boolean =
+        form in englishPronounForms || CONTRACTION_ENDINGS.any { form.endsWith(it) } ||
+            form.endsWith("'s") && form.dropLast(2) in CONTRACTION_S_STEMS
+
     /**
      * Whether [form] is [typed] made a possessive: `apple's` of `apples`, `monday's` of `mondays`, both folded
-     * (keyboards project, phase 4a, rule 4). Not when the `'s` is a contraction (`what's`, `he's`).
+     * (keyboards project, phase 4a, rule 4). Not when the `'s` is a contraction (`what's`, `he's`), nor when the word
+     * takes no plural `s` that [typed] could be ([UNCOUNTED_STEMS]).
      */
     private fun isPossessiveOf(typed: String, form: String): Boolean {
         if (!typed.endsWith("s") || !form.endsWith("'s")) return false
         val stem = form.dropLast(2)
-        return stem + "s" == typed && stem !in CONTRACTION_S_STEMS
+        return stem + "s" == typed && stem !in CONTRACTION_S_STEMS && stem !in UNCOUNTED_STEMS
+    }
+
+    /**
+     * Whether the English list leaves [word] out but shows it to be a plural: it holds the possessive of the same noun
+     * (`iphone's`, `gpu's`, `volcano's`), and the noun takes a plain `s`. The strip still offers what the corrector
+     * reads (`iphone's`, `iphone`), and Space leaves the word as typed. A noun whose plural is spelled another way
+     * (`companys` beside `companies`) was not meant so.
+     */
+    private fun isUnlistedPlural(word: String, index: LowerIndex): Boolean {
+        val folded = index.fold(word)
+        val noun = folded.dropLast(1)
+        if (index.lang != "en" || noun.length < 2 || !isPossessiveOf(folded, "$noun's")) return false
+        val pluralElsewhere = noun.endsWith("y") && index.freq.containsKey(noun.dropLast(1) + "ies") ||
+            index.freq.containsKey(noun + "es")
+        return index.freq.containsKey("$noun's") && !pluralElsewhere
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------
