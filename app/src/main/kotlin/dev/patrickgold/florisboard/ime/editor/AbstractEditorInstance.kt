@@ -19,6 +19,7 @@ package dev.patrickgold.florisboard.ime.editor
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.SystemClock
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -282,7 +283,10 @@ abstract class AbstractEditorInstance(context: Context) {
             localSelection.isNotValid -> InputAttributes.CapsMode.NONE
             else -> {
                 InputAttributes.CapsMode.fromFlags(
-                    TextUtils.getCapsMode(text, localSelection.start, activeInfo.inputAttributes.raw)
+                    TextUtils.getCapsMode(
+                        text, localSelection.start,
+                        capitalizationInputFlags(activeInfo.inputAttributes, activeInfo.imeOptions.action),
+                    )
                 )
             }
         }
@@ -449,8 +453,13 @@ abstract class AbstractEditorInstance(context: Context) {
      *
      * [range] may reach past the cursor, over the rest of a word the cursor stands inside (Dictate,
      * `behavio|r`); [rangeText] then holds both halves, and the part behind the cursor goes as well.
+     *
+     * A [text] that carries spans (a marked correction, keyboards phase 4b) is committed over the region
+     * instead of composed into it: the editor marks every span of composing text as composing, and
+     * finishing the composition removes them all again (`BaseInputConnection`). Committed text keeps its
+     * spans, and a commit replaces the composing region just as the composition would have.
      */
-    open fun finalizeComposingText(text: String, range: EditorRange, rangeText: String): Boolean {
+    open fun finalizeComposingText(text: CharSequence, range: EditorRange, rangeText: String): Boolean {
         val ic = currentInputConnection() ?: return false
         val content = activeContent
         ic.beginBatchEdit()
@@ -472,8 +481,12 @@ abstract class AbstractEditorInstance(context: Context) {
             if (content.composing != range) {
                 ic.setComposingRegion(range)
             }
-            ic.setComposingText(text, 1)
-            ic.finishComposingText()
+            if (text is Spanned) {
+                ic.commitText(text, 1)
+            } else {
+                ic.setComposingText(text, 1)
+                ic.finishComposingText()
+            }
             _lastCommitPosition.handleCommit(newContent.selection)
         }
         ic.endBatchEdit()
@@ -546,6 +559,50 @@ abstract class AbstractEditorInstance(context: Context) {
         }).also {
             deleteMoveLastCommitPosition()
         }
+    }
+
+    /**
+     * Replaces the [deleteBefore] characters right before the cursor with [text] in one batch edit, and keeps the
+     * cached content right at once (keyboards phase 6): for a word changed behind the cursor — revised one word back,
+     * capitalised, or a correction taken back.
+     *
+     * [before] is what the editor held right before the cursor when the caller decided on the edit, read from the
+     * editor itself and at least [deleteBefore] long. The edit counts as made only when the editor then reads [before]
+     * with its last [deleteBefore] characters replaced by [text], over that whole length: a field that dropped the
+     * delete or the commit reads otherwise. Only then is the content it leaves recorded as the one to expect, in the
+     * same step. That record is what keeps the cache right: an edit of the same length (`hone` to `home`) moves
+     * neither the selection nor the composing region, so the editor reports nothing afterwards, and the cache would
+     * keep the old word. It takes the place of the contents still waiting for the report the edit leaves unchanged
+     * ([ExpectedContentQueue.pushOver]), such as the one the Space just before it wrote, so that the report answers
+     * with the text as it now is. When the cache did not hold [before] to begin with, nothing is recorded, and it is
+     * left to the editor's next report, as before.
+     *
+     * True when the edit was made as sent; false when there is no connection or the field did not take it so.
+     */
+    fun replaceBeforeCursorChecked(before: String, deleteBefore: Int, text: CharSequence): Boolean {
+        if (activeInfo.isRawInputEditor || deleteBefore > before.length) return false
+        val ic = currentInputConnection() ?: return false
+        val content = activeContent
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        if (deleteBefore > 0) ic.deleteSurroundingText(deleteBefore, 0)
+        if (text.isNotEmpty()) ic.commitText(text, 1)
+        ic.endBatchEdit()
+        // The editor answers in order, after the edit.
+        val expected = before.dropLast(deleteBefore) + text
+        if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
+        val selection = content.selection
+        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsWith(before)) runBlocking {
+            val newContent = content.generateCopy(
+                selection = EditorRange.cursor(selection.start - deleteBefore + text.length),
+                textBeforeSelection = content.textBeforeSelection.dropLast(deleteBefore) + text,
+                selectedText = "",
+            )
+            // Composing was finished above, and nothing composes again until the next key.
+            expectedContentQueue.pushOver(newContent.copy(localComposing = EditorRange.Unspecified))
+        }
+        updateLastCommitPosition()
+        return true
     }
 
     fun refreshComposing() {
@@ -718,6 +775,20 @@ abstract class AbstractEditorInstance(context: Context) {
 
         suspend fun push(item: EditorContent) {
             list.withLock { list ->
+                list.add(item)
+            }
+        }
+
+        /**
+         * Pushes [item] in place of the newest entries the editor would report just as it: the same selection and
+         * composing region (keyboards phase 6). An edit that moves neither makes the editor report nothing new, so
+         * the report those entries wait for is the one [item] answers, with the text as it now is.
+         */
+        suspend fun pushOver(item: EditorContent) {
+            list.withLock { list ->
+                fun reportedAlike(entry: EditorContent) =
+                    entry.selection == item.selection && entry.composing == item.composing
+                while (list.lastOrNull()?.let(::reportedAlike) == true) list.removeAt(list.lastIndex)
                 list.add(item)
             }
         }

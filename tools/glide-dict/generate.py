@@ -32,10 +32,13 @@ Usage:
     --top N      keep the top N words by frequency (default 50000)
     --out DIR    output directory (default: current dir)
 
-Licensing: OPUS OpenSubtitles data is freely redistributable; Hunspell dictionaries are used here only as a
-build-time casing oracle (their word lists are not redistributed — only OPUS-derived frequencies with
-restored case). Verify the per-language Hunspell licence before adding a language; ATTRIBUTION.md records
-which licence each one was taken under.
+Licensing: the OPUS OpenSubtitles lists are made from subtitles from http://www.opensubtitles.org/. OPUS asks
+for that link and a citation of P. Lison & J. Tiedemann (2016), "OpenSubtitles2016: Extracting Large Parallel
+Corpora from Movie and TV Subtitles", LREC 2016; it states that it does not own the subtitle text the data was
+extracted from, and that it removes material on request. Only aggregate word counts are used. Hunspell
+dictionaries are used here only as a build-time casing oracle (their word lists are not redistributed — only
+OPUS-derived frequencies with restored case). Verify the per-language Hunspell licence before adding a
+language; ATTRIBUTION.md records which licence each one was taken under.
 """
 import sys, os, io, json, math, gzip, tarfile, hashlib, argparse, subprocess, tempfile, unicodedata, urllib.request
 
@@ -57,16 +60,24 @@ def get(url: str) -> bytes:
         return r.read()
 
 
-def load_leipzig_counts(pkg: str) -> dict:
+def load_leipzig_counts(pkg: str, fold_apostrophes: bool = False) -> dict:
     """word → count from a Leipzig Corpora Collection package's `*-words.txt` (id ⇥ word ⇥ count).
 
     OPUS OpenSubtitles is the better register for a phone keyboard (people type the way they speak),
     but it barely covers some languages: Tamil yields 18,926 word types against Leipzig's 100k+. Where
     that is the case, the two are merged by relative frequency — see merge_counts.
+
+    [fold_apostrophes] reads `’` as `'`. Web text writes a contraction both ways, and counted apart `it’s` and
+    `it's` each rank lower than the word does and both reach the list; the keyboard types `'`. Reads the copy
+    the n-gram tools keep in dist/corpora when there is one, as load_mid_sentence_forms does.
     """
     # The n-gram tools' corpus cache, so a package used for both is downloaded once.
     from ngramcount import package_path
-    tar = tarfile.open(package_path(pkg, os.path.join(HERE, "dist", "corpora")), mode="r:gz")
+    return _leipzig_word_counts(package_path(pkg, os.path.join(HERE, "dist", "corpora")), pkg, fold_apostrophes)
+
+
+def _leipzig_word_counts(path: str, pkg: str, fold_apostrophes: bool) -> dict:
+    tar = tarfile.open(path, mode="r:gz")
     name = next((m for m in tar.getnames() if m.endswith("-words.txt")), None)
     if name is None:
         raise SystemExit(f"error: -words.txt not found in {pkg}")
@@ -76,6 +87,8 @@ def load_leipzig_counts(pkg: str) -> dict:
         if len(parts) < 3 or not parts[0].isdigit() or not parts[2].isdigit():
             continue
         word = strip_arabic_marks(parts[1].strip().lower())
+        if fold_apostrophes:
+            word = word.replace("’", "'")
         if not is_word(word):
             continue
         out[word] = out.get(word, 0) + int(parts[2])
@@ -455,6 +468,8 @@ def main():
                          "OPUS frequencies; use where OpenSubtitles barely covers the language")
     ap.add_argument("--no-opus", action="store_true",
                     help="use only --leipzig as the frequency source")
+    ap.add_argument("--fold-apostrophes", action="store_true",
+                    help="read ’ as ' in the --leipzig counts, so a word written both ways is counted once")
     ap.add_argument("--fix-opus-encoding", default="",
                     help="repair a mojibaked OPUS list, as 'STORED:READ' (e.g. iso8859_4:latin1 for "
                          "Icelandic, whose list has ađ/ūađ where Icelandic writes að/það)")
@@ -484,7 +499,7 @@ def main():
     if recode and len(recode) != 2:
         raise SystemExit("--fix-opus-encoding takes 'STORED:READ', e.g. iso8859_4:latin1")
     opus = {} if args.no_opus else load_opus_counts(args.opus or args.lang, args.top, recode)
-    leipzig = load_leipzig_counts(args.leipzig) if args.leipzig else {}
+    leipzig = load_leipzig_counts(args.leipzig, args.fold_apostrophes) if args.leipzig else {}
     words = rank(merge_counts(opus, leipzig), args.top)
     if not words:
         raise SystemExit("no frequency data (wrong --opus code / --leipzig package?)")

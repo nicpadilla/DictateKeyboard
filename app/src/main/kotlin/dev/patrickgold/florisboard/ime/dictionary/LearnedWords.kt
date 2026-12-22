@@ -218,6 +218,10 @@ abstract class LearnedWordsDao {
     @Query("SELECT * FROM $LEARNED_BIGRAMS_TABLE")
     abstract suspend fun allBigrams(): List<LearnedBigramEntry>
 
+    /** The pairs [prev] begins, by the index on (lang, prev): what the corrector reads (keyboards phase 8). */
+    @Query("SELECT * FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev")
+    abstract suspend fun bigramsAfter(lang: String, prev: String): List<LearnedBigramEntry>
+
     @Query("SELECT * FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev AND word = :word LIMIT 1")
     abstract suspend fun findBigram(lang: String, prev: String, word: String): LearnedBigramEntry?
 

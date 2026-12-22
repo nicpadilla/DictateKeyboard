@@ -45,7 +45,7 @@ PACKAGES = {
     "da": "dan_news_2021_1M",
     "de": "deu_news_2022_1M",
     "el": "ell_news_2024_1M",
-    "en": "eng_news_2024_1M",
+    "en": "eng-com_web-public_2018_1M",  # v3: see KNOWN_PACKAGES in generate_ngrams.py
     "eo": "epo_newscrawl_2017_1M",
     "es": "spa_news_2024_1M",
     "et": "est_newscrawl_2017_1M",

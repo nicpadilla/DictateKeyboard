@@ -237,7 +237,7 @@ class DictFoldTest {
 
     @Test
     fun `whole indic words survive a backwards scan`() {
-        // Exactly what previousWordOf does to find the bigram context.
+        // The scan previousWordsOf makes to find the words before, which also takes an apostrophe.
         assertEquals("किताब", "मेरी किताब".takeLastWhile { DictFold.isWordChar(it) })
         assertEquals("தமிழ்", "என் தமிழ்".takeLastWhile { DictFold.isWordChar(it) })
     }

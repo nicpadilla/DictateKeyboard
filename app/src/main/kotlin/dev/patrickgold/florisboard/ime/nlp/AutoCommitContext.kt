@@ -1,0 +1,95 @@
+package dev.patrickgold.florisboard.ime.nlp
+
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** An asynchronous suggestion may replace only the word and context it was computed for. */
+internal fun autoCommitContextMatches(source: EditorContent, current: EditorContent): Boolean =
+    source.localSelection.isCursorMode && current.localSelection.isCursorMode &&
+        source.composingText.isNotEmpty() &&
+        source.composingText == current.composingText &&
+        source.composing == current.composing &&
+        source.selection == current.selection &&
+        source.textBeforeSelection == current.textBeforeSelection
+
+/**
+ * The longest Space waits for the suggestion of the word it ends while that is still being worked out (keyboards
+ * phase 4b): the 200 ms AOSP's keyboard allows the same wait. Well inside the time Android gives a key press before
+ * it calls an app unresponsive, and only ever spent on a word whose suggestion is actually on its way.
+ */
+internal const val AUTO_COMMIT_WAIT_MS = 200L
+
+/**
+ * Whether [candidate] may replace [typed] where [endingChar] ends it, null being Space (keyboards phase 4a, rule 7).
+ *
+ * At an apostrophe the word often goes on (`sayin'`, `nothin'`, `didn't`), so nothing that only adds letters to
+ * the typed ones is taken there, whatever put it forward: the table, any of the corrector's rules or the user's own
+ * words. At a hyphen only what fits a finished word waits ([SuggestionCandidate.onlyAtWordEnd]), so a misspelt
+ * first half is still fixed (`wel-known`). At a full stop two words typed as one are not taken (phase 7,
+ * [SuggestionCandidate.notAtFullStop]): the stop may hold an address together (`bestbuy.com`). Every other mark ends
+ * the word.
+ */
+internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean =
+    when (endingChar) {
+        '\'', '’' -> !candidate.onlyAtWordEnd &&
+            !(candidate.text.length > typed.length && candidate.text.startsWith(typed, ignoreCase = true))
+        '-' -> !candidate.onlyAtWordEnd
+        '.' -> !candidate.notAtFullStop
+        else -> true
+    }
+
+/**
+ * Whether Space may ask for the suggestion of the word it ends itself, when the newest request is for an earlier
+ * state of the field (keyboards phase 4b).
+ *
+ * That happens when Space comes before the editor has reported the word's last letters back: a request is only
+ * made once it has. There has to be a word to ask about, and the word must not be one whose suggestion was held
+ * back on purpose — a glide's, which stands as it was committed (issue #127).
+ */
+internal fun mayAskAtSpace(current: EditorContent, heldBack: Boolean): Boolean =
+    !heldBack && current.localSelection.isCursorMode && current.composingText.isNotEmpty()
+
+/**
+ * The answer Space takes for the word it ends (keyboards phase 4b), waiting for it at most [maxWaitMs] in all; null
+ * when there is none, or none in time.
+ *
+ * Space used to take whatever had finished, and a suggestion still on its way for the last letter counted as none:
+ * the typed word was written as it stood, one fast Space in a hundred and fifty on the emulator. Now:
+ *  - the [newest] request is for this word ([isForThisWord]): its answer — at once when it is there, which is
+ *    nearly always, otherwise when it comes;
+ *  - it is for an earlier state of the field and Space [mayAsk]: [ask] for this word once, and wait for that;
+ *  - there is no request, or one Space may not replace: nothing, at once.
+ *
+ * A request replaced before it is answered answers nothing ([answerOf] cancelled). That is not the end of the wait:
+ * suggestions are asked for in the background as well — learning a finished word asks again for the word being
+ * typed — so the newest request is taken again, for whatever is left of the time.
+ */
+internal suspend fun <R : Any, T : Any> awaitAnswerAtSpace(
+    newest: () -> R?,
+    isForThisWord: (R) -> Boolean,
+    answerOf: (R) -> Deferred<T?>,
+    mayAsk: Boolean,
+    ask: () -> Unit,
+    maxWaitMs: Long = AUTO_COMMIT_WAIT_MS,
+): T? {
+    var asked = false
+    fun pick(): R? {
+        val latest = newest() ?: return null
+        if (isForThisWord(latest)) return latest
+        if (!mayAsk || asked) return null
+        asked = true
+        ask()
+        return newest()?.takeIf(isForThisWord)
+    }
+    return withTimeoutOrNull(maxWaitMs) {
+        var answer: Deferred<T?>? = pick()?.let(answerOf)
+        while (answer != null) {
+            answer.join()
+            if (!answer.isCancelled) return@withTimeoutOrNull answer.await()
+            val givenUp = answer
+            answer = pick()?.let(answerOf)?.takeIf { it !== givenUp }
+        }
+        null
+    }
+}

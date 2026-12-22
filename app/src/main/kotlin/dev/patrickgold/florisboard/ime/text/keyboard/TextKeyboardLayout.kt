@@ -90,6 +90,8 @@ import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.key.KeyType
 import dev.patrickgold.florisboard.ime.text.key.KeyVariation
 import dev.patrickgold.florisboard.ime.theme.FlorisImeUi
+import dev.patrickgold.florisboard.ime.window.ImeWindowMode
+import dev.patrickgold.florisboard.ime.window.ImeWindowSpec
 import dev.patrickgold.florisboard.ime.window.LocalWindowController
 import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.lib.FlorisRect
@@ -135,13 +137,21 @@ fun TextKeyboardLayout(
     val glideTrailStyle = rememberSnyggThemeQuery(FlorisImeUi.GlideTrail.elementName)
     val glideTrailColor = glideTrailStyle.foreground(default = Color.Green)
 
+    val keyboardWindow = LocalWindowController.current
     val controller = remember { TextKeyboardLayoutController(context) }.also {
         it.keyboard = keyboard
         if (keyboard.mode == KeyboardMode.CHARACTERS) {
             val keys = keyboard.keys().asSequence().toList()
             // Feed key geometry to the autocorrect proximity model regardless of glide (which is off for
-            // many users); the glide classifier still only gets it when glide is enabled.
-            KeyProximityInfo.update(keys)
+            // many users); the glide classifier still only gets it when glide is enabled. With how the keyboard
+            // is shown, for the learned tap offsets (keyboards phase 8): which way the device is held, and whether
+            // the keys are docked whole — a floating keyboard, or one split in two halves, learns none.
+            val windowSpec = keyboardWindow.activeWindowSpec.value
+            KeyProximityInfo.update(
+                keys,
+                landscape = configuration.isOrientationLandscape(),
+                adaptable = windowSpec is ImeWindowSpec.Fixed && windowSpec.fixedMode != ImeWindowMode.Fixed.THUMBS,
+            )
             if (glideEnabled) {
                 glideTypingManager.setLayout(keys)
             }

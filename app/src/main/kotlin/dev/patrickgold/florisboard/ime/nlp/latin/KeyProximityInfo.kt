@@ -11,7 +11,9 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 import dev.patrickgold.florisboard.ime.keyboard.KeyData
+import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
+import kotlin.math.abs
 
 /**
  * Live snapshot of the character keyboard's key geometry, for the autocorrect touch model (issue #242).
@@ -32,25 +34,90 @@ object KeyProximityInfo {
     /**
      * Immutable view of one keyboard layout, in key-width units. Primitive arrays throughout: this is a
      * per-keystroke hot path and the decoder queries it thousands of times per word.
+     *
+     * A data class, so that one layout is built from another with [copy], [aimedAt] among them: every field it does
+     * not change, whoever added it, comes along (keyboards project, phases 7 and 8). Its equality is the arrays'
+     * identity, and nothing compares layouts anyway.
      */
-    class Layout(
+    data class Layout(
         private val codes: IntArray,
         private val xs: FloatArray,
         private val ys: FloatArray,
+        /**
+         * Where taps on each key are expected to land, in the same units: its centre, unless this user's taps were
+         * learned to land elsewhere (keyboards project, phase 8, [TapOffsets.applyTo]). Only the distance from a tap
+         * to a key reads them; the distance between two keys stays the one between their centres.
+         */
+        private val aimXs: FloatArray = xs,
+        private val aimYs: FloatArray = ys,
+        /** The width of one unit in pixels, the key width everything is divided by, or 0 where it is not known. */
+        val unitPx: Float = 0f,
+        /** Whether the keyboard was laid out for a device held sideways (phase 8). */
+        val landscape: Boolean = false,
+        /**
+         * Whether taps on these keys may teach where this user's fingers land (phase 8): not on a floating keyboard,
+         * nor on one split in two halves.
+         */
+        val adaptable: Boolean = true,
+        /**
+         * The visible box of each space bar, in the same units, as left, top, right and bottom: none for a layout
+         * without one, two for a split layout (keyboards project, phase 7). Last and named wherever it is passed, so
+         * that a parameter added before it cannot take its place.
+         */
+        private val spaceBars: List<FloatArray> = emptyList(),
     ) {
         val size: Int get() = codes.size
 
+        /**
+         * The letters whose keys sit right above a space bar: in the row of letters closest above it, with their
+         * centre over its width (keyboards project, phase 7). A thumb that comes down a little high on the space bar
+         * types one of these instead, as `thisbis` for "this is". `c`, `v`, `b` and `n` on Dictate's QWERTY, where `x`
+         * and `m` stand over the emoji key and the full stop. Empty without a space bar.
+         */
+        val besideSpaceBar: Set<Char> by lazy {
+            val out = HashSet<Char>()
+            for (bar in spaceBars) {
+                val left = bar[0]
+                val top = bar[1]
+                val right = bar[2]
+                var row = Float.NEGATIVE_INFINITY
+                for (i in codes.indices) if (Character.isLetter(codes[i]) && ys[i] < top && ys[i] > row) row = ys[i]
+                codes.indices
+                    .filter { Character.isLetter(codes[it]) && abs(ys[it] - row) < SAME_ROW && xs[it] in left..right }
+                    .mapTo(out) { codes[it].toChar().lowercaseChar() }
+            }
+            out
+        }
+
         fun codeAt(index: Int): Int = codes[index]
 
-        /** Squared distance from the normalized point ([x], [y]) to the key at [index], in key-width². */
+        /** The centre of the key at [index], in key-width units (phase 8). */
+        fun centreX(index: Int): Float = xs[index]
+
+        fun centreY(index: Int): Float = ys[index]
+
+        /**
+         * This layout with the taps on each key expected at [aimXs], [aimYs] rather than at its centre (phase 8), and
+         * every other field as it is.
+         */
+        fun aimedAt(aimXs: FloatArray, aimYs: FloatArray): Layout = copy(aimXs = aimXs, aimYs = aimYs)
+
+        /**
+         * Squared distance from the normalized point ([x], [y]) to the key at [index], in key-width²: to where taps on
+         * it are expected, its centre unless learned otherwise (phase 8).
+         */
         fun sqDistance(index: Int, x: Float, y: Float): Float {
-            val dx = xs[index] - x
-            val dy = ys[index] - y
+            val dx = aimXs[index] - x
+            val dy = aimYs[index] - y
             return dx * dx + dy * dy
         }
 
-        /** Squared distance between two keys of this layout, in key-width². */
-        fun sqDistanceBetween(a: Int, b: Int): Float = sqDistance(a, xs[b], ys[b])
+        /** Squared distance between the centres of two keys of this layout, in key-width². */
+        fun sqDistanceBetween(a: Int, b: Int): Float {
+            val dx = xs[a] - xs[b]
+            val dy = ys[a] - ys[b]
+            return dx * dx + dy * dy
+        }
 
         /** Squared distance to the closest key of all — the reference cost for a likelihood ratio. */
         fun nearestSqDistance(x: Float, y: Float): Float {
@@ -101,6 +168,9 @@ object KeyProximityInfo {
         }
     }
 
+    /** How far apart two key centres may lie, in key widths, and still count as one row ([Layout.besideSpaceBar]). */
+    private const val SAME_ROW = 0.25f
+
     @Volatile
     private var layout: Layout? = null
 
@@ -108,8 +178,12 @@ object KeyProximityInfo {
     @Volatile
     private var keyWidthPx: Float = 0f
 
-    /** Update from the currently rendered character keys. Cheap; called on each layout of the letters view. */
-    fun update(keys: List<TextKey>) {
+    /**
+     * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [landscape]
+     * and [adaptable] say how the keyboard is shown, for the learned tap offsets (keyboards project, phase 8): which
+     * way the device is held, and whether taps on these keys may teach them.
+     */
+    fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true) {
         if (keys.isEmpty()) return
         var width = 0f
         for (k in keys) {
@@ -125,6 +199,7 @@ object KeyProximityInfo {
         val codes = ArrayList<Int>(keys.size)
         val xs = ArrayList<Float>(keys.size)
         val ys = ArrayList<Float>(keys.size)
+        val spaceBars = ArrayList<FloatArray>(1)
         for (k in keys) {
             val code = (k.data as? KeyData)?.code ?: continue
             if (code < 32) continue // skip control/action keys (space, shift, delete, …)
@@ -132,10 +207,39 @@ object KeyProximityInfo {
             codes.add(code)
             xs.add(bounds.center.x / width)
             ys.add(bounds.center.y / width)
+            // v3 (phase 7): where each space bar reaches, for the letters a thumb types in its place; a split layout
+            // has two.
+            if (code == KeyCode.SPACE) {
+                spaceBars.add(
+                    floatArrayOf(bounds.left / width, bounds.top / width, bounds.right / width, bounds.bottom / width),
+                )
+            }
         }
         if (codes.isEmpty()) return
         keyWidthPx = width
-        layout = Layout(codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray())
+        layout = Layout(
+            codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray(),
+            unitPx = width, landscape = landscape, adaptable = adaptable, spaceBars = spaceBars,
+        )
+    }
+
+    /**
+     * Forgets the captured geometry, as before the first layout. For tests that capture a layout of their
+     * own (keyboards project, phase 3a): this object outlives a test, and the next one must not inherit it.
+     */
+    internal fun reset() {
+        layout = null
+        keyWidthPx = 0f
+    }
+
+    /**
+     * Takes [geometry], already in key-width units, as if a keyboard of keys one pixel wide had been laid out: for
+     * tests that need the neighbour rule without laying out a keyboard (keyboards project, phase 6). [reset] lets go
+     * of it.
+     */
+    internal fun install(geometry: Layout) {
+        layout = geometry
+        keyWidthPx = 1f
     }
 
     /** True once a layout has been captured and distances can be computed. */

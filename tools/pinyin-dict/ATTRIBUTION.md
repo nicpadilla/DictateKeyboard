@@ -21,9 +21,11 @@ a pinyin spelling, the characters it produces, and a ranking number — and no s
   cheaper.
 
 ## Frequencies
-- **OPUS — OpenSubtitles** `zh_cn` frequency list (<https://opus.nlpl.eu>). P. Lison & J. Tiedemann,
-  *OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles* (LREC 2016). Freely
-  available for use; only aggregate word counts are read.
+- **OPUS — OpenSubtitles** `zh_cn` frequency list (<https://opus.nlpl.eu>), made from subtitles from
+  <http://www.opensubtitles.org/>. P. Lison & J. Tiedemann, *OpenSubtitles2016: Extracting Large Parallel
+  Corpora from Movie and TV Subtitles* (LREC 2016). OPUS asks for that link and that citation. It states that
+  it does not own the subtitle text the data was extracted from, and that it removes material on request.
+  Only aggregate word counts are read.
 
   Chinese is written without word boundaries, so a frequency list for it may well be split by character
   rather than by word, which would be useless for ranking pinyin *words*. This one is genuinely

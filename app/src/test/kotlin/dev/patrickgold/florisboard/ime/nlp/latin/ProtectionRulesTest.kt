@@ -1,0 +1,254 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
+import dev.patrickgold.florisboard.lib.FlorisLocale
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The protection rules (keyboards project, phase 4a): what Space must leave as it was typed, on the shipped
+ * word list and tables, and the pronoun's capital on a correction. `DevSetReplayTest` measures what they are worth
+ * on the development cases, on correct text and on noisy taps.
+ */
+class ProtectionRulesTest {
+
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    private val provider by lazy { LatinLanguageProvider(ShippedHost(prefs)) }
+
+    private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+
+    /** What the strip offers after [prefix] for [word], typed without taps. */
+    private fun suggestions(
+        prefix: String,
+        word: String,
+        subtype: Subtype = Subtype.DEFAULT,
+    ): List<SuggestionCandidate> {
+        val text = prefix + word
+        val composing = EditorRange(prefix.length, text.length)
+        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, true) }
+    }
+
+    /** What Space would take after [prefix] for [word]. */
+    private fun taken(prefix: String, word: String, subtype: Subtype = Subtype.DEFAULT): String? =
+        suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    /** What a mark typed right after [word] would take: `NlpManager.getAutoCommitCandidate` at [mark]. */
+    private fun takenAt(mark: Char, prefix: String, word: String): String? =
+        suggestions(prefix, word).firstOrNull { it.isEligibleForAutoCommit }
+            ?.takeIf { mayTakeAtMark(it, word, mark) }?.text?.toString()
+
+    // ── Rule 1: tokens written that way on purpose ─────────────────────────────────────────────────────
+
+    @Test
+    fun `a handle, a hashtag, capitals, mixed case, digits and inner marks are tokens`() {
+        assertTrue(LatinLanguageProvider.isProtectedToken("dana", "Can you ping @"))
+        assertTrue(LatinLanguageProvider.isProtectedToken("monday", "#"))
+        assertTrue(LatinLanguageProvider.isProtectedToken("JSON", "The API returns "))
+        assertTrue(LatinLanguageProvider.isProtectedToken("iOS", "It runs on "))
+        assertTrue(LatinLanguageProvider.isProtectedToken("GitHub", "It is on "))
+        assertTrue(LatinLanguageProvider.isProtectedToken("mp3", "Play the "))
+        assertTrue(LatinLanguageProvider.isProtectedToken("package.json", "Edit "))
+        assertFalse(LatinLanguageProvider.isProtectedToken("dana", "Can you ping "))
+        assertFalse(LatinLanguageProvider.isProtectedToken("don't", "I "), "an apostrophe belongs to the word")
+        assertFalse(LatinLanguageProvider.isProtectedToken("Monday", "See you on "), "a capital alone is no token")
+        assertFalse(LatinLanguageProvider.isProtectedToken("किताब", "मेरी "), "a vowel sign belongs to the word")
+    }
+
+    @Test
+    fun `in other languages a word with a zero-width non-joiner, and one in capitals, are tokens too`() {
+        // Persian `می‌خواهم` and Urdu `ذمہ‌داری` hold their parts apart with U+200C: no rule corrects them at Space.
+        assertTrue(LatinLanguageProvider.isProtectedToken("می‌خواهم", ""))
+        assertTrue(LatinLanguageProvider.isProtectedToken("ذمہ‌داری", ""))
+        // German umlaut restoration leaves a word typed in capitals as it is, as it does a hashtag.
+        assertEquals("für", taken("Ich danke dir ", "fur", german))
+        assertNull(taken("Ich danke dir ", "FUR", german))
+        assertNull(taken("Ich danke dir #", "fur", german))
+    }
+
+    @Test
+    fun `nothing changes a handle at Space, and the strip still offers it`() {
+        // The dictionary spells Dana with a capital, and phase 2's preview wrote `@Dana`.
+        assertNull(taken("Can you ping @", "dana"))
+        assertTrue(suggestions("Can you ping @", "dana").any { it.text.toString() == "Dana" })
+        assertEquals("Dana", taken("Can you ping ", "dana"), "the same word as a name is still capitalised")
+    }
+
+    // ── Rules 2, 5 and 6: a capitalised word in mid-sentence ─────────────────────────────────────────────
+
+    @Test
+    fun `a sentence starts where Android capitalises`() {
+        assertTrue(LatinLanguageProvider.startsSentence(""))
+        assertTrue(LatinLanguageProvider.startsSentence("It rained. "))
+        assertTrue(LatinLanguageProvider.startsSentence("Done!\n"))
+        assertFalse(LatinLanguageProvider.startsSentence("I asked "))
+        assertFalse(LatinLanguageProvider.startsSentence("I asked"), "no space, no new word")
+        // Opening quotes and brackets before the word, closing ones after the mark.
+        assertTrue(LatinLanguageProvider.startsSentence("\""))
+        assertTrue(LatinLanguageProvider.startsSentence("She said. \""))
+        assertTrue(LatinLanguageProvider.startsSentence("\"Stop!\" "))
+        assertTrue(LatinLanguageProvider.startsSentence("(It was late.) "))
+        assertTrue(LatinLanguageProvider.startsSentence("I agree. ("))
+        assertFalse(LatinLanguageProvider.startsSentence("He asked, '"))
+        // A dot inside the word before: an abbreviation.
+        assertFalse(LatinLanguageProvider.startsSentence("We moved to the U.S. "))
+    }
+
+    @Test
+    fun `a title's full stop does not start a sentence`() {
+        assertFalse(LatinLanguageProvider.startsSentence("Our new manager is Ms. "))
+        assertFalse(LatinLanguageProvider.startsSentence("Please send it to Dr. "))
+        assertTrue(LatinLanguageProvider.startsSentence("We met Mrs. Smith. "), "only the title's own stop")
+        // As written and as a whole word.
+        assertTrue(LatinLanguageProvider.startsSentence("Due on the 1st. "))
+        assertTrue(LatinLanguageProvider.startsSentence("Latency was 200 ms. "))
+    }
+
+    @Test
+    fun `a colon, an emoji or an emoticon may start a sentence for the name rules`() {
+        for (before in listOf("Note: ", "Great news 🎉 ", "Love it ❤️ ", "Thanks :) ")) {
+            assertTrue(LatinLanguageProvider.startsSentence(before, orMaybe = true), before)
+            assertFalse(LatinLanguageProvider.startsSentence(before), before)
+        }
+        assertFalse(LatinLanguageProvider.startsSentence("At 10:", orMaybe = true), "no space, no sentence")
+        assertFalse(LatinLanguageProvider.startsSentence("Ask Ms. ", orMaybe = true))
+    }
+
+    @Test
+    fun `the misspelling table leaves a name in mid-sentence alone`() {
+        assertEquals("because", taken("I left ", "becuase"))
+        assertEquals("Because", taken("", "Becuase"), "at a sentence start a capital is the sentence's")
+        assertEquals("Because", taken("Note: ", "Becuase"), "and a sentence may start after a colon")
+        assertEquals("Because", taken("She said. \"", "Becuase"), "or after a quote")
+        assertEquals("Because", taken("Great news 🎉 ", "Becuase"), "or after an emoji")
+        assertNull(taken("I asked ", "Becuase"))
+    }
+
+    @Test
+    fun `a misspelling that is also a name is fixed only in lower case`() {
+        // A key the table took back from phase 2's name filter, marked `lower`.
+        assertEquals("caramel", taken("I love salted ", "carmel"))
+        assertNull(taken("We drove to ", "Carmel"))
+        assertNull(taken("", "Carmel"), "at a sentence start too")
+        assertEquals("clearly", taken("It was ", "cleary"))
+    }
+
+    @Test
+    fun `a capitalised misspelling in mid-sentence is fixed when its fix keeps the capital`() {
+        assertEquals("Wednesday", taken("See you on ", "Wendsday"))
+        assertEquals("Australia", taken("We moved to ", "Austrailia"))
+        assertEquals("Portuguese", taken("She speaks ", "Portugese"))
+        assertEquals("London", taken("He lives in ", "Lomdon"))
+    }
+
+    @Test
+    fun `no rule turns a name in mid-sentence into another word`() {
+        // The corrector read `Whistlers` as `Whistles`, the apostrophe rule `Fergusons` as `Ferguson's`.
+        assertNull(taken("He drank six shots at ", "Whistlers"))
+        assertNull(taken("The ", "Fergusons"))
+        assertNull(taken("Ms. ", "Rafuse"))
+        // A contraction is no name: its apostrophe is still restored.
+        assertEquals("I'm", taken("Ironic, although ", "Im"))
+        assertEquals("What's", taken("He asked, '", "Whats"))
+        assertEquals("Don't", taken("I said \"", "Dont"))
+    }
+
+    // ── The pronoun's capital on the corrector's lead ───────────────────────────────────────────────────
+
+    @Test
+    fun `a corrected I contraction keeps the pronoun's capital`() {
+        // A near-key slip of `i'll`: the corrector leads with the dictionary's lower-case `i'll`.
+        assertEquals("I'll", taken("Okay sure, ", "u'll"))
+        assertTrue(suggestions("Okay sure, ", "u'll").none { it.text.toString() == "i'll" }, "nor in the strip")
+        // Only while auto-capitalisation is on, as for the table's `im`. Set back: the other tests read it.
+        val was = prefs.correction.autoCapitalization.get()
+        runBlocking { prefs.correction.autoCapitalization.set(false) }
+        try {
+            assertEquals("i'll", taken("Okay sure, ", "u'll"))
+        } finally {
+            runBlocking { prefs.correction.autoCapitalization.set(was) }
+        }
+    }
+
+    // ── Rules 3 and 4: the apostrophe restoration ──────────────────────────────────────────────────────
+
+    @Test
+    fun `no contraction after an article or a possessive`() {
+        assertNull(taken("As is his ", "wont"))
+        assertNull(taken("As was her ", "wont"))
+        assertTrue(suggestions("As is his ", "wont").any { it.text.toString() == "won't" }, "still offered")
+        // Only of a word that is one as typed, and not an `'s`: "her" is also the one spoken to.
+        assertEquals("you're", taken("Tell her ", "youre"))
+        assertEquals("what's", taken("Ask her ", "whats"))
+    }
+
+    @Test
+    fun `no possessive out of a word that is one as typed`() {
+        assertNull(taken("Treats like ", "apples"))
+        assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")
+        // A contraction is restored as before, even where its bare form is listed.
+        assertEquals("that's", taken("I think ", "thats"))
+        assertEquals("what's", taken("So ", "whats"))
+        assertEquals("someone's", taken("I think ", "someones"))
+    }
+
+    // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `names typed small get their capital, a possessive too`() {
+        for (name in listOf("John", "Peter", "French", "Japan", "Tuesday")) {
+            assertEquals(name, taken("I like ", name.lowercase()))
+        }
+        assertEquals("John's", taken("This is ", "john's"))
+    }
+
+    // ── Rule 7: what waits for the word's real end ───────────────────────────────────────────────────────
+
+    @Test
+    fun `at an apostrophe nothing that only adds letters is taken`() {
+        // From the misspelling table (`nothin`) and from the corrector, whose lead is no completion (`sayin`).
+        assertNull(takenAt('\'', "It's ", "nothin"))
+        assertNull(takenAt('’', "It's ", "nothin"))
+        assertEquals("nothing", taken("It's ", "nothin"), "at Space it is")
+        assertNull(takenAt('\'', "Just ", "sayin"))
+        assertNotEquals(AutoCommitGate.Path.COMPLETION, provider.lastDecision?.path, "a finishing fix, no completion")
+        assertEquals("saying", taken("Just ", "sayin"))
+        // A fix that changes letters is still taken there.
+        assertEquals("because", takenAt('\'', "I left ", "becuase"))
+    }
+
+    @Test
+    fun `at a hyphen only a completion waits`() {
+        // `wel` is in the table, and `wel-known` is `well-known`.
+        assertEquals("well", takenAt('-', "He is ", "wel"))
+        assertNull(takenAt('\'', "He is ", "wel"))
+        // The corrector's completion of a word cut short (`anoth` → `another`) waits for the word's end.
+        val another = suggestions("Can I have ", "anoth").first { it.isEligibleForAutoCommit }
+        assertEquals(AutoCommitGate.Path.COMPLETION, provider.lastDecision?.path)
+        assertTrue(another.onlyAtWordEnd)
+        assertFalse(mayTakeAtMark(another, "anoth", '-'))
+        assertTrue(mayTakeAtMark(another, "anoth", null))
+    }
+}

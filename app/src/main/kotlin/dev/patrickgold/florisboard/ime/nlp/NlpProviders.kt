@@ -21,6 +21,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
+import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 
 /**
  * Base interface for any NLP provider implementation. NLP providers maintain their own internal state and only receive
@@ -262,6 +263,18 @@ interface SuggestionProvider : NlpProvider {
      */
     fun standaloneCapitalization(word: String, subtype: Subtype): String? = null
 
+    /**
+     * The word before the one composing in [content], revised because it was most likely a slip that spelled
+     * another word, to be written once the composing word is finished (keyboards project, phase 6) — or null.
+     *
+     * Asked with the suggestions for [content], off the main thread. The keyboard writes it only if the composing
+     * word then ends at Space or at a mark that ends words, both words stood as typed, and the text still reads as
+     * it did here.
+     *
+     * Default null, so a provider without an opinion changes nothing.
+     */
+    suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? = null
+
     val forcesSuggestionOn
         get() = false
 
@@ -359,6 +372,12 @@ interface LearningProvider {
 
     /** Records that [word] followed [previousWord], both of them typed rather than suggested. */
     suspend fun learnWordPair(subtype: Subtype, previousWord: String, word: String)
+
+    /**
+     * Learns where the fingers landed on the keys of [word], a word the user typed and kept (keyboards project, phase
+     * 8): [tapPoints] as for [learnTypedWord], one per character, on the keys of [layout]. Nothing by default.
+     */
+    suspend fun learnTaps(subtype: Subtype, word: String, tapPoints: FloatArray, layout: KeyProximityInfo.Layout) = Unit
 
     /**
      * Counts one sighting of a word the user **tapped in the suggestion strip** (issue #375).

@@ -57,6 +57,7 @@ import dev.patrickgold.florisboard.ime.keyboard.FlorisImeSizing
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.EmojiSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.NlpManager
+import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
 import kotlinx.coroutines.launch
@@ -244,6 +245,10 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                             // An answer is not a word. Falling through to the branch below put "600" into
                             // the personal dictionary, where it went on being suggested long after the sum.
                             candidateItem is MathSuggestionCandidate -> false
+                            // Nor is the typed word offered back after a correction one to keep: it may well
+                            // be the typo, and a long press must not file it in the dictionary (keyboards
+                            // phase 4b).
+                            candidateItem is RestoreSuggestionCandidate -> false
                             // A word the keyboard picked up by itself is already in the vocabulary, so the
                             // gesture means the opposite there: forget it (issue #318). Without this, the
                             // only way to take back something it learned would be the settings screen —
@@ -310,8 +315,10 @@ private fun CandidateItem(
 
     // The answer to a sum wears the clipboard chip's pill (issue #440), the same element the selection
     // counter already borrows: it is an offer that stands in for the words for a moment, not one of them,
-    // and the pill's icon rule is also what puts air between the calculator and the number.
-    val isPill = candidate is ClipboardSuggestionCandidate || candidate is MathSuggestionCandidate
+    // and the pill's icon rule is also what puts air between the calculator and the number. So does the
+    // typed word offered back after a correction (keyboards phase 4b), with its undo arrow, for the same reason.
+    val isPill = candidate is ClipboardSuggestionCandidate || candidate is MathSuggestionCandidate ||
+        candidate is RestoreSuggestionCandidate
 
     val elementName = if (isPill) {
         FlorisImeUi.SmartbarCandidateClip
@@ -399,7 +406,16 @@ private fun CandidateItem(
                     attributes = attributes,
                     selector = selector,
                 ) {
-                    SnyggIcon(imageVector = candidate.icon!!)
+                    SnyggIcon(
+                        imageVector = candidate.icon!!,
+                        // The undo arrow says what a tap does, to a screen reader as well; the text beside it
+                        // stays the typed word alone (keyboards phase 4b).
+                        contentDescription = if (candidate is RestoreSuggestionCandidate) {
+                            stringRes(R.string.suggestion__restore_word, "word" to candidate.text.toString())
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
             SnyggColumn(

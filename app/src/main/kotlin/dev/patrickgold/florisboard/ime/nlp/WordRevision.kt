@@ -1,0 +1,214 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp
+
+/**
+ * A word revised one word back (keyboards project, phase 6): [typed], a real word that was most likely a slip of
+ * [revised], judged once the word after it, [next], is finished — Gboard's way with "a while lot".
+ *
+ * Worked out by the provider with the suggestions for [next] while it is typed ([SuggestionProvider.revisionBefore]),
+ * from the text before it, and written by the keyboard only once [next] ends at Space or at a mark that ends words.
+ *
+ * @property start where [typed] begins in the editor, or -1 where the editor's place in its text is not known.
+ * @property between what stood between [typed] and [next]: spaces only.
+ */
+class WordRevision(
+    val typed: String,
+    val revised: String,
+    val start: Int,
+    val between: String,
+    val next: String,
+)
+
+/**
+ * The edit that writes a [WordRevision] (keyboards project, phase 6): the [typed] word and everything after it before
+ * the cursor — [tail]: the spaces, the next word as it now stands and the space or mark that ended it — are replaced by
+ * [revised] and the same [tail]. Rewriting the tail with the word keeps the cursor where it was in a single batch
+ * edit, in any editor, without having to know where in its text the cursor stands.
+ */
+internal class RevisionEdit(val typed: String, val revised: String, val tail: String) {
+    /** The characters before the cursor the revision replaces. */
+    val deleteBefore: Int get() = typed.length + tail.length
+
+    /** The characters before the cursor taking it back replaces, while it still stands ([revisionStands]). */
+    val restoreDeleteBefore: Int get() = revised.length + tail.length
+}
+
+/**
+ * The edit that writes [revision], read off [textBeforeCursor], the text the editor holds before the cursor once the
+ * word after the revised one has ended (keyboards project, phase 6). Null when that text no longer ends in the typed
+ * word, the spaces and the next word — its case aside: a capital such as `I` may have been written at Space — with
+ * nothing after them but spaces and marks. Then the revision is not made: the text is not the one it was judged on.
+ */
+internal fun revisionEdit(textBeforeCursor: CharSequence, revision: WordRevision): RevisionEdit? {
+    if (revision.typed.isEmpty() || revision.next.isEmpty() || revision.typed == revision.revised) return null
+    val text = textBeforeCursor.toString()
+    val boundary = text.takeLastWhile { !it.isLetterOrDigit() && it != '\'' && it != '’' }
+    if (boundary.isEmpty()) return null
+    val body = text.dropLast(boundary.length)
+    if (!body.endsWith(revision.next, ignoreCase = true)) return null
+    val beforeNext = body.dropLast(revision.next.length)
+    val typedAndBetween = revision.typed + revision.between
+    if (!beforeNext.endsWith(typedAndBetween)) return null
+    // The typed word as a whole word: what stands before it, if anything is left of the text, is no letter.
+    val before = beforeNext.dropLast(typedAndBetween.length)
+    if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\'' || it == '’' } == true) return null
+    return RevisionEdit(revision.typed, revision.revised, text.substring(before.length + revision.typed.length))
+}
+
+/** Whether the revision [edit] wrote still stands right before the cursor, as [textBeforeCursor] reads. */
+internal fun revisionStands(textBeforeCursor: CharSequence, edit: RevisionEdit): Boolean =
+    textBeforeCursor.endsWith(edit.revised + edit.tail)
+
+/**
+ * What the keyboard keeps to revise a word one word back (keyboards project, phase 6): the word finished last, the
+ * revision its end allowed until the space or mark that ended it is written, and the revision written last, which the
+ * strip offers back. One class for the keyboard and the development replay, so that the replay measures the keyboard's
+ * own rules for when a revision is made.
+ *
+ * Positions are where a word starts in the editor's text, or -1 where that is not known.
+ */
+internal class RevisionTracker {
+    /** A word finished at the keyboard: as written, where it starts, and whether it stood as typed. */
+    class Finished(val text: String, val start: Int, val asTyped: Boolean)
+
+    /** A revision written into the field as [edit], the revised word starting at [start]. */
+    class Written(val edit: RevisionEdit, val start: Int)
+
+    var lastFinished: Finished? = null
+        private set
+
+    /** The revision the word that just ended allows, until the space or mark that ended it is written. */
+    var pending: WordRevision? = null
+        private set
+
+    /** The revision written last, until the next word ends. Volatile: the strip reads it off the main thread. */
+    @Volatile
+    var written: Written? = null
+        private set
+
+    /** Whether the field did not take a revision as it was sent: none is made in it again until the next one. */
+    var refused: Boolean = false
+        private set
+
+    /**
+     * A word ended: [word] as typed, starting at [start], now [written] in the field (the correction Space took, or
+     * [word]), at [endingChar] (null for Space). [asTyped]: every letter from a key press and no correction taken.
+     * [revision] is the provider's revision of the word before it, worked out with this word's suggestions.
+     *
+     * Returns that revision, kept as [pending], when it may be made: at a real end (after an apostrophe or a hyphen
+     * the word may go on, and then it is not kept either), between two words that stood as typed, of the very word
+     * finished before at its own place, in a field that took every revision so far, and not a change the user took
+     * back before ([isUndone]). A word picked from the strip, glided or restored never stood as typed.
+     */
+    fun wordEnded(
+        word: String,
+        written: String,
+        start: Int,
+        asTyped: Boolean,
+        endingChar: Char?,
+        revision: WordRevision?,
+        isUndone: (WordRevision) -> Boolean,
+    ): WordRevision? {
+        pending = null
+        if (word.isEmpty() || (endingChar != null && endingChar in WORD_GOES_ON)) return null
+        val previous = lastFinished
+        lastFinished = Finished(written, start, asTyped)
+        // A new word has ended: the revision before it is no longer the last thing written.
+        this.written = null
+        if (refused || revision == null || !asTyped || previous == null || !previous.asTyped) return null
+        if (revision.typed != previous.text) return null
+        if (previous.start >= 0 && revision.start >= 0 && previous.start != revision.start) return null
+        if (isUndone(revision)) return null
+        return revision.also { pending = it }
+    }
+
+    /** The [pending] revision, for writing now that the space or mark that ended its word stands. */
+    fun takePending(): WordRevision? = pending.also { pending = null }
+
+    /** [edit] was written for the revision of the word at [start]: offered back, and the word after it moved. */
+    fun revisionWritten(edit: RevisionEdit, start: Int) {
+        written = Written(edit, start)
+        moveLastFinished(edit.revised.length - edit.typed.length)
+    }
+
+    /** The field did not take a revision as it was sent: none is offered back, and none is made in it again. */
+    fun fieldRefused() {
+        refused = true
+        pending = null
+        written = null
+    }
+
+    /**
+     * [written] while the strip may offer it back: nothing selected ([isSelectionMode]), no new word begun
+     * ([isComposingWord]), and the revised word and everything after it still right before the cursor
+     * ([textBeforeCursor]), at the revised word's own place where both are known ([cursor] is -1 where it is not).
+     */
+    fun toRestore(
+        textBeforeCursor: CharSequence,
+        cursor: Int,
+        isSelectionMode: Boolean,
+        isComposingWord: Boolean,
+    ): Written? {
+        val written = written ?: return null
+        if (isSelectionMode || isComposingWord || !revisionStands(textBeforeCursor, written.edit)) return null
+        if (written.start >= 0 && cursor >= 0 && cursor != written.start + written.edit.restoreDeleteBefore) return null
+        return written
+    }
+
+    /** [taken] was taken back from the strip: nothing left to offer, and the word after it moved back. */
+    fun takenBack(taken: Written) {
+        if (written === taken) written = null
+        moveLastFinished(taken.edit.typed.length - taken.edit.revised.length)
+    }
+
+    /** A word picked from the strip or glided: no typed word to revise, and nothing to offer back. */
+    fun letGo() {
+        lastFinished = null
+        pending = null
+        written = null
+    }
+
+    /** The keyboard starts on a field, or leaves one: all of it, the field's refusal included. */
+    fun fieldChanged() {
+        letGo()
+        refused = false
+    }
+
+    /**
+     * The cursor moved from [oldStart] to the range [newStart]..[newEnd]: what it left behind is let go of — moved
+     * back in front of the word, or a selection opened. Only a cursor that stood at or after the word counts, as for
+     * a correction (keyboards phase 4b).
+     */
+    fun leftBehind(oldStart: Int, newStart: Int, newEnd: Int) {
+        fun behind(start: Int?) =
+            start != null && start >= 0 && oldStart >= start && (newStart != newEnd || newStart < start)
+        if (behind(written?.start)) written = null
+        if (behind(lastFinished?.start)) lastFinished = null
+    }
+
+    private fun moveLastFinished(delta: Int) {
+        val last = lastFinished ?: return
+        if (delta != 0 && last.start >= 0) lastFinished = Finished(last.text, last.start + delta, last.asTyped)
+    }
+
+    companion object {
+        /** The marks after which a word may go on (keyboards phase 4a), so that it has not ended there. */
+        const val WORD_GOES_ON = "'’-"
+
+        /**
+         * [start] once an edit that ends at [editEnd] changed the text's length by [delta]: moved when it lies at or
+         * after that end, and kept as it is when it lies before, or when either is not known.
+         */
+        fun shifted(start: Int, editEnd: Int, delta: Int): Int =
+            if (start >= 0 && editEnd >= 0 && start >= editEnd) start + delta else start
+    }
+}

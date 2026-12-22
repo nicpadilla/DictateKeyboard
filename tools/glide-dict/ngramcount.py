@@ -78,12 +78,13 @@ def sentences(pkg: str, cache: str):
 
 
 def windows(text: str):
-    """Split a sentence into runs of words, the way the keyboard sees them.
+    """Split a sentence into runs of words.
 
-    A token that is not a word ends the run rather than being skipped over. That mirrors the runtime:
-    `previousWordOf` walks letters backwards and stops at the first non-word character, so the
-    keyboard never sees a pair spanning a comma or a digit either. Joining across one would build a
-    table of context the engine can never look up.
+    A token that is not a word, a digit or a symbol, ends the run rather than being skipped over: joining
+    across one would build a table of context the engine can never look up. Punctuation at either end of a
+    token does not end the run, though, so a pair across a comma or a full stop inside a sentence is
+    counted, while the keyboard's `previousWordsOf` stops at both and never looks one up. Measured as
+    they are; counting them apart would mean new tables.
     """
     run = []
     for raw in text.split():
@@ -179,6 +180,158 @@ def count_ngrams(path: str, keep_bi: int, keep_tri: int, want_uni: bool = False)
     return uni, bi_top, tri_top, n
 
 
+def history_totals(path: str, histories: set) -> Counter:
+    """How often each of [histories] is followed by a word anywhere in the runs file at [path], all of them
+    counted rather than only the ones a table keeps (keyboards project, phase 3).
+
+    A history is a key without its last word: one word for a pair table, two for a triple table. The keyboard
+    weighs a pair by its share of everything that follows its history, and summing the rows a pruned table
+    kept would make that share up to 64 times too large for a history whose other continuations were pruned
+    (2.8 times at the median of the English pair table).
+    """
+    totals = Counter()
+    for run in runs(path):
+        for i in range(len(run) - 1):
+            if run[i] in histories:
+                totals[run[i]] += 1
+            if i < len(run) - 2:
+                pair = f"{run[i]} {run[i + 1]}"
+                if pair in histories:
+                    totals[pair] += 1
+    return totals
+
+
+def table_histories(path: str) -> set:
+    """Every history of the `<key>\\t<count>` table at [path]: each key without its last word."""
+    out = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            key, tab, _ = line.rstrip("\n").partition("\t")
+            if tab and " " in key:
+                out.add(key.rsplit(" ", 1)[0])
+    return out
+
+
+def is_headline(text: str) -> bool:
+    """Whether most words of a sentence of three or more start with a capital: a title or a heading, whose
+    capitals are its style rather than what its words mean (keyboards project, phase 3)."""
+    words = [w for w in (t.lstrip(EDGE_PUNCT) for t in text.split()) if w[:1].isalpha()]
+    return len(words) >= 3 and 2 * sum(w[:1].isupper() for w in words) > len(words)
+
+
+def cased_pairs(text: str, before_as_written: bool = True):
+    """Yield `(word before, word as written)` for each word of a sentence that has a word right before it, as
+    the keyboard reads one (keyboards project, phase 3): only a space between them, the earlier ending in a
+    letter and the later starting with one. The keyboard's `previousWordsOf` stops at anything that is not a
+    letter or an apostrophe, so a word after a full stop, a comma, a quote or a bracket has no word before
+    it, and its capital says nothing about meaning. The word keeps the case it was written in.
+
+    With [before_as_written], the word before must be written in lower case, and is: after a capital, the next
+    word's capital belongs as often to a name of several words ("Wall Street", "New York") as to what the word
+    means. Without it, the word before is lowercased whatever its case, as the keyboard folds it.
+    """
+    toks = text.split()
+    for i in range(1, len(toks)):
+        prev_raw, raw = toks[i - 1], toks[i]
+        if not prev_raw[-1].isalpha() or not raw[0].isalpha():
+            continue
+        prev = strip_arabic_marks(prev_raw.lstrip(EDGE_PUNCT))
+        if before_as_written and prev != prev.lower():
+            continue
+        prev = prev.lower()
+        word = strip_arabic_marks(raw.rstrip(EDGE_PUNCT))
+        if is_word(prev) and is_word(word):
+            yield prev, word
+
+
+def is_title_case(word: str) -> bool:
+    """`May`, not `may` or `MAY`."""
+    return word[:1].isupper() and word[1:] == word[1:].lower()
+
+
+def in_slice(sid: int, slice_: str) -> bool:
+    """Whether sentence [sid] belongs to [slice_]: `train`, `holdout` or `all`, as in [runs_path]."""
+    held = sid % HOLDOUT_EVERY == 0
+    return slice_ == "all" or (slice_ == "holdout") == held
+
+
+def count_capitals(pkg: str, cache: str, lowercase_words: set, min_seen: int, low: float, high: float,
+                   min_pair: int, slice_: str = "all"):
+    """The words a corpus writes with a capital mid-sentence some of the time, and their pairs.
+
+    Returns `(chosen, pairs)`. [chosen] maps each word of [lowercase_words] that has a word before it written in
+    lower case at least [min_seen] times, and is written title-case there between [low] and [high] of the
+    time, to `(capitalised, seen)`. [pairs] counts `"word-before Word"` and `"word-before word"` for the chosen
+    words, for every word before that is followed by the capital at least [min_pair] times and at least as
+    often as by the lowercase form: anywhere else the keyboard leaves the word as typed, and an absent pair says
+    the same thing. Headlines are left out ([is_headline]), and so are the sentences outside [slice_]. Two
+    passes over the sentences: the first chooses, the second counts.
+    """
+    def texts():
+        for sid, text in sentences(pkg, cache):
+            if in_slice(sid, slice_) and not is_headline(text):
+                yield text
+
+    seen, capital = Counter(), Counter()
+    for text in texts():
+        for _, word in cased_pairs(text):
+            key = word.lower()
+            if key in lowercase_words:
+                seen[key] += 1
+                if is_title_case(word):
+                    capital[key] += 1
+    chosen = {w: (capital[w], n) for w, n in seen.items() if n >= min_seen and low <= capital[w] / n <= high}
+    pairs = Counter()
+    for text in texts():
+        for prev, word in cased_pairs(text):
+            key = word.lower()
+            if key in chosen and (word == key or is_title_case(word)):
+                pairs[f"{prev} {word}"] += 1
+    kept = {}
+    for key, capital_count in pairs.items():
+        prev, word = key.rsplit(" ", 1)
+        if word == word.lower() or capital_count < min_pair:
+            continue
+        lower_count = pairs.get(f"{prev} {word.lower()}", 0)
+        if capital_count >= lower_count:
+            kept[key] = capital_count
+            if lower_count:
+                kept[f"{prev} {word.lower()}"] = lower_count
+    return chosen, kept
+
+
+def capital_sightings(table: dict, texts) -> list:
+    """Every word of [table] in [texts], one sentence each, that has a word before it as the keyboard reads one
+    (keyboards project, phase 3): `(word, capital count, lowercase count, written with the capital)`, the counts
+    being what [table] holds after that word before. Headlines are left out, as in the counting, since their
+    capitals are style; so are words written in capitals throughout. The word before is lowercased whatever
+    its case, as the keyboard folds it."""
+    words = {key.rsplit(" ", 1)[1].lower() for key in table}
+    out = []
+    for text in texts:
+        if is_headline(text):
+            continue
+        for prev, word in cased_pairs(text, before_as_written=False):
+            key = word.lower()
+            if key in words and (word == key or is_title_case(word)):
+                capital = table.get(f"{prev} {key[:1].upper()}{key[1:]}", 0)
+                out.append((key, capital, table.get(f"{prev} {key}", 0), word != key))
+    return out
+
+
+def capital_outcomes(sightings: list, min_count: int, ratio: float) -> dict:
+    """What the keyboard's capitals rule (`LatinLanguageProvider.capitalByContext`, with [min_count] and
+    [ratio]) does with each of [sightings] had the word been typed in lower case, as a Counter per word:
+    `right` where it writes the capital the text has, `wrong` where it writes one on a word the text has in
+    lower case, `missed` where the text has a capital it leaves out, `kept` where both leave it lower case."""
+    out = {}
+    for key, capital, lower, written in sightings:
+        fires = capital >= min_count and capital >= ratio * lower
+        outcome = ("right" if fires else "missed") if written else ("wrong" if fires else "kept")
+        out.setdefault(key, Counter())[outcome] += 1
+    return out
+
+
 def write_table(counts: dict, top: int, path: str, min_count: int = 3) -> tuple:
     """Write the top [top] n-grams as `<key>\\t<count>`, **sorted by key**. Returns `(bytes, entries,
     sha256)`.
@@ -200,7 +353,8 @@ def write_table(counts: dict, top: int, path: str, min_count: int = 3) -> tuple:
     ranked = heapq.nlargest(top, counts.items(), key=lambda kv: kv[1])
     ranked.sort(key=lambda kv: kv[0])
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    # LF on every system, so a table built on Windows is byte for byte the one built on Linux.
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         for key, c in ranked:
             f.write(f"{key}\t{c}\n")
     data = open(path, "rb").read()

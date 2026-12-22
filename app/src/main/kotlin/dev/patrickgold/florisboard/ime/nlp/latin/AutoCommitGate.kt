@@ -13,6 +13,12 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 /**
  * When a touch-decoded correction may replace what was typed **without being asked** (issues #242, #295).
  *
+ * In every language but English this decides the silent swap, with the strength's budget per tap. English
+ * decides by how far a correction leads every other reading of the word ([CorrectionReaders.decide], keyboards
+ * project, phase 3), and the strength sets how far that must be. It asks this gate only two things: whether
+ * the taps support their own reading, at the default strength whatever the setting, and whether one of the
+ * user's own words may be swapped in, at the strength set.
+ *
  * The strip always offers every candidate; this decides only the silent swap, which is the one thing a
  * keyboard does that the user did not ask for and may not notice. Three populations pull against each
  * other and a rule is only ever judged on all of them at once:
@@ -92,4 +98,65 @@ object AutoCommitGate {
         if (tapCount <= 0) return false
         return totalCost <= budgetPerTap(strength) * tapCount
     }
+
+    /**
+     * Whether the English [word] is a swear word or a slur that Space never writes when only the search two edits away
+     * put it forward (keyboards project, phase 5): it stays in the strip, one tap away. Two errors leave much room,
+     * and a keyboard that writes one of these unasked is remembered for it. Dictate's word lists mark no word as
+     * offensive (the providers' `allowPossiblyOffensive` is always true and read by none), so the strongest such
+     * words the English list holds are listed here, with their common forms.
+     */
+    fun isTaboo(word: String): Boolean = word.lowercase() in TABOO
+
+    private val TABOO = hashSetOf(
+        "arsehole", "asshole", "assholes", "bastard", "bastards", "bitch", "bitches", "bullshit", "chink", "chinks",
+        "cock", "cocks", "cocksucker", "coon", "coons", "cunt", "cunts", "dick", "dickhead", "dicks", "dyke", "dykes",
+        "fag", "faggot", "faggots", "fags", "fuck", "fucked", "fucker", "fuckers", "fuckin", "fucking", "fucks", "gook",
+        "gooks", "kike", "motherfucker", "motherfuckers", "motherfucking", "nigga", "niggas", "nigger", "niggers",
+        "pussies", "pussy", "retard", "retarded", "retards", "shit", "shits", "shitting", "shitty", "slut", "sluts",
+        "spic", "spics", "tits", "twat", "twats", "wank", "wanker", "wankers", "whore", "whores",
+    )
+
+    /** Which rule put an English correction forward for the silent swap (keyboards project, phase 3). */
+    enum class Path {
+        /** The taps' own reading, within the per-tap budget. */
+        TOUCH,
+        /** One typing slip from the typed word, the commonest such word in context. */
+        SPELLING,
+        /**
+         * The taps' reading of a dropped or doubled letter, or the string's where there are no taps, when
+         * nothing in the dictionary starts with the typed word: the rule before phase 3.
+         */
+        CLASSIC,
+        /** The word the typed letters begin, cut short at Space. */
+        COMPLETION,
+        /**
+         * A word two edits away, read by the spelling-error model ([SpellingErrors]) where no closer reading would
+         * be taken (keyboards project, phase 5).
+         */
+        TWO_EDITS,
+        /**
+         * Two words typed as one, the space left out or typed as a letter beside the space bar
+         * ([CorrectionReaders.splits]), where no reading of one word would be taken (keyboards project, phase 7).
+         * [Decision.lead] holds both, a space between them.
+         */
+        SPLIT,
+    }
+
+    /**
+     * What the corrector put forward for [word]: [lead], the rule that chose it, its [score] on
+     * [TouchScoring]'s scale, the best other reading's [rival] score, and [confidence], the margin in the same
+     * nats by which it leads every other reading of the word, keeping the word as typed included. [hasContext]
+     * says whether there were words before it to weigh, which decides the threshold
+     * ([CorrectionReaders.Tuning.threshold]).
+     */
+    class Decision(
+        val word: String,
+        val lead: String,
+        val path: Path,
+        val score: Double,
+        val rival: Double,
+        val confidence: Double,
+        val hasContext: Boolean,
+    )
 }

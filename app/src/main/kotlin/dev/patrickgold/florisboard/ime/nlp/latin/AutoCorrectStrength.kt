@@ -14,15 +14,19 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * How much evidence autocorrect wants before it replaces a word **without being asked** (issue #295).
  *
  * Every level offers the same suggestions in the strip; they differ only in when one is swapped in
- * silently. See [AutoCommitGate] for the measured trade-off each of them buys.
+ * silently, and a stricter level swaps in only part of what a looser one does. The evidence depends on the
+ * language. In English it is how far the correction leads every other reading of the word, its frequency,
+ * the words before it and the taps weighed together ([CorrectionReaders.Tuning.threshold], keyboards project,
+ * phase 3). In every other language, and for the user's own words in English, it is how close the fingers
+ * landed to the correction's keys ([AutoCommitGate.allows]). See both for the measured trade-offs.
  */
 enum class AutoCorrectStrength {
-    /** Only unmistakable slips — a finger visibly landing between two keys. */
+    /** Only a correction that is plainly the word meant. */
     CAUTIOUS,
 
-    /** The default: ordinary mis-taps are fixed, deliberate unusual spellings are left alone. */
+    /** The default: everyday typos are fixed, deliberate unusual spellings are left alone. */
     BALANCED,
 
-    /** Also whole-key misses, at the price of occasionally rewriting a word that was meant. */
+    /** Also corrections that are less certain, at the price of occasionally rewriting a word that was meant. */
     AGGRESSIVE;
 }
