@@ -907,6 +907,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             revisions.fieldRefused()
             return
         }
+        // The editor reports this edit too, after the mark's own, when it moved the cursor.
+        if (edit.revised.length != edit.typed.length) editorInstance.autoSpace.expectOneMoreUpdate()
         revisions.revisionWritten(edit, revision.start)
         // The capital Space may have written behind it moved with it.
         shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)

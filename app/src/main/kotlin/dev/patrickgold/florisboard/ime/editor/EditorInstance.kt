@@ -1256,21 +1256,22 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     }
 
     class AutoSpaceState {
-        companion object {
-            private const val F_IS_ACTIVE = 0x1
-            private const val F_STAY_ACTIVE_NEXT_UPDATE = 0x4
-        }
-
+        /** 0 when inactive, otherwise one more than the reports still to come for edits of the keyboard's own. */
         private val state = AtomicInteger(0)
 
         val isActive: Boolean
-            get() = state.get() and F_IS_ACTIVE != 0
+            get() = state.get() != 0
 
         val isInactive: Boolean
             get() = !isActive
 
         fun setActive(stayActiveNextUpdate: Boolean = true) {
-            state.set(F_IS_ACTIVE or (if (stayActiveNextUpdate) F_STAY_ACTIVE_NEXT_UPDATE else 0))
+            state.set(if (stayActiveNextUpdate) 2 else 1)
+        }
+
+        /** The keyboard edited the text again behind the space, so one more report is its own. */
+        fun expectOneMoreUpdate() {
+            state.updateAndGet { if (it == 0) 0 else it + 1 }
         }
 
         fun setInactive() {
@@ -1278,9 +1279,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         }
 
         fun setInactiveFromUpdate() {
-            state.updateAndGet { state ->
-                if ((state and F_STAY_ACTIVE_NEXT_UPDATE) != 0) (state and F_STAY_ACTIVE_NEXT_UPDATE.inv()) else 0
-            }
+            state.updateAndGet { maxOf(it - 1, 0) }
         }
     }
 

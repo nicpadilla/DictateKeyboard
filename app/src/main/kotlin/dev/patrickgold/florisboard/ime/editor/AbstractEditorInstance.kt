@@ -574,8 +574,10 @@ abstract class AbstractEditorInstance(context: Context) {
      * neither the selection nor the composing region, so the editor reports nothing afterwards, and the cache would
      * keep the old word. It takes the place of the contents still waiting for the report the edit leaves unchanged
      * ([ExpectedContentQueue.pushOver]), such as the one the Space just before it wrote, so that the report answers
-     * with the text as it now is. When the cache did not hold [before] to begin with, nothing is recorded, and it is
-     * left to the editor's next report, as before.
+     * with the text as it now is. When no content is waiting and the edit moved neither, no report will come at all, and
+     * the content is published at once: left waiting it would answer for a cursor moved later, and the strip would keep
+     * the offer to restore a word already restored. When the cache did not hold [before] to begin with, nothing is
+     * recorded, and it is left to the editor's next report, as before.
      *
      * True when the edit was made as sent; false when there is no connection or the field did not take it so.
      */
@@ -599,7 +601,15 @@ abstract class AbstractEditorInstance(context: Context) {
                 selectedText = "",
             )
             // Composing was finished above, and nothing composes again until the next key.
-            expectedContentQueue.pushOver(newContent.copy(localComposing = EditorRange.Unspecified))
+            val written = newContent.copy(localComposing = EditorRange.Unspecified)
+            val known = activeContentFlow.value
+            if (expectedContentQueue.peekNewestOrNull() == null && written.selection == known.selection &&
+                written.composing == known.composing
+            ) {
+                activeContent = written
+            } else {
+                expectedContentQueue.pushOver(written)
+            }
         }
         updateLastCommitPosition()
         return true
