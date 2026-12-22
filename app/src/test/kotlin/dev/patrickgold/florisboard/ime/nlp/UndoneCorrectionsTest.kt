@@ -67,6 +67,17 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun `accents put on are held for the session but never stored`() {
+        // Polish `ze` is a word as well as `że` without its accent, and the words around it decide which is meant.
+        val undone = UndoneCorrections()
+        assertFalse(undone.note("pl", "ze", "że", learningAllowed = true))
+        assertTrue(undone.contains("pl", "ze", "że", withStored = false), "but held for the session")
+        assertFalse(undone.note("fr", "a", "à", learningAllowed = true))
+        assertTrue(undone.note("pl", "kot", "kto", learningAllowed = true), "another word is stored as before")
+        assertTrue(undone.note("de", "schon", "schön", learningAllowed = true), "as in a language that keeps accents apart")
+    }
+
+    @Test
     fun `only the pair that was taken back is remembered`() {
         val undone = UndoneCorrections()
         undone.note("en", "yurt", "hurt", learningAllowed = true)

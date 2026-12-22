@@ -134,15 +134,6 @@ fun LearnedWordsScreen() = FlorisScreen {
             }
         }
 
-        if (entries.isEmpty()) {
-            Text(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                text = stringRes(R.string.settings__learned__empty),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            return@content
-        }
-
         /**
          * The one bulk control that is not inside a stage, shown only on the overview.
          *
@@ -189,6 +180,17 @@ fun LearnedWordsScreen() = FlorisScreen {
                     }
                 },
             )
+        }
+
+        if (entries.isEmpty()) {
+            Text(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+                text = stringRes(R.string.settings__learned__empty),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            // Word pairs, corrections taken back and where the taps land are stored without any word listed here.
+            ForgetEverythingButton()
+            return@content
         }
 
         // ── Level 1: the languages ───────────────────────────────────────────────────────────────

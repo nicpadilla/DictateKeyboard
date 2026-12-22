@@ -2334,10 +2334,11 @@ class LatinLanguageProvider internal constructor(
         // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
         // language change that is already off the typing path and already expected to touch storage. So does
         // reading where the user's taps land (keyboards phase 8), which the first key press would read otherwise.
+        // What was learned expires with learning switched off as well: that only deletes.
+        dictLangFor(subtype)?.let { lang ->
+            runCatching { host.pruneLearned(lang) }
+        }
         if (prefs.wordLearningIsOn) {
-            dictLangFor(subtype)?.let { lang ->
-                runCatching { host.pruneLearned(lang) }
-            }
             runCatching { host.tapOffsets() }
         }
         runCatching { forgetAccentlessLearnedWords(subtype) }

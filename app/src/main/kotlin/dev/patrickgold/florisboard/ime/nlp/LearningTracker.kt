@@ -81,11 +81,13 @@ internal class LearningTracker {
      * [word] was taken from the strip in place of the word being typed, at [start] after [textBefore], with [previous]
      * the word in front of it ("" for none): it ends the word before, whose taps and pair are returned when that one
      * stood ([wordEnded]); its own pair with [previous] is held until the next word ends; and the next word pairs
-     * with it. Only where learning is allowed ([mayLearn]).
+     * with it. Only where learning is allowed ([mayLearn]), and only with a [previous] that was itself typed or picked
+     * here: a word dictated, pasted or there before teaches nothing, as [stood] has it.
      */
     fun picked(word: String, start: Int, textBefore: CharSequence, previous: String, mayLearn: Boolean): Kept? {
         val kept = pending?.keptBefore(textBefore, start)
-        pending = Pending(word, start, taps = null, pairBefore = previous.takeIf { mayLearn && it.isNotEmpty() })
+        val pairBefore = previous.takeIf { mayLearn && it.isNotEmpty() && it.equals(lastTypedWord, ignoreCase = true) }
+        pending = Pending(word, start, taps = null, pairBefore = pairBefore)
         lastTypedWord = word.takeIf { mayLearn }
         return kept
     }

@@ -815,9 +815,12 @@ class NlpManager(context: Context) {
         (getSuggestionProvider(subtype) as? LearningProvider)?.onPersonalVocabularyChanged()
     }
 
-    /** Records that [word] followed [previousWord], for the personal half of next-word prediction. */
+    /**
+     * Records that [word] followed [previousWord], for the personal half of next-word prediction. Words only: a number
+     * is as likely part of a code or a phone number, which has no place in a store.
+     */
     fun learnWordPair(previousWord: String, word: String) {
-        if (previousWord.isBlank() || word.isBlank() || !prefs.wordLearningIsOn) return
+        if (previousWord.none { it.isLetter() } || word.none { it.isLetter() } || !prefs.wordLearningIsOn) return
         if (keyboardManager.activeState.isIncognitoMode) return
         val subtype = subtypeManager.activeSubtype
         scope.launch {

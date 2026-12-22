@@ -217,4 +217,13 @@ class LearningTrackerTest {
         tracker.letGo()
         assertNull(tracker.type("now", "bye "))
     }
+
+    @Test
+    fun `a pick after a word that was not typed pairs with nothing`() {
+        val tracker = LearningTracker()
+        // "Call the clinic" was dictated or pasted: the keyboard never saw `clinic` typed.
+        tracker.picked("tomorrow", 16, "Call the clinic ", previous = "clinic", mayLearn = true)
+        assertNull(tracker.type("early", "Call the clinic tomorrow "), "no pair (clinic, tomorrow)")
+        assertEquals("tomorrow", tracker.type("then", "Call the clinic tomorrow early ")?.pairBefore, "the pick itself counts")
+    }
 }

@@ -1604,16 +1604,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // rewriting the last word in the instant it is sent. Learning is free to be late; a swap is not
         // free to be a surprise.
         //
-        // A pending snippet trigger is skipped for the same reason the space path skips it: there,
-        // `expandSnippet` runs before `endOfWord` and the trigger never reaches the vocabulary (issue
-        // #283). A shortcut somebody invented is not a word they typed.
-        if (pendingSnippetTrigger() == null) {
-            // A word end for the taps and pairs too, of the word before and of this one (keyboards phase 8).
-            val content = editorInstance.activeContent
-            noteWordEndForLearning(content, wordStartOf(content), TouchTrace.wasFullyTyped(content.composingText), '\n')
-            offerFinishedWordForLearning()
-        }
-        TouchTrace.reset() // word boundary (issue #242)
+        offerWordEndedByEnter()
         // A hardware Enter does not pass through onInputKeyUp: an undo waiting for the next key has stood.
         pendingUndo.release()?.let(::confirmUndo)
         val info = editorInstance.activeInfo
@@ -1628,7 +1619,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val asKeyPress = prefs.keyboard.enterSendsKeyPress.get() && !isShiftPressed
         if (info.imeOptions.flagNoEnterAction || info.inputAttributes.flagTextMultiLine && isShiftPressed) {
             if (asKeyPress) {
-                editorInstance.performEnterKeyPress()
+                pressEnterKey()
                 return
             }
             if (expandSnippet("\n")) return
@@ -1652,7 +1643,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 }
                 else -> {
                     if (asKeyPress) {
-                        editorInstance.performEnterKeyPress()
+                        pressEnterKey()
                         return
                     }
                     if (expandSnippet("\n")) return
@@ -1668,8 +1659,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * possible with the switch on, as a submitting one is with it off.
      */
     private fun handleEnterLineBreak() {
-        if (pendingSnippetTrigger() == null) offerFinishedWordForLearning()
-        TouchTrace.reset() // word boundary (issue #242)
+        offerWordEndedByEnter()
         if (editorInstance.tryPerformEnterCommitRaw()) return
         if (expandSnippet("\n")) return
         editorInstance.performEnter()
@@ -1681,8 +1671,28 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * learning as [handleEnter] does; no snippet expands, since this Enter is meant to run the line.
      */
     private fun handleEnterKeyPress() {
-        if (pendingSnippetTrigger() == null) offerFinishedWordForLearning()
+        offerWordEndedByEnter()
+        pressEnterKey()
+    }
+
+    /**
+     * Offers the word an Enter of any kind ends for learning, unless it is a snippet's trigger: `expandSnippet` runs
+     * before `endOfWord` on the space path, so a trigger never reaches the vocabulary there either (issue #283). A
+     * shortcut somebody invented is not a word they typed.
+     */
+    private fun offerWordEndedByEnter() {
+        if (pendingSnippetTrigger() == null) {
+            // A word end for the taps and pairs too, of the word before and of this one (keyboards phase 8).
+            val content = editorInstance.activeContent
+            noteWordEndForLearning(content, wordStartOf(content), TouchTrace.wasFullyTyped(content.composingText), '\n')
+            offerFinishedWordForLearning()
+        }
         TouchTrace.reset() // word boundary (issue #242)
+    }
+
+    /** Presses Enter as a key. It may send the text or run the line, so the last word is learned as [handleEnter]'s is. */
+    private fun pressEnterKey() {
+        learning.sent(editorInstance.activeContent.textBeforeSelection)?.let(::learnKept)
         editorInstance.performEnterKeyPress()
     }
 

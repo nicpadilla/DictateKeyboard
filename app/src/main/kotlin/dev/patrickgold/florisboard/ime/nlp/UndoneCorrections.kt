@@ -11,6 +11,7 @@
 package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.nlp.latin.ApostrophePairs
+import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -32,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
  *    is on, the rule the learned words follow. A change of case alone (`i`→`I`, `may`→`May`) is never stored:
  *    one stray backspace must not switch a capital off for good. Nor is an apostrophe the pairs put back
  *    (`were`→`we're`, keyboards project, apostrophe pairs): one stray restore must not switch off for good a fix as
- *    common as these ten.
+ *    common as these ten. Nor are accents put on (`ze`→`że`): which word is meant is a matter of the sentence.
  *
  * A pair is matched without regard to case, because `Monzo` taken back at the start of a sentence is the same
  * refusal as `monzo` in the middle of one. Except where the change *was* the case: folded, taking back `may`→`May`
@@ -48,7 +49,8 @@ internal class UndoneCorrections {
     /**
      * Remembers that changing [typed] into [corrected] was taken back in [lang]: for the session where learning is
      * allowed ([learningAllowed]), otherwise for this field only. True when the pair should also be stored, which
-     * a change of case alone never is, nor an apostrophe pair's change ([isApostrophePair]).
+     * a change of case alone never is, nor an apostrophe pair's change ([isApostrophePair]) or one of accents alone
+     * ([isAccentsOnly]).
      */
     fun note(lang: String, typed: String, corrected: String, learningAllowed: Boolean): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
@@ -57,7 +59,8 @@ internal class UndoneCorrections {
             return false
         }
         session.add(key)
-        return !typed.equals(corrected, ignoreCase = true) && !isApostrophePair(lang, typed, corrected)
+        return !typed.equals(corrected, ignoreCase = true) && !isApostrophePair(lang, typed, corrected) &&
+            !isAccentsOnly(lang, typed, corrected)
     }
 
     /** Replaces what was read from the store with [pairs], each as (language, typed, corrected). */
@@ -125,6 +128,14 @@ internal class UndoneCorrections {
          */
         internal fun isApostrophePair(lang: String, typed: String, corrected: String): Boolean =
             lang == "en" && ApostrophePairs.PAIRS[typed.lowercase()] == corrected.lowercase().replace('’', '\'')
+
+        /**
+         * Whether changing [typed] into [corrected] only put accents on, in a language whose dictionary is read without
+         * them (Polish `ze`→`że`, French `a`→`à`). Which of the two is meant turns on the words around it, so one
+         * refusal says nothing about the next sentence.
+         */
+        internal fun isAccentsOnly(lang: String, typed: String, corrected: String): Boolean =
+            DictFold.foldsAccents(lang) && DictFold.foldKey(lang, typed) == DictFold.foldKey(lang, corrected)
 
         /** What a pair is remembered by; see the class comment for the rule on case. Null for no change. */
         internal fun keyOf(lang: String, typed: String, corrected: String): String? {
