@@ -1497,7 +1497,7 @@ class LatinLanguageProvider internal constructor(
         if (plain == "your" && context.r1 == null) return null
         val contraction = ApostrophePairs.PAIRS.getValue(plain)
         val limits = tuning.apostropheThreshold(plain) ?: return null
-        if (ApostrophePairs.isGuarded(contraction, context.l1)) return null
+        if (ApostrophePairs.isGuarded(contraction, context)) return null
         val leads = ApostrophePairs.leads(plain, context, tables)
         if (!ApostrophePairs.exceeds(leads.withNext, if (leads.nextSeen) limits.seen else limits.unseen)) return null
         // With the typed word's capital, and the pronoun's in `I'll` while auto-capitalisation is on, as the corrector
@@ -1525,7 +1525,7 @@ class LatinLanguageProvider internal constructor(
         val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
         val tables = englishApostrophes ?: return null
         val plain = index.fold(word)
-        return !ApostrophePairs.isGuarded(ApostrophePairs.PAIRS.getValue(plain), context.l1) &&
+        return !ApostrophePairs.isGuarded(ApostrophePairs.PAIRS.getValue(plain), context) &&
             ApostrophePairs.exceeds(ApostrophePairs.leads(plain, context, tables).atSpace, 0.0)
     }
 

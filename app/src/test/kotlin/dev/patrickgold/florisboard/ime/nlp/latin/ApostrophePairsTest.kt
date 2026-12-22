@@ -105,6 +105,21 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `were is a verb after a list of people, and before a name where a question opens`() {
+        fun guarded(before: String, after: String) = ApostrophePairs.isGuarded("we're", context(before, "were", after)!!)
+        assertTrue(guarded("Sami and Layla ", " trying"))
+        assertTrue(guarded("a drunk German and a drunk Englishman ", " trying"))
+        assertTrue(guarded("My brother and I ", " going"))
+        assertTrue(ApostrophePairs.isGuarded("we're", context("", "Were", " Tom")!!))
+        assertFalse(guarded("I am tired and ", " going"), "a new clause")
+        assertFalse(guarded("I like Tom and Mary, ", " going"), "another clause")
+        assertFalse(guarded("Hey Tom, ", " going"))
+        assertFalse(ApostrophePairs.isGuarded("we're", context("", "Were", " going")!!))
+        assertFalse(ApostrophePairs.isGuarded("we're", context("", "Were", " OK")!!), "capitals are no name")
+        assertFalse(ApostrophePairs.isGuarded("it's", context("", "Its", " Tom")!!), "\"It's Tom\" is a sentence")
+    }
+
+    @Test
     fun `a lead is rounded to four places before it is compared`() {
         assertTrue(ApostrophePairs.exceeds(0.944651, 0.9446))
         assertFalse(ApostrophePairs.exceeds(0.944649, 0.9446), "rounds to the threshold itself")
@@ -420,6 +435,8 @@ class ApostrophePairsTest {
     fun `a sentence start keeps its capital`() {
         assertEquals("We're", revised("Were heading", "heading"))
         assertEquals("It's", revised("Its snowing", "snowing"))
+        assertNull(revision("Were Tom", "Tom"), "a question about Tom")
+        assertNull(revision("Sami and Layla were trying", "trying"), "a list of people")
         assertEquals("I'll", revised("Ill be", "be"))
     }
 

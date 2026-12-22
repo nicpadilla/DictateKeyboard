@@ -89,8 +89,18 @@ internal object ApostrophePairs {
      * [eligible]: whether the word was typed as the keyboard treats a typed word, so that the pairs may weigh it at all —
      * in lower case, or capitalised where a sentence starts, as the keyboard's own capital. A word in capitals and a
      * capital in mid-sentence (a name, "Wed" for Wednesday) are left alone.
+     *
+     * [subjectBefore]: whether the word before closes a list of people, "Sami and Layla", "my brother and I", so that a
+     * verb follows. [nameAfter]: whether the word after is a name, one capital and the rest small.
      */
-    class Context(val l2: String?, val l1: String?, val r1: String?, val eligible: Boolean)
+    class Context(
+        val l2: String?,
+        val l1: String?,
+        val r1: String?,
+        val eligible: Boolean,
+        val subjectBefore: Boolean = false,
+        val nameAfter: Boolean = false,
+    )
 
     /** A word of the text with what surrounds it, as the offline check's `tokens` reads it. */
     class Token(val start: Int, val core: String, val word: String?, val opens: Boolean) {
@@ -118,8 +128,26 @@ internal object ApostrophePairs {
         val l1 = clauseStart(toks, k) ?: prev?.word
         val l2 = if (l1 == null || l1 in STARTS) null else clauseStart(toks, k - 1) ?: toks.getOrNull(k - 2)?.word
         val r1 = if (clauseEnd(toks, k)) CLAUSE_END else toks[k + 1].word
-        return Context(l2, l1, r1, isEligible(token, sentenceStart))
+        return Context(
+            l2, l1, r1, isEligible(token, sentenceStart),
+            subjectBefore = l1 !in STARTS && closesSubject(toks, k - 1),
+            nameAfter = r1 != CLAUSE_END && toks.getOrNull(k + 1)?.core?.let(::isName) == true,
+        )
     }
+
+    /** Whether token [i] is a name or `I` with an `and` before it in the same clause, at most [SUBJECT_REACH] words back. */
+    private fun closesSubject(toks: List<Token>, i: Int): Boolean {
+        val last = toks.getOrNull(i)?.core ?: return false
+        if (last != "I" && !isName(last)) return false
+        return (i - 1 downTo maxOf(0, i - SUBJECT_REACH)).asSequence()
+            .takeWhile { !toks[it].endsClause && !toks[it + 1].opens }
+            .any { toks[it].word == "and" }
+    }
+
+    private const val SUBJECT_REACH = 3
+
+    private fun isName(core: String): Boolean =
+        core.length > 1 && core[0].isUpperCase() && core.drop(1).let { it == it.lowercase() && '\'' !in it }
 
     /** Titles, as written, whose full stop ends the abbreviation and not the sentence ([LatinLanguageProvider.startsSentence]). */
     private val TITLES = setOf("Mr", "Ms", "Mrs", "Dr", "St")
@@ -323,6 +351,16 @@ internal object ApostrophePairs {
         if (l1 in LatinLanguageProvider.ARTICLES_AND_POSSESSIVES && !contraction.endsWith("'s")) return true
         return l1.endsWith("'s")
     }
+
+    /**
+     * The guard above, and two places where `were` is the verb whatever the tables say, which know no names: after a
+     * list of people ("Sami and Layla were trying"), and opening a question about someone ("Were Tom and Mary there?").
+     * They were 16 of the 19 correct uses the revision changed of 2,266 in Tatoeba's English sentences, and none of the
+     * 50 apostrophes it put back there.
+     */
+    fun isGuarded(contraction: String, context: Context): Boolean =
+        isGuarded(contraction, context.l1) || contraction == "we're" &&
+            (context.subjectBefore || context.l1 in STARTS && context.nameAfter)
 
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
