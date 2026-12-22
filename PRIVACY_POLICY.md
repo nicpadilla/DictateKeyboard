@@ -55,9 +55,10 @@ existed: we have no server in your path and no data about you.
 - The App contains **no advertising, no tracking, no telemetry, and no
   crash-reporting SDKs**.
 - As a keyboard, the App **does not log your keystrokes, keep the text you type,
-  or send it to us or anyone else**. To correct your typing better it remembers
-  some words, pairs of words and habits, **only on your device**, and you can
-  switch that off or erase it (section 2.9).
+  or send it to us or anyone else**, unless you ask for it: by having a text
+  reworded (section 2.2) or by searching for a GIF (section 3.2). To correct your
+  typing better it remembers some words, pairs of words and habits, **only on your
+  device**, and you can switch that off or erase it (section 2.9).
 - **All of this can be checked.** The App and the Dictate Cloud server are open
   source and readable in full — see section 8.
 
@@ -163,15 +164,17 @@ about the feature to Google. The App switches that reporting off.
 ### 2.9 What the keyboard learns from your typing
 So that autocorrect knows your names and terms and stops repeating a change you
 do not want, the App remembers a few things about how you type. This is **on by
-default**, and you can switch it off under Settings → Dictionary → "Learn words
-as you type". It stores, in the App's private storage on your device:
+default**, and you can switch it off under Settings → Typing → User dictionaries →
+"Learn words as you type". It stores, in the App's private storage on your device:
 
 - **Words that no dictionary knows**, with how often you typed them and when you
-  last did. A word typed only once is forgotten after 30 days, one you no longer
-  use some months later, unless it has become part of your personal dictionary.
+  last did. A word you type three times is added to your personal dictionary by
+  itself. Before that, a word typed only once is forgotten after 30 days, and one
+  you no longer use some months later, the next time the keyboard loads that
+  language.
 - **Pairs of words you typed one after the other**, ordinary words included, with
   how often you typed them, to suggest your next word: at most 20,000 pairs for each
-  language. Nothing longer than two words is kept.
+  language. Nothing longer than two words is kept, and no numbers.
 - **Corrections you took back**: the word you typed and the word autocorrect had
   put in its place.
 - **Where you tend to touch the keys**: averages of how far beside a key's centre
@@ -181,11 +184,13 @@ Nothing is learned in password fields, in incognito mode or from dictation, and
 your sentences and messages are never stored. None of this is sent to us, to your AI
 provider or to anyone else, and Android's own backup (section 2.6) contains only
 your personal dictionary. A backup file you make yourself with "Back up & Restore"
-can include the learned words, if you choose so.
+includes the learned words and the pairs, unless you untick "Personal dictionary and
+learned words".
 
-"Learned words" in the dictionary settings shows the words and lets you remove
+"Learned words", on the same settings page, shows the words and lets you remove
 them one by one. "Forget everything" there erases the words, the pairs, the
-corrections you took back and the touch averages together.
+corrections you took back and the touch averages together. It leaves the words that
+were already added to your personal dictionary; those you remove one by one.
 
 ---
 
@@ -460,8 +465,8 @@ You can see and delete these names in the App's dictionary settings.
 - **With the Developer:** nothing — unless you use Dictate Cloud, where section
   4.4 applies.
 
-To erase all locally stored data, clear the App's keys, history and settings in
-its settings screens, or uninstall the App.
+To erase all locally stored data, clear the App's keys, history, settings, learned
+words and personal dictionary in its settings screens, or uninstall the App.
 
 ---
 
@@ -471,8 +476,8 @@ Although Dictate Keyboard is an input method (a keyboard), it does **not** log o
 transmit your typing, and it does not keep the text you type. What it does
 remember, unknown words, pairs of words and habits that make autocorrect better,
 stays on your device and is described in section 2.9. Only audio you deliberately record,
-and text you ask the App to reword, is processed beyond that, and only to return
-the result to you. Password fields and incognito mode are excluded from what the
+text you ask the App to reword and what you type into the GIF search are processed
+beyond that, and only to return the result to you. Password fields and incognito mode are excluded from what the
 keyboard learns, and from the dictation history; section 2.3 names the one request
 whose field the App cannot see.
 
