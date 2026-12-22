@@ -8,7 +8,7 @@ split holds out, and which of the rest make the table.
 import collections, hashlib, os, tempfile, unittest
 
 from generate_corrections import (build_table, held_out, hunspell_forms, make_pairs, name_keys, parse_codespell,
-                                  parse_wikipedia, prune_keys, respell, sightings, stem, write_table)
+                                  parse_wikipedia, prune_keys, refit, sightings, stem, write_table)
 
 WIKIPEDIA = """\
 Some prose about the list.
@@ -169,20 +169,25 @@ class NameKeys(unittest.TestCase):
                 self.assertEqual("# A header.\ncarmel\tcaramel\tlower\nteh\tthe\n", f.read())
 
 
-class Respell(unittest.TestCase):
+class Refit(unittest.TestCase):
     TABLE = "# (ime/dict/en.json, sha256 " + "0" * 64 + ") and Hunspell\nalot\ta lot\nfebuary\tfebruary\tlower\n"
 
     def test_only_the_spelling_of_corrections_and_the_list_named_change(self):
         words = b'{"a": 250, "lot": 240, "February": 200}'
-        text, changed = respell(self.TABLE, words)
-        self.assertEqual(1, changed)
+        text, changed, gone = refit(self.TABLE, words)
+        self.assertEqual((1, 0), (changed, gone))
         self.assertEqual(["alot\ta lot", "febuary\tFebruary\tlower"], text.splitlines()[1:])
         self.assertIn(f"(ime/dict/en.json, sha256 {hashlib.sha256(words).hexdigest()}) and", text)
 
-    def test_a_list_with_other_words_takes_a_whole_run(self):
-        for words in (b'{"a": 250, "lot": 240}', b'{"a": 250, "lot": 240, "February": 200, "alot": 130}'):
-            with self.assertRaises(ValueError):
-                respell(self.TABLE, words)
+    def test_a_misspelling_the_list_holds_or_left_out_by_hand_goes(self):
+        words = b'{"a": 250, "lot": 240, "February": 200, "alot": 130, "did": 250}'
+        text, _, gone = refit(self.TABLE + "didi\tdid\n", words)
+        self.assertEqual(2, gone)
+        self.assertEqual(["febuary\tFebruary\tlower"], text.splitlines()[1:])
+
+    def test_a_correction_the_list_lacks_takes_a_whole_run(self):
+        with self.assertRaises(ValueError):
+            refit(self.TABLE, b'{"a": 250, "lot": 240}')
 
 
 class Sightings(unittest.TestCase):

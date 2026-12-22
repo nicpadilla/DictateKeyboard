@@ -970,7 +970,7 @@ class LatinLanguageProvider internal constructor(
         }
 
     /**
-     * v3 (phase 5): the words Hunspell en_US accepts that the English list leaves out, of four letters or more, as
+     * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or more, as
      * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
      * changes one of [RARE_WORD_LEAD_MIN_LENGTH] letters or more only when a correction leads by
      * [CorrectionReaders.Tuning.rareWordLead] more, and (phase 7) reads none of them as two words typed as one. Read
@@ -1646,7 +1646,8 @@ class LatinLanguageProvider internal constructor(
      * The words [lang]'s dictionary stores small although a corpus writes them with a capital mid-sentence at
      * least half the time — `ben`, `terry`, `frank`, and `north` from North Carolina (#476). Too often small
      * to be capitalised when typed, too often a name for a dictation to take a provider's capital off them.
-     * Measured by tools/glide-dict/recase.py --mixed into `ime/dict/<lang>_case_mixed.txt`: English and
+     * Measured by tools/glide-dict/recase.py --mixed into `ime/dict/<lang>_case_mixed.txt` (English's new words, brands
+     * and names in small letters among them, are added by english_words.py --mixed): English and
      * Croatian (rijeka, luka, hrvatska, sabor) first, then German (Essen, Zeit, Liebe, which its list writes
      * small for the verbs) and thirteen more whose lists wrote names small (#480: João, Danmark, Paris).
      * Empty for every other language. The file ships in the APK for a downloaded list too, so it needs no
@@ -1779,7 +1780,8 @@ class LatinLanguageProvider internal constructor(
      * bundled English list used to store every word small, could not tell `again` from `tuesday`, and took
      * the capital off every name (emulator, 2026-11-11) until it was re-cased. English `I` keeps its
      * capital by the same rule that capitalises it when typed ([standaloneCapitalizationIn]), and a word as
-     * usual with a capital as without keeps the provider's ([capitalAlsoUsualIn], [mixedCaseFor]).
+     * usual with a capital as without keeps the provider's ([capitalAlsoUsualIn], [mixedCaseFor]), as do its
+     * possessive and a compound it opens.
      *
      * Every configured keyboard language counts, not just the active one: a dictation is in whichever
      * language the user spoke. Each index is loaded once and then shared with typing.
@@ -1791,12 +1793,15 @@ class LatinLanguageProvider internal constructor(
         val mixed = langs.map { mixedCaseFor(it) }
         return { word ->
             val lower = word.lowercase()
-            val standalone = mixed.any { lower in it } ||
-                langs.any { standaloneCapitalizationIn(lower, it) != null || capitalAlsoUsualIn(lower, it) }
-            val spellings = indexes.mapNotNull { index ->
-                index.formsOf(index.fold(word)).firstOrNull { it.equals(word, ignoreCase = true) }
+            fun spellingsOf(w: String) = indexes.mapNotNull { index ->
+                index.formsOf(index.fold(w)).firstOrNull { it.equals(w, ignoreCase = true) }
             }
-            !standalone && spellings.isNotEmpty() && spellings.none { it.first().isUpperCase() }
+            fun keepsCapital(w: String) = mixed.any { w in it } ||
+                langs.any { standaloneCapitalizationIn(w, it) != null || capitalAlsoUsualIn(w, it) } ||
+                spellingsOf(w).any { it.first().isUpperCase() }
+            // A possessive follows its name (`Chuck's`), and a compound its first word (`English-speaking`).
+            val stem = lower.removeSuffix("'s").removeSuffix("’s").substringBefore('-')
+            spellingsOf(lower).isNotEmpty() && !keepsCapital(lower) && (stem.isEmpty() || stem == lower || !keepsCapital(stem))
         }
     }
 
@@ -3377,12 +3382,11 @@ class LatinLanguageProvider internal constructor(
                 // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
                 // apostrophe restoration and the standalone capital write it, and as the table does, only while
                 // auto-capitalisation is on.
-                val text = if (index.lang == "en" && prefs.correction.autoCapitalization.get() &&
-                    correction.lowercase() in englishPronounForms
-                ) {
-                    "I" + correction.substring(1)
-                } else {
-                    cased(correction)
+                val text = when {
+                    index.lang != "en" || correction.lowercase() !in englishPronounForms -> cased(correction)
+                    prefs.correction.autoCapitalization.get() -> "I" + correction.substring(1)
+                    // The list spells them with their capital.
+                    else -> cased(correction.lowercase())
                 }
                 // v3 (phase 7): two words typed as one count as the rarer of them.
                 val freq = correction.split(' ').minOf { index.freq[index.fold(it)] ?: 0 }

@@ -45,10 +45,11 @@ so the table never holds a case the benchmark scores. It is required.
     python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M \\
         [--words en.json] [--out PATH]
 
-When only the capitals of the word list change (english_words.py --case-from), the table needs no new run, which takes
-the split and the corpus: `--respell` writes the corrections of the table there is as the list now spells them.
+When the word list only gains words or capitals (english_words.py --keep, --case-from), the table needs no new run,
+which takes the split and the corpus: `--refit` spells the corrections of the table there is as the list now does, and
+drops the misspellings it now holds and those of LEFT_OUT.
 
-    python generate_corrections.py --respell
+    python generate_corrections.py --refit
 
 The table is shared under CC BY-SA 4.0: it adapts Wikipedia's text (CC BY-SA 4.0) and codespell's
 dictionary (CC BY-SA 3.0, which allows an adaptation to be shared under a later version).
@@ -467,27 +468,30 @@ def write_table(table: dict, path: str, header: list, lower: set = frozenset()) 
     return len(data), hashlib.sha256(data).hexdigest()
 
 
-def respell(text: str, words_blob: bytes) -> tuple[str, int]:
+def refit(text: str, words_blob: bytes) -> tuple[str, int, int]:
     """
-    The table [text] with every word of a correction spelled as the list in [words_blob] spells it, which its header
-    then names, and how many entries changed. For a list that holds the same words as the one the table was made
-    against: a correction it lacks, or a misspelling it holds, takes a whole run.
+    The table [text] fitted to the list in [words_blob], which its header then names: every word of a correction spelled
+    as the list spells it, and no entry for a misspelling the list holds or LEFT_OUT names. With how many entries were
+    spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
+    whole run.
     """
     spelled = {w.lower(): w for w in json.loads(words_blob.decode("utf-8"))}
-    lines, changed = [], 0
+    lines, changed, gone = [], 0, 0
     for line in text.splitlines():
         if line.startswith("#"):
             lines.append(re.sub(r"(ime/dict/en\.json, sha256 )[0-9a-f]{64}",
                                 lambda m: m[1] + hashlib.sha256(words_blob).hexdigest(), line))
             continue
         typed, correction, *mark = line.split("\t")
-        missing = [w for w in correction.lower().split(" ") if w not in spelled]
-        if missing or typed in spelled:
+        if typed in spelled or typed in LEFT_OUT:
+            gone += 1
+            continue
+        if any(w not in spelled for w in correction.lower().split(" ")):
             raise ValueError(f"{typed} -> {correction} no longer fits the word list: run the generator")
         fixed = " ".join(spelled[w] for w in correction.lower().split(" "))
         changed += fixed != correction
         lines.append("\t".join([typed, fixed, *mark]))
-    return "\n".join(lines) + "\n", changed
+    return "\n".join(lines) + "\n", changed, gone
 
 
 def main():
@@ -495,19 +499,18 @@ def main():
     ap.add_argument("--words", default=os.path.join(ASSETS, "en.json"), help="the English word list it must agree with")
     ap.add_argument("--hold-out",
                     help="the benchmark's misspellings-split.tsv: its held-out pairs must never reach the table")
-    ap.add_argument("--respell", action="store_true",
-                    help="only write the corrections of the table at --out as the word list spells them (respell)")
+    ap.add_argument("--refit", action="store_true", help="only fit the table at --out to the word list (refit)")
     ap.add_argument("--corpus-case", default="",
                     help="Leipzig package whose mid-sentence spellings show which misspellings are names (name_keys)")
     ap.add_argument("--out", default=os.path.join(ASSETS, "en_corrections.txt"))
     a = ap.parse_args()
     words_blob = open(a.words, "rb").read()
 
-    if a.respell:
-        text, changed = respell(open(a.out, encoding="utf-8").read(), words_blob)
+    if a.refit:
+        text, changed, gone = refit(open(a.out, encoding="utf-8").read(), words_blob)
         with open(a.out, "wb") as f:
             f.write(text.encode("utf-8"))
-        sys.stderr.write(f"  {changed} corrections spelled as the word list spells them\n")
+        sys.stderr.write(f"  {changed} corrections spelled as the word list spells them, {gone} entries dropped\n")
         return
     if not a.hold_out:
         ap.error("--hold-out is required")

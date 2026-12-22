@@ -5,9 +5,11 @@ how --corpus-case cases a word, how --keep-scale values one, and what --case-fro
 
     python -m unittest test_english_words      (from tools/glide-dict; standard library only)
 """
+import os
 import unittest
 
-from english_words import OLD_SCALE, case_from, common_words, corpus_case, junk, keep_scale
+from english_words import (OLD_SCALE, SLURS, case_from, common_words, corpus_case, junk, keep_scale, keep_words,
+                           maybe_names, names_in_o, read_kept, without_slurs)
 
 
 class Junk(unittest.TestCase):
@@ -97,12 +99,40 @@ class CaseFrom(unittest.TestCase):
     def test_a_possessive_whose_word_is_small_is_spelled_as_before(self):
         self.assertEqual({"china": 9, "China's": 8}, case_from({"china": 9, "china's": 8}, self.EARLIER))
 
-    def test_the_pronoun_stays_small(self):
-        self.assertEqual({"i": 9, "i'm": 8}, case_from({"i": 9, "i'm": 8}, self.EARLIER))
+    def test_the_pronoun_is_small_on_its_own_only(self):
+        self.assertEqual({"i": 9, "I'm": 8}, case_from({"i": 9, "i'm": 8}, self.EARLIER))
 
     def test_order_and_values_stay(self):
         data = {"the": 255, "john": 241, "json": 180}
         self.assertEqual([("the", 255), ("John", 241), ("json", 180)], list(case_from(data, self.EARLIER).items()))
+
+
+class Words(unittest.TestCase):
+    EARLIER = {"The": 255, "grandad": 154, "Derbyshire": 168, "teh": 140, "granddad": 150}
+
+    def test_kept_words_come_back_at_the_value_they_had(self):
+        data = keep_words({"the": 255, "granddad": 160, "zinc": 154, "aft": 130}, self.EARLIER,
+                          ["Derbyshire", "grandad", "Granddad"])
+        self.assertEqual([("the", 255), ("Derbyshire", 168), ("granddad", 160), ("zinc", 154), ("grandad", 154),
+                          ("aft", 130)], list(data.items()))
+
+    def test_names_in_o_are_written_as_names(self):
+        self.assertEqual({"O'Brien": 176, "O'Brien's": 128, "o'clock": 178, "o's": 142, "on": 250},
+                         names_in_o({"o'brien": 176, "o'brien's": 128, "o'clock": 178, "o's": 142, "on": 250}))
+
+    def test_slurs_go_in_any_case(self):
+        self.assertEqual({"bigger": 200}, without_slurs({"bigger": 200, **{w: 180 for w in SLURS}, "Jap": 150}))
+
+    def test_the_kept_words_shipped_hold_no_slur_and_no_word_twice(self):
+        kept = read_kept(os.path.join(os.path.dirname(os.path.abspath(__file__)), "en_kept_words.txt"))
+        self.assertFalse(SLURS & {w.lower() for w in kept})
+        self.assertEqual(len(kept), len({w.lower() for w in kept}))
+        self.assertIn("grandad", kept)
+
+    def test_new_small_words_that_may_be_names(self):
+        data = {"shopify": 194, "mick": 199, "ransomware": 190, "long-term": 220, "Nadella": 150, "ben": 230}
+        forms = {"mick", "Mick", "long", "term", "ransomware"}
+        self.assertEqual(["shopify", "mick"], maybe_names(data, {"Ben": 230}, (forms, set())))
 
 
 if __name__ == "__main__":

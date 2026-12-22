@@ -13,7 +13,8 @@ thresholds were measured on.
     python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \\
         --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \\
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \\
-        --keep-scale --scale-by-rank --case-from en-before.json --out ../../app/src/main/assets/ime/dict/en.json
+        --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \\
+        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
 
 --hold-out is required: the benchmark's held-out misspellings must neither shape the list nor be guessed at.
 
@@ -100,7 +101,19 @@ small that recase.py had capitalised on the corpus, and gave 300 words a capital
 (`nan`, `le`, `trojan`). Every word both lists hold is spelled as LIST spells it, so nothing typed changes its
 casing with the new list; a word only this list holds keeps its own, but a possessive follows the name it
 belongs to (`nissan's` beside `Nissan`). See case_from(). LIST is the en.json of the commit before this list
-came in (`git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`), and its words and values play no part.
+came in (`git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`), and its words and values play no part but for
+the words --keep names.
+
+Slurs (SLURS). The subtitles hold them and that list did not. In the list they would be corrected to, swiped and
+offered: the n key is beside b, so a slip of `bigger` was a word and stayed. See without_slurs().
+
+Words of the list before (--keep FILE). The counts leave out 6,383 words LIST held. Many were no words, but `grandad`,
+`radii` and `Derbyshire` were among them. en_kept_words.txt names the ones to keep, and says how they were chosen;
+each comes back at the value LIST gave it, which is on this list's scale (see above). See keep_words().
+
+Words that may be names (--mixed FILE). A dictation that opens in mid-sentence takes the capital off a word the list
+writes small, unless FILE (en_case_mixed.txt, which recase.py writes for the list before) names it. The words this
+list adds were never judged there, so every one stored small that may be a name is added to FILE: see maybe_names().
 
 `i` stays lower case whatever Hunspell says, and at the frequency it was given: see standaloneCapitalization
 in LatinLanguageProvider for why the dictionary must not spell it `I`.
@@ -140,6 +153,12 @@ COMMON = re.compile(r"[a-z]+")
 # The clitics --deflate-stems shares out: `'t`, which OPUS's tokeniser split off every n't contraction,
 # leaving `don`, `won`, `haven` and `can` counted once for each don't, won't, haven't and can't.
 DEFLATED_CLITICS = {"t"}
+
+# Slurs the subtitles brought in and the list before did not hold (without_slurs).
+SLURS = frozenset((
+    "cocksucker cocksuckers dago dagos darkie darkies dyke dykes fag fags faggot faggots gook gooks jap japs kaffir "
+    "kaffirs kike kikes nigga niggas nigger niggers poofter poofters spic spics squaw squaws wetback wetbacks wog wogs "
+    "wop wops yid yids").split())
 
 # How many words of the English list this one replaced had each value, 128 first and 255 last (49,981
 # words, the upstream FlorisBoard list). The engine's thresholds were measured on that list —
@@ -272,15 +291,54 @@ def corpus_case(capital: int, lower: int, capitals: int, seen: int, minimum: int
 def case_from(data: dict, earlier) -> dict:
     """What --case-from does: [data] (spelling → value, in its order) with every word the [earlier] list also
     holds spelled as it is there, and every possessive given the capital of the name it belongs to: that list
-    spelled 45 small beside a name it capitalised (`john's`, `japan's`). The pronoun's contractions (`i'm`) stay
-    small like `i`: the keyboard writes their capital itself, and only while auto-capitalisation is on."""
-    before = {w.lower(): w for w in earlier if not w.startswith("I'")}
+    spelled 45 small beside a name it capitalised (`john's`, `japan's`)."""
+    before = {w.lower(): w for w in earlier}
     spelled = {w.lower(): before.get(w.lower(), w) for w in data}
     for low in spelled:
         stem = low[:-2]
         if low.endswith("'s") and spelled.get(stem, stem) != stem:
             spelled[low] = spelled[stem] + "'s"
     return {spelled[w.lower()]: value for w, value in data.items()}
+
+
+def names_in_o(data: dict) -> dict:
+    """[data] with the names in `o'` written as names are, `O'Brien` and `O'Brien's`. Both lists hold them small;
+    `o'clock` and `o'er` are the only words of the kind that are no names."""
+    def spelled(w: str) -> str:
+        if not w.startswith("o'") or len(w) < 6 or w == "o'clock":
+            return w
+        return "O'" + w[2:3].upper() + w[3:]
+    return {spelled(w): value for w, value in data.items()}
+
+
+def without_slurs(data: dict) -> dict:
+    """[data] without the words of SLURS."""
+    return {w: value for w, value in data.items() if w.lower() not in SLURS}
+
+
+def keep_words(data: dict, earlier: dict, kept) -> dict:
+    """What --keep does: [data], sorted by value, with every word of [kept] it lacks in any case put in, spelled as
+    [kept] spells it and at the value the [earlier] list gave it. Behind the words of its own value that were there."""
+    listed = {w.lower() for w in data}
+    values = {w.lower(): value for w, value in earlier.items()}
+    added = {w: values[w.lower()] for w in kept if w.lower() not in listed}
+    return dict(sorted({**data, **added}.items(), key=lambda kv: -kv[1]))
+
+
+def maybe_names(data: dict, earlier, dictionaries: tuple) -> list:
+    """The words of [data] stored small that the [earlier] list did not hold and that may be names all the same: no
+    dictionary of [dictionaries] (Hunspell's forms) takes them small (`shopify`, `jira`), or one lists them with a
+    capital as well (`mick`)."""
+    before = {w.lower() for w in earlier}
+    new = [w for w in data if w == w.lower() and w not in before]
+    return [w for w in new if not any(accepts(forms, w) for forms in dictionaries) or
+            any(w[:1].upper() + w[1:] in forms for forms in dictionaries)]
+
+
+def read_kept(path: str) -> list:
+    """The words of [path] (en_kept_words.txt), one a line, `#` lines aside."""
+    lines = (line.strip() for line in open(path, encoding="utf-8"))
+    return [line for line in lines if line and not line.startswith("#")]
 
 
 def main():
@@ -310,10 +368,15 @@ def main():
                     help="with --keep-scale: the value at the word's rank in the replaced list, not its percentile")
     ap.add_argument("--case-from", default="",
                     help="an earlier list whose spelling every word both hold keeps (recase.py's capitals)")
+    ap.add_argument("--keep", default="",
+                    help="file of words to keep from the --case-from list (en_kept_words.txt)")
+    ap.add_argument("--mixed", default="", help="en_case_mixed.txt, to add the words that may be names to")
     ap.add_argument("--out", default="", help="where to write the result (default: over the input)")
     a = ap.parse_args()
     if a.deflate_stems and not a.apostrophes:
         raise SystemExit("error: --deflate-stems needs the estimates --apostrophes makes")
+    if (a.keep or a.mixed) and not a.case_from:
+        raise SystemExit("error: --keep and --mixed read the --case-from list")
     if a.common and not a.leipzig:
         raise SystemExit("error: --common counts words in the --leipzig text")
 
@@ -486,6 +549,23 @@ def main():
     if a.case_from:
         was, data = data, case_from(data, json.load(open(a.case_from, encoding="utf-8")))
         sys.stderr.write(f"  {sum(x != y for x, y in zip(was, data))} words spelled by {a.case_from}\n")
+
+    was = len(data)
+    data = without_slurs(names_in_o(data))
+    sys.stderr.write(f"  {was - len(data)} slurs left out\n")
+    if a.keep:
+        was = len(data)
+        data = keep_words(data, json.load(open(a.case_from, encoding="utf-8")), read_kept(a.keep))
+        sys.stderr.write(f"  {len(data) - was} words kept from {a.case_from}\n")
+
+    if a.mixed:
+        names = maybe_names(data, json.load(open(a.case_from, encoding="utf-8")), (load_hunspell("en"), load_hunspell("en-GB")))
+        # recase.py's own words come first and stay as it wrote them.
+        lines = open(a.mixed, encoding="utf-8").read().split()
+        lines = [w for w in lines if w in data or w not in names] + sorted(set(names) - set(lines))
+        with open(a.mixed, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        sys.stderr.write(f"  wrote {a.mixed}: {len(lines)} words, {len(names)} of them only this list holds\n")
 
     out = a.out or a.words
     with open(out, "w", encoding="utf-8") as f:

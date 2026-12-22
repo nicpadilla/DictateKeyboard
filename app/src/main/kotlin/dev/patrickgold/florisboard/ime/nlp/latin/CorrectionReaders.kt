@@ -612,7 +612,7 @@ internal object CorrectionReaders {
         val minFreqAtSpace: Int = AutoCommitGate.MIN_FREQ,
         /**
          * How much further a correction must lead before Space changes a word the English list leaves out but
-         * Hunspell en_US accepts, of seven letters or more (keyboards project, phase 5, the rule phase 4a measured as
+         * Hunspell en_US or en_GB accepts, of seven letters or more (keyboards project, phase 5, the rule phase 4a measured as
          * its rule 8): `civilize`, `practicum`. Two edits away there are more words to change such a word into, and
          * on correct text the search did. A slip of a common word lands on one of these only rarely.
          */

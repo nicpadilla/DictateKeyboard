@@ -123,11 +123,11 @@ The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, n
 the code; its header says so and names the exact sources.
 
 ## Rare words (English)
-`en_rare_forms.txt` ships beside `en.json`: the forms Hunspell en_US accepts that the word list leaves out, of
+`en_rare_forms.txt` ships beside `en.json`: the forms Hunspell en_US or en_GB accepts that the word list leaves out, of
 four letters or more (keyboards project, phase 5). The keyboard changes one of seven letters or more only when a
 correction leads by a wider margin, reads none of them as two words typed as one (phase 7), and never corrects
 into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
-`en` dictionary at the commit `generate_corrections.py` pins, made from **SCOWL** (<http://wordlist.aspell.net>,
+`en` and `en-GB` dictionaries at the commit `generate_corrections.py` pins, made from **SCOWL** (<http://wordlist.aspell.net>,
 MIT-like with BSD parts). Unlike the other files here, it redistributes Hunspell words, so it carries SCOWL's
 copyright and permission notice in its header, and the script writes SCOWL's full notice to
 `app/src/main/assets/license/scowl_en_us.txt`, which ships with it:
@@ -162,7 +162,8 @@ built like the others, but finished by `english_words.py`:
     python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \
         --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
-        --keep-scale --scale-by-rank --case-from en-before.json --out ../../app/src/main/assets/ime/dict/en.json
+        --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \
+        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
     python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M
 
 `--hold-out` is the keyboards benchmark's split of Wikipedia's misspelling list, and both scripts refuse to run
@@ -178,12 +179,16 @@ and `OS`, go); `--deflate-stems` shares OPUS's own count of `'t` among the n't c
 off its stem (`don`, `haven`, `won`, `can`); `--keep-scale --scale-by-rank` keeps the order of the counts but
 gives the n-th word the value the list it replaced gave its n-th word, because the correction code's
 thresholds were measured on that list (see `OLD_SCALE`). `--case-from` spells every
-word the list before also held as that list did. The top 80,000, the 6 and the rank scale were chosen with the
+word the list before also held as that list did. `--keep` puts back 1,921 words of that list the counts miss
+(`grandad`, `radii`, `Derbyshire`), at the values they had there; `en_kept_words.txt` says how they were chosen.
+`--mixed` adds the new words that may be names to `en_case_mixed.txt`, so that a dictation keeps their capital.
+29 slurs the subtitles hold and that list did not are left out. The top 80,000, the 6 and the rank scale were chosen with the
 keyboards project's development replay.
 The English list shipped before (from the upstream FlorisBoard dictionary, made from wordfreq data under
-CC BY-SA 4.0) is no longer shipped. Its capitals are kept: `recase.py` gave it them (2026-11, issue #476) with
+CC BY-SA 4.0) is no longer shipped as a whole: the 1,921 words of `--keep` come from it, with their values. Its
+capitals are kept: `recase.py` gave it them (2026-11, issue #476) with
 the SCOWL-based Hunspell en_US dictionary as the oracle and en_GB as a second opinion for lowercase words (Arch
 package `hunspell-en_us` 2026.02.25, LGPL/BSD; wordlist.aspell.net), plus the mid-sentence casing of the Leipzig
 English web corpus `eng-com_web-public_2018_1M` (CC BY) for the names the dictionaries also know as words. That
-list, `en-before.json` above, is `git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`; only its casing is
-read. The same count wrote `en_case_mixed.txt`.
+list, `en-before.json` above, is `git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`; only its casing and the
+kept words are read. The same count wrote the first 602 words of `en_case_mixed.txt`.

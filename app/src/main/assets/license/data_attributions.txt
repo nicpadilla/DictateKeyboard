@@ -34,9 +34,13 @@ English list serves every English keyboard. Its words with an apostrophe (don't,
 possessives), which the OPUS lists split at the apostrophe, take their counts from the Leipzig
 corpus; the words that dictionary rejects but the corpus uses often (chat, technical words,
 brands) are added from it; and the same corpus and the SCOWL-based Hunspell en_US and en_GB
-dictionaries (wordlist.aspell.net) decide which words keep a capital;
-ime/dict/en_case_mixed.txt, the words that corpus writes with a capital about as often as
-without, comes from the same count. The Croatian list had its names re-cased the same way
+dictionaries (wordlist.aspell.net) decide which words keep a capital. 1,921 words those counts
+miss (British place names, terms, everyday words such as "grandad") are kept, with their
+values, from the list the app shipped before, which comes from upstream FlorisBoard and was made
+from wordfreq data (github.com/rspeer/wordfreq, CC BY-SA 4.0);
+tools/glide-dict/en_kept_words.txt names them.
+ime/dict/en_case_mixed.txt holds the words that corpus writes with a capital about as often as
+without, from the same count, and the list's newer words that may be names. The Croatian list had its names re-cased the same way
 from the Leipzig Croatian news corpus (hrv_news_2020_1M, cited in section 2 below), which also
 gave ime/dict/hr_case_mixed.txt. The other ime/dict/<lang>_case_mixed.txt files (Danish,
 German, Esperanto, Spanish, French, Indonesian, Italian, Lithuanian, Dutch, Nynorsk, Polish,
@@ -249,11 +253,11 @@ tools/glide-dict/generate_corrections.py.
 ------------------------------------
 File: ime/dict/en_rare_forms.txt  (bundled)
 
-English words of four letters or more that the en_US Hunspell dictionary accepts and the English
-word list in section 1 leaves out. Autocorrect changes one of seven letters or more only when a
+English words of four letters or more that the en_US or the en_GB Hunspell dictionary accepts and
+the English word list in section 1 leaves out. Autocorrect changes one of seven letters or more only when a
 correction clearly leads, and never reads one as two words typed as one, so a rare word written on
-purpose stays as typed. Never used as a correction. From the en_US dictionary of wooorm/dictionaries
-(commit 8cfea406), made from SCOWL (http://wordlist.aspell.net):
+purpose stays as typed. Never used as a correction. From the en_US and en_GB dictionaries of
+wooorm/dictionaries (commit 8cfea406), both made from SCOWL (http://wordlist.aspell.net):
 
   Copyright 2000-2018 by Kevin Atkinson
 

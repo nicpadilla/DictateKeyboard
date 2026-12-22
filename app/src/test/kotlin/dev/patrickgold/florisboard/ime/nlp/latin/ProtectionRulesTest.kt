@@ -253,6 +253,32 @@ class ProtectionRulesTest {
         assertEquals("they've", taken("And ", "theyve"))
         assertEquals("o'clock", taken("At five ", "oclock"))
         assertEquals("y'all", taken("How are ", "yall"))
+        assertEquals("don'ts", taken("The dos and ", "donts"))
+        assertEquals("O'Hare", taken("We landed at ", "ohare"))
+        assertEquals("O'Brien", taken("Ask ", "obrien"))
+    }
+
+    @Test
+    fun `words the list before held are not changed into commoner ones`() {
+        for ((prefix, word) in listOf(
+            "My " to "grandad", "My " to "aunty", "Well " to "welp", "The " to "radii", "Two local " to "minima",
+            "A " to "notional", "The " to "lessee", "They were " to "marginalised", "She caught " to "covid",
+            "He moved to " to "Derbyshire", "They face " to "relegation",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `no slur is offered for a slip`() {
+        val slurs = setOf("nigger", "niggers", "nigga", "niggas", "faggot", "faggots", "fag", "fags", "kike", "spic")
+        for ((prefix, typed) in listOf(
+            "The " to "nigger", "We need a " to "nigger", "A " to "nigge", "" to "nigg", "You " to "faggo", "A " to "fag",
+        )) {
+            val offered = suggestions(prefix, typed).map { it.text.toString().lowercase() }.filter { it != typed }
+            assertTrue(offered.none { it in slurs }, "$typed: $offered")
+        }
+        assertEquals("bigger", taken("The ", "nigger"))
     }
 
     // ── A word of three letters ──────────────────────────────────────────────────────────────────────────
