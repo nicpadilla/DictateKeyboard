@@ -343,14 +343,22 @@ class LatinLanguageProvider internal constructor(
         private val UNCOUNTED_STEMS = setOf(
             "men", "women", "children", "else", "another", "today", "tonight", "tomorrow", "yesterday",
         )
+        // Nouns whose plural is another word (`wives`, `children`), so with a plain `s` they are not one. Those in `man`
+        // the list shows by itself ([isUnlistedPlural]).
+        private val IRREGULAR_NOUNS = setOf(
+            "child", "wife", "life", "knife", "wolf", "thief", "half", "calf", "shelf", "loaf", "leaf",
+            "mouse", "goose", "foot", "tooth",
+        )
+        private val PLURAL_IN_ES = listOf("s", "x", "z", "ch", "sh", "o")
         // How frequent an apostrophe form that is no contraction must be before Space puts it in the place of a word the
-        // list does not hold: `o'clock` 178 and `ma'am` 153, but not `d'or` 138 for `dor` or `li'l` 128 for `lil`.
+        // list does not hold: `o'clock` 178 and `ma'am` 153, but not `d'or` 138 for `dor` or `li'l` 128 for `lil`. A name
+        // in `O'` (`O'Hare` 128) needs no such height: without its apostrophe it is nothing else.
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
-        private val CONTRACTION_ENDINGS = listOf("n't", "'re", "'ve", "'ll", "'d")
+        private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
-        // v3 (phase 5): the words Hunspell en_US accepts that the list leaves out, see [englishRareForms].
+        // v3 (phase 5): the words Hunspell en_US or en_GB accepts that the list leaves out, see [englishRareForms].
         private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
         // v3 (phase 5, rule 8): the fewest letters a rare form has for Space to change it only with a wider lead.
         // Phase 7 splits none, of any length.
@@ -2779,18 +2787,21 @@ class LatinLanguageProvider internal constructor(
                     val form = index.fold(top.second)
                     val contractionAfterArticle =
                         previous.lastOrNull() in ARTICLES_AND_POSSESSIVES && !form.endsWith("'s")
-                    // Nor, for any word, one that is as likely a plural as a possessive (rule 4, `iphones`), and for a word
-                    // the list leaves out no rare form that is no contraction either (`d'or`).
-                    !isPossessiveOf(index.fold(word), form) &&
-                        if (typedFreq == 0) {
-                            top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form)
-                        } else {
-                            !contractionAfterArticle
-                        }
+                    // For a word the list leaves out, a possessive only where the word is no plural (rule 4, `iphones`
+                    // but not `companys`), and no rare form that is neither a contraction nor a name (`d'or`).
+                    if (typedFreq == 0) {
+                        !isUnlistedPlural(word, index) &&
+                            (top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form) || isNameInO(form))
+                    } else {
+                        !isPossessiveOf(index.fold(word), form) && !contractionAfterArticle
+                    }
                 }?.key
             } else null
             val autoCommitKey = frenchKey ?: englishKey
-            if (rebuilt || autoCommitKey != null) {
+            // An English word the list leaves out is shown too where nothing is put in its place (`iphones`): the forms
+            // below fill the strip, and the corrector then adds it no more.
+            val unlisted = index.lang == "en" && typedFreq == 0 && forms.isNotEmpty()
+            if (rebuilt || autoCommitKey != null || unlisted) {
                 // Keep the typed spelling tappable and left-most, so an elision can be refused before it is
                 // taken and a real word is never pushed out of the strip by one (issue #150). Under its own
                 // plain key, like the German restoration above, so the completion walk does not add it twice.
@@ -3531,18 +3542,23 @@ class LatinLanguageProvider internal constructor(
         return stem + "s" == typed && stem !in CONTRACTION_S_STEMS && stem !in UNCOUNTED_STEMS
     }
 
+    /** Whether [form], folded, is a name like `o'brien`, and not `o'clock`'s kind or `o'er`. */
+    private fun isNameInO(form: String): Boolean = form.startsWith("o'") && form.length > 5
+
     /**
      * Whether the English list leaves [word] out but shows it to be a plural: it holds the possessive of the same noun
-     * (`iphone's`, `gpu's`, `volcano's`), and the noun takes a plain `s`. The strip still offers what the corrector
+     * (`iphone's`, `gpu's`, `tesla's`), and the noun takes a plain `s`. The strip still offers what the corrector
      * reads (`iphone's`, `iphone`), and Space leaves the word as typed. A noun whose plural is spelled another way
-     * (`companys` beside `companies`) was not meant so.
+     * (`companys` beside `companies`, `womans` beside `women`) was not meant so.
      */
     private fun isUnlistedPlural(word: String, index: LowerIndex): Boolean {
         val folded = index.fold(word)
         val noun = folded.dropLast(1)
         if (index.lang != "en" || noun.length < 2 || !isPossessiveOf(folded, "$noun's")) return false
-        val pluralElsewhere = noun.endsWith("y") && index.freq.containsKey(noun.dropLast(1) + "ies") ||
-            index.freq.containsKey(noun + "es")
+        val pluralElsewhere = noun in IRREGULAR_NOUNS ||
+            noun.endsWith("y") && index.freq.containsKey(noun.dropLast(1) + "ies") ||
+            noun.endsWith("man") && index.freq.containsKey(noun.dropLast(2) + "en") ||
+            PLURAL_IN_ES.any { noun.endsWith(it) } && index.freq.containsKey(noun + "es")
         return index.freq.containsKey("$noun's") && !pluralElsewhere
     }
 

@@ -227,6 +227,21 @@ class ProtectionRulesTest {
         assertEquals("women's", taken("The ", "womens"))
         assertEquals("tonight's", taken("What is ", "tonights"))
         assertEquals("today's", taken("What is ", "todays"))
+        // And the typed word is in the strip, to be long-pressed and learned.
+        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString() == "iphones" })
+    }
+
+    @Test
+    fun `an s where the plural is spelled another way lost its apostrophe`() {
+        for ((prefix, typed, meant) in listOf(
+            Triple("My ", "daddys", "daddy's"), Triple("The ", "partys", "party's"), Triple("My ", "familys", "family's"),
+            Triple("The ", "companys", "company's"), Triple("That ", "womans", "woman's"), Triple("My ", "wifes", "wife's"),
+            Triple("The ", "childs", "child's"),
+        )) {
+            assertEquals(meant, taken(prefix, typed), typed)
+        }
+        // `times` and `fans` are no plurals of these, so the words are not read as slips of them.
+        for ((prefix, typed) in listOf("At " to "tims", "With " to "dans")) assertNull(taken(prefix, typed), typed)
     }
 
     @Test
