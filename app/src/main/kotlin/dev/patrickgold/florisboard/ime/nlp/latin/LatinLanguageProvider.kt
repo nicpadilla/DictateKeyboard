@@ -135,9 +135,6 @@ class LatinLanguageProvider internal constructor(
         /** The word pairs learned for [lang], `"previous word"` → sightings, the previous word folded (issue #318). */
         suspend fun learnedPairs(lang: String): Map<String, Int>
 
-        /** The words learned after [previous], folded, in [lang], as typed → sightings (issue #318; phase 8). */
-        suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int>
-
         /** Records one sighting of [word], [key] folded, and returns its row as it now stands (issue #318). */
         suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry?
 
@@ -260,9 +257,6 @@ class LatinLanguageProvider internal constructor(
 
         override fun tookBack(lang: String, typed: String): Boolean =
             UndoneCorrectionsStore.memory.tookBack(lang, typed, withStored = prefs.wordLearningIsOn)
-
-        override suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int> =
-            LearnedWordsStore.bigramsAfter(appContext, previous, lang)
 
         override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry? =
             LearnedWordsStore.note(appContext, word, key, lang, weight)

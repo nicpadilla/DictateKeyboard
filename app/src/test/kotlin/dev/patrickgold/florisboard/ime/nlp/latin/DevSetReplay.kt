@@ -747,10 +747,9 @@ internal class DevSetReplay(
 
     companion object {
         /**
-         * The tuning as it ships, with the apostrophe pairs' switches set by `replay.apostrophePairs` and
-         * `replay.cantWontAtSpace` where given (`true` or `false`; keyboards project, apostrophe pairs): every mode can
-         * then measure the pairs off, or Space restoring `can't` and `won't` as it did before them, with the build as it
-         * is.
+         * The tuning as it ships, with the apostrophe pairs' switch set by `replay.apostrophePairs` where given (`true`
+         * or `false`; keyboards project, apostrophe pairs): every mode can then measure the pairs off, with the build as
+         * it is.
          */
         fun shippedTuning(): CorrectionReaders.Tuning {
             val shipped = CorrectionReaders.Tuning()
@@ -759,10 +758,7 @@ internal class DevSetReplay(
                 "true", "false" -> value.toBoolean()
                 else -> error("$name: `$value` is neither true nor false")
             }
-            return shipped.copy(
-                apostrophePairs = switch("replay.apostrophePairs", shipped.apostrophePairs),
-                apostropheCantWontAtSpace = switch("replay.cantWontAtSpace", shipped.apostropheCantWontAtSpace),
-            )
+            return shipped.copy(apostrophePairs = switch("replay.apostrophePairs", shipped.apostrophePairs))
         }
 
         /** FlorisBoard's key margins for a phone held upright (`ImeWindowConstraints`), at the default spacing. */
@@ -879,9 +875,6 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
     override suspend fun learnedPairs(lang: String): Map<String, Int> = learned.pairs(lang)
 
-    override suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int> =
-        learned.pairsAfter(previous, lang)
-
     override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry =
         learned.noteWord(word, key, lang, weight)
 
@@ -941,8 +934,8 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
  * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
  * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
  * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
- * built again after each write, as the store's caches are: every write drops the whole table of pairs, a write of words
- * the words, and a pair's what was read of the pairs its first word begins ([pairsAfter]).
+ * built again after each write, as the store's caches are: every write drops the whole table of pairs, and a write of
+ * words the words.
  */
 internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val words = LinkedHashMap<String, LearnedWordEntry>()
@@ -951,9 +944,6 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val snapshots = HashMap<String, LearnedSnapshot>()
     private val pairMaps = HashMap<String, Map<String, Int>>()
 
-    /** The pairs each word begins, as the database's index on (lang, prev) finds them, and what was read by it. */
-    private val pairsByPrev = HashMap<String, MutableList<String>>()
-    private val pairsAfterMaps = HashMap<String, Map<String, Int>>()
     private var nextId = 1L
 
     /** Where the taps land, learned from the words kept, and how many taps it has learned. */
@@ -980,12 +970,10 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     fun notePair(prev: String, word: String, lang: String) {
         val id = "$lang\u0000$prev\u0000$word"
         val existing = wordPairs[id]
-        if (existing == null) pairsByPrev.getOrPut("$lang\u0000$prev") { ArrayList() }.add(id)
         wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = now())
             ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = now())
         // A write of pairs alone leaves the words.
         pairMaps.clear()
-        pairsAfterMaps.remove("$lang\u0000$prev")
     }
 
     fun forgetWord(word: String, lang: String): LearnedWordEntry? {
@@ -1008,19 +996,11 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         wordPairs.values.filter { it.lang == lang }.associate { "${it.prev} ${it.word}" to it.count }
     }
 
-    /** `LearnedWordsStore.bigramsAfter`: the words that followed [prev], as typed → count. */
-    fun pairsAfter(prev: String, lang: String): Map<String, Int> = pairsAfterMaps.getOrPut("$lang\u0000$prev") {
-        pairsByPrev["$lang\u0000$prev"].orEmpty().map(wordPairs::getValue).associate { it.word to it.count }
-    }
-
     /**
      * Drops everything worked out from the store, and nothing else: what the next word finds after a word end's
-     * writes, for the timing — the learned words read again, and the pairs after the word before not yet read.
+     * writes, for the timing.
      */
-    fun written() {
-        wordsWritten()
-        pairsAfterMaps.clear()
-    }
+    fun written() = wordsWritten()
 
     /** `NlpManager.promoteLearnedWord`: [word] into the personal words unless there already, and its row marked. */
     fun promote(word: String, entryId: Long, locale: String) {
@@ -1047,7 +1027,6 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         words.clear()
         wordPairs.clear()
         personal.clear()
-        pairsByPrev.clear()
         written()
         taps.clear()
         tapsLearned = 0

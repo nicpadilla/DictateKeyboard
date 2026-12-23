@@ -227,14 +227,14 @@ tasks.withType<Test> {
 // replay: its tap plans (replay.learning, a folder too large to fingerprint on every run, so not an input: the task
 // reruns whenever replay.cases is given anyway), the history, the people, states and conditions, the numbers moved,
 // the history's pairs (replay.pairs), and the adversarial pairs (replay.adversarial). The apostrophe pairs add their
-// two switches (replay.apostrophePairs, replay.cantWontAtSpace). CorrectionEvidenceDump works the same way: the cases
-// to type and the file to write (evidence.cases, evidence.out), for tools/autocorrect.
+// switch (replay.apostrophePairs). CorrectionEvidenceDump works the same way: the cases to type and the file to write
+// (evidence.cases, evidence.out), for tools/autocorrect.
 tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
     val replay = listOf(
         "replay.cases", "replay.keymap", "replay.compare", "replay.out", "replay.next", "replay.sentences",
         "replay.taps", "replay.quick", "replay.batch", "replay.learning", "replay.history", "replay.users",
         "replay.states", "replay.conditions", "replay.tuning", "replay.pairs", "replay.adversarial",
-        "replay.apostrophePairs", "replay.cantWontAtSpace",
+        "replay.apostrophePairs",
         "evidence.cases", "evidence.out",
     )
         .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }

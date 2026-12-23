@@ -152,7 +152,7 @@ class OwnWordsTest {
     @Test
     fun `a slip in a contact's name is put right`() {
         val names = keyboardWith("Kowalczyk", "Mckenzie", "Kovář")
-        assertNull(keyboardWith().taken("I met ", "Kowalcyzk"), "a stranger's name is left alone")
+        assertNull(keyboardWith().taken("I met ", "Roelanst"), "a stranger's name the list lacks is left alone")
         assertEquals("Kowalczyk", names.taken("I met ", "Kowalcyzk"))
         assertEquals("Kowalczyk", names.taken("I met ", "kowalcyzk"), "with its capital")
         assertEquals("Kowalczyk", names.taken("", "Kowalcyzk"))

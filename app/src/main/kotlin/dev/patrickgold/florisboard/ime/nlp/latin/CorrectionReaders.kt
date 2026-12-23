@@ -527,27 +527,6 @@ internal object CorrectionReaders {
         val capitalMinCount: Int = 10,
         val capitalRatio: Double = 10.0,
         /**
-         * Real-word typos ([RealWords], keyboards project, phase 6): a typed word of [realWordMinLength] letters or
-         * more, and as frequent as [realWordTypedMinFreq] (a rarer word, `rime` or `nave`, is more often meant than
-         * slipped into), that is one typing slip from a word of [realWordMinFreq] or more. That word leads the strip
-         * when the words before favour it by [realWordStrip] nats of the context score or more, for a typed word of
-         * [realWordStripMinLength] letters or more: the strip is asked at every key press, and two letters are most
-         * often the start of a longer word (`an` of `and`). Once the next word is finished it replaces the typed one
-         * when the words before favour it by [realWordBefore] or more and the next word by [realWordAfter] or more,
-         * and both together by [realWordTotal]. Chosen offline on the shipped tables, where it damaged 0.07 words in
-         * 100 of correct web text and none of the development text. A partner that adds or drops the first letter
-         * (`or` and `for`) counts only with [realWordFirstLetter].
-         */
-        val realWordMinFreq: Int = 200,
-        val realWordTypedMinFreq: Int = 140,
-        val realWordMinLength: Int = 2,
-        val realWordStrip: Double = 3.0,
-        val realWordStripMinLength: Int = 3,
-        val realWordFirstLetter: Boolean = false,
-        val realWordBefore: Double = 3.0,
-        val realWordAfter: Double = 1.0,
-        val realWordTotal: Double = 0.0,
-        /**
          * Two words typed as one ([splits]) are weighed where each is of the list at [splitMinFreq] or more, and the
          * words before that first word and the first word itself expect the second by [splitMinPair] or more (the
          * triple, else the pair). A compound written as one word on purpose (`photobomb`, `rideshare`) has two words
@@ -606,11 +585,6 @@ internal object CorrectionReaders {
          * Together, 677 correct uses changed where the revision acts (731 two-fold) against 835 for one limit a pair
          * tuned on every position, and 29,074 of 33,267 contractions put back against 28,125. On the development cases:
          * 99 of 112 missing apostrophes, at least half in each pair, and none of the 109 plain words meant as typed.
-         *
-         * [apostropheCantWontAtSpace]: whether Space still restores `can't` and `won't` where the word list makes them
-         * far commoner than `cant` and `wont` (the restoration's `CONTRACTION_MARGIN`), as it did before the pairs. Off,
-         * Space leaves both to the revision, as it leaves the other eight words: on the development cases, the Space
-         * rule turned 11 of the 13 meant as typed ("a noticeable cant", "cats are wont to nap") into contractions.
          */
         val apostrophePairs: Boolean = true,
         val apostropheWere: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.6908, unseen = 1.8714),
@@ -623,7 +597,6 @@ internal object CorrectionReaders {
         val apostropheIll: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 5.8163, unseen = 8.1511),
         val apostropheHell: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 0.0, unseen = 1.6583),
         val apostropheWed: ApostrophePairs.Limits = ApostrophePairs.Limits(seen = 5.2, unseen = 7.3183),
-        val apostropheCantWontAtSpace: Boolean = false,
     ) {
         /** What [plain]'s contraction must lead by to be put in its place ([apostropheWere] and the rest), or null. */
         fun apostropheThreshold(plain: String): ApostrophePairs.Limits? = when (plain) {

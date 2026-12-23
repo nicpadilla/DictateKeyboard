@@ -77,8 +77,8 @@ import kotlin.test.assertTrue
  *    kind of slip it puts right and its confidence;
  *  - `replay.quick`, optional: `true` keeps to the passes a phase's decision needs, and leaves out the other
  *    strengths and the tuned numbers moved;
- *  - `replay.apostrophePairs` and `replay.cantWontAtSpace`, optional, in every mode: `false` turns the apostrophe
- *    pairs off; `true` has Space restore `can't` and `won't` as before them ([DevSetReplay.shippedTuning]);
+ *  - `replay.apostrophePairs`, optional, in every mode: `false` turns the apostrophe pairs off
+ *    ([DevSetReplay.shippedTuning]);
  *  - `replay.batch`, instead of the others: a file of jobs, each with settings of its own, all run in one test
  *    ([replayBatch]).
  *
