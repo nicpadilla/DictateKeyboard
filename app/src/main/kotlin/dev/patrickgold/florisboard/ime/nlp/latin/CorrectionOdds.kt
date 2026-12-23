@@ -99,9 +99,9 @@ internal object CorrectionOdds {
     /**
      * Capitalised in mid-sentence: most often the name of somebody the list has never heard of. Set by hand, as messages
      * are full of them, and a wrong name is worse than a wrong word. The fit alone comes to 0.4, and puts hardly more
-     * slips right with it.
+     * slips right with it. A quarter less changes 18 more of 3,000 names, a quarter more saves 7.
      */
-    private const val AS_TYPED_NAME = 1.5
+    private const val AS_TYPED_NAME = 1.75
 
     /**
      * A word the list writes small where the typed one looks like a name: a title, or a noun somebody gives a capital
@@ -115,7 +115,7 @@ internal object CorrectionOdds {
      * no contacts. A name is pulled to one of the list only against all of [AS_TYPED_NAME], and to somebody the user is
      * known to write to a little sooner.
      */
-    private const val OWN_FOR_NAME = 1.0
+    private const val OWN_FOR_NAME = 1.25
 
     /** From this many letters on, a word Hunspell accepts is hardly ever a slip of another. */
     private const val LONG_RARE_FORM = 7
