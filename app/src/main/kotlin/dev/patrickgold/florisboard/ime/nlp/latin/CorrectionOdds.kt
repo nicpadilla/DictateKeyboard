@@ -104,6 +104,13 @@ internal object CorrectionOdds {
     private const val AS_TYPED_NAME = 1.5
 
     /**
+     * A word the list writes small where the typed one looks like a name: a title, or a noun somebody gives a capital
+     * (`the Offixe`). Set by hand for the same reason: of 2,000 names right as typed, a price of 1 changes fourteen, this
+     * one a single one, and it still puts more than half as many of those slips right.
+     */
+    private const val SMALL_FOR_NAME = -3.0
+
+    /**
      * One of the user's own words where the typed one looks like a name. Set by hand: the typing the rest is fitted to has
      * no contacts. A name is pulled to one of the list only against all of [AS_TYPED_NAME], and to somebody the user is
      * known to write to a little sooner.
@@ -168,6 +175,7 @@ internal object CorrectionOdds {
             return sum + TWO_WORDS
         }
         if (reading.own != null && typed.isName) sum += OWN_FOR_NAME
+        if (reading.isSmallForName) sum += SMALL_FOR_NAME
         val slips = reading.slips
         sum += MIS_HIT * slips.misHit + TAP_COST * slips.tapCost + MISSPELT * slips.misspelt + FAR_OFF * slips.farOff +
             LEFT_SINGLE * slips.leftSingle + LEFT_OUT * slips.leftOut +

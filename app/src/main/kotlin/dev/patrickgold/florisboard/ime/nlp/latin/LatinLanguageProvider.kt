@@ -1262,7 +1262,7 @@ class LatinLanguageProvider internal constructor(
         layout: KeyProximityInfo.Layout?,
         own: OwnWords,
         isName: Boolean,
-        mayBecome: (Reading) -> Boolean,
+        rules: Rules,
     ): CorrectionDecision.Outcome? {
         val prefixIndex = prefixIndexFor(subtype) ?: return null
         val stillWanted = currentCoroutineContext()
@@ -1285,7 +1285,7 @@ class LatinLanguageProvider internal constructor(
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
             sqDistance = KeyProximityInfo::normSqDistance,
             contextScore = contextScore,
-            mayBecome = mayBecome,
+            rules = rules,
             splitContext = splitContextFor(subtype, index, word, before, context),
             tuning = tuning,
             checkCancelled = { stillWanted.ensureActive() },
@@ -2552,6 +2552,8 @@ class LatinLanguageProvider internal constructor(
         // when you type a space" — also emptied the strip on every typo: `helwo` showed nothing at all,
         // one letter away from `hello`. The people who turn it off are the ones who fix by tapping.
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
+        // What the English corrector puts in the word's place, once it has.
+        var decided: String? = null
 
         // The bundled frequency list contained common misspellings (including "teh" and "dont") before v3.
         // Resolve a small set of clear English errors before the known-word gate, while respecting
@@ -3238,12 +3240,17 @@ class LatinLanguageProvider internal constructor(
             if (english) {
                 // A contact named like a word of the list is written as the list writes it, with the typed capital.
                 fun written(reading: Reading) = reading.asUserWrites?.writtenFor(word) ?: asWritten(reading.text, index)
+                val rules = Rules(
+                    mayBecome = { reading ->
+                        !isPluralWithSlip(reading, index) && (!untouchable && !nameInSentence || reading.split == null &&
+                            (mayReplace(written(reading), reading.own != null) ||
+                                !untouchable && !addsApostrophe(word, reading.text)))
+                    },
+                    isNamesSpelling = { mayReplace(written(it), it.own != null) },
+                )
                 val outcome = decisionOn(
-                    subtype, index, word, before, context, ctx, tapKeys, ownWords, nameInSentence,
-                ) { reading ->
-                    !isPluralWithSlip(reading, index) && (!untouchable && !nameInSentence ||
-                        reading.split == null && mayReplace(written(reading), reading.own != null))
-                }
+                    subtype, index, word, before, context, ctx, tapKeys, ownWords, nameInSentence, rules,
+                )
                 lastOutcome = outcome
                 outcome?.let { slipOddsSeen.note(foldedTyped, it.slipOdds) }
                 decision = outcome?.decision
@@ -3388,7 +3395,12 @@ class LatinLanguageProvider internal constructor(
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion, and becomes the word Space takes.
-                if (english && eligible) out[text.lowercase()] = candidate else out.putIfAbsent(text.lowercase(), candidate)
+                if (english && eligible) {
+                    out[text.lowercase()] = candidate
+                    decided = text
+                } else {
+                    out.putIfAbsent(text.lowercase(), candidate)
+                }
             }
             // v3 (phase 3): and where Space will replace the typed word, that word goes in front and what replaces it
             // next to it. The walk above has often filled the strip with completions already, and both what will happen
@@ -3485,12 +3497,12 @@ class LatinLanguageProvider internal constructor(
         // still go on to a word that needs no change. English only, whose words are all at hand here.
         val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
         // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space, and
-        // a name in mid-sentence by nothing but a change of case or a word that is no name's spelling
-        // ([mayReplaceName]).
+        // a name in mid-sentence by nothing but a change of case, a word that is no name's spelling ([mayReplaceName]),
+        // or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
         return candidates.map { candidate ->
             if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
             val text = candidate.text.toString()
-            val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true)) ||
+            val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                 mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
             if (stays) candidate.copy(mayStillGrow = mayGrow) else candidate.copy(isEligibleForAutoCommit = false)
         }
@@ -3512,11 +3524,15 @@ class LatinLanguageProvider internal constructor(
      */
     private fun mayReplaceName(word: String, fix: String, index: LowerIndex): Boolean {
         if (isContraction(fix.lowercase().replace('’', '\''))) return true
-        fun apostrophes(s: String) = s.count { it == '\'' || it == '’' }
-        if (apostrophes(fix) > apostrophes(word)) return false
+        if (addsApostrophe(word, fix)) return false
         val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
         val fromList = index.canonical[index.fold(fix)]
         return fromTable?.first()?.isUpperCase() == true || fromList?.first()?.isUpperCase() == true
+    }
+
+    private fun addsApostrophe(word: String, fix: String): Boolean {
+        fun apostrophes(s: String) = s.count { it == '\'' || it == '’' }
+        return apostrophes(fix) > apostrophes(word)
     }
 
     /** Whether [form], folded, is a contraction (`don't`, `I'm`, `what's`) and not a possessive or a name. */

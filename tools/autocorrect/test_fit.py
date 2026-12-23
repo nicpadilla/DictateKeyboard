@@ -87,7 +87,7 @@ class Reading(unittest.TestCase):
         "word": {"letters": 3, "look": 0, "rare": False, "name": True, "context": True, "unknown_before": 0,
                  "times_before": 0},
         "readings": [{"text": "the", "freq": 255, "context": 0, "rival": True, "barred": False,
-                      "loses_s": False, "rare": False, "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]}],
+                      "loses_s": False, "small_for_name": False, "rare": False, "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]}],
         "decision": {"confidence": 4 + 1.5 - (3 - 4 * 3 / 4 + 0.5 + 1)},
     }
 

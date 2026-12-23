@@ -139,6 +139,7 @@ class CorrectionEvidenceDump {
         put("barred", reading.isBarred)
         put("rare", reading.isRare)
         put("loses_s", reading.losesItsS)
+        put("small_for_name", reading.isSmallForName)
         reading.split?.let { put("split", if (it.spaceTypedAs == null) "joined" else "letter") }
         val slips = reading.slips
         put(

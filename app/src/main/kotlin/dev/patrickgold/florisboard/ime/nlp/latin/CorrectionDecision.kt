@@ -35,6 +35,17 @@ internal class UnlistedWord(
     val timesBefore: Int = 0,
 )
 
+/** What the capitals and the kind of the typed word have to say about what it may become. */
+internal class Rules(
+    /**
+     * Whether a reading may take the typed word's place at all. What it may not become is no rival either, so that it
+     * cannot stand in the right word's way.
+     */
+    val mayBecome: (Reading) -> Boolean = { true },
+    /** Whether a reading is one that a capitalised word in mid-sentence is most likely to be: written with a capital. */
+    val isNamesSpelling: (Reading) -> Boolean = { true },
+)
+
 /** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
 internal class Reading(
     /** A word of the list or one of the user's own, folded, or two of the list with a space between. */
@@ -51,6 +62,10 @@ internal class Reading(
 ) {
     /** Whether the typed word is this one with an `s` at its end, a second one aside: `thiss` is no plural. */
     var losesItsS: Boolean = false
+        private set
+
+    /** Whether a name in mid-sentence would lose its capital to it, but for the typed one: `office` for `Offixe`. */
+    var isSmallForName: Boolean = false
         private set
 
     /** What [CorrectionOdds.reading] makes of it. */
@@ -83,12 +98,13 @@ internal class Reading(
         get() = split == null && !isOnlyTheirs && freq < CorrectionOdds.RARE_BELOW
 
     /** Weighs it as what [typed] may have been meant to be. */
-    fun weighFor(typed: UnlistedWord, mayBecome: (Reading) -> Boolean) {
+    fun weighFor(typed: UnlistedWord, rules: Rules) {
         losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
+        isSmallForName = typed.isName && !rules.isNamesSpelling(this)
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
         isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded))
-        isRival = isPossible && mayBecome(this)
+        isRival = isPossible && rules.mayBecome(this)
     }
 
     /**
@@ -159,8 +175,6 @@ internal object CorrectionDecision {
 
     /**
      * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])
-     * @param mayBecome whether a reading may take the typed word's place. A name in mid-sentence becomes few things. What
-     * it may not become is no rival either, so that a word written small cannot stand in the right name's way.
      * @param splitContext for two words typed as one, what the first says about the second, asked only when it is needed;
      * null where the word is not to be split
      */
@@ -169,16 +183,16 @@ internal object CorrectionDecision {
         words: Words,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (String) -> Double,
-        mayBecome: (Reading) -> Boolean = { true },
+        rules: Rules = Rules(),
         splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
         tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning(),
         checkCancelled: () -> Unit = {},
     ): Outcome {
         val folded = typed.folded
-        var readings = readingsOf(typed, words, sqDistance, contextScore, mayBecome, checkCancelled)
+        var readings = readingsOf(typed, words, sqDistance, contextScore, rules, checkCancelled)
         // Not while the letters begin a word, most often one cut short: `butto` is no "but to".
         if (splitContext != null && words.index.rangeOf(folded) < 0) {
-            readings = (readings + splitsOf(typed, words, contextScore, mayBecome, splitContext, tuning))
+            readings = (readings + splitsOf(typed, words, contextScore, rules, splitContext, tuning))
                 .sortedByDescending { it.odds }
         }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
@@ -193,7 +207,7 @@ internal object CorrectionDecision {
         words: Words,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (String) -> Double,
-        mayBecome: (Reading) -> Boolean,
+        rules: Rules,
         checkCancelled: () -> Unit,
     ): List<Reading> {
         val folded = typed.folded
@@ -227,7 +241,7 @@ internal object CorrectionDecision {
         }
         words.own.near(folded).forEach { offer(it.key) }
         return found.values.sortedByDescending(::roughOrder).take(WEIGHED)
-            .onEach { it.weighFor(typed, mayBecome) }
+            .onEach { it.weighFor(typed, rules) }
             .sortedByDescending { it.odds }
     }
 
@@ -239,7 +253,7 @@ internal object CorrectionDecision {
         typed: UnlistedWord,
         words: Words,
         contextScore: (String) -> Double,
-        mayBecome: (Reading) -> Boolean,
+        rules: Rules,
         splitContext: () -> ((first: String) -> (second: String) -> Double)?,
         tuning: CorrectionReaders.Tuning,
     ): List<Reading> {
@@ -250,7 +264,7 @@ internal object CorrectionDecision {
         val pairs = splitContext() ?: return emptyList()
         return splits.filter { pairs(it.first)(it.second) >= tuning.splitMinPair }.map {
             Reading(it.text, words.freq[it.first] ?: 0, contextScore(it.first), split = it)
-                .apply { weighFor(typed, mayBecome) }
+                .apply { weighFor(typed, rules) }
         }
     }
 

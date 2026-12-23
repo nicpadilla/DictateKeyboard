@@ -98,6 +98,7 @@ def reading(candidate, word):
     evidence["AT_START"] = at_start
     evidence["TAPS_AGREE"] = taps_agree
     evidence["LOSES_ITS_S"] = candidate["loses_s"]
+    evidence["SMALL_FOR_NAME"] = candidate["small_for_name"]
     # An apostrophe left out on purpose is no slip, but on top of one it says less.
     mistakes = edits - evidence["UNMARKED"]
     if mistakes:

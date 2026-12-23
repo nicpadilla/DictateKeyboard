@@ -51,6 +51,7 @@ class CorrectionDecisionTest {
         expected: Map<String, Double>? = null,
         taps: FloatArray? = null,
         mayBecome: (Reading) -> Boolean = { true },
+        isNamesSpelling: (Reading) -> Boolean = { true },
         splits: Double? = null,
         checkCancelled: () -> Unit = {},
     ): CorrectionDecision.Outcome = CorrectionDecision.decide(
@@ -60,7 +61,7 @@ class CorrectionDecisionTest {
         words = words,
         sqDistance = ::keySq,
         contextScore = { expected?.get(it) ?: 0.0 },
-        mayBecome = mayBecome,
+        rules = Rules(mayBecome, isNamesSpelling),
         splitContext = splits?.let(::everyPairAt),
         checkCancelled = checkCancelled,
     )
@@ -264,6 +265,20 @@ class CorrectionDecisionTest {
         assertEquals("wednesday", narrowed.lead)
         assertTrue(narrowed.confidence >= open.confidence)
         assertNull(decide("wednesdya", words, mayBecome = { false }).decision)
+    }
+
+    @Test
+    fun `a word written small asks more of a name`() {
+        val words = dictionary("office" to 243)
+        fun confidence(isName: Boolean, isSmall: Boolean) = CorrectionDecision.decide(
+            typed = UnlistedWord("Offixe", "offixe", hasContext = true, isName = isName),
+            words = words,
+            sqDistance = ::keySq,
+            contextScore = { 0.0 },
+            rules = Rules(isNamesSpelling = { !isSmall }),
+        ).decision!!.confidence
+        assertTrue(confidence(isName = true, isSmall = true) < confidence(isName = true, isSmall = false) - 1)
+        assertEquals(confidence(isName = false, isSmall = true), confidence(isName = false, isSmall = false), 1e-9)
     }
 
     @Test

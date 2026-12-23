@@ -146,13 +146,14 @@ class ProtectionRulesTest {
     }
 
     @Test
-    fun `the misspelling table leaves a name in mid-sentence alone`() {
+    fun `the misspelling table leaves a name in mid-sentence to the corrector`() {
         assertEquals("because", taken("I left ", "becuase"))
         assertEquals("Because", taken("", "Becuase"), "at a sentence start a capital is the sentence's")
         assertEquals("Because", taken("Note: ", "Becuase"), "and a sentence may start after a colon")
         assertEquals("Because", taken("She said. \"", "Becuase"), "or after a quote")
         assertEquals("Because", taken("Great news 🎉 ", "Becuase"), "or after an emoji")
-        assertNull(taken("I asked ", "Becuase"))
+        assertEquals("Because", taken("I asked ", "Becuase"), "nobody is called anything like it")
+        assertNull(taken("I asked ", "Simeone"), "one letter from `someone`, and a name all the same")
     }
 
     @Test
