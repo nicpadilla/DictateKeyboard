@@ -124,6 +124,7 @@ abiltiy	ability
 abilty	ability
 abiove	above
 abiss	abyss
+abit	a bit
 abitrarily	arbitrarily
 abitrary	arbitrary
 abitrate	arbitrate
@@ -3142,6 +3143,7 @@ alorithmic	algorithmic
 alorithmically	algorithmically
 alorithms	algorithms
 alos	also
+alot	a lot
 alotted	allotted
 alow	allow
 alowed	allowed

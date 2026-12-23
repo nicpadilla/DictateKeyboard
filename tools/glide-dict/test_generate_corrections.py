@@ -206,6 +206,13 @@ class Refit(unittest.TestCase):
         text, _, gone = refit(self.TABLE, b'{"a": 250, "lot": 240, "February": 200}', {"alot"})
         self.assertEqual((1, ["febuary\tFebruary\tlower"]), (gone, text.splitlines()[1:]))
 
+    def test_what_was_read_by_hand_comes_in_at_its_place(self):
+        words = b'{"a": 250, "lot": 240, "bit": 220, "February": 200, "the": 255}'
+        text, changed, gone = refit("# A header.\nfebuary\tFebruary\tlower\nteh\tthe\n", words)
+        self.assertEqual((0, 0), (changed, gone))
+        self.assertEqual(["# A header.", "abit\ta bit", "alot\ta lot", "febuary\tFebruary\tlower", "teh\tthe"],
+                         text.splitlines())
+
     def test_a_correction_the_list_lacks_takes_a_whole_run(self):
         with self.assertRaises(ValueError):
             refit(self.TABLE, b'{"a": 250, "lot": 240}')
@@ -238,7 +245,8 @@ class FinishedTable(unittest.TestCase):
         self.assertEqual([], [w for w, fix in self.fixes.items() if NEVER_WRITTEN & set(fix.lower().split())])
 
     def test_it_holds_common_misspellings(self):
-        for typed, fix in (("recieve", "receive"), ("definately", "definitely"), ("tommorow", "tomorrow"), ("incase", "in case")):
+        for typed, fix in (("recieve", "receive"), ("definately", "definitely"), ("tommorow", "tomorrow"), ("incase", "in case"),
+                           ("alot", "a lot"), ("abit", "a bit")):
             self.assertEqual(fix, self.fixes.get(typed))
 
 

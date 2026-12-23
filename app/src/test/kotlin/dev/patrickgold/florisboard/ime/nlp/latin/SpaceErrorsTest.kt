@@ -216,6 +216,14 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a lot written as one word is put right after any word`() {
+        for (before in listOf("I like it ", "she talks ", "it hurts ", "")) {
+            assertEquals("a lot", taken(before, "alot")?.lowercase(), before)
+            assertEquals("a bit", taken(before, "abit")?.lowercase(), before)
+        }
+    }
+
+    @Test
     fun `the tap says whether a letter was meant for the space`() {
         assertEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = 0.1f))
         assertNotEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = null), "picked from the popup")

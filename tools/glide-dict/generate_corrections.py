@@ -32,7 +32,7 @@ Then whole misspellings go (prune_keys): names and brands, which Hunspell takes 
 cut short of a word other than their fix (`gir`, on its way to `girl` rather than `git`), which are for
 completion to finish rather than for this table to replace, what people write on purpose (`gettin`, `gud`,
 `homogenous`: whatever en_left_as_typed.txt always leaves as typed), what would become a swear word, and the few in
-LEFT_OUT.
+LEFT_OUT. The few in READ_BY_HAND come in, which the sources give several corrections for and a reader only one.
 
 A misspelling that is a name's spelling as well (`carmel`, `cleary`) is marked `lower`, and the keyboard answers it only
 when typed in lower case: `carmel` becomes `caramel`, while `Carmel` and `Cleary` stay, at the start of a sentence too. It
@@ -49,7 +49,7 @@ left out before anything else, so that the table holds no case that benchmark sc
 
 When the word list only gains words or capitals (add_words.py; english_words.py --keep, --case-from), the table needs no new
 run: `--refit` spells the corrections of the table there is as the list now does, and drops the misspellings the list now
-holds, those of LEFT_OUT and those en_left_as_typed.txt always leaves as typed.
+holds, those of LEFT_OUT and those en_left_as_typed.txt always leaves as typed. It puts in those of READ_BY_HAND.
 
     python generate_corrections.py --refit
 
@@ -410,6 +410,17 @@ LEFT_OUT = {word: reason for reason, words in {
     "a possessive that lost its apostrophe": "anothers everythings lifes",
 }.items() for word in words.split()}
 
+# Misspellings put in by hand. codespell names a second correction for these (`allot`, `obit`), which would leave them to
+# the search. That one asks the words around, and after a verb seldom seen before `a` (`she talks alot`) it let `alot` stand.
+READ_BY_HAND = {"abit": "a bit", "alot": "a lot"}
+
+
+def read_by_hand(spelled: dict, meant=frozenset()) -> dict:
+    """What READ_BY_HAND adds to a table for the word list [spelled], lower case to its own spelling: nothing for a word the
+    list holds or the keyboard always leaves as typed ([meant]), nor a correction the list lacks."""
+    return {typed: " ".join(spelled[w] for w in fix.split()) for typed, fix in READ_BY_HAND.items()
+            if typed not in spelled and typed not in meant and all(w in spelled for w in fix.split())}
+
 
 def prune_keys(table: dict, words, hunspell: set, british: set, meant=frozenset(),
                never=frozenset()) -> tuple[dict, collections.Counter]:
@@ -500,15 +511,15 @@ def write_table(table: dict, path: str, header: list, lower: set = frozenset()) 
 def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, int]:
     """
     The table [text] fitted to the list in [words_blob], which its header then names: every word of a correction spelled
-    as the list spells it, and no entry for a misspelling the list holds, LEFT_OUT names or the keyboard always leaves as
-    typed ([meant]). With how many entries were spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
-    whole run.
+    as the list spells it, no entry for a misspelling the list holds, LEFT_OUT names or the keyboard always leaves as typed
+    ([meant]), and those of READ_BY_HAND. With how many entries were spelled anew and how many went. For a list with words
+    added or spelled otherwise: a correction it lacks takes a whole run.
     """
     spelled = {w.lower(): w for w in json.loads(words_blob.decode("utf-8"))}
-    lines, changed, gone = [], 0, 0
+    header, entries, changed, gone = [], {}, 0, 0
     for line in text.splitlines():
         if line.startswith("#"):
-            lines.append(re.sub(r"(ime/dict/en\.json, sha256 )[0-9a-f]{64}",
+            header.append(re.sub(r"(ime/dict/en\.json, sha256 )[0-9a-f]{64}",
                                 lambda m: m[1] + hashlib.sha256(words_blob).hexdigest(), line))
             continue
         typed, correction, *mark = line.split("\t")
@@ -519,8 +530,10 @@ def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, in
             raise ValueError(f"{typed} -> {correction} no longer fits the word list: run the generator")
         fixed = " ".join(spelled[w] for w in correction.lower().split(" "))
         changed += fixed != correction
-        lines.append("\t".join([typed, fixed, *mark]))
-    return "\n".join(lines) + "\n", changed, gone
+        entries[typed] = "\t".join([typed, fixed, *mark])
+    for typed, fix in read_by_hand(spelled, meant).items():
+        entries.setdefault(typed, f"{typed}\t{fix}")
+    return "\n".join(header + [entries[k] for k in sorted(entries)]) + "\n", changed, gone
 
 
 def main():
@@ -553,6 +566,7 @@ def main():
     hunspell, british = load_hunspell("en"), load_hunspell("en-GB")
     table, dropped = build_table(pairs, words, hunspell, british)
     table, pruned = prune_keys(table, words, hunspell, british, read_table()[0], NEVER_WRITTEN)
+    table |= read_by_hand({w.lower(): w for w in words}, read_table()[0])
     is_name = name_lists()
     lower = name_keys(table, {w: forms for w, (_, _, forms) in web_counts()[0].items()}, words, is_name)
     if a.corpus_case:
