@@ -68,8 +68,8 @@ class ProtectionRulesTest {
         suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
 
     /** What a mark typed right after [word] would take: `NlpManager.getAutoCommitCandidate` at [mark]. */
-    private fun takenAt(mark: Char, prefix: String, word: String): String? =
-        suggestions(prefix, word).firstOrNull { it.isEligibleForAutoCommit }
+    private fun takenAt(mark: Char, prefix: String, word: String, subtype: Subtype = Subtype.DEFAULT): String? =
+        suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }
             ?.takeIf { mayTakeAtMark(it, word, mark) }?.text?.toString()
 
     // ── Rule 1: tokens written that way on purpose ─────────────────────────────────────────────────────
@@ -572,5 +572,51 @@ class ProtectionRulesTest {
         assertTrue(another.onlyAtWordEnd)
         assertFalse(mayTakeAtMark(another, "anoth", '-'))
         assertTrue(mayTakeAtMark(another, "anoth", null))
+    }
+
+    // ── At a line break ──────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a word alone on its line needs a clearer lead at a line break`() {
+        // Slips Space puts right with nothing before them, some of them only just.
+        val slips = mapOf(
+            "carots" to "carrots", "eggd" to "eggs", "bananna" to "banana", "sugsr" to "sugar", "coffe" to "coffee",
+            "chikcen" to "chicken",
+        )
+        val bar = CorrectionOdds.bar(AutoCorrectStrength.BALANCED)
+        for (before in listOf("", "Buy this:\n", "- ", "2. ", "[ ] ", "Buy this:\n- ")) {
+            val stays = slips.filter { (slip, word) ->
+                assertEquals(word, taken(before, slip), "$before$slip")
+                val isClear = provider.lastDecision!!.confidence >= bar + CorrectionOdds.LONE_WORD_LEAD
+                assertEquals(word.takeIf { isClear }, takenAt('\n', before, slip), "$before$slip")
+                !isClear
+            }
+            assertTrue(stays.isNotEmpty() && stays.size < slips.size, "$before: some stay, some do not: ${stays.keys}")
+            assertEquals("the", takenAt('\n', before, "teh"), "$before: the table's are taken all the same")
+        }
+        // With words before it on the line, a word at its end is like any other.
+        for ((slip, word) in slips) assertEquals(word, takenAt('\n', "We need more ", slip), "at the end of a line: $slip")
+    }
+
+    @Test
+    fun `outside English a word alone on its line is not corrected at a line break`() {
+        // Right words, and how clearly the change leads is not known there as it is in English.
+        for (word in listOf("Rama", "Kalle")) {
+            assertNotEquals(null, taken("", word, german), word)
+            for (before in listOf("", "Hafer\n- ")) assertNull(takenAt('\n', before, word, german), "$before$word")
+        }
+        // At the end of a line it is a word like any other, and what is only written without its marks gets them.
+        assertEquals("nicht", takenAt('\n', "Das ist ", "nciht", german))
+        assertEquals("für", takenAt('\n', "", "fur", german))
+    }
+
+    @Test
+    fun `a bullet, a number or a box is no word on the line`() {
+        for (alone in listOf("", "\n", "- ", "2. ", "[ ] ", "• ", "Buy this:\n", "Buy this:\n- ")) {
+            assertTrue(LatinLanguageProvider.isAloneOnItsLine(alone), alone)
+        }
+        for (after in listOf("buy ", "- buy ", "\nbuy ", "é ")) {
+            assertFalse(LatinLanguageProvider.isAloneOnItsLine(after), after)
+        }
     }
 }

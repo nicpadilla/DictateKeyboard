@@ -26,6 +26,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.SuggestionSpan
 import android.view.KeyEvent
+import android.view.inputmethod.CorrectionInfo
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
@@ -69,6 +70,13 @@ import org.florisboard.lib.android.showShortToastSync
  * strip's offer of the typed word, which stays only until the next word starts.
  */
 private const val CORRECTION_SPAN_FLAGS = 0
+
+/**
+ * How many characters more than an edit away from the word being typed replaces are read from the editor with it, so
+ * that the read-back after the edit sees text that must not have changed, and what a revision needs besides: the space
+ * or mark that ended the next word, with a space written after a mark (keyboards phase 6).
+ */
+internal const val READ_BACK_SLACK = 8
 
 /**
  * Whether an app's `TYPE_TEXT_FLAG_NO_SUGGESTIONS` may be disregarded for a field of this [variation]
@@ -292,11 +300,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
-    override fun handleStartInput(editorInfo: FlorisEditorInfo) {
-        super.handleStartInput(editorInfo)
+    override fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
+        super.handleStartInput(editorInfo, isRestart)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
-        keyboardManager.onEditorInputStarted()
+        keyboardManager.onEditorInputStarted(isRestart)
     }
 
     override fun handleFinishInput() {
@@ -435,10 +443,16 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return super.setSelection(selection)
     }
 
+    /**
+     * Whether this field is one where the keyboard may write or take a space around a mark: text, and neither an
+     * address, a password nor code, where `utils.py` must not become `utils. py`.
+     */
+    private fun maySpaceMarks(): Boolean =
+        !activeInfo.isRawInputEditor && activeState.keyVariation == KeyVariation.NORMAL && !activeInfo.takesExactText
+
     private fun shouldInsertAutoSpaceBefore(text: String): Boolean {
         if (!prefs.correction.autoSpacePunctuation.get() || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
 
         val punctuationRule = nlpManager.getActivePunctuationRule()
         val textBefore = activeContent.getTextBeforeCursor(1)
@@ -452,8 +466,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      */
     private fun shouldInsertAutoSpaceAfter(text: String, spaceGoes: Boolean): Boolean {
         if (!prefs.correction.autoSpacePunctuation.get() || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
 
         val punctuationRule = nlpManager.getActivePunctuationRule()
         val content = activeContent
@@ -496,8 +509,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     private fun shouldTightenSpaceBeforePunctuation(text: String, spaceConfirmedCorrection: Boolean): Boolean {
         val switchedOn = prefs.correction.tightenPunctuationSpacing.get()
         if ((!switchedOn && !spaceConfirmedCorrection) || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
         val punctuationRule = nlpManager.getActivePunctuationRule()
         return shouldTightenSpaceBefore(
             char = text,
@@ -619,13 +631,25 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * before the cursor when the revision was decided on: the typed word and the text after it are replaced in one
      * batch edit, the revised word marked with the typed one as a silent correction is ([markedCorrection]), and the
      * cursor stays where it was. True when the editor then reads as revised ([replaceBeforeCursorChecked]); false
-     * when there is no connection or the field did not take the edit as sent.
+     * when there is no connection or the field did not take the edit as sent. [start] is where the word begins in the
+     * editor, or -1 where that is not known.
      */
-    internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit): Boolean = replaceBeforeCursorChecked(
-        before = before,
-        deleteBefore = edit.deleteBefore,
-        text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
-    )
+    internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit, start: Int): Boolean =
+        replaceBeforeCursorChecked(
+            before = before,
+            deleteBefore = edit.deleteBefore,
+            text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
+        ).also { isWritten -> if (isWritten) reportCorrection(start, edit.typed, edit.revised) }
+
+    /**
+     * Tells the app that the keyboard has just made [corrected] of the word [typed] at [start]. A plain Android text
+     * field then tints the word for a moment, which makes a change easier to notice; most others do nothing with it. No
+     * text is changed by it, so the answer does not matter.
+     */
+    private fun reportCorrection(start: Int, typed: String, corrected: String) {
+        if (start < 0) return
+        currentInputConnection()?.commitCorrection(CorrectionInfo(start, typed, corrected))
+    }
 
     /**
      * Up to [n] characters in front of the cursor (in front of the selection, when there is one), asked of
@@ -639,6 +663,37 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     fun textBeforeCursorFromEditor(n: Int): String? {
         if (n < 1 || activeInfo.isRawInputEditor) return null
         return currentInputConnection()?.getTextBeforeCursor(n, 0)?.toString()
+    }
+
+    /**
+     * Replaces [word], [behindCursor] of whose characters stand in front of the cursor and the rest after it, with
+     * [text], and leaves the cursor behind it. True when the editor held the word there and then reads as changed
+     * ([replaceBeforeCursorChecked]).
+     */
+    fun replaceWordAtCursorChecked(word: String, behindCursor: Int, text: String): Boolean {
+        val aheadOfCursor = word.length - behindCursor
+        val before = textBeforeCursorFromEditor(behindCursor + READ_BACK_SLACK) ?: return false
+        val after = currentInputConnection()?.getTextAfterCursor(aheadOfCursor + READ_BACK_SLACK, 0)?.toString() ?: return false
+        if (!before.endsWith(word.take(behindCursor)) || !after.startsWith(word.drop(behindCursor))) return false
+        return replaceBeforeCursorChecked(before, behindCursor, text, after, aheadOfCursor)
+    }
+
+    /**
+     * Replaces the selected [word] with [text], and leaves the cursor behind it. True when the editor had exactly that
+     * selected and then reads [text] in front of the cursor.
+     */
+    fun replaceSelectedChecked(word: String, text: String): Boolean {
+        if (activeInfo.isRawInputEditor) return false
+        if (currentInputConnection()?.getSelectedText(0)?.toString() != word) return false
+        return commitTextRaw(text) && textBeforeCursorFromEditor(text.length) == text
+    }
+
+    /** Whether the field holds no text at all, asked of the editor itself; false where it cannot be asked. */
+    fun readsEmpty(): Boolean {
+        if (activeInfo.isRawInputEditor) return false
+        val ic = currentInputConnection() ?: return false
+        return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true &&
+            ic.getSelectedText(0).isNullOrEmpty()
     }
 
     /**
@@ -685,10 +740,16 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return beforeCursor + content.textAfterSelection.take(behindCursor)
     }
 
+    /**
+     * [promiseSpace] is false where a line break follows at once: no space is written ahead then. It would be taken
+     * out again before the break by an edit the cached content does not see, and the break written on a stale cache,
+     * which leaves the correction without its undo until the editor has reported back.
+     */
     fun commitCompletion(
         candidate: SuggestionCandidate,
         wholeWord: Boolean = false,
         correctionOf: String? = null,
+        promiseSpace: Boolean = true,
     ): Boolean {
         val text = candidate.text.toString()
         if (text.isEmpty() || activeInfo.isRawInputEditor) return false
@@ -703,7 +764,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         } else {
             0
         }
-        val materialize = shouldMaterializePhantomSpace(
+        val materialize = promiseSpace && shouldMaterializePhantomSpace(
             candidate = text,
             textAfterCandidate = content.textAfterSelection.drop(rangeTail),
             supportsAutoSpace = subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace,
@@ -716,7 +777,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
                 text = markedCorrection(text, correctionOf)?.append(trailingSpace) ?: "$text$trailingSpace",
                 range = replaceRange,
                 rangeText = completionRangeText(content, replaceRange),
-            )
+            ).also { isWritten ->
+                if (isWritten && correctionOf != null && content.offset >= 0) {
+                    reportCorrection(replaceRange.start, correctionOf, text)
+                }
+            }
         } else {
             val isPhantomSpaceActive = phantomSpace.determine(text)
             phantomSpace.setActive(showComposingRegion = false, candidate = candidate, materialized = materialize)
@@ -935,11 +1000,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         }
         autoSpace.setInactive()
         phantomSpace.setInactive()
-        return if (content.selection.isSelectionMode) {
+        val isDeleted = if (content.selection.isSelectionMode) {
             commitText("")
         } else runBlocking {
             deleteAroundCursor(unit, OperationScope.BEFORE_CURSOR, n = 1)
         }
+        // Told from here, because the swipe over Backspace deletes without a key of its own.
+        if (isDeleted) keyboardManager.onTextDeleted(from = content.selection.end, to = activeContent.selection.start)
+        return isDeleted
     }
 
     /**

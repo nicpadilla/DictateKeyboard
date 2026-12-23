@@ -104,7 +104,7 @@ abstract class AbstractEditorInstance(context: Context) {
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
-    open fun handleStartInput(editorInfo: FlorisEditorInfo) {
+    open fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
         activeInfo = editorInfo
         activeCursorCapsMode = editorInfo.initialCapsMode
         activeContent = EditorContent.Unspecified
@@ -285,7 +285,9 @@ abstract class AbstractEditorInstance(context: Context) {
                 InputAttributes.CapsMode.fromFlags(
                     TextUtils.getCapsMode(
                         text, localSelection.start,
-                        capitalizationInputFlags(activeInfo.inputAttributes, activeInfo.imeOptions.action),
+                        capitalizationInputFlags(
+                            activeInfo.inputAttributes, activeInfo.imeOptions.action, activeInfo.packageName,
+                        ),
                     )
                 )
             }
@@ -462,10 +464,10 @@ abstract class AbstractEditorInstance(context: Context) {
     open fun finalizeComposingText(text: CharSequence, range: EditorRange, rangeText: String): Boolean {
         val ic = currentInputConnection() ?: return false
         val content = activeContent
+        // Before the batch is opened: one left open holds back every report the editor would make from then on.
+        if (activeInfo.isRawInputEditor || range.isNotValid) return false
         ic.beginBatchEdit()
-        if (activeInfo.isRawInputEditor || range.isNotValid) {
-            return false
-        } else runBlocking {
+        runBlocking {
             val behindCursor = (range.end - content.selection.end).coerceIn(0, rangeText.length)
             val newSelection = EditorRange.cursor(range.end + (text.length - rangeText.length))
             val newContent = content.generateCopy(
@@ -579,25 +581,45 @@ abstract class AbstractEditorInstance(context: Context) {
      * the offer to restore a word already restored. When the cache did not hold [before] to begin with, nothing is
      * recorded, and it is left to the editor's next report, as before.
      *
+     * A word that reaches past the cursor is replaced with [deleteAfter], the length of its part there, and [after],
+     * what the editor held behind the cursor, read with it and longer than that part unless the text ends there. The
+     * cursor ends up behind [text]. All of it is told by lengths from the cursor and none by a place in the text, so an
+     * editor that reports its places wrongly is not edited in the wrong one.
+     *
      * True when the edit was made as sent; false when there is no connection or the field did not take it so.
      */
-    fun replaceBeforeCursorChecked(before: String, deleteBefore: Int, text: CharSequence): Boolean {
-        if (activeInfo.isRawInputEditor || deleteBefore > before.length) return false
+    fun replaceBeforeCursorChecked(
+        before: String,
+        deleteBefore: Int,
+        text: CharSequence,
+        after: String = "",
+        deleteAfter: Int = 0,
+    ): Boolean {
+        if (activeInfo.isRawInputEditor || deleteBefore > before.length || deleteAfter > after.length) return false
         val ic = currentInputConnection() ?: return false
         val content = activeContent
         ic.beginBatchEdit()
         ic.finishComposingText()
-        if (deleteBefore > 0) ic.deleteSurroundingText(deleteBefore, 0)
+        if (deleteBefore > 0 || deleteAfter > 0) ic.deleteSurroundingText(deleteBefore, deleteAfter)
         if (text.isNotEmpty()) ic.commitText(text, 1)
         ic.endBatchEdit()
         // The editor answers in order, after the edit.
         val expected = before.dropLast(deleteBefore) + text
         if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
+        val expectedAfter = after.drop(deleteAfter)
+        if (deleteAfter > 0 &&
+            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.toString() != expectedAfter
+        ) {
+            return false
+        }
         val selection = content.selection
-        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsWith(before)) runBlocking {
+        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsWith(before) &&
+            content.textAfterSelection.startsWith(after)
+        ) runBlocking {
             val newContent = content.generateCopy(
                 selection = EditorRange.cursor(selection.start - deleteBefore + text.length),
                 textBeforeSelection = content.textBeforeSelection.dropLast(deleteBefore) + text,
+                textAfterSelection = content.textAfterSelection.drop(deleteAfter),
                 selectedText = "",
             )
             // Composing was finished above, and nothing composes again until the next key.

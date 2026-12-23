@@ -1796,6 +1796,13 @@ abstract class FlorisPreferenceModel : PreferenceModel() {
             key = "suggestion__auto_correct",
             default = true,
         )
+        // Autocorrect the word before the one just typed when only the two together show the slip ("a while lot").
+        // Its own switch, because this one changes a word the user has already left behind, which not everybody wants
+        // who wants their typos fixed.
+        val reviseEarlierWords = boolean(
+            key = "suggestion__revise_earlier_words",
+            default = true,
+        )
         // Multilingual typing (issue #190): accept words from every configured keyboard language, not just
         // the active one, so a bilingual's second-language words aren't flagged as typos or autocorrected
         // away. Opt-in; leaves single-language behavior unchanged when off.

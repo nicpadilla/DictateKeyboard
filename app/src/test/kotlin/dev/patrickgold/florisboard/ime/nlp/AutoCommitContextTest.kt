@@ -3,6 +3,7 @@ package dev.patrickgold.florisboard.ime.nlp
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -35,5 +36,82 @@ class AutoCommitContextTest {
         val source = composing("teh")
         assertFalse(autoCommitContextMatches(source, source.copy(localSelection = EditorRange(0, 3))))
         assertFalse(autoCommitContextMatches(EditorContent.Unspecified, EditorContent.Unspecified))
+    }
+
+    private class Provider(override val forcesSuggestionOn: Boolean) : SuggestionProvider by FallbackNlpProvider
+
+    @Test
+    fun `a field that lets nothing be changed unasked keeps the offers and loses the mark`() {
+        val typed = WordSuggestionCandidate("teh")
+        val fix = WordSuggestionCandidate("the", isEligibleForAutoCommit = true, sourceProvider = Provider(false))
+        val strip = listOf(typed, fix, WordSuggestionCandidate("ten"))
+        assertEquals(strip, strip.markedWhere { true })
+        val offers = strip.markedWhere { false }
+        assertEquals(strip.map { it.text }, offers.map { it.text })
+        assertTrue(offers.none { it.isEligibleForAutoCommit })
+    }
+
+    @Test
+    fun `the field is asked only when there is something to refuse`() {
+        val strip = listOf(WordSuggestionCandidate("the"), WordSuggestionCandidate("ten"))
+        assertEquals(strip, strip.markedWhere { error("nothing is marked") })
+    }
+
+    @Test
+    fun `a shape-based language goes on writing its characters`() {
+        val strip = listOf(
+            WordSuggestionCandidate("我", isEligibleForAutoCommit = true, sourceProvider = Provider(true)),
+            WordSuggestionCandidate("找"),
+        )
+        assertEquals(strip, strip.markedWhere { false })
+    }
+
+    @Test
+    fun `a word right before a mark of code or an address stays`() {
+        val fix = WordSuggestionCandidate("print", isEligibleForAutoCommit = true, sourceProvider = Provider(false))
+        for (mark in "@#$%&_=+\\|<([{/^~") assertFalse(mayTakeAtMark(fix, "pritn", mark), "$mark")
+        for (mark in ".,;:!?-*\"\u201D)]}>\u2026\n") assertTrue(mayTakeAtMark(fix, "pritn", mark), "$mark")
+        assertTrue(mayTakeAtMark(fix, "pritn", null))
+        // The character a shape-based language writes is no correction.
+        val character = WordSuggestionCandidate("我", isEligibleForAutoCommit = true, sourceProvider = Provider(true))
+        assertTrue(mayTakeAtMark(character, "q", '('))
+    }
+
+    @Test
+    fun `a correction may stand back at a line break alone`() {
+        val fix = WordSuggestionCandidate("milk", isEligibleForAutoCommit = true, notAtLineBreak = true)
+        assertFalse(mayTakeAtMark(fix, "mlik", '\n'))
+        for (mark in listOf(null, '.', ',', '-')) assertTrue(mayTakeAtMark(fix, "mlik", mark), "$mark")
+    }
+
+    @Test
+    fun `an at sign, a path behind a host and a small letter behind a stop make an address of the name before them`() {
+        assertEquals("cornel-holton", nameBefore("write to cornel-holton"))
+        assertEquals("a.b_c-d+1", nameBefore("(a.b_c-d+1"))
+        assertEquals("", nameBefore("hello "))
+        for ((name, next) in listOf(
+            "cornel-holton" to "@", "anna" to "@", "my-site.com" to "/", "my-site." to "c", "tim-one.github." to "i",
+        )) {
+            assertTrue(beginsAddress(name, next), name + next)
+        }
+        for ((name, next) in listOf(
+            "" to "@", "well-known" to "/", "wait..." to "w", "wait...so" to "/", "well-known." to "B", "well-known" to "s",
+            "well-" to "k", "." to "n", "well-known." to " ", "well-known" to ".",
+        )) {
+            assertFalse(beginsAddress(name, next), name + next)
+        }
+    }
+
+    @Test
+    fun `a small letter or a digit right behind a stop holds a name together`() {
+        for (next in listOf("s", "7", "ß", "é")) {
+            assertTrue(holdsNameTogether(".", next), next)
+            assertTrue(holdsNameTogether(":", next), next)
+        }
+        // The next sentence, its space forgotten.
+        assertFalse(holdsNameTogether(".", "H"))
+        assertFalse(holdsNameTogether(".", ""))
+        // Where the word had really ended.
+        for (boundary in listOf("", " ", ",", "?", "!", "-", ". ", "\n")) assertFalse(holdsNameTogether(boundary, "s"), boundary)
     }
 }

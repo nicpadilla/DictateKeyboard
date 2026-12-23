@@ -3518,6 +3518,10 @@ class LatinLanguageProvider internal constructor(
             // The fixes for the strip, best first. The first is what Space takes, if it takes one at all.
             val corrections: List<String>
             val allowLead: Boolean
+            // Whether it leads by too little for a word alone on its line, which Enter then does not take. Outside English
+            // nothing says how far it leads, so none leads far enough there: a German keyboard would change one right name
+            // in twenty.
+            val leadIsThin: Boolean
             // Those of the fixes that are written as the user writes them.
             var ownFixes = emptyMap<String, OwnWords.Entry>()
             if (english) {
@@ -3548,6 +3552,8 @@ class LatinLanguageProvider internal constructor(
                 allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true &&
                     (!isShouting(before, index) ||
                         decision.confidence >= CorrectionOdds.bar(strength) + SHOUTED_LEAD)
+                leadIsThin = isAloneOnItsLine(before) &&
+                    decision?.isTakenAt(strength, lead = CorrectionOdds.LONE_WORD_LEAD) != true
                 // Below the bar, too, the likeliest word leads the strip, one tap away. What the typed letters only
                 // begin is there already, among the completions.
                 val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision?.lead }
@@ -3609,6 +3615,7 @@ class LatinLanguageProvider internal constructor(
                     touchCorrections != null -> !hadCandidatesBefore
                     else -> !hadCandidatesBefore && !stringReading.distance1Empty
                 }
+                leadIsThin = isAloneOnItsLine(before)
             }
             // And the longer words a half-typed word with a slip in it was probably on its way to (issue
             // #381): `dixt` is a prefix of nothing, so the walk above has nothing for `dictionary`, and every
@@ -3688,6 +3695,7 @@ class LatinLanguageProvider internal constructor(
                     // end, and two words typed as one for more than a full stop (`bestbuy.com`).
                     onlyAtWordEnd = eligible && decision?.path?.waitsForTheEnd == true,
                     notAtFullStop = eligible && decision?.path == AutoCommitGate.Path.SPLIT,
+                    notAtLineBreak = eligible && leadIsThin,
                     isLearned = own != null,
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as

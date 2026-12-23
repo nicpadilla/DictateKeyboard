@@ -40,6 +40,7 @@ import dev.patrickgold.florisboard.app.settings.search.settingsSearchAnchor
 import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.app.enumDisplayEntriesOf
+import dev.patrickgold.florisboard.app.settings.dictionary.UserDictionaryType
 import dev.patrickgold.florisboard.ime.keyboard.DoubleSpaceAction
 import dev.patrickgold.florisboard.ime.keyboard.IncognitoMode
 import dev.patrickgold.florisboard.ime.nlp.SpellingLanguageMode
@@ -102,6 +103,25 @@ fun TypingScreen() = FlorisScreen {
                     prefs.suggestion.enabled isEqualTo true &&
                         prefs.suggestion.autoCorrect isEqualTo true
                 },
+            )
+            SwitchPreference(
+                prefs.suggestion.reviseEarlierWords,
+                modifier = Modifier.settingsSearchAnchor("pref__suggestion__revise_earlier_words__label"),
+                title = stringRes(R.string.pref__suggestion__revise_earlier_words__label),
+                summary = stringRes(R.string.pref__suggestion__revise_earlier_words__summary),
+                enabledIf = {
+                    prefs.suggestion.enabled isEqualTo true &&
+                        prefs.suggestion.autoCorrect isEqualTo true
+                },
+            )
+            // Whoever comes here because a name was changed does not look for the remedy in the menu of the personal
+            // dictionary, where it is.
+            Preference(
+                icon = Icons.Default.Contacts,
+                modifier = Modifier.settingsSearchAnchor("pref__suggestion__contact_names__label"),
+                title = stringRes(R.string.pref__suggestion__contact_names__label),
+                summary = stringRes(R.string.pref__suggestion__contact_names__summary),
+                onClick = { navController.navigate(Routes.Settings.UserDictionary(UserDictionaryType.FLORIS)) },
             )
             SwitchPreference(
                 prefs.suggestion.multilingualTyping,

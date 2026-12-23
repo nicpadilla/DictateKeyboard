@@ -19,7 +19,6 @@ package dev.patrickgold.florisboard.ime.smartbar.quickaction
 import android.content.Context
 import androidx.compose.runtime.Composable
 import dev.patrickgold.florisboard.R
-import dev.patrickgold.florisboard.editorInstance
 import dev.patrickgold.florisboard.ime.keyboard.ComputingEvaluator
 import dev.patrickgold.florisboard.ime.keyboard.KeyData
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
@@ -69,8 +68,8 @@ sealed class QuickAction {
     @SerialName("insert_text")
     data class InsertText(val data: String) : QuickAction() {
         override fun onPointerUp(context: Context) {
-            val editorInstance by context.editorInstance()
-            editorInstance.commitText(data)
+            val keyboardManager by context.keyboardManager()
+            keyboardManager.typeText(data)
         }
     }
 }
@@ -103,10 +102,7 @@ fun QuickAction.performAsSecondAction(context: Context) {
     val keyboardManager by context.keyboardManager()
     when (this) {
         is QuickAction.InsertKey -> keyboardManager.inputEventDispatcher.sendDownUp(data)
-        is QuickAction.InsertText -> {
-            val editorInstance by context.editorInstance()
-            editorInstance.commitText(data)
-        }
+        is QuickAction.InsertText -> keyboardManager.typeText(data)
     }
     // The tap path closes the overflow panel itself, but exempts select-all so the deselect that may
     // follow is still one tap away. A hold is not that case: it ran something else entirely.

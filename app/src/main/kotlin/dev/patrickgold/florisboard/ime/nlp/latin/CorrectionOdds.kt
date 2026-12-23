@@ -159,6 +159,13 @@ internal object CorrectionOdds {
     const val RARE_BELOW = 150
 
     /**
+     * How much surer than Space Enter has to be of a word alone on its line. There are no words before it to weigh, and
+     * in a list it is as often a name: this keeps nine in ten of the slips put right there, and saves a third of the
+     * right words that would be changed.
+     */
+    const val LONE_WORD_LEAD = 0.6
+
+    /**
      * Word learning remembers a word only while the odds that another was meant are below this
      * ([CorrectionDecision.Outcome.slipOdds]): while it is likelier to be meant than not. Asking for more loses the own
      * words that have a neighbour in the list (`agentic`, `rebar`), whose slips are then left standing.

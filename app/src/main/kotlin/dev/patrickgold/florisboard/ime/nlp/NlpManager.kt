@@ -30,6 +30,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.isInsideAddress
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
@@ -172,6 +173,10 @@ class NlpManager(context: Context) {
          */
         @Volatile
         var revision: WordRevision? = null
+
+        /** What the word could have become instead of the answer ([otherReadings]), set before that as well. */
+        @Volatile
+        var others: List<SuggestionCandidate> = emptyList()
     }
 
     /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
@@ -405,18 +410,24 @@ class NlpManager(context: Context) {
         autoCommitRequest = request
         suggestJob?.cancel()
         suggestJob = scope.launch {
-            // A correction the user took back is not shown as one either (keyboards phase 4b).
-            val candidates = undoneCorrections.withoutUndoneAutoCommit(
-                computeSuggestions(subtype, content),
-                undoLangOf(subtype),
-                content.composingText,
-                withStored = prefs.wordLearningIsOn,
-            )
+            // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
+            // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
+            val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+            val mayChange = { requestEditorInfo.mayChangeUnasked(textBefore) }
+            // Nor is a word changed that the user has just typed again after deleting what the keyboard made of it.
+            val candidates = computeSuggestions(subtype, content)
+                .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
-            // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
-            if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
-                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)
+            // Space corrects, with a switch of its own, and not where the earlier word is part of an address itself.
+            // Worked out here, off the main thread, so that Space only has to read it.
+            if (prefs.suggestion.autoCorrect.get() && prefs.suggestion.reviseEarlierWords.get() &&
+                wordSuggestionsWanted()
+            ) {
+                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf {
+                    mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
+                }
             }
+            request.others = candidates.otherReadings(typed = content.composingText)
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
@@ -432,7 +443,8 @@ class NlpManager(context: Context) {
     /**
      * The candidates for a keyboard-internal field (issue #424) — the translate bar or one of the searches —
      * computed exactly as for the app's field but not published: the strip shows them only through
-     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other.
+     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other. What the app's field
+     * allows does not count here: the text is the keyboard's own.
      */
     suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> =
         computeSuggestions(subtype, content)
@@ -469,12 +481,18 @@ class NlpManager(context: Context) {
             }
             else -> {
                 val provider = getSuggestionProvider(subtype)
-                provider.suggest(
-                    subtype = subtype,
-                    content = content,
-                    maxCandidateCount = provider.maxCandidates,
-                    allowPossiblyOffensive = true,
-                    isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                // A correction the user took back is not shown as one either (keyboards phase 4b).
+                undoneCorrections.withoutUndoneAutoCommit(
+                    provider.suggest(
+                        subtype = subtype,
+                        content = content,
+                        maxCandidateCount = provider.maxCandidates,
+                        allowPossiblyOffensive = true,
+                        isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                    ),
+                    lang = undoLangOf(subtype),
+                    typed = content.composingText,
+                    withStored = prefs.wordLearningIsOn,
                 )
             }
         }
@@ -596,12 +614,15 @@ class NlpManager(context: Context) {
      */
     fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
 
+    /** What the word that just ended could have become instead of the answer it got, asked right after that one. */
+    fun otherReadingsAtWordEnd(): List<SuggestionCandidate> = answeredRequest?.others.orEmpty()
+
     /**
      * Whether the user took [revision]'s very change back before ([noteUndoneCorrection], keyboards phase 6): a
      * restore counts as an undo, so the same revision is not made again.
      */
     fun isUndoneRevision(revision: WordRevision): Boolean =
-        isUndoneCorrection(revision.typed, revision.revised, subtypeManager.activeSubtype)
+        isUndoneCorrection(revision.typed, revision.revised)
 
     /**
      * Remembers that the user took back the silent change of [typed] into [corrected], and that the word it put
@@ -644,7 +665,12 @@ class NlpManager(context: Context) {
         undoneCorrections.endField()
     }
 
-    private fun isUndoneCorrection(typed: String, corrected: String, subtype: Subtype): Boolean =
+    /** Whether the user took the change of [typed] into [corrected] back before ([noteUndoneCorrection]). */
+    fun isUndoneCorrection(
+        typed: String,
+        corrected: String,
+        subtype: Subtype = subtypeManager.activeSubtype,
+    ): Boolean =
         undoneCorrections.contains(undoLangOf(subtype), typed, corrected, withStored = prefs.wordLearningIsOn)
 
     /** The language an undone correction is filed under: the subtype's, as the learned store names languages. */
@@ -927,14 +953,14 @@ class NlpManager(context: Context) {
                     val content = editorInstance.activeContent
                     chooseStripCandidates(
                         words = buildList {
-                            // Right after a silent correction the word as typed comes first, so one tap takes the
-                            // correction back (keyboards phase 4b) — and only once, should a suggestion be that word.
-                            val restore = keyboardManager.restoreCandidate()
-                            if (restore != null) add(restore)
+                            // Right after a silent correction, and whenever the cursor comes back to one, the word as
+                            // typed comes first, so one tap takes the correction back (keyboards phase 4b), then what
+                            // else it could have become — and each only once, should a suggestion be that word.
+                            val restore = keyboardManager.restoreCandidates()
+                            addAll(restore)
+                            val restored = restore.map { it.text.toString() }
                             internalSuggestionsGuard.withLock {
-                                internalSuggestions.second.filterTo(this) {
-                                    restore == null || it.text.toString() != restore.text.toString()
-                                }
+                                internalSuggestions.second.filterTo(this) { it.text.toString() !in restored }
                             }
                         },
                         clip = clipboardSuggestionProvider.suggest(
@@ -990,7 +1016,10 @@ class NlpManager(context: Context) {
             }
             return
         }
-        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection
+        // A double tap on a word the keyboard changed asks for the typed one back more often than for the actions,
+        // which stay one tap away behind the arrow.
+        val offersTypedWord = list1?.firstOrNull() is RestoreSuggestionCandidate
+        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection && !offersTypedWord
         // Only write when the expanded state actually changes. This runs on every keystroke (via
         // assembleCandidates); the state usually stays the same while typing a word, so the guard avoids
         // two redundant pref writes per character that would otherwise bounce the Smartbar flows into a

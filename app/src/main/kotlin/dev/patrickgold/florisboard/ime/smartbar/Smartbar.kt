@@ -63,6 +63,7 @@ import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.ime.keyboard.FlorisImeSizing
 import dev.patrickgold.florisboard.ime.nlp.NlpInlineAutofill
+import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.dictate.DictateController
 import dev.patrickgold.florisboard.dictate.DictatePromptsLayout
 import dev.patrickgold.florisboard.dictate.ui.DictatePromptRow
@@ -212,6 +213,13 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
             .map { it.selection.isSelectionMode && it.selectedText.isNotBlank() }
             .distinctUntilChanged()
     }.collectAsState(initial = false)
+    // A word the keyboard changed, selected by a double tap: the strip then offers the typed one, and the prompts
+    // stand aside for it.
+    val offersTypedWord by remember(nlpManager) {
+        nlpManager.activeCandidatesFlow
+            .map { it.firstOrNull() is RestoreSuggestionCandidate }
+            .distinctUntilChanged()
+    }.collectAsState(initial = false)
     // Reload prompts whenever a selection starts, so the strip reflects edits made in settings.
     LaunchedEffect(hasDictateSelection) {
         if (hasDictateSelection) DictateController.refreshPrompts(context)
@@ -222,6 +230,7 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
     val showDictatePromptStrip = dictateRewordingEnabled &&
         dictatePromptsLayout == DictatePromptsLayout.PANEL &&
         hasDictateSelection &&
+        !offersTypedWord &&
         dictatePrompts.isNotEmpty()
 
     @Composable

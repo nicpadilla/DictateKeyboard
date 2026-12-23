@@ -173,7 +173,7 @@ class EnglishAutocorrectTest {
         fun caps(text: String, variation: Int = 0, action: ImeOptions.Action = ImeOptions.Action.DONE): Int =
             TextUtils.getCapsMode(
                 text, text.length,
-                capitalizationInputFlags(InputAttributes.wrap(InputType.TYPE_CLASS_TEXT or variation), action),
+                capitalizationInputFlags(InputAttributes.wrap(InputType.TYPE_CLASS_TEXT or variation), action, null),
             )
         // Android reports CAP_WORDS at the start of a paragraph even when only CAP_SENTENCES
         // was requested. The keyboard treats either nonzero result as automatic shift.

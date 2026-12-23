@@ -140,8 +140,13 @@ object AutoCommitGate {
         /** Whether [lead] is a word few people ever write. */
         val isRare: Boolean = false,
     ) {
-        /** Whether Space takes it at [strength]. A stricter strength takes part of what a looser one takes. */
-        fun isTakenAt(strength: AutoCorrectStrength): Boolean =
-            !isBarred && confidence >= CorrectionOdds.bar(strength) + if (isRare) CorrectionOdds.RARE_BAR else 0.0
+        /**
+         * Whether Space takes it at [strength], or would if it had to be surer by [lead]. A stricter strength takes
+         * part of what a looser one takes.
+         */
+        fun isTakenAt(strength: AutoCorrectStrength, lead: Double = 0.0): Boolean {
+            val rareLead = if (isRare) CorrectionOdds.RARE_BAR else 0.0
+            return !isBarred && confidence >= CorrectionOdds.bar(strength) + rareLead + lead
+        }
     }
 }
