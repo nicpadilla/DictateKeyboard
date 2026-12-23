@@ -1986,7 +1986,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresiva</string>
     <string name="enum__auto_correct_strength__aggressive__description">También corrige erratas menos seguras y de vez en cuando sustituye una palabra que sí querías.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Corregir palabras anteriores</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">También corrige la palabra anterior cuando la siguiente muestra que era una errata</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">En inglés, también corrige la palabra anterior cuando la siguiente muestra que era una errata</string>
     <string name="pref__suggestion__contact_names__label">Nombres de tus contactos</string>
     <string name="pref__suggestion__contact_names__summary">Añádelos para que no se corrijan</string>
     <string name="pref__suggestion__multilingual_typing__label">Escritura multilingüe</string>

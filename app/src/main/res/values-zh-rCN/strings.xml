@@ -1994,7 +1994,7 @@
     <string name="enum__auto_correct_strength__aggressive">激进</string>
     <string name="enum__auto_correct_strength__aggressive__description">也更正不太确定的错字，偶尔会替换掉你本来想要的词。</string>
     <string name="pref__suggestion__revise_earlier_words__label">更正前面的词</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">当下一个词表明前一个词是错字时，也会更正它</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">输入英文时，如果下一个词表明前一个词是错字，也会更正它</string>
     <string name="pref__suggestion__contact_names__label">通讯录中的姓名</string>
     <string name="pref__suggestion__contact_names__summary">添加后就不会被更正</string>
     <string name="pref__suggestion__multilingual_typing__label">多语言输入</string>

@@ -2006,7 +2006,7 @@
     <string name="enum__auto_correct_strength__aggressive">Агресивна</string>
     <string name="enum__auto_correct_strength__aggressive__description">Поправя и по-несигурни грешки и понякога заменя дума, която сте искали.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Поправяне на предишни думи</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Поправя и предишната дума, когато следващата покаже, че е била грешка</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">В английски текст поправя и предишната дума, когато следващата покаже, че е била грешка</string>
     <string name="pref__suggestion__contact_names__label">Имена от контактите ви</string>
     <string name="pref__suggestion__contact_names__summary">Добавете ги, за да не бъдат поправяни</string>
     <string name="pref__suggestion__multilingual_typing__label">Многоезично писане</string>

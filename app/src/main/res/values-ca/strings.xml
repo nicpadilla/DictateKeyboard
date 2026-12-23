@@ -1874,7 +1874,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agressiva</string>
     <string name="enum__auto_correct_strength__aggressive__description">També corregeix errades menys segures, i de tant en tant substitueix una paraula que volies.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Corregeix paraules anteriors</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">També corregeix la paraula d\'abans quan la següent mostra que era una errada</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">En anglès, també corregeix la paraula d\'abans quan la següent mostra que era una errada</string>
     <string name="pref__suggestion__contact_names__label">Noms dels teus contactes</string>
     <string name="pref__suggestion__contact_names__summary">Afegeix-los perquè no es corregeixin</string>
     <string name="pref__suggestion__multilingual_typing__label">Escriptura multilingüe</string>

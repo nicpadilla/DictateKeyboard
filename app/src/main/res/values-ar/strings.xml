@@ -1879,7 +1879,7 @@
     <string name="enum__auto_correct_strength__aggressive">قوي</string>
     <string name="enum__auto_correct_strength__aggressive__description">يصحح أيضًا الأخطاء الأقل وضوحًا، ويستبدل أحيانًا كلمة قصدتها.</string>
     <string name="pref__suggestion__revise_earlier_words__label">تصحيح الكلمات السابقة</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">يصحح أيضًا الكلمة السابقة عندما تبيّن الكلمة التالية أنها خطأ</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">في الإنجليزية، يصحح أيضًا الكلمة السابقة عندما تبيّن الكلمة التالية أنها خطأ</string>
     <string name="pref__suggestion__contact_names__label">أسماء من جهات اتصالك</string>
     <string name="pref__suggestion__contact_names__summary">أضفها حتى لا تُصحَّح</string>
     <string name="pref__suggestion__multilingual_typing__label">الكتابة متعددة اللغات</string>

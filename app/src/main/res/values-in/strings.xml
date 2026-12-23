@@ -1955,7 +1955,7 @@ Klik di sini untuk menyelesaikan masalah ini.</string>
     <string name="enum__auto_correct_strength__aggressive">Agresif</string>
     <string name="enum__auto_correct_strength__aggressive__description">Juga memperbaiki salah ketik yang kurang pasti, dan sesekali mengganti kata yang memang Anda maksud.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Koreksi kata sebelumnya</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Juga memperbaiki kata sebelumnya jika kata berikutnya menunjukkan itu salah ketik</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Dalam bahasa Inggris, juga memperbaiki kata sebelumnya jika kata berikutnya menunjukkan itu salah ketik</string>
     <string name="pref__suggestion__contact_names__label">Nama dari kontak Anda</string>
     <string name="pref__suggestion__contact_names__summary">Tambahkan agar tidak dikoreksi</string>
     <string name="pref__suggestion__multilingual_typing__label">Pengetikan multibahasa</string>

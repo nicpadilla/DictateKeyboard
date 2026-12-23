@@ -1984,7 +1984,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agressiva</string>
     <string name="enum__auto_correct_strength__aggressive__description">Também corrige gralhas menos certas e, de vez em quando, substitui uma palavra que pretendia.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Corrigir palavras anteriores</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Também corrige a palavra anterior quando a seguinte mostra que era uma gralha</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Em inglês, também corrige a palavra anterior quando a seguinte mostra que era uma gralha</string>
     <string name="pref__suggestion__contact_names__label">Nomes dos seus contactos</string>
     <string name="pref__suggestion__contact_names__summary">Adicione-os para que não sejam corrigidos</string>
     <string name="pref__suggestion__multilingual_typing__label">Escrita multilíngue</string>

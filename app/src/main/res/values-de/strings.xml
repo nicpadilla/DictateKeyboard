@@ -1978,7 +1978,7 @@
     <string name="enum__auto_correct_strength__aggressive">Aggressiv</string>
     <string name="enum__auto_correct_strength__aggressive__description">Korrigiert auch weniger eindeutige Tippfehler und ersetzt hin und wieder ein Wort, das du so wolltest.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Frühere Wörter korrigieren</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Korrigiert auch das Wort davor, wenn das nächste zeigt, dass es ein Tippfehler war</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Korrigiert in englischem Text auch das Wort davor, wenn das nächste zeigt, dass es ein Tippfehler war</string>
     <string name="pref__suggestion__contact_names__label">Namen aus deinen Kontakten</string>
     <string name="pref__suggestion__contact_names__summary">Hinzufügen, damit sie nicht korrigiert werden</string>
     <string name="pref__suggestion__multilingual_typing__label">Mehrsprachiges Tippen</string>

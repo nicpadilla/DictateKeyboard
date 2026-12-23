@@ -1986,7 +1986,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresif</string>
     <string name="enum__auto_correct_strength__aggressive__description">Daha az kesin hataları da düzeltir ve arada bir kastettiğiniz bir sözcüğü değiştirir.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Önceki sözcükleri düzelt</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Sonraki sözcük bir yazım hatası olduğunu gösterirse öncekini de düzeltir</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">İngilizcede, sonraki sözcük bir yazım hatası olduğunu gösterirse öncekini de düzeltir</string>
     <string name="pref__suggestion__contact_names__label">Kişilerinizdeki adlar</string>
     <string name="pref__suggestion__contact_names__summary">Düzeltilmemeleri için ekleyin</string>
     <string name="pref__suggestion__multilingual_typing__label">Çok dilli yazım</string>

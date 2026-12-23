@@ -2028,7 +2028,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresivní</string>
     <string name="enum__auto_correct_strength__aggressive__description">Opraví i méně jisté překlepy a občas nahradí slovo, které jste chtěli.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Opravovat předchozí slova</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Opraví i předchozí slovo, když další ukáže, že šlo o překlep</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">V angličtině opraví i předchozí slovo, když další ukáže, že šlo o překlep</string>
     <string name="pref__suggestion__contact_names__label">Jména z kontaktů</string>
     <string name="pref__suggestion__contact_names__summary">Přidejte je, aby se neopravovala</string>
     <string name="pref__suggestion__multilingual_typing__label">Vícejazyčné psaní</string>

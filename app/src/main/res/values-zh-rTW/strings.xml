@@ -735,7 +735,7 @@
     <string name="enum__auto_correct_strength__aggressive" comment="Option of the auto-correct strength setting">積極</string>
     <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">連較不確定的打字錯誤也會修正，偶爾會把你原本想打的字換掉。</string>
     <string name="pref__suggestion__revise_earlier_words__label" comment="Preference title. A word is corrected once the next one ends and shows it was a slip.">修正前面的字詞</string>
-    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">當下一個字詞顯示前一個是打錯的，也會一併修正</string>
+    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">輸入英文時，當下一個字詞顯示前一個是打錯的，也會一併修正</string>
     <string name="pref__suggestion__contact_names__label" comment="Title of a row that leads to where names are added to the personal dictionary">通訊錄中的姓名</string>
     <string name="pref__suggestion__contact_names__summary" comment="Summary of that row: names added there are never auto-corrected">加入後就不會被更正</string>
     <string name="pref__suggestion__multilingual_typing__label" comment="Preference title">多語輸入</string>

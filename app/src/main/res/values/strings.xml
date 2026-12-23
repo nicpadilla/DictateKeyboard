@@ -735,7 +735,7 @@
     <string name="enum__auto_correct_strength__aggressive" comment="Option of the auto-correct strength setting">Aggressive</string>
     <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">Also fixes less certain typos, and now and then replaces a word you meant.</string>
     <string name="pref__suggestion__revise_earlier_words__label" comment="Preference title. A word is corrected once the next one ends and shows it was a slip.">Correct earlier words</string>
-    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">Also fixes the word before when the next one shows it was a slip</string>
+    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">In English, also fixes the word before when the next one shows it was a slip</string>
     <string name="pref__suggestion__contact_names__label" comment="Title of a row that leads to where names are added to the personal dictionary">Names from your contacts</string>
     <string name="pref__suggestion__contact_names__summary" comment="Summary of that row: names added there are never auto-corrected">Add them so that they are not corrected</string>
     <string name="pref__suggestion__multilingual_typing__label" comment="Preference title">Multilingual typing</string>

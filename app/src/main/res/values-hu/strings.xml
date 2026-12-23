@@ -2002,7 +2002,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresszív</string>
     <string name="enum__auto_correct_strength__aggressive__description">A kevésbé biztos elgépeléseket is javítja, és néha szándékosan írt szót is lecserél.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Korábbi szavak javítása</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Az előző szót is javítja, ha a következőből kiderül, hogy elgépelés volt</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Angol szövegben az előző szót is javítja, ha a következőből kiderül, hogy elgépelés volt</string>
     <string name="pref__suggestion__contact_names__label">Nevek a névjegyeidből</string>
     <string name="pref__suggestion__contact_names__summary">Add hozzá őket, hogy ne legyenek kijavítva</string>
     <string name="pref__suggestion__multilingual_typing__label">Többnyelvű gépelés</string>

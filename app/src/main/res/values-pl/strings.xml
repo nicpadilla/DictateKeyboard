@@ -2029,7 +2029,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresywna</string>
     <string name="enum__auto_correct_strength__aggressive__description">Poprawia też mniej pewne literówki i czasem zamienia słowo, które było zamierzone.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Poprawiaj wcześniejsze słowa</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Poprawia też poprzednie słowo, gdy następne pokaże, że to literówka</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">W języku angielskim poprawia też poprzednie słowo, gdy następne pokaże, że to literówka</string>
     <string name="pref__suggestion__contact_names__label">Imiona i nazwiska z kontaktów</string>
     <string name="pref__suggestion__contact_names__summary">Dodaj je, aby nie były poprawiane</string>
     <string name="pref__suggestion__multilingual_typing__label">Pisanie wielojęzyczne</string>

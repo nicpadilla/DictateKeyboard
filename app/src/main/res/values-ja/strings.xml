@@ -1935,7 +1935,7 @@
     <string name="enum__auto_correct_strength__aggressive">積極的</string>
     <string name="enum__auto_correct_strength__aggressive__description">確実でないタイプミスも直します。意図した語がまれに置き換わります。</string>
     <string name="pref__suggestion__revise_earlier_words__label">前の単語も修正</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">次の単語から打ち間違いとわかったとき、前の単語も直します</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">英語では、次の単語から打ち間違いとわかったとき、前の単語も直します</string>
     <string name="pref__suggestion__contact_names__label">連絡先の名前</string>
     <string name="pref__suggestion__contact_names__summary">追加しておくと自動修正されません</string>
     <string name="pref__suggestion__multilingual_typing__label">多言語入力</string>

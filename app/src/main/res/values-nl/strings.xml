@@ -1906,7 +1906,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agressief</string>
     <string name="enum__auto_correct_strength__aggressive__description">Corrigeert ook minder zekere typefouten en vervangt af en toe een woord dat je bedoelde.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Eerdere woorden corrigeren</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Corrigeert ook het woord ervoor als het volgende laat zien dat het een typefout was</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Corrigeert in het Engels ook het woord ervoor als het volgende laat zien dat het een typefout was</string>
     <string name="pref__suggestion__contact_names__label">Namen uit je contacten</string>
     <string name="pref__suggestion__contact_names__summary">Voeg ze toe zodat ze niet worden gecorrigeerd</string>
     <string name="pref__suggestion__multilingual_typing__label">Meertalig typen</string>

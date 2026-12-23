@@ -1790,7 +1790,7 @@
     <string name="enum__auto_correct_strength__aggressive">Aggressiva</string>
     <string name="enum__auto_correct_strength__aggressive__description">Corregge anche i refusi meno certi, e ogni tanto sostituisce una parola che volevi davvero.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Correggi le parole precedenti</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Corregge anche la parola prima quando la successiva mostra che era un refuso</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">In inglese corregge anche la parola prima quando la successiva mostra che era un refuso</string>
     <string name="pref__suggestion__contact_names__label">Nomi dei tuoi contatti</string>
     <string name="pref__suggestion__contact_names__summary">Aggiungili perché non vengano corretti</string>
     <string name="pref__suggestion__multilingual_typing__label">Digitazione multilingue</string>

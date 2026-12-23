@@ -1857,7 +1857,7 @@
     <string name="enum__auto_correct_strength__aggressive">Агресивне</string>
     <string name="enum__auto_correct_strength__aggressive__description">Виправляє й менш певні одруки та інколи замінює слово, яке ви мали на увазі.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Виправляти попередні слова</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Виправляє й попереднє слово, якщо наступне показує, що це одрук</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">В англійському тексті виправляє й попереднє слово, якщо наступне показує, що це одрук</string>
     <string name="pref__suggestion__contact_names__label">Імена з ваших контактів</string>
     <string name="pref__suggestion__contact_names__summary">Додайте їх, щоб вони не виправлялися</string>
     <string name="pref__suggestion__multilingual_typing__label">Багатомовне введення</string>

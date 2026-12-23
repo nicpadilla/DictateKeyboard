@@ -1880,7 +1880,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agressive</string>
     <string name="enum__auto_correct_strength__aggressive__description">Corrige aussi les fautes moins sûres, et remplace parfois un mot que vous vouliez.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Corriger les mots précédents</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Corrige aussi le mot précédent quand le suivant montre que c\'était une faute</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">En anglais, corrige aussi le mot précédent quand le suivant montre que c\'était une faute</string>
     <string name="pref__suggestion__contact_names__label">Noms de vos contacts</string>
     <string name="pref__suggestion__contact_names__summary">Ajoutez-les pour qu\'ils ne soient pas corrigés</string>
     <string name="pref__suggestion__multilingual_typing__label">Saisie multilingue</string>

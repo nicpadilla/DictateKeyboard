@@ -1808,7 +1808,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agressiva</string>
     <string name="enum__auto_correct_strength__aggressive__description">Também corrige erros menos certos e, de vez em quando, troca uma palavra que você queria.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Corrigir palavras anteriores</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Também corrige a palavra anterior quando a seguinte mostra que era um erro</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Em inglês, também corrige a palavra anterior quando a seguinte mostra que era um erro</string>
     <string name="pref__suggestion__contact_names__label">Nomes dos seus contatos</string>
     <string name="pref__suggestion__contact_names__summary">Adicione-os para que não sejam corrigidos</string>
     <string name="pref__suggestion__multilingual_typing__label">Digitação multilíngue</string>

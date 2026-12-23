@@ -2018,7 +2018,7 @@
     <string name="enum__auto_correct_strength__aggressive">Агрессивная</string>
     <string name="enum__auto_correct_strength__aggressive__description">Исправляет и менее очевидные опечатки и иногда заменяет слово, которое вы имели в виду.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Исправлять предыдущие слова</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Исправляет и предыдущее слово, если следующее показывает, что это опечатка</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">В английском тексте исправляет и предыдущее слово, если следующее показывает, что это опечатка</string>
     <string name="pref__suggestion__contact_names__label">Имена из ваших контактов</string>
     <string name="pref__suggestion__contact_names__summary">Добавьте их, чтобы они не исправлялись</string>
     <string name="pref__suggestion__multilingual_typing__label">Многоязычный ввод</string>

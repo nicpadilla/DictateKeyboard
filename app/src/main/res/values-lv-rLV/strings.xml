@@ -1953,7 +1953,7 @@
     <string name="enum__auto_correct_strength__aggressive">Agresīvi</string>
     <string name="enum__auto_correct_strength__aggressive__description">Labo arī mazāk drošas drukas kļūdas un reizēm aizstāj vārdu, kuru gribēji.</string>
     <string name="pref__suggestion__revise_earlier_words__label">Labot iepriekšējos vārdus</string>
-    <string name="pref__suggestion__revise_earlier_words__summary">Labo arī iepriekšējo vārdu, ja nākamais parāda, ka tā bija kļūda</string>
+    <string name="pref__suggestion__revise_earlier_words__summary">Angļu tekstā labo arī iepriekšējo vārdu, ja nākamais parāda, ka tā bija kļūda</string>
     <string name="pref__suggestion__contact_names__label">Vārdi no kontaktpersonām</string>
     <string name="pref__suggestion__contact_names__summary">Pievieno tos, lai tie netiktu laboti</string>
     <string name="pref__suggestion__multilingual_typing__label">Daudzvalodu rakstīšana</string>
