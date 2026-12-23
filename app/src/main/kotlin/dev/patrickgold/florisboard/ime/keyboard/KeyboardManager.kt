@@ -814,8 +814,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 atEndOfText = content.textAfterSelection.isEmpty(),
                 others = nlpManager.otherReadingsAtWordEnd(),
             )
-            // A word corrected in the middle of the text moves what was changed further on.
-            shiftCorrectionsAfter(correction.start, replaced.length, inserted.length - replaced.length)
+            // A word corrected in the middle of the text moves what was changed further on, by the space written ahead
+            // of the next word as well.
+            noteMovedAlong(content.selection.end)
         }
     }
 
@@ -1104,12 +1105,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // in the editor (issue #242).
         TouchTrace.reset()
         when (candidate) {
-            is ClipboardSuggestionCandidate -> editorInstance.commitClipboardItem(candidate.clipboardItem)
+            is ClipboardSuggestionCandidate -> typing { editorInstance.commitClipboardItem(candidate.clipboardItem) }
             // Written behind the cursor verbatim, not over the current word (issue #329). What stands
             // in front of it is the sum the user typed, and "150 * 4" must keep every character of
             // itself — commitCompletion would treat the trailing token as something to replace. The
             // completion brings its own "=" when none was typed yet (issue #440).
-            is MathSuggestionCandidate -> editorInstance.commitText(candidate.completion)
+            is MathSuggestionCandidate -> typeText(candidate.completion)
             // A tapped word replaces the whole word the cursor stands in; the correction a space applies
             // does not, because a space typed inside a word is splitting it.
             else -> {
@@ -1178,17 +1179,18 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private fun restoreFromStrip(candidate: RestoreSuggestionCandidate) {
         val typed = candidate.text.toString()
+        val revision = revisionToRestore()?.takeIf { it.edit.typed == typed }
+        val last = lastCorrectionToRestore()?.takeIf { it.replaced == typed }
+        val recent = recentCorrectionToRestore()?.takeIf { it.entry.correction.replaced == typed }
+        // Nothing of the kind stands there any more, and the backspace still has the last correction to take back.
+        if (revision == null && last == null && recent == null) return
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
         pendingAutoCorrection = null
-        revisionToRestore()?.takeIf { it.edit.typed == typed }?.let {
-            takeBackRevision(it)
-            return
+        when {
+            revision != null -> takeBackRevision(revision)
+            last != null -> takeBack(last)
+            recent != null -> takeBackRecent(recent)
         }
-        lastCorrectionToRestore()?.takeIf { it.replaced == typed }?.let {
-            takeBack(it)
-            return
-        }
-        recentCorrectionToRestore()?.takeIf { it.entry.correction.replaced == typed }?.let(::takeBackRecent)
     }
 
     fun commitGesture(word: String) {
@@ -1768,6 +1770,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         noteMovedAlong(selection.start)
     }
 
+    /** Writes [text] at the cursor: a space, a sign, an emoji or the text of a quick action. For the main thread. */
+    fun typeText(text: String) = typing { editorInstance.commitText(text) }
+
     /** The text from [end] on, where the last edit ended before it was made, begins at the cursor now. */
     private fun noteMovedAlong(end: Int) {
         val cursor = cursorOf(editorInstance.activeContent)
@@ -2154,7 +2159,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // TODO: this is whether we commit space after selecting candidate. Should be determined by SuggestionProvider
         if (!subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace &&
                 candidate != null) { /* Do nothing */ } else {
-            editorInstance.commitText(KeyCode.SPACE.toChar().toString())
+            typeText(KeyCode.SPACE.toChar().toString())
         }
         applyPendingRevision() // keyboards phase 6
     }
@@ -2249,11 +2254,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     editorInstance.activeInfo.mayChangeUnasked(editorInstance.activeContent.textBeforeSelection)
                 ) {
                     editorInstance.deleteBackwards(OperationUnit.CHARACTERS)
-                    typing {
-                        editorInstance.commitText(
-                            DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators),
-                        )
-                    }
+                    typeText(DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators))
                     return
                 }
             }
@@ -2261,7 +2262,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // TODO: this is whether we commit space after selecting candidate. Should be determined by SuggestionProvider
         if (!subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace &&
                 candidate != null) { /* Do nothing */ } else {
-            typing { editorInstance.commitText(KeyCode.SPACE.toChar().toString()) }
+            typeText(KeyCode.SPACE.toChar().toString())
         }
         // The word before the one this Space ended, revised now that the space stands (keyboards phase 6).
         applyPendingRevision()
@@ -2644,7 +2645,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     /** Writes [text] into the app from an open search — an emoji picked from its results (issue #394). */
     fun commitFromSearch(text: String) {
         searchOwnEditUntil = SystemClock.uptimeMillis() + TranslateBarController.OWN_EDIT_WINDOW_MS
-        editorInstance.commitText(text)
+        typeText(text)
     }
 
     /** Closes whichever search is open and leaves the keyboard to the app — not the panel it came from. */
@@ -2832,7 +2833,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             KeyCode.CHAR_WIDTH_HALF -> handleCharWidthHalf()
             KeyCode.CLIPBOARD_CUT -> editorInstance.performClipboardCut()
             KeyCode.CLIPBOARD_COPY -> editorInstance.performClipboardCopy()
-            KeyCode.CLIPBOARD_PASTE -> editorInstance.performClipboardPaste()
+            KeyCode.CLIPBOARD_PASTE -> typing { editorInstance.performClipboardPaste() }
             KeyCode.CLIPBOARD_SELECT -> handleClipboardSelect()
             KeyCode.CLIPBOARD_SELECT_ALL -> {
                 // Toggle (issue #152): select all when nothing is selected, otherwise clear the selection.
@@ -2974,7 +2975,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> {
                 if (activeState.imeUiMode == ImeUiMode.MEDIA) {
                     nlpManager.getAutoCommitCandidate()?.let { commitAutoCorrection(it) }
-                    editorInstance.commitText(data.asString(isForDisplay = false))
+                    typeText(data.asString(isForDisplay = false))
                     return@batchEdit
                 }
                 when (activeState.keyboardMode) {
@@ -2984,14 +2985,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     KeyboardMode.PHONE2 -> when (data.type) {
                         KeyType.CHARACTER,
                         KeyType.NUMERIC -> {
-                            val text = data.asString(isForDisplay = false)
-                            editorInstance.commitText(text)
+                            typeText(data.asString(isForDisplay = false))
                         }
                         else -> when (data.code) {
                             KeyCode.PHONE_PAUSE,
                             KeyCode.PHONE_WAIT -> {
-                                val text = data.asString(isForDisplay = false)
-                                editorInstance.commitText(text)
+                                typeText(data.asString(isForDisplay = false))
                             }
                         }
                     }
