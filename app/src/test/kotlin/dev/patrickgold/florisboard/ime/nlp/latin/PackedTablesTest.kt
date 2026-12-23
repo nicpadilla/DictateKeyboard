@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -302,14 +303,19 @@ class PackedTablesTest {
         val scope = CoroutineScope(Dispatchers.Default)
         val reading = scope.async { packs.words("en") }
         opened.await()
-        runBlocking {
-            val letters = List(64) { scope.launch { packs.words("en") } }
-            // More of them than there are threads: were each to hold one, this would never get its own.
-            scope.launch { yield() }.join()
-            letters.forEach { it.cancel() }
-            letters.forEach { it.join() }
+        try {
+            runBlocking {
+                withTimeout(20_000) {
+                    val letters = List(64) { scope.launch { packs.words("en") } }
+                    // More of them than there are threads: were each to hold one, this would never get its own.
+                    scope.launch { yield() }.join()
+                    letters.forEach { it.cancel() }
+                    letters.forEach { it.join() }
+                }
+            }
+        } finally {
             gate.countDown()
-            assertNotNull(reading.await())
         }
+        assertNotNull(runBlocking { reading.await() })
     }
 }
