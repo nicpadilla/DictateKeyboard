@@ -20,11 +20,16 @@ import dev.patrickgold.florisboard.ime.editor.wordTailLength
  */
 internal class RecentCorrections(private val limit: Int = 20) {
     /**
-     * A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]).
-     * [isReopened] once the user has begun to delete the word: it is no longer the keyboard's, and what is typed there
-     * next shows what was wrong with it.
+     * A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]), with
+     * the [others] its word could have become ([otherReadings]). [isReopened] once the user has begun to delete the
+     * word: it is no longer the keyboard's, and what is typed there next shows what was wrong with it.
      */
-    data class Entry(val correction: AutoCorrection, val before: String, val isReopened: Boolean = false)
+    data class Entry(
+        val correction: AutoCorrection,
+        val before: String,
+        val others: List<SuggestionCandidate> = emptyList(),
+        val isReopened: Boolean = false,
+    )
 
     /**
      * The word of [entry] at the cursor: [behindCursor] of its characters stand in front of the cursor and
@@ -32,6 +37,13 @@ internal class RecentCorrections(private val limit: Int = 20) {
      */
     class Found(val entry: Entry, val behindCursor: Int, val isSelected: Boolean) {
         val aheadOfCursor: Int get() = entry.correction.inserted.length - behindCursor
+
+        /**
+         * What the word could have become instead, where a pick from the strip replaces all of it: the pick goes over
+         * the one word the cursor stands in, so not over a selection, and not over two words made of one.
+         */
+        val others: List<SuggestionCandidate>
+            get() = if (isSelected || entry.correction.inserted.any { it.isWhitespace() }) emptyList() else entry.others
     }
 
     /** Newest first. */
@@ -50,16 +62,22 @@ internal class RecentCorrections(private val limit: Int = 20) {
     /**
      * [correction] was just written behind [textBefore], with nothing after the cursor when [atEndOfText]: what is
      * known of the same place, or of one further on in a text that ends here, was deleted since. A change without a
-     * known place cannot be told from another of the same word and is not kept.
+     * known place cannot be told from another of the same word and is not kept. [others] are the readings the change
+     * was chosen over.
      */
-    fun noted(correction: AutoCorrection, textBefore: String, atEndOfText: Boolean) {
+    fun noted(
+        correction: AutoCorrection,
+        textBefore: String,
+        atEndOfText: Boolean,
+        others: List<SuggestionCandidate> = emptyList(),
+    ) {
         if (correction.start < 0) return
         val replacedUpTo = correction.start + correction.replaced.length
         val standing = entries.filter { (known) ->
             val isBefore = known.start + known.inserted.length <= correction.start
             isBefore || !atEndOfText && known.start >= replacedUpTo
         }
-        entries = (listOf(Entry(correction, textBefore.takeLast(CONTEXT_LENGTH))) + standing).take(limit)
+        entries = (listOf(Entry(correction, textBefore.takeLast(CONTEXT_LENGTH), others)) + standing).take(limit)
         isEmptiedByUser = false
     }
 
@@ -193,3 +211,18 @@ internal class RecentCorrections(private val limit: Int = 20) {
         const val MARK_AND_SPACE_LENGTH = 2
     }
 }
+
+/**
+ * The words Space could have put in place of the typed one instead of the one it takes of these candidates, the best
+ * [MAX_OTHER_READINGS] of them: what was meant when the change was the wrong one. Worked out while the word was typed,
+ * from its taps and all of its letters. Asked about the changed word later, the dictionary only knows its neighbours.
+ */
+internal fun List<SuggestionCandidate>.otherReadings(typed: String): List<SuggestionCandidate> {
+    val taken = firstOrNull { it.isEligibleForAutoCommit } ?: return emptyList()
+    return filter { it is WordSuggestionCandidate && !it.reads(taken.text) && !it.reads(typed) }.take(MAX_OTHER_READINGS)
+}
+
+private fun SuggestionCandidate.reads(word: CharSequence) = text.toString().equals(word.toString(), ignoreCase = true)
+
+/** With the typed word in front of them they fill a strip of three, and the changed word's own suggestions follow. */
+private const val MAX_OTHER_READINGS = 2

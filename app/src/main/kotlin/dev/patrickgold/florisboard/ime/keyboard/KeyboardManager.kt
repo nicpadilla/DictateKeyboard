@@ -786,6 +786,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 correction,
                 textBefore = content.textBeforeSelection.removeSuffix(replaced),
                 atEndOfText = content.textAfterSelection.isEmpty(),
+                others = nlpManager.otherReadingsAtWordEnd(),
             )
         }
     }
@@ -1090,19 +1091,21 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * The word as it was typed, for the strip to offer first, or null: while the correction that replaced it is still
-     * the last thing written (keyboards phase 4b), and again whenever the cursor comes back to a word the keyboard
-     * changed in this field ([recentCorrections]).
+     * The word as it was typed, for the strip to offer first, or nothing: while the correction that replaced it is
+     * still the last thing written (keyboards phase 4b), and again whenever the cursor comes back to a word the
+     * keyboard changed in this field ([recentCorrections]). There the words it could have become instead come with it:
+     * whoever goes back to a wrong word wants the right one, which need not be the typed one. A tap on one of those is
+     * a pick like any other.
      *
      * Asked by [NlpManager] whenever it puts the strip together, so it needs no clearing of its own: it lapses by
      * the test the tap itself applies.
      */
-    fun restoreCandidate(): SuggestionCandidate? {
+    fun restoreCandidates(): List<SuggestionCandidate> {
         // A word revised one word back is offered back the same way, until the next word begins (keyboards phase 6).
-        val typed = revisionToRestore()?.edit?.typed
-            ?: lastCorrectionToRestore()?.replaced
-            ?: recentCorrectionToRestore()?.entry?.correction?.replaced
-        return typed?.let(::RestoreSuggestionCandidate)
+        val typed = revisionToRestore()?.edit?.typed ?: lastCorrectionToRestore()?.replaced
+        if (typed != null) return listOf(RestoreSuggestionCandidate(typed))
+        val found = recentCorrectionToRestore() ?: return emptyList()
+        return listOf(RestoreSuggestionCandidate(found.entry.correction.replaced)) + found.others
     }
 
     /**
@@ -1132,7 +1135,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * The tap on [restoreCandidate]: takes back the change whose typed word it shows. Only that very one: a strip that
+     * The tap on the first of [restoreCandidates]: takes back the change whose typed word it shows. Only that very one: a strip that
      * has not caught up with the text must not put back some other word.
      *
      * The last correction goes exactly as at a backspace right after it, and is counted the same way (keyboards phase
@@ -1331,7 +1334,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * where a word ends some other way — [endOfWord] without a correction, a candidate, a glide — or
      * where the correction itself is taken back.
      *
-     * Volatile because the strip reads it too, off the main thread ([restoreCandidate], keyboards phase 4b).
+     * Volatile because the strip reads it too, off the main thread ([restoreCandidates], keyboards phase 4b).
      * Let go of, with [pendingAutoCorrection], when a field starts or ends and when the cursor leaves it
      * ([onAppSelectionChanged]).
      */

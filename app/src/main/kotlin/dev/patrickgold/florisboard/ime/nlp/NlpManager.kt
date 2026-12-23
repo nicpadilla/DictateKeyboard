@@ -172,6 +172,10 @@ class NlpManager(context: Context) {
          */
         @Volatile
         var revision: WordRevision? = null
+
+        /** What the word could have become instead of the answer ([otherReadings]), set before that as well. */
+        @Volatile
+        var others: List<SuggestionCandidate> = emptyList()
     }
 
     /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
@@ -418,6 +422,7 @@ class NlpManager(context: Context) {
             if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
                 request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf { mayChange() }
             }
+            request.others = candidates.otherReadings(typed = content.composingText)
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
@@ -603,6 +608,9 @@ class NlpManager(context: Context) {
      * there was nothing to revise.
      */
     fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
+
+    /** What the word that just ended could have become instead of the answer it got, asked right after that one. */
+    fun otherReadingsAtWordEnd(): List<SuggestionCandidate> = answeredRequest?.others.orEmpty()
 
     /**
      * Whether the user took [revision]'s very change back before ([noteUndoneCorrection], keyboards phase 6): a
@@ -940,14 +948,13 @@ class NlpManager(context: Context) {
                     chooseStripCandidates(
                         words = buildList {
                             // Right after a silent correction, and whenever the cursor comes back to one, the word as
-                            // typed comes first, so one tap takes the correction back (keyboards phase 4b) — and only
-                            // once, should a suggestion be that word.
-                            val restore = keyboardManager.restoreCandidate()
-                            if (restore != null) add(restore)
+                            // typed comes first, so one tap takes the correction back (keyboards phase 4b), then what
+                            // else it could have become — and each only once, should a suggestion be that word.
+                            val restore = keyboardManager.restoreCandidates()
+                            addAll(restore)
+                            val restored = restore.map { it.text.toString() }
                             internalSuggestionsGuard.withLock {
-                                internalSuggestions.second.filterTo(this) {
-                                    restore == null || it.text.toString() != restore.text.toString()
-                                }
+                                internalSuggestions.second.filterTo(this) { it.text.toString() !in restored }
                             }
                         },
                         clip = clipboardSuggestionProvider.suggest(

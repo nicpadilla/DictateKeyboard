@@ -439,4 +439,24 @@ class RecentCorrectionsTest {
         assertEquals("the", field.write("teh", ending = ""))
         assertEquals("I saw teh cat", field.text)
     }
+
+    @Test
+    fun `what else the word could have become comes with it`() {
+        fun word(text: String, isTaken: Boolean = false) =
+            WordSuggestionCandidate(text, isEligibleForAutoCommit = isTaken)
+        val strip = listOf(word("tge"), word("the", isTaken = true), word("The"), word("tie"), word("tee"), word("toe"))
+        val others = strip.otherReadings(typed = "tge")
+        assertEquals(listOf("tie", "tee"), others.map { it.text }, "neither the typed word nor the one taken")
+        assertEquals(emptyList(), strip.drop(2).otherReadings(typed = "tge"), "nothing taken, nothing to choose over")
+
+        val recent = RecentCorrections()
+        fun noted(inserted: String) = recent.noted(
+            AutoCorrection(inserted, "tge", SilentChange.CORRECTION, start = 6), "I saw ", atEndOfText = true, others,
+        )
+        noted("the")
+        assertEquals(others, recent.find("I saw the", "", " cat", start = 9)?.others)
+        assertEquals(emptyList(), recent.find("I saw ", "the", " cat", start = 6)?.others, "selected")
+        noted("t he")
+        assertEquals(emptyList(), recent.find("I saw t he", "", " cat", start = 10)?.others, "two words")
+    }
 }
