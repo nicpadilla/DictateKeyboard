@@ -7,7 +7,7 @@ What cases.py makes of words, on a few small enough to read.
 import random
 import unittest
 
-from cases import KEYS, STRAIGHT, Cases, Finger, distance, held_out, key_at, line_up, slip
+from cases import ABOVE_SPACE, KEYS, ROW, STRAIGHT, Cases, Finger, distance, held_out, key_at, line_up, slip
 
 
 class Slips(unittest.TestCase):
@@ -45,6 +45,14 @@ class Taps(unittest.TestCase):
         finger = Finger(random.Random(1))
         x = [finger.hitting("r", "t")[0] for _ in range(300)]
         self.assertGreater(sum(x) / len(x), KEYS["r"][0] + 0.2)
+
+    def test_a_space_that_came_out_as_a_letter_lands_low_on_it(self):
+        self.assertEqual(list("cvbn"), ABOVE_SPACE)
+        finger = Finger(random.Random(1))
+        for letter in ABOVE_SPACE:
+            self.assertEqual({letter}, {key_at(*finger.missing_space(letter)) for _ in range(100)})
+            y = [float(finger.types(f"this{letter}is", "this is").split(";")[4].split(",")[1]) for _ in range(100)]
+            self.assertGreater(sum(y) / 100, KEYS[letter][1] + ROW / 4)
 
     def test_a_letter_without_a_key_has_no_tap(self):
         self.assertEqual("-", Finger(random.Random(1)).types("don't", "don't").split(";")[3])

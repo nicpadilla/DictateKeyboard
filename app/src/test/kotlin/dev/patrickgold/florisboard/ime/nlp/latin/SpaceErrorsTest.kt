@@ -121,6 +121,21 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a tap above the space bar is placed between the bar and the letter`() {
+        val layout = withSpaceBar()
+        val row = EvalKeyboard.ROW_HEIGHT
+        assertEquals(1f, layout.heightAboveSpaceBar('b', 2 * row)!!, 1e-4f)
+        assertEquals(0f, layout.heightAboveSpaceBar('b', 2.5f * row)!!, 1e-4f)
+        assertEquals(1f, layout.heightAboveSpaceBar('B', 2 * row)!!, 1e-4f)
+        assertNull(layout.heightAboveSpaceBar('x', 2 * row), "`x` has no space bar below it")
+        assertNull(EvalKeyboard.layout.heightAboveSpaceBar('b', 2 * row))
+        // Somebody whose taps land low on every key hits the space bar low too.
+        val xs = FloatArray(layout.size) { layout.centreX(it) }
+        val low = layout.aimedAt(xs, FloatArray(layout.size) { layout.centreY(it) + 0.2f })
+        assertEquals(1f, low.heightAboveSpaceBar('b', 2 * row + 0.2f)!!, 1e-4f)
+    }
+
+    @Test
     fun `a layout made from another keeps its space bars`() {
         val layout = withSpaceBar()
         assertEquals(setOf('c', 'v', 'b', 'n'), layout.copy().besideSpaceBar)
@@ -180,6 +195,31 @@ class SpaceErrorsTest {
         // A word with its apostrophe is one of the two.
         assertEquals("don't know", taken("I ", "don'tknow"))
         assertEquals("I'm not", taken("Sorry, ", "i'mnot"))
+    }
+
+    /** What Space would take after [prefix] for [word] tapped in the middle of its keys, but [letter] at [height]. */
+    private fun tapped(prefix: String, word: String, letter: Char, height: Float?): String? {
+        TouchTrace.reset()
+        for (ch in word) {
+            val (x, y) = EvalKeyboard.centres.getValue(ch)
+            when {
+                ch != letter -> TouchTrace.pendingTap(x, y)
+                height == null -> TouchTrace.markPendingExact()
+                else -> TouchTrace.pendingTap(x, y + (1 - height) / 2 * EvalKeyboard.ROW_HEIGHT)
+            }
+            TouchTrace.commit(ch.toString())
+        }
+        return taken(prefix, word).also { TouchTrace.reset() }
+    }
+
+    @Test
+    fun `the tap says whether a letter was meant for the space`() {
+        assertEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = 0.1f))
+        assertNotEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = null), "picked from the popup")
+        // Two words the tables do not expect side by side: only a tap right at the space bar parts them.
+        assertEquals("green pasta", tapped("She made ", "greenbpasta", 'b', height = 0.05f))
+        assertNull(tapped("She made ", "greenbpasta", 'b', height = 1f))
+        assertNull(taken("She made ", "greenbpasta"), "nor without a tap to say so")
     }
 
     @Test

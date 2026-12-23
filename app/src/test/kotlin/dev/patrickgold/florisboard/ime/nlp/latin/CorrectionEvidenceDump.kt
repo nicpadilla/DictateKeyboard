@@ -144,6 +144,7 @@ class CorrectionEvidenceDump {
         put("loses_s", reading.losesItsS)
         put("small_for_name", reading.isSmallForName)
         reading.split?.let { put("split", if (it.spaceTypedAs == null) "joined" else "letter") }
+        reading.missedSpace?.let { put("missed_space", JsonArray(listOf(it.height, it.unpaired).map(::JsonPrimitive))) }
         val slips = reading.slips
         put(
             "slips",

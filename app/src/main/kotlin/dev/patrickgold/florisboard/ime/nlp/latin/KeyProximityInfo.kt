@@ -89,6 +89,20 @@ object KeyProximityInfo {
             out
         }
 
+        /**
+         * How far up from the space bar to the key of [letter] right above it ([besideSpaceBar]) a tap at [y] lies: 0
+         * half way between the middles of the two, 1 in the middle of the letter. In rows, whatever the shape of the
+         * keys. Null for a letter that sits elsewhere.
+         */
+        fun heightAboveSpaceBar(letter: Char, y: Float): Float? {
+            if (letter.lowercaseChar() !in besideSpaceBar) return null
+            val key = indexOf(letter)
+            val bar = spaceBars.firstOrNull { xs[key] in it[0]..it[2] } ?: return null
+            val row = (bar[1] + bar[3]) / 2 - ys[key]
+            // Whose taps land low on the letters hits the bar low too.
+            return 2 * (aimYs[key] - y) / row + 1
+        }
+
         fun codeAt(index: Int): Int = codes[index]
 
         /** The centre of the key at [index], in key-width units (phase 8). */

@@ -34,7 +34,8 @@ CONSTANT = re.compile(r"(const val (\w+) = )(-?[\d.]+)(?=\s)")
 # What each set of cases counts for. Slips and right words weigh the same in the fit; within each, real typing weighs
 # most, and the made slips by about how often each kind happens. A set that is not here is only looked at.
 SLIPS = {
-    "ite": 0.42, "tweet": 0.03, "human": 0.08, "ite-joined": 0.02, "slip-joined": 0.03,
+    "ite": 0.42, "tweet": 0.03, "human": 0.08, "ite-joined": 0.013, "slip-joined": 0.019,
+    "ite-space": 0.007, "slip-space": 0.011,
     "slip-beside": 0.09, "slip-around": 0.11, "slip-left-out": 0.08, "slip-twice": 0.03, "slip-extra": 0.04,
     "slip-swapped": 0.04, "slip-far": 0.005, "slip-two": 0.025,
 }
@@ -93,7 +94,11 @@ def reading(candidate, word):
     }
     if "split" in candidate:
         evidence["TWO_WORDS"] = 1
-        evidence["SPACE_AS_LETTER"] = candidate["split"] == "letter"
+        if "missed_space" in candidate:
+            evidence["SPACE_MISSED"] = 1
+            evidence["SPACE_MISSED_HEIGHT"], evidence["SPACE_MISSED_UNPAIRED"] = candidate["missed_space"]
+        else:
+            evidence["SPACE_AS_LETTER"] = candidate["split"] == "letter"
         return evidence, 0
     *kinds, edits, at_start, taps_agree = candidate["slips"]
     evidence.update(zip(SLIP_KINDS, kinds))

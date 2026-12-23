@@ -83,6 +83,10 @@ BESIDE = {a: [b for b in KEYS if b != a and apart(a, b) < 1.5] for a in KEYS}
 AROUND = {a: [b for b in KEYS if b != a and apart(a, b) < 3.6] for a in KEYS}
 
 
+# The letters right above the space bar, which a space comes out as when the thumb lands too high.
+ABOVE_SPACE = [a for a in KEYS if KEYS[a][1] == 2 * ROW and SPACE_BAR[0] <= KEYS[a][0] <= SPACE_BAR[2]]
+
+
 def key_at(x, y):
     """The key whose centre is nearest, as the keyboard's own keys share the space between them."""
     return min(KEYS, key=lambda k: (KEYS[k][0] - x) ** 2 + ((KEYS[k][1] - y) * PITCH / ROW) ** 2)
@@ -113,11 +117,22 @@ class Finger:
                 return x, y
         return KEYS[key]
 
+    def missing_space(self, key):
+        """A tap that types [key] though the middle of the space bar below it was aimed at."""
+        middle = (SPACE_BAR[1] + SPACE_BAR[3]) / 2
+        while True:
+            x = KEYS[key][0] + self.rng.uniform(-PITCH / 2, PITCH / 2)
+            far = 2 if self.rng.random() < 0.1 else 1
+            y = middle + self.dy + self.rng.gauss(0, far * OFF_Y)
+            if key_at(x, y) == key and y < (middle + KEYS[key][1]) / 2:
+                return x, y
+
     def types(self, typed, meant):
         """The taps of [typed], one entry a character, where [meant] was meant."""
         aims = line_up(typed.lower(), meant.lower())
         return ";".join(
-            "%.2f,%.2f" % self.hitting(c, aim if aim in KEYS else c) if c in KEYS else "-"
+            "%.2f,%.2f" % (self.missing_space(c) if aim == " " and c in ABOVE_SPACE else
+                           self.hitting(c, aim if aim in KEYS else c)) if c in KEYS else "-"
             for c, aim in zip(typed.lower(), aims)
         )
 
@@ -270,8 +285,8 @@ class Cases:
                 n -= 1
 
     def joined(self, sentences):
-        """Two words with the space between them left out, or typed as a letter beside the space bar."""
-        n = 1600
+        """Two words with the space between them left out, or typed as a letter right above the space bar."""
+        n = 2400
         for sentence in sentences:
             words = [m for m in WORD.finditer(sentence)]
             if len(words) < 3:
@@ -280,10 +295,12 @@ class Cases:
             a, b = words[i], words[i + 1]
             if sentence[a.end():b.start()] != " " or not (a.group() + b.group()).isalpha():
                 continue
-            typed = a.group() + (self.rng.choice("cvbn") if n % 4 == 0 else "") + b.group().lower()
+            letter = self.rng.choice(ABOVE_SPACE) if n % 2 == 0 else ""
+            typed = a.group() + letter + b.group().lower()
             if typed.lower() in self.listed:
                 continue
-            self.add("slip-joined", sentence[:a.start()], typed, a.group() + " " + b.group())
+            self.add("slip-space" if letter else "slip-joined", sentence[:a.start()], typed,
+                     a.group() + " " + b.group())
             n -= 1
             if not n:
                 return
@@ -387,7 +404,8 @@ class Cases:
             pair = asked[max(first, 0):first + 2]
             if len(pair) == 2 and all(word.lower() in self.words for word in pair) and \
                     distance(typed.lower(), " ".join(pair).lower()) <= 1:
-                self.add("ite-joined", before, typed, " ".join(pair))
+                left_out = typed.lower() == "".join(pair).lower()
+                self.add("ite-joined" if left_out else "ite-space", before, typed, " ".join(pair))
                 return first + 1
         if distance(typed.lower(), meant.lower()) <= min(3, len(typed) // 2) and meant.lower() in self.listed:
             self.add("ite", before, typed, meant.capitalize() if typed.istitle() else meant)

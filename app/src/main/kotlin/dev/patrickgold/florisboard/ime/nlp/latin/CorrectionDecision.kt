@@ -57,6 +57,14 @@ internal class Rules(
     val isContractionInS: (Reading) -> Boolean = { false },
 )
 
+/** The space between two words that came out as a letter, where the tap can say whether it was meant for one. */
+internal class MissedSpace(
+    /** Where the tap landed between the two ([KeyProximityInfo.Layout.heightAboveSpaceBar]). */
+    val height: Double,
+    /** How far below what two words left without a space are asked for the tables expect these two side by side. */
+    val unpaired: Double,
+)
+
 /** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
 internal class Reading(
     /** A word of the list or one of the user's own, folded, or two of the list with a space between. */
@@ -65,8 +73,9 @@ internal class Reading(
     val freq: Int,
     val context: Double,
     val slips: Slips = Slips(),
-    /** Set where this is two words typed as one. */
+    /** Set where this is two words typed as one, and what is known of the space between them. */
     val split: CorrectionReaders.Split? = null,
+    val missedSpace: MissedSpace? = null,
     /** Set where this is one of the user's own words, and whether the list holds it too. */
     val own: OwnWords.Entry? = null,
     private val isListed: Boolean = true,
@@ -260,7 +269,10 @@ internal object CorrectionDecision {
     private fun roughOrder(reading: Reading): Double =
         ROUGH_FREQUENCY * TouchScoring.lmPrior(reading.freq) + reading.context - reading.slips.cost
 
-    /** The ways to read [typed] as two words typed as one that the tables expect side by side. */
+    /**
+     * The ways to read [typed] as two words typed as one. The tables have to expect the two side by side, but for a
+     * space that came out as a letter while its tap is there to say so.
+     */
     private fun splitsOf(
         typed: UnlistedWord,
         words: Words,
@@ -274,8 +286,16 @@ internal object CorrectionDecision {
         if (splits.isEmpty()) return emptyList()
         // Asked for only now: the caller may refuse the word here, and the tables cost something to reach.
         val pairs = splitContext() ?: return emptyList()
-        return splits.filter { pairs(it.first)(it.second) >= tuning.splitMinPair }.map {
-            Reading(it.text, words.freq[it.first] ?: 0, contextScore(it.first), split = it)
+        return splits.mapNotNull { split ->
+            val at = 2 * split.first.length + 1
+            val tap = if (split.spaceTypedAs == null) null else typed.points?.getOrNull(at)
+            // Picked from the popup, the letter was meant.
+            if (tap?.isNaN() == true) return@mapNotNull null
+            val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
+            val pair = pairs(split.first)(split.second)
+            if (height == null && pair < tuning.splitMinPair) return@mapNotNull null
+            val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
+            Reading(split.text, words.freq[split.first] ?: 0, contextScore(split.first), split = split, missedSpace = missed)
                 .apply { weighFor(typed, rules) }
         }
     }
