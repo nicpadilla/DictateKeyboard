@@ -63,6 +63,12 @@ internal class ListedSlips(
         return readings.map { Lead(it.word, it.slip + here(it.word) - asTyped) }
     }
 
+    /** How far [word] leads [typed] after [before] if no slip was made and [typed] is only its beginning. */
+    fun leadOfLonger(typed: String, word: String, before: List<String>): Double {
+        val here = chance.after(before)
+        return here(word) - here(typed)
+    }
+
     /**
      * The reading that leads [typed] most once [next] is finished, of the [leads] it had after [before], or null when
      * none leads by more than [limit]. [next] is null where it is no word, a number or a symbol: then what was
@@ -190,6 +196,15 @@ internal fun withSlipAtSpace(
         else -> listOf(first, fix, asTyped)
     }
     return front + strip.filterNot { it === first || isTyped(it) || isFix(it) }
+}
+
+/**
+ * [strip] with [offer], a word Space does not take, in the third place where it is not among the first three already.
+ */
+internal fun withOffer(strip: List<SuggestionCandidate>, offer: SuggestionCandidate): List<SuggestionCandidate> {
+    val place = strip.indexOfFirst { it.text.toString() == offer.text.toString() }
+    if (place in 0..2) return strip
+    return strip.take(2) + offer + strip.drop(2).filterNot { it.text.toString() == offer.text.toString() }
 }
 
 /** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */

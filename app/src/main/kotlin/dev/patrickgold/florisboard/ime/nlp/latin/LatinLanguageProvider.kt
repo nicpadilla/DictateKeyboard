@@ -1369,7 +1369,9 @@ class LatinLanguageProvider internal constructor(
             if (!apostrophesDecide) return null
             apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
         } else {
-            slipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next)
+            val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
+            slipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
+                ?.takeIf { isEnough(subtype, index, typed, it, textBefore) }
                 ?.let { spelledLike(typed, index.canonical[it.word] ?: it.word) }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
@@ -1378,8 +1380,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * What [typed], after [textBefore], was a slip of ([ListedSlips]), and how far that leads it, or null where it is
-     * not enough to change the word. [taps] are where its taps landed. [next] is the next word, asked about at every
-     * letter of it, or null where nothing follows yet.
+     * no more than [limit]. [taps] are where its taps landed. [next] is the next word, asked about at every letter of
+     * it, or null where nothing follows yet.
      *
      * Of a word the list lacks, only whether it was a contraction (`dknt`): every other reading competes with that one
      * here, but is the corrector's to put in ([CorrectionReaders.decide]).
@@ -1391,12 +1393,12 @@ class LatinLanguageProvider internal constructor(
         taps: FloatArray?,
         textBefore: String,
         next: String?,
+        limit: Double,
     ): ListedSlips.Lead? {
         if (!mayBeSlip(subtype, index, typed, textBefore)) return null
         val folded = index.fold(typed)
         val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
         val slips = listedSlipsOver(subtype, index)
-        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
         fun List<ListedSlips.Lead>.asTyped() = filter { isCapitalOf(it.word, typed, textBefore) }
         val lead = if (next == null) {
             slips.atSpace(slips.leads(folded, taps, before).asTyped(), limit)
@@ -1405,19 +1407,37 @@ class LatinLanguageProvider internal constructor(
             val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
             slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
         } ?: return null
-        if (folded !in index.freq && !isContraction(lead.word)) return null
-        // Asked only for a change about to be made, a few in a hundred words.
-        if (lead.nats <= limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore)) return null
-        return lead.takeUnless { isMeantHere(slips, index, folded, it.word, textBefore) }
+        return lead.takeIf { folded in index.freq || isContraction(it.word) }
     }
 
-    /** What Space writes in place of a word ([slipAtSpace]), and how clearly that leads the word as typed. */
-    private class SlipAtSpace(val text: String, val nats: Double)
+    /**
+     * Whether [slip] leads [typed], after [textBefore], by enough to be written in its place: by the limit, which is
+     * higher after words nobody knows, and unless this user means the word. The last two are asked only of a change
+     * about to be made, a few in a hundred words.
+     */
+    private suspend fun isEnough(
+        subtype: Subtype,
+        index: LowerIndex,
+        typed: String,
+        slip: ListedSlips.Lead,
+        textBefore: String,
+    ): Boolean {
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
+        return slip.nats > limit &&
+            slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
+            !isMeantHere(listedSlipsOver(subtype, index), index, index.fold(typed), slip.word, textBefore)
+    }
 
     /**
-     * What Space writes in place of [word], typed between [before] and [after], the text behind the cursor: what it was
-     * a slip of by where its taps landed and by the words before it ([slipOf]), or, for four plain words of the pairs,
-     * its contraction ([apostropheAtSpace]). Null where [word] stays.
+     * What a word was most likely a slip of ([slipAtSpace]), how clearly that leads the word as typed, and whether it
+     * is enough for Space to write it.
+     */
+    private class SlipAtSpace(val text: String, val nats: Double, val isEnough: Boolean)
+
+    /**
+     * What [word], typed between [before] and [after], the text behind the cursor, was more likely than itself: what it
+     * was a slip of by where its taps landed and by the words before it ([slipOf]), or, for four plain words of the
+     * pairs, its contraction ([apostropheAtSpace]). Null where [word] is the likeliest.
      *
      * Only a word typed letter by letter just now: a pasted, dictated or older one is not looked at because the cursor
      * stands behind it. Nor one whose letters go on behind the cursor. Where a word follows there on the same line, one
@@ -1438,10 +1458,30 @@ class LatinLanguageProvider internal constructor(
             } else {
                 apostropheRevisionOf(subtype, index, word, before, between = " ", next)
             }
-            return contraction?.let { SlipAtSpace(it, Double.POSITIVE_INFINITY) }
+            return contraction?.let { SlipAtSpace(it, Double.POSITIVE_INFINITY, isEnough = true) }
         }
-        val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next) ?: return null
-        return SlipAtSpace(spelledLike(word, index.canonical[slip.word] ?: slip.word), slip.nats)
+        val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next, limit = 0.0) ?: return null
+        val text = spelledLike(word, index.canonical[slip.word] ?: slip.word)
+        return SlipAtSpace(text, slip.nats, isEnough(subtype, index, word, slip, before))
+    }
+
+    /**
+     * Whether [word], typed after [before], is likelier what [slip] says than the beginning of [than], a candidate of
+     * the strip. Never likelier than a word of the user's own, which is not in the list.
+     */
+    private suspend fun isLikelier(
+        subtype: Subtype,
+        index: LowerIndex,
+        slip: SlipAtSpace,
+        than: SuggestionCandidate?,
+        word: String,
+        before: String,
+    ): Boolean {
+        if (than == null) return true
+        if (than.isLearned) return false
+        val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val longer = index.fold(than.text.toString())
+        return slip.nats > listedSlipsOver(subtype, index).leadOfLonger(index.fold(word), longer, context)
     }
 
     /**
@@ -3599,6 +3639,9 @@ class LatinLanguageProvider internal constructor(
         // (`cabt` as `cant`), or counts the apostrophe as a second slip, so its choice yields to the contraction where
         // that leads every other reading. Not so a word of the user's own, a misspelling the table knows, or another
         // contraction (`itd` is `it'd`).
+        //
+        // Where the other word is likelier than the typed one and yet not by enough, it is one tap away ([withOffer]),
+        // unless the letters more likely begin the word that stands third.
         var strip: List<SuggestionCandidate> = out.values.toList()
         val taken = strip.firstOrNull { it.isEligibleForAutoCommit }
         val mayYield = taken == null ||
@@ -3611,14 +3654,19 @@ class LatinLanguageProvider internal constructor(
                 val fix = WordSuggestionCandidate(
                     text = slip.text,
                     confidence = (index.freq[index.fold(slip.text)] ?: 0) / 255.0,
-                    isEligibleForAutoCommit = autoCorrectOn,
+                    isEligibleForAutoCommit = autoCorrectOn && slip.isEnough,
                     sourceProvider = this,
                     onlyAtWordEnd = true,
                     notAtFullStop = ListedSlips.staysAtFullStop(index.fold(word)),
                     notAtLineBreak = slip.nats < ListedSlips.ALONE_ON_ITS_LINE && isAloneOnItsLine(before),
                     mayStillGrow = foldedWord in index.freq || goesOn,
                 )
-                strip = withSlipAtSpace(strip.map(::notTaken), word, fix)
+                strip = when {
+                    slip.isEnough -> withSlipAtSpace(strip.map(::notTaken), word, fix)
+                    taken == null && isLikelier(subtype, index, slip, than = strip.getOrNull(2), word, before) ->
+                        withOffer(strip, fix)
+                    else -> strip
+                }
             }
         }
 

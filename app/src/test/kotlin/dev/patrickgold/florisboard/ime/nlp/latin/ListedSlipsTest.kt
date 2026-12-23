@@ -106,6 +106,17 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `an offer comes third, and changes nothing where it can be seen already`() {
+        fun strip(vararg words: String) = words.map { WordSuggestionCandidate(it, confidence = 1.0) }
+        val offer = WordSuggestionCandidate("the", confidence = 1.0)
+        fun offered(vararg words: String) = withOffer(strip(*words), offer).map { it.text.toString() }
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("three", "thr", "throw", "the"))
+        assertEquals(listOf("three", "the"), offered("three", "the"))
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("three", "thr", "the", "throw"))
+        assertEquals(listOf("the"), offered())
+    }
+
+    @Test
     fun `what stands behind the cursor is another word, or the rest of this one`() {
         assertEquals("ball", wordBehind(" ball over"))
         assertEquals("don't", wordBehind("  don't"))
@@ -377,6 +388,19 @@ class ListedSlipsTest {
             provider.suggest(Subtype.DEFAULT, composing("I just thr", "thr"), provider.maxCandidates, true, true)
         }
         assertEquals(untouched.first().text.toString(), strip.first().text.toString())
+    }
+
+    @Test
+    fun `a word that is likelier by too little for Space is offered`() {
+        fun offered(text: String, meant: String, vararg towards: Pair<Int, Char>): Boolean {
+            val strip = strip(text, *towards)
+            assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+            return meant in strip.take(3).map { it.text.toString() }
+        }
+        assertTrue(offered("the last jog", "job", 2 to 'b'))
+        assertFalse(offered("the last jog", "job"), "the key hit squarely")
+        // Half of `house` more likely than a missed `hi`.
+        assertFalse(offered("It is within walking distance of my ho", "hi", 1 to 'i'))
     }
 
     @Test
