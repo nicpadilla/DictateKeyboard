@@ -283,8 +283,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.window.core)
     implementation(libs.cache4k)
-    // Double Metaphone, a sound-alike ranking feature of the English spelling-error model (keyboards phase 5).
-    implementation(libs.commons.codec)
     // GIF search (Klipy): Compose image loading + animated GIF/WebP decoding + OkHttp network fetcher.
     implementation(libs.coil.compose)
     implementation(libs.coil.gif)
