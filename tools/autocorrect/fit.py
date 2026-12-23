@@ -76,7 +76,8 @@ def as_typed(word, fixed):
         "AS_TYPED_NAME": word["name"],
         "AS_TYPED_LETTERS": word["look"],
         "AS_TYPED_AMONG_UNKNOWN": word["unknown_before"],
-        "AS_TYPED_BEFORE": word["stands_before"],
+        "AS_TYPED_BEFORE": word["times_before"] == 1,
+        "AS_TYPED_OFTEN_BEFORE": word["times_before"] > 1,
     }
 
 

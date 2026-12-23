@@ -126,7 +126,7 @@ class CorrectionEvidenceDump {
         put("name", typed.isName)
         put("context", typed.hasContext)
         put("unknown_before", typed.unknownBefore)
-        put("stands_before", typed.standsBefore)
+        put("times_before", typed.timesBefore)
         put("taps", typed.points != null)
     }
 
@@ -134,6 +134,7 @@ class CorrectionEvidenceDump {
         put("text", reading.text)
         put("freq", reading.freq)
         put("context", reading.context)
+        put("possible", reading.isPossible)
         put("rival", reading.isRival)
         put("barred", reading.isBarred)
         put("loses_s", reading.losesItsS)

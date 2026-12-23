@@ -28,8 +28,11 @@ internal class UnlistedWord(
     val hasContext: Boolean = false,
     /** The share of unknown words among those before it ([dev.patrickgold.florisboard.ime.nlp.latin.unknownShare]). */
     val unknownBefore: Double = 0.0,
-    /** It stands in the text before the cursor already. */
-    val standsBefore: Boolean = false,
+    /**
+     * How often the user is known to have written it so: once where it stands in the text before the cursor or was
+     * remembered from another, twice where it was remembered twice or put back after a correction ([WordLearningGate]).
+     */
+    val timesBefore: Int = 0,
 )
 
 /** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
@@ -59,7 +62,11 @@ internal class Reading(
     /** Set where it is written as the user writes it: the list lacks it, or has it without its capitals (`iPhone`). */
     val asUserWrites: OwnWords.Entry? get() = own?.takeIf { isOnlyTheirs || it.isMixedCase }
 
-    /** Whether the typed word may have been this one, as far as the rules that protect a word go. */
+    /** Whether the typed word may be a slip of this one at all. */
+    var isPossible: Boolean = false
+        private set
+
+    /** Whether it may take the typed word's place, as far as the rules that protect a word go. */
     var isRival: Boolean = false
         private set
 
@@ -80,8 +87,8 @@ internal class Reading(
         losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
-        isRival = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
-            mayBecome(this)
+        isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded))
+        isRival = isPossible && mayBecome(this)
     }
 
     /**
@@ -136,7 +143,19 @@ internal object CorrectionDecision {
         val readings: List<Reading>,
         val asTyped: Double,
         val decision: AutoCommitGate.Decision?,
-    )
+    ) {
+        /**
+         * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
+         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence and a contraction
+         * still without its end stay, and are slips all the same.
+         */
+        val slipOdds: Double
+            get() = if (typed.isInflected) {
+                Double.NEGATIVE_INFINITY
+            } else {
+                -CorrectionOdds.confidence(asTyped, readings.filter { it.isPossible }.map { it.odds })
+            }
+    }
 
     /**
      * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])

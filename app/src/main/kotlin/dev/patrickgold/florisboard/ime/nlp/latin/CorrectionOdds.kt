@@ -80,10 +80,12 @@ internal object CorrectionOdds {
     // End of what fit.py writes.
 
     /**
-     * The same word stands in the text already. Set by hand, as the sentences the rest is fitted to are too short for it:
-     * of the right words the list lacks one in 25 does in messages, of the slips not one in 300.
+     * The user has written it before, once or more often ([UnlistedWord.timesBefore]). Set by hand, as the sentences the
+     * rest is fitted to have nothing before them. Of the unlisted words of 24 people, in 1,500 words of each, 20 in 100
+     * right ones were there once before and 15 twice, but 1.6 and 0.4 in 100 slips: the logarithms of 12 and 40.
      */
     private const val AS_TYPED_BEFORE = 2.5
+    private const val AS_TYPED_OFTEN_BEFORE = 3.5
 
     /**
      * Two or three letters. Set by hand, as the sentences the rest is fitted to hold few of the abbreviations people write
@@ -124,6 +126,13 @@ internal object CorrectionOdds {
      */
     const val MIN_FREQ_AT_SPACE = 150
 
+    /**
+     * Word learning remembers a word only while the odds that another was meant are below this
+     * ([CorrectionDecision.Outcome.slipOdds]): while it is likelier to be meant than not. Asking for more loses the own
+     * words that have a neighbour in the list (`agentic`, `rebar`), whose slips are then left standing.
+     */
+    const val LEARNED_BELOW = 0.0
+
     /** How sure a correction must be at [strength] before Space takes it. */
     fun bar(strength: AutoCorrectStrength): Double = when (strength) {
         AutoCorrectStrength.CAUTIOUS -> CAUTIOUS_BAR
@@ -142,7 +151,7 @@ internal object CorrectionOdds {
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM
         if (!typed.hasContext) sum += AS_TYPED_NO_CONTEXT
-        if (typed.standsBefore) sum += AS_TYPED_BEFORE
+        if (typed.timesBefore > 0) sum += if (typed.timesBefore > 1) AS_TYPED_OFTEN_BEFORE else AS_TYPED_BEFORE
         return sum
     }
 

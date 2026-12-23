@@ -852,6 +852,9 @@ class LatinLanguageProvider internal constructor(
     @Volatile
     internal var lastDecision: AutoCommitGate.Decision? = null
 
+    /** What word learning asks about a word that has just ended ([learnTypedWord]). */
+    private val slipOddsSeen = RecentSlipOdds()
+
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     /**
@@ -1274,7 +1277,10 @@ class LatinLanguageProvider internal constructor(
                 isName = isName,
                 hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                 unknownBefore = unknownBefore(subtype, index, before.toString()),
-                standsBefore = standsBefore(word, before),
+                timesBefore = maxOf(
+                    if (standsBefore(word, before)) 1 else 0,
+                    WordLearningGate.sightingsOf(learnedSnapshotFor(subtype)?.scoreOfKey(index.fold(word)) ?: 0.0),
+                ),
             ),
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
             sqDistance = KeyProximityInfo::normSqDistance,
@@ -3239,6 +3245,7 @@ class LatinLanguageProvider internal constructor(
                         reading.split == null && mayReplace(written(reading), reading.own != null))
                 }
                 lastOutcome = outcome
+                outcome?.let { slipOddsSeen.note(foldedTyped, it.slipOdds) }
                 decision = outcome?.decision
                 lastDecision = decision
                 allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true
@@ -3647,17 +3654,22 @@ class LatinLanguageProvider internal constructor(
         // A promoted word does not face the gate again either: it passed once, it is in the user's
         // dictionary now, and re-judging it would let a stray beam reading silently drop the very
         // sightings that are supposed to record how much it is used.
-        val slip = if (trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed)) {
-            false
-        } else {
-            val reading = tapPoints?.let { beamReadingOf(trimmed, subtype, index, it) }
-            WordLearningGate.looksLikeASlip(
-                typedWord = trimmed,
-                hadTapEvidence = tapPoints != null,
-                beamCorrection = reading?.first,
-                beamCost = reading?.second,
-                nearestKnownFreq = EditDistance.nearestKnownFrequency(folded, index.alphabet, index.freq),
-            )
+        val slipOdds = if (index.lang == "en") slipOddsSeen.of(folded) else null
+        val slip = when {
+            trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed) -> false
+            // The corrector has weighed the word a moment ago, with all it knows: the words before, the taps, the
+            // look of it.
+            slipOdds != null -> slipOdds >= CorrectionOdds.LEARNED_BELOW
+            else -> {
+                val reading = tapPoints?.let { beamReadingOf(trimmed, subtype, index, it) }
+                WordLearningGate.looksLikeASlip(
+                    typedWord = trimmed,
+                    hadTapEvidence = tapPoints != null,
+                    beamCorrection = reading?.first,
+                    beamCost = reading?.second,
+                    nearestKnownFreq = EditDistance.nearestKnownFrequency(folded, index.alphabet, index.freq),
+                )
+            }
         }
         val mayLearn = WordLearningGate.shouldLearn(
             enabled = true,

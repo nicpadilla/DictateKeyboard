@@ -34,9 +34,9 @@ class CorrectionOddsTest {
         rare: Boolean = false,
         context: Boolean = true,
         unknown: Double = 0.0,
-        before: Boolean = false,
+        before: Int = 0,
     ) = "becuaseinterestingkeyboard".take(length).let {
-        UnlistedWord(it, it, isRareForm = rare, hasContext = context, unknownBefore = unknown, standsBefore = before)
+        UnlistedWord(it, it, isRareForm = rare, hasContext = context, unknownBefore = unknown, timesBefore = before)
     }
 
     private fun reading(freq: Int = 220, context: Double = 0.0, slips: Slips = Slips(swapped = 1)) =
@@ -89,7 +89,9 @@ class CorrectionOddsTest {
         val base = confidence(reading(), typed())
         assertTrue(confidence(reading(), typed(unknown = 1.0 / 3)) < base, "a word nobody knows before it")
         assertTrue(confidence(reading(), typed(unknown = 1.0)) < confidence(reading(), typed(unknown = 1.0 / 3)))
-        assertTrue(confidence(reading(), typed(before = true)) < base, "it stands in the text already")
+        assertTrue(confidence(reading(), typed(before = 1)) < base, "it stands in the text already")
+        assertTrue(confidence(reading(), typed(before = 2)) < confidence(reading(), typed(before = 1)))
+        assertEquals(confidence(reading(), typed(before = 2)), confidence(reading(), typed(before = 5)))
         assertTrue(confidence(reading(), typed(rare = true)) < base, "Hunspell knows it")
         val short = confidence(reading(), typed(5)) - confidence(reading(), typed(5, rare = true))
         val long = confidence(reading(), typed(9)) - confidence(reading(), typed(9, rare = true))

@@ -1,0 +1,137 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.WordOrigin
+import dev.patrickgold.florisboard.lib.FlorisLocale
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** What English remembers of the words it left alone, and what a word remembered does to the next decision about it. */
+class LearnedByTheDecisionTest {
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+    private val host = ShippedHost(prefs)
+    private val provider = LatinLanguageProvider(host)
+    private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() {
+        KeyProximityInfo.reset()
+        TouchTrace.reset()
+    }
+
+    /** Types [word] letter by letter, each tap in the middle of its key; returns what Space would write, or null. */
+    private fun type(before: String, word: String, subtype: Subtype = Subtype.DEFAULT): String? {
+        TouchTrace.reset()
+        var taken: String? = null
+        for (end in 1..word.length) {
+            val i = EvalKeyboard.layout.indexOf(word[end - 1])
+            TouchTrace.pendingTap(EvalKeyboard.layout.centreX(i), EvalKeyboard.layout.centreY(i))
+            TouchTrace.commit(word[end - 1].toString())
+            taken = judge(before, word.take(end), subtype)
+        }
+        return taken
+    }
+
+    private fun judge(before: String, word: String, subtype: Subtype): String? {
+        val text = before + word
+        val composing = EditorRange(before.length, text.length)
+        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, false) }
+            .firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+    }
+
+    private fun isLearned(word: String, subtype: Subtype = Subtype.DEFAULT, trusted: Boolean = false): Boolean =
+        runBlocking {
+            provider.learnTypedWord(
+                subtype, word, WordOrigin.TYPED, TouchTrace.pointsFor(word), isPrivateSession = false, weight = 1,
+                trustedByUser = trusted,
+            )
+        }.learned
+
+    @Test
+    fun `a word that looks like no slip is learned, one that may be a slip is not`() {
+        // One letter from `drake`, and yet no slip: nobody means that after "a beer from".
+        assertNull(type("I ordered a ", "fernet"))
+        assertTrue(isLearned("fernet"))
+        // Space leaves it alone, torn between `broad` and `bread`; but a word it is not.
+        assertNull(type("", "briad"))
+        assertFalse(isLearned("briad"))
+    }
+
+    @Test
+    fun `the verdict is found although the next word is being typed`() {
+        type("I ordered a ", "fernet")
+        val taps = TouchTrace.pointsFor("fernet")
+        type("I ordered a fernet ", "befpre")
+        val learned = runBlocking {
+            provider.learnTypedWord(Subtype.DEFAULT, "fernet", WordOrigin.TYPED, taps, false, 1, false)
+        }
+        assertTrue(learned.learned)
+    }
+
+    @Test
+    fun `what the user put back is learned, whatever it looks like`() {
+        type("", "briad")
+        assertTrue(isLearned("briad", trusted = true))
+    }
+
+    @Test
+    fun `a word written before is changed less readily`() {
+        val slip = "Kamer" // one letter from `Kramer`
+        fun confidence(): Double {
+            type("I met ", slip.lowercase())
+            return provider.lastDecision!!.confidence
+        }
+        val never = confidence()
+        host.learned.noteWord("kamer", "kamer", "en", 1)
+        val once = confidence()
+        host.learned.noteWord("kamer", "kamer", "en", 1)
+        val twice = confidence()
+        assertTrue(never > once + 2 && once > twice + 0.5, "$never, $once, $twice")
+    }
+
+    @Test
+    fun `German does not ask what English made of a word`() {
+        type("We met ", "befpre")
+        assertFalse(isLearned("befpre"), "it is `before`")
+        // Nothing German is one letter from it, which is all that its own test asks.
+        TouchTrace.reset()
+        assertTrue(isLearned("befpre", german))
+    }
+
+    @Test
+    fun `only the last words are kept`() {
+        val recent = RecentSlipOdds()
+        recent.note("first", 1.0)
+        recent.note("second", 2.0)
+        repeat(14) { recent.note("word$it", 0.0) }
+        recent.note("first", 3.0)
+        recent.note("last", 0.0)
+        assertEquals(3.0, recent.of("first"), "judged again, it is a recent one again")
+        assertNull(recent.of("second"))
+        assertNull(recent.of("never"))
+    }
+}
