@@ -1411,8 +1411,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * What Space writes in place of [word], a word of the list typed between [before] and [after], the text behind the
-     * cursor: the word it was a slip of by where its taps landed and by the words before it ([ListedSlips]). Null where
-     * [word] stays, as the plain words of the pairs do ([ApostrophePairs.PAIRS]), which need the next word.
+     * cursor: the word it was a slip of by where its taps landed and by the words before it ([ListedSlips]), or, for
+     * four plain words of the pairs, its contraction ([apostropheAtSpace]). Null where [word] stays.
      *
      * Only a word typed letter by letter just now: a pasted, dictated or older one is not looked at because the cursor
      * stands behind it. Nor one whose letters go on behind the cursor. Where a word follows there on the same line, one
@@ -1426,9 +1426,16 @@ class LatinLanguageProvider internal constructor(
         after: String,
     ): SlipAtSpace? {
         if (!TouchTrace.wasFullyTyped(word) || goesOnBehind(after)) return null
-        if (index.fold(word) in ApostrophePairs.PAIRS) return null
-        val taps = TouchTrace.pointsFor(word)
-        val slip = listedSlipOf(subtype, index, word, taps, before, wordBehind(after)) ?: return null
+        val next = wordBehind(after)
+        if (index.fold(word) in ApostrophePairs.PAIRS) {
+            val contraction = if (next == null) {
+                apostropheAtSpace(subtype, index, word, before)
+            } else {
+                apostropheRevisionOf(subtype, index, word, before, between = " ", next)
+            }
+            return contraction?.let { SlipAtSpace(it, Double.POSITIVE_INFINITY) }
+        }
+        val slip = listedSlipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next) ?: return null
         return SlipAtSpace(spelledLike(word, index.canonical[slip.word] ?: slip.word), slip.nats)
     }
 
@@ -1584,6 +1591,22 @@ class LatinLanguageProvider internal constructor(
         val leads = ApostrophePairs.leads(plain, context, tables)
         if (!ApostrophePairs.exceeds(leads.withNext, if (leads.nextSeen) limits.seen else limits.unseen)) return null
         return spelledLike(typed, contraction)
+    }
+
+    /**
+     * The contraction Space writes in place of [word], one of the four plain words that are hardly ever meant as such
+     * ([ApostrophePairs.AT_SPACE]), where the words before it alone say so clearly enough: "I cant", also at the end of
+     * a message, where no next word comes. Or null.
+     */
+    private suspend fun apostropheAtSpace(subtype: Subtype, index: LowerIndex, word: String, before: String): String? {
+        val plain = index.fold(word)
+        val limit = ApostrophePairs.AT_SPACE[plain] ?: return null
+        val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
+        val tables = englishApostrophes ?: return null
+        val contraction = ApostrophePairs.PAIRS.getValue(plain)
+        if (ApostrophePairs.isGuarded(contraction, context)) return null
+        if (!ApostrophePairs.exceeds(ApostrophePairs.leads(plain, context, tables).atSpace, limit)) return null
+        return spelledLike(word, contraction)
     }
 
     /**
@@ -2854,13 +2877,11 @@ class LatinLanguageProvider internal constructor(
             // still offered in the strip. Rule 4 holds for a word the list leaves out too: `iphones`, `gpus` and `ubers`
             // are missing from it, and their possessives are not.
             // v3 (apostrophe pairs): of the pairs' plain words, only `cant` and `wont` get this far, the others being bare
-            // words or rarer as contractions; once the pairs' tables are read, and unless
-            // [CorrectionReaders.Tuning.apostropheCantWontAtSpace] keeps them here, they are left to the pairs' revision
-            // once the next word is typed, as the other eight are.
-            val leftToRevision = apostrophesDecide && !tuning.apostropheCantWontAtSpace &&
-                index.fold(word) in ApostrophePairs.PAIRS
+            // words or rarer as contractions. Once the pairs' tables are read, those weigh them ([slipAtSpace]), like
+            // the other eight.
+            val leftToPairs = apostrophesDecide && index.fold(word) in ApostrophePairs.PAIRS
             val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&
-                !leftToRevision && out.values.none { it.isEligibleForAutoCommit }
+                !leftToPairs && out.values.none { it.isEligibleForAutoCommit }
             ) {
                 val ranked = forms.entries.toList()
                 val previous = previousWordsOf(content, index, 2, stopAtLineBreak = true)

@@ -509,7 +509,8 @@ class ApostrophePairsTest {
         runBlocking { unread.readApostropheTables().join() }
         assertEquals("we're", revised("Hello, were going", "going", on = unread))
         assertNull(revision("Kids who are ill should", "should", on = unread))
-        assertNull(taken("Hey there, ", "cant", on = unread))
+        assertEquals("can't", typedAtSpace("Hey there, ", "cant", on = unread))
+        assertNull(typedAtSpace("As is his ", "wont", on = unread))
     }
 
     @Test
@@ -611,7 +612,45 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `Space leaves can't and won't to the revision, or restores them as before`() {
+    fun `Space puts back the apostrophe of the four words hardly anybody means`() {
+        assertEquals("can't", typedAtSpace("I ", "cant"))
+        assertEquals("won't", typedAtSpace("It ", "wont"))
+        assertEquals("Let's", typedAtSpace("", "Lets"))
+        assertEquals("I'll", typedAtSpace("I think ", "ill"))
+        assertEquals("I'll", typedAtSpace("If you don't come down, ", "Ill"), "the pronoun's capital")
+        for ((before, word) in listOf(
+            "He was very " to "ill", "My sister is " to "ill", "Cats are " to "wont", "As is his " to "wont",
+            "The gutter needs a " to "cant", "She never " to "lets",
+        )) {
+            assertNull(typedAtSpace(before, word), before + word)
+        }
+        // The other six wait for the next word, which they cannot do without.
+        for ((before, word) in listOf(
+            "Hey, " to "its", "Hello, " to "were", "Hi Sam, " to "your", "Hi Dad, " to "well",
+        )) {
+            assertNull(typedAtSpace(before, word), before + word)
+        }
+        // "She is old and ill." ends no sentence with "I'll".
+        assertTrue(typedStrip("I think ", "ill").single { it.isEligibleForAutoCommit }.notAtFullStop)
+        assertFalse(typedStrip("I ", "cant").single { it.isEligibleForAutoCommit }.notAtFullStop)
+    }
+
+    /** The strip once [word] is typed letter by letter after [prefix]. */
+    private fun typedStrip(
+        prefix: String,
+        word: String,
+        on: LatinLanguageProvider = provider,
+    ): List<SuggestionCandidate> {
+        TouchTrace.forget()
+        for (letter in word) TouchTrace.commit(letter.toString())
+        return strip(prefix, word, on).also { TouchTrace.forget() }
+    }
+
+    private fun typedAtSpace(prefix: String, word: String, on: LatinLanguageProvider = provider): String? =
+        typedStrip(prefix, word, on).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    @Test
+    fun `Space leaves can't and won't to the pairs once their tables are read`() {
         assertNull(taken("Hey there, ", "cant"))
         assertNull(taken("Cats are ", "wont"), "\"cats are wont to nap\"")
         assertEquals("can't", first("Hey there, ", "cant"), "offered first instead")
@@ -619,8 +658,5 @@ class ApostrophePairsTest {
         assertNull(revision("Cats are wont to", "to"))
         // The other restorations stay as they were.
         assertEquals("don't", taken("I ", "dont"))
-        val atSpace = ready { it.copy(apostropheCantWontAtSpace = true) }
-        assertEquals("can't", taken("Hey there, ", "cant", on = atSpace))
-        assertEquals("won't", taken("Cats are ", "wont", on = atSpace))
     }
 }

@@ -132,12 +132,12 @@ internal class ListedSlips(
         const val ALONE_ON_ITS_LINE = 6.0
 
         /**
-         * Whether [word] stays before a full stop: an initial or another single letter, or an abbreviation that ends
-         * with one.
+         * Whether [word] stays before a full stop: an initial or another single letter, an abbreviation that ends with
+         * one, and two plain words of the apostrophe pairs, whose contraction ends no sentence ("She is old and ill.").
          */
         fun staysAtFullStop(word: String): Boolean = word.length == 1 || word in STAY_AT_FULL_STOP
 
-        private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit")
+        private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets")
 
         private const val MOST_A_NEXT_WORD_SAYS = 12.0
 
