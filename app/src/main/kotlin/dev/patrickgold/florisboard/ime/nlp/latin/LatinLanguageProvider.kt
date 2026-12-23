@@ -1401,7 +1401,7 @@ class LatinLanguageProvider internal constructor(
         val slips = listedSlipsOver(subtype, index)
         fun List<ListedSlips.Lead>.asTyped() = filter { isCapitalOf(it.word, typed, textBefore) }
         val lead = if (next == null) {
-            slips.atSpace(slips.leads(folded, taps, before).asTyped(), limit)
+            slips.atSpace(slips.leads(folded, taps, before, over = limit).asTyped(), limit)
         } else {
             val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before)
             val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
@@ -1498,7 +1498,7 @@ class LatinLanguageProvider internal constructor(
             if (index.canonical[folded] != folded) return false
         } else {
             if (word.length < UNLISTED_SLIP_MIN_LENGTH) return false
-            if (word.first().isUpperCase() && !startsSentence(before)) return false
+            if (!Contractions.isNear(folded) || word.first().isUpperCase() && !startsSentence(before)) return false
             if (isRareForm(word, before) || isUnlistedPlural(word, index)) return false
         }
         if (inCodeSpan(before) || host.isAddressField()) return false

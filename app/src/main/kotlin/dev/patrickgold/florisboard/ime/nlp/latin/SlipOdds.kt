@@ -82,9 +82,16 @@ internal object SlipOdds {
      * slip away, or two or three letters away that each missed their key by a tap that leaves it in doubt (`toy` for
      * `you`). A contraction is read by its letters alone as well, so the slip may be its apostrophe, or come on top of
      * that (`dint` for `don't`). [taps] as [TouchTrace.pointsFor] gives them; without them, or without [keys], what is
-     * typed has to do.
+     * typed has to do. Only slips likelier than [over] are looked for: a common word has few that matter, and most of
+     * the work is looking up words that do not exist.
      */
-    fun readings(typed: String, taps: FloatArray?, keys: Keys?, words: Words): List<Reading> {
+    fun readings(
+        typed: String,
+        taps: FloatArray?,
+        keys: Keys?,
+        words: Words,
+        over: Double = Double.NEGATIVE_INFINITY,
+    ): List<Reading> {
         val best = LinkedHashMap<String, Double>()
         fun put(word: String, slip: Double) {
             best[word] = maxOf(slip, best[word] ?: slip)
@@ -94,7 +101,7 @@ internal object SlipOdds {
             words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
         }
         read(typed, 0.0)
-        val letters = words.letters.filter { it.isLetter() }
+        val letters = if (LEFT_OUT > over) words.letters.filter { it.isLetter() } else emptyList()
         val missed = if (keys == null) emptyList() else missedKeys(typed, taps, keys)
         for (i in 0..typed.length) {
             val head = typed.substring(0, i)
@@ -102,10 +109,12 @@ internal object SlipOdds {
             for (letter in letters) read(head + letter + tail, LEFT_OUT)
             if (tail.isEmpty()) break
             val rest = tail.substring(1)
-            extraLetter(typed, i, keys)?.let { read(head + rest, it) }
-            if (rest.isNotEmpty()) read(head + rest[0] + tail[0] + rest.substring(1), SWAPPED)
-            for (key in missed.getOrNull(i).orEmpty()) read(head + key.letter + rest, key.odds)
-            if (typed[i] in CorrectionReaders.VOWELS) {
+            extraLetter(typed, i, keys)?.takeIf { it > over }?.let { read(head + rest, it) }
+            if (rest.isNotEmpty() && SWAPPED > over) read(head + rest[0] + tail[0] + rest.substring(1), SWAPPED)
+            for (key in missed.getOrNull(i).orEmpty()) {
+                if (key.odds > over) read(head + key.letter + rest, key.odds)
+            }
+            if (typed[i] in CorrectionReaders.VOWELS && VOWEL > over) {
                 for (vowel in CorrectionReaders.VOWELS) read(head + vowel + rest, VOWEL)
             }
         }

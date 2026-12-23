@@ -140,6 +140,27 @@ class SlipOddsTest {
     }
 
     @Test
+    fun `only slips likelier than asked for are looked for`() {
+        val listed = arrayOf("home", "phone", "hoen", "hine", "hoke", "one")
+        val taps = taps("hone", Triple(2, 'm', 0.4f))
+        val all = readings("hone", *listed, taps = taps)
+        for (over in listOf(-9.0, -7.0, -6.0, -2.0)) {
+            val some = SlipOdds.readings("hone", taps, keys, Listed(*listed), over).associate { it.word to it.slip }
+            assertEquals(all.filterValues { it > over }, some, "over $over")
+        }
+    }
+
+    @Test
+    fun `a contraction is looked for only near its letters`() {
+        for (typed in listOf("dknt", "didn", "dotn", "cabt", "wouldmt", "donnt", "dont")) {
+            assertTrue(Contractions.isNear(typed), typed)
+        }
+        for (typed in listOf("keyb", "recei", "tomorr", "keybo", "wouldmtt")) {
+            assertFalse(Contractions.isNear(typed), typed)
+        }
+    }
+
+    @Test
     fun `British and American spellings are no slips of each other`() {
         assertEquals(emptySet(), readings("realise", "realize").keys)
         assertEquals(emptySet(), readings("organizing", "organising").keys)

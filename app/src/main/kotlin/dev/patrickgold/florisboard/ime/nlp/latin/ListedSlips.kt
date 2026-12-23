@@ -27,8 +27,8 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
  * as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well already
  * count against the change in the sum.
  *
- * Of a hundred changes in what people really type about 98 are right, and in text without slips it changes one word in
- * 20,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
+ * Of a hundred changes in what people really type about 97 are right, and in text without slips it changes one word in
+ * 17,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
  * more: whether the words before are English at all ([unknownShare]) and whether this user means the word ([isMeant]).
  *
  * A word the list lacks can be asked about too, at the price of a word seen once in nine million. That is how a
@@ -47,10 +47,19 @@ internal class ListedSlips(
 
     /**
      * How far each reading of [typed] leads it by the slip and by [before], the words before it. The same for every
-     * letter of the next word, which only [afterNextWord] weighs.
+     * letter of the next word, which only [afterNextWord] weighs. Readings that cannot lead by more than [over] may be
+     * missing.
      */
-    fun leads(typed: String, taps: FloatArray?, before: List<String>): List<Lead> =
-        leads(typed, before, SlipOdds.readings(typed, taps, keys, words))
+    fun leads(
+        typed: String,
+        taps: FloatArray?,
+        before: List<String>,
+        over: Double = Double.NEGATIVE_INFINITY,
+    ): List<Lead> {
+        // Even a word that is certain here leads by no more than the typed one lacks, less what the slip costs.
+        val slipOver = over + chance.after(before)(typed)
+        return leads(typed, before, SlipOdds.readings(typed, taps, keys, words, slipOver))
+    }
 
     /** The same for the words [typed] is mixed up with ([MixUps]): for [afterNextWord] alone, never at Space. */
     fun mixUps(typed: String, before: List<String>): List<Lead> =

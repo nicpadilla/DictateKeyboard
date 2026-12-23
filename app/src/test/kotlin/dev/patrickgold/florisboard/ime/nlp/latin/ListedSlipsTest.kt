@@ -64,6 +64,7 @@ class ListedSlipsTest {
         // `good job` was counted 50 times in 1,000; `good hob` never, which halves what its place says.
         val expected = kotlin.math.ln(0.00395) + kotlin.math.ln(50.0 / 1000) - kotlin.math.ln(chance(20_000) / 2)
         assertEquals(expected, job.nats, 0.01)
+        assertEquals(job.nats, slips.leads("hob", null, listOf("good"), over = 0.0).single().nats, "no other one leads")
         // And the next word: `job the` 5 times in 100, `hob the` half of what `the` has anywhere.
         val after = slips.afterNextWord("hob", leads, listOf("good"), "the", limit)
         assertEquals("job", after?.word)
