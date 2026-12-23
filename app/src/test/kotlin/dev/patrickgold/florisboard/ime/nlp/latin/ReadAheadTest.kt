@@ -131,9 +131,15 @@ class ReadAheadTest {
 
     private val english = Subtype.DEFAULT
     private val french = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("fr", "FR"))
+    private val german = Subtype.DEFAULT.copy(id = 9, primaryLocale = FlorisLocale.from("de", "DE"))
 
-    /** Runs beside the test what is stopped or waited for in it. */
+    /** Runs what waits for the first letter beside the test, as the keyboard does ([ProviderPreloader]). */
     private val background = CoroutineScope(Dispatchers.Default)
+
+    private fun LatinLanguageProvider.warmAll(subtype: Subtype) {
+        runBlocking { warm(subtype, forTyping = true) }
+        background.launch { warmOnceTyped(subtype) }
+    }
 
     /** Waits until [done], as long as a slow machine may need, and fails if it never is, since a hung test says nothing. */
     private fun until(what: String, done: () -> Boolean) {
@@ -197,7 +203,9 @@ class ReadAheadTest {
     fun `once warm, typing a language with accents reads nothing`() {
         val host = RecordingHost()
         val provider = LatinLanguageProvider(host)
-        runBlocking { provider.warm(french, forTyping = true) }
+        provider.warmAll(french)
+        provider.type("h", french)
+        until("the pairs and triples are read, once a letter is typed") { provider.isWarm(french) }
         assertEquals(
             setOf(
                 "fr words", "fr bigrams", "fr trigrams",
@@ -207,6 +215,26 @@ class ReadAheadTest {
         )
         assertTrue("j'aime" in provider.type("hote de jaime", french))
         assertEquals(emptyList(), host.reads())
+    }
+
+    @Test
+    fun `whoever only dictates has no pairs and triples read from text`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        for (subtype in listOf(french, german)) {
+            provider.warmAll(subtype)
+            // Time enough to do what it must not.
+            Thread.sleep(100)
+            val lang = subtype.primaryLocale.language
+            assertEquals(emptyList(), host.reads().filter { it == "$lang bigrams" || it == "$lang trigrams" })
+            assertFalse(provider.isWarm(subtype), "the first words still wait for them")
+        }
+        provider.type("h", german)
+        until("German is read") { provider.isWarm(german) }
+        val reads = host.reads()
+        assertTrue(reads.containsAll(listOf("de bigrams", "de trigrams")))
+        assertFalse("fr bigrams" in reads, "nobody has typed French")
+        assertFalse(provider.isWarm(french))
     }
 
     @Test
@@ -312,7 +340,7 @@ class ReadAheadTest {
             prefs.suggestion.learnTypedWords.set(false)
             try {
                 provider.warm(french, forTyping = true)
-                assertEquals(setOf("fr words", "fr bigrams", "fr trigrams", "user's dictionary"), host.reads().toSet())
+                assertEquals(setOf("fr words", "user's dictionary"), host.reads().toSet())
                 provider.tidy(french)
                 assertEquals(listOf("fr expired"), host.reads())
             } finally {
@@ -325,10 +353,10 @@ class ReadAheadTest {
     fun `a list that could not be read leaves nothing to wait for, and is read by the next warm`() {
         val host = RecordingHost().apply { failing = true }
         val provider = LatinLanguageProvider(host)
-        runBlocking { provider.warm(french, forTyping = true) }
-        assertTrue(provider.isWarm(french))
+        provider.warmAll(french)
         host.failing = false
         assertFalse("hôte" in provider.type("hote", french), "not by every key press")
+        until("there is nothing left to wait for") { provider.isWarm(french) }
         runBlocking { provider.warm(french, forTyping = true) }
         assertTrue("hôte" in provider.type("hote", french))
         host.reads()
@@ -398,9 +426,10 @@ class ReadAheadTest {
     fun `a dictionary of the user's that cannot be asked keeps no table from being read`() {
         val host = RecordingHost().apply { userDictionaryFailing = true }
         val provider = LatinLanguageProvider(host)
-        runBlocking { provider.warm(french, forTyping = true) }
+        provider.warmAll(french)
+        provider.type("h", french)
+        until("all of it is read") { provider.isWarm(french) }
         assertTrue(host.reads().containsAll(listOf("fr words", "fr bigrams", "fr trigrams")))
-        assertTrue(provider.isWarm(french))
     }
 
     /** Waits, as long as a slow machine may need, until all of [expected] was read, and returns all that was. */
@@ -423,9 +452,10 @@ class ReadAheadTest {
         assertEquals(emptyList(), host.reads(), "there is no list yet")
         host.downloaded.add("pt")
         host.installedVersion.value++
-        host.awaitReads("pt words", "pt bigrams", "pt trigrams", "user's dictionary", "tap offsets", "pt learned pairs")
-        until("Portuguese is read") { provider.isWarm(portuguese) }
+        host.awaitReads("pt words", "user's dictionary", "tap offsets", "pt learned pairs")
         assertTrue("casa" in provider.type("cas", portuguese))
+        until("the rest is read once a letter is typed") { provider.isWarm(portuguese) }
+        host.awaitReads("pt bigrams", "pt trigrams")
         assertEquals(emptyList(), host.reads())
     }
 
@@ -435,8 +465,10 @@ class ReadAheadTest {
         val keyboard = LatinLanguageProvider(typedOn)
         val spelledOn = RecordingHost()
         val spellChecker = LatinLanguageProvider(spelledOn)
+        keyboard.warmAll(french)
+        keyboard.type("h", french)
+        until("French is read") { keyboard.isWarm(french) }
         runBlocking {
-            keyboard.warm(french, forTyping = true)
             keyboard.create()
             spellChecker.create()
             spellChecker.preload(french)
@@ -454,16 +486,20 @@ class ReadAheadTest {
     fun `a switch of language stops the reading after the table it is at, and keeps that one`() {
         val host = RecordingHost().apply { gate = CountDownLatch(1) }
         val provider = LatinLanguageProvider(host)
-        val reading = background.launch { provider.warm(french, forTyping = true) }
+        val reading = background.launch {
+            provider.warm(french, forTyping = true)
+            provider.warmOnceTyped(french)
+        }
         until("French is being read") { "fr words" in host.reads() }
         reading.cancel()
         host.gate.countDown()
         until("the reading has ended") { reading.isCompleted }
         assertEquals(emptyList(), host.reads().filter { it.startsWith("fr") && "learned" !in it })
         assertFalse(provider.isWarm(french))
-        runBlocking { provider.warm(french, forTyping = true) }
+        provider.warmAll(french)
+        provider.type("h", french)
+        until("French is read") { provider.isWarm(french) }
         assertFalse("fr words" in host.reads())
-        assertTrue(provider.isWarm(french))
     }
 
     private companion object {

@@ -81,8 +81,9 @@ internal class ProviderPreloader(
 
     /**
      * Reads what is [wanted], in the order it is missed: what corrects the first word, then the emoji names, then what
-     * nobody waits for. What is switched off is not read, and what an earlier job has read costs nothing. Null, before
-     * it is known which language is typed, reads nothing. Called from one thread at a time.
+     * nobody waits for; and beside these what only somebody who types is going to need. What is switched off is not
+     * read, and what an earlier job has read costs nothing. Null, before it is known which language is typed, reads
+     * nothing. Called from one thread at a time.
      */
     fun forKeyboard(wanted: Wanted?) {
         keyboardJob?.cancel()
@@ -94,6 +95,7 @@ internal class ProviderPreloader(
             if (wanted.typing || wanted.gliding) {
                 attempt("read the tables") { words?.warm(subtype, forTyping = wanted.typing) }
             }
+            if (wanted.typing) launch { attempt("read what typing needs") { words?.warmOnceTyped(subtype) } }
             if (wanted.emoji) attempt("read the emoji names") { emoji.preload(subtype) }
             attempt("tidy up") { words?.tidy(subtype) }
         }

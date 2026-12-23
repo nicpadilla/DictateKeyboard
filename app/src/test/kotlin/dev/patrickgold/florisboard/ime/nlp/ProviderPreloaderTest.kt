@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -47,6 +48,7 @@ class ProviderPreloaderTest {
         private val warmMs: Long = 0,
         override val forcesSuggestionOn: Boolean = false,
         private val failingIn: String? = null,
+        private val typedAfterMs: Long = 0,
     ) : SuggestionProvider by FallbackNlpProvider, SpellingProvider by FallbackNlpProvider {
         private suspend fun step(name: String, ms: Long) {
             delay(ms)
@@ -58,6 +60,11 @@ class ProviderPreloaderTest {
         override suspend fun preload(subtype: Subtype) = step("preload ${subtype.primaryLocale.language}", preloadMs)
         override suspend fun warm(subtype: Subtype, forTyping: Boolean) =
             step("warm ${subtype.primaryLocale.language}" + if (forTyping) "" else ", its words only", warmMs)
+
+        override suspend fun warmOnceTyped(subtype: Subtype) {
+            if (typedAfterMs > 0) step("the rest of ${subtype.primaryLocale.language}", typedAfterMs)
+        }
+
         override suspend fun tidy(subtype: Subtype) = step("tidy ${subtype.primaryLocale.language}", 0)
         override suspend fun destroy() = Unit
     }
@@ -201,6 +208,23 @@ class ProviderPreloaderTest {
             preloader.created("latin")
             assertEquals(listOf("emoji preload en", "latin tidy en"), log.takeLast(2), "after a failed $failing")
         }
+    }
+
+    @Test
+    fun `nothing else waits for the first letter, and a switch of language ends the wait for it`() = runTest {
+        val preloader = preloader(SlowProvider("latin", log, typedAfterMs = 5_000))
+        preloader.forKeyboard(wanted("fr"))
+        advanceTimeBy(1_000)
+        assertEquals(listOf("emoji preload fr", "latin tidy fr"), log.takeLast(2))
+        preloader.forKeyboard(wanted("de"))
+        advanceUntilIdle()
+        assertEquals("latin the rest of de", log.last())
+        assertFalse("latin the rest of fr" in log)
+
+        log.clear()
+        preloader.forKeyboard(wanted("de").copy(typing = false, gliding = true))
+        advanceUntilIdle()
+        assertFalse("latin the rest of de" in log, "whoever only swipes does not type")
     }
 
     @Test

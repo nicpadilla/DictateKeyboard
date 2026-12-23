@@ -127,8 +127,16 @@ interface SuggestionProvider : NlpProvider {
     suspend fun warm(subtype: Subtype, forTyping: Boolean) {}
 
     /**
-     * Whether [warm] has read what typing in [subtype] needs, or has failed to: whether waiting for a suggestion is a
-     * matter of working it out, not of reading tables first. Asked by Space on the main thread.
+     * Reads what typing in [subtype] needs beyond [warm] and what takes too long to be read at every start, also for
+     * somebody who only dictates: waits for the first letter typed in [subtype]'s language, however long that takes,
+     * and reads it then. Called after [warm], in the background. Where [warm] reads everything, this has nothing to do.
+     */
+    suspend fun warmOnceTyped(subtype: Subtype) {}
+
+    /**
+     * Whether all that typing in [subtype] needs has been read ([warm], [warmOnceTyped]), or tried in vain: whether
+     * waiting for a suggestion is a matter of working it out, not of reading tables first. Asked by Space on the main
+     * thread.
      */
     fun isWarm(subtype: Subtype): Boolean = true
 

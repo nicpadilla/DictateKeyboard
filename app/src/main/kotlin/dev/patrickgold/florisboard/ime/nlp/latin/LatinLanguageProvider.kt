@@ -52,9 +52,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1631,7 +1633,10 @@ class LatinLanguageProvider internal constructor(
                 bigramsByLang.withLock { it.clear() }
                 trigramsByLang.withLock { it.clear() }
                 prefixIndexByLang.withLock { it.clear() }
-                lastWarm?.let { (subtype, forTyping) -> runCatching { warm(subtype, forTyping) } }
+                lastWarm?.let { (subtype, forTyping) ->
+                    runCatching { warm(subtype, forTyping) }
+                    if (forTyping) runCatching { warmOnceTyped(subtype) }
+                }
             }
         }
     }
@@ -2221,7 +2226,7 @@ class LatinLanguageProvider internal constructor(
         maybeDownloadDict(subtype)
     }
 
-    /** The languages whose tables [warm] has read, or has tried to ([isWarm]). */
+    /** The languages whose tables [warm] and [warmOnceTyped] have read, or have tried to ([isWarm]). */
     private val warmed = ConcurrentHashMap<String, Unit>()
 
     override fun isWarm(subtype: Subtype): Boolean = warmed.containsKey(normalizeLang(subtype.primaryLocale.language))
@@ -2229,6 +2234,9 @@ class LatinLanguageProvider internal constructor(
     /** What [warm] was last asked for, and has to read again once a download has emptied the caches; null if never. */
     @Volatile
     private var lastWarm: Pair<Subtype, Boolean>? = null
+
+    /** The language a letter was last typed in, for [warmOnceTyped]; empty before the first. */
+    private val typedIn = MutableStateFlow("")
 
     /**
      * Two things side by side, the tables ([warmTables]) and what is the user's own: that one opens two databases and
@@ -2251,11 +2259,30 @@ class LatinLanguageProvider internal constructor(
                 }
             }
         } finally {
-            // Not where a switch of language ended it. Where it failed, though, there is nothing left to wait for.
-            if (forTyping && currentCoroutineContext().isActive) {
-                warmed[normalizeLang(subtype.primaryLocale.language)] = Unit
-            }
+            if (forTyping && !hasContextAsText(subtype)) markWarm(subtype)
         }
+    }
+
+    /**
+     * The word pairs and triples of a language that has them as text. They take two or three times as long as its word
+     * list, and only a word that follows another asks for them: so they wait for the first letter, and somebody who only
+     * dictates does not have them read at every start. English has them packed, and [warm] reads them.
+     */
+    override suspend fun warmOnceTyped(subtype: Subtype) {
+        if (!hasContextAsText(subtype)) return
+        typedIn.first { it == normalizeLang(subtype.primaryLocale.language) }
+        try {
+            withContext(Dispatchers.IO) { inOrder({ bigramsFor(subtype) }, { trigramsFor(subtype) }) }
+        } finally {
+            markWarm(subtype)
+        }
+    }
+
+    private fun hasContextAsText(subtype: Subtype): Boolean = dictLangFor(subtype).let { it != null && it != "en" }
+
+    /** Not where a switch of language ended the reading. Where it failed, though, there is nothing left to wait for. */
+    private suspend fun markWarm(subtype: Subtype) {
+        if (currentCoroutineContext().isActive) warmed[normalizeLang(subtype.primaryLocale.language)] = Unit
     }
 
     /**
@@ -2278,14 +2305,13 @@ class LatinLanguageProvider internal constructor(
                 lowerIndexForLang(lang)
             }
         }
-        val english = dictLangFor(subtype) == "en"
+        if (dictLangFor(subtype) != "en") return@coroutineScope
         inOrder(
-            { if (english) packs.fixes },
-            { bigramsFor(subtype) },
-            { trigramsFor(subtype) },
-            { if (english && prefs.correction.autoCapitalization.get()) englishCapitals.size },
+            { packs.fixes },
+            { packs.context },
+            { if (prefs.correction.autoCapitalization.get()) englishCapitals.size },
             // In a job of their own, not waited for: the pairs are skipped until these are in ([englishApostrophes]).
-            { if (english && tuning.apostrophePairs) readApostropheTables() },
+            { if (tuning.apostrophePairs) readApostropheTables() },
         )
     }
 
@@ -2463,6 +2489,8 @@ class LatinLanguageProvider internal constructor(
         val word = content.composingText
         // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
         if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
+        // What [warmOnceTyped] waits for.
+        typedIn.value = normalizeLang(subtype.primaryLocale.language)
 
         val wantCapitalized = word.first().isUpperCase()
         fun cased(dictWord: String): String =
