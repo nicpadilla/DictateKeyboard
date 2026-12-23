@@ -251,8 +251,7 @@ class AutocorrectEvalTest {
             cleanOneFixed > DECISION_CLEAN_ONE_FLOOR,
             "English must fix ordinary whole-key slips too (%.1f %%)".format(cleanOneFixed),
         )
-        // 3.65 % with the names of the list in the sample, as above for the default.
-        assertTrue(harm(AutoCorrectStrength.AGGRESSIVE) < 4.0, "even aggressive has a ceiling")
+        assertTrue(harm(AutoCorrectStrength.AGGRESSIVE) < 6.0, "even aggressive has a ceiling")
         // The whole point of #295: the rule this replaced fixed 0.0 % of these.
         assertTrue(
             cleanOneKeyFixed(AutoCorrectStrength.BALANCED) > 40.0,

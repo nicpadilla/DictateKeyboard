@@ -1,0 +1,4458 @@
+# Capitals of words of the English list: spelling before, spelling now, which source says so. Written by
+# generate_capitals.py; edit that, or en_capitals_reviewed.txt, not this file. add_words.py puts them into en.json.
+# Counted in OpenSubtitles 2024 (OPUS) and FineWeb (ODC-BY 1.0); names by Wiktionary (CC BY-SA 4.0), the Office for
+# National Statistics (Open Government Licence v3.0) and the US census. See ATTRIBUTION.md.
+google	Google	read by hand
+tv	TV	subtitles and web
+china	China	web
+iphone	iPhone	subtitles and web
+twitter	Twitter	read by hand
+nick	Nick	read by hand
+ceo	CEO	subtitles and web
+api	API	web
+wordpress	WordPress	web
+fbi	FBI	subtitles and web
+uk	UK	subtitles and web
+ios	iOS	read by hand
+dr	Dr	web
+ai	AI	web
+bible	Bible	read by hand
+dan	Dan	read by hand
+youtube	YouTube	subtitles and web
+congress	Congress	read by hand
+pc	PC	read by hand
+bobby	Bobby	read by hand
+ii	II	web
+dna	DNA	subtitles and web
+ibm	IBM	subtitles and web
+javascript	JavaScript	subtitles, a name
+ipad	iPad	subtitles and web
+ted	Ted	subtitles and web
+iot	IoT	subtitles and web
+usb	USB	subtitles and web
+seo	SEO	subtitles and web
+usa	USA	subtitles and web
+jay	Jay	web
+thanksgiving	Thanksgiving	read by hand
+terry	Terry	read by hand
+cia	CIA	read by hand
+aws	AWS	read by hand
+ui	UI	web
+mars	Mars	web
+nfl	NFL	subtitles and web
+molly	Molly	read by hand
+dc	DC	subtitles and web
+html	HTML	web
+sally	Sally	subtitles and web
+Isis	ISIS	subtitles and web
+css	CSS	subtitles and web
+dutch	Dutch	web
+cpu	CPU	subtitles and web
+vr	VR	subtitles and web
+ken	Ken	web
+cole	Cole	subtitles and web
+xbox	Xbox	subtitles and web
+graham	Graham	read by hand
+cbs	CBS	subtitles and web
+highness	Highness	web
+sql	SQL	subtitles and web
+dns	DNS	subtitles and web
+gdpr	GDPR	web
+warren	Warren	web
+yahoo	Yahoo	read by hand
+potter	Potter	read by hand
+jess	Jess	read by hand
+gps	GPS	web
+gop	GOP	web
+randy	Randy	read by hand
+turner	Turner	read by hand
+hd	HD	read by hand
+dvd	DVD	subtitles and web
+nyc	NYC	subtitles and web
+heather	Heather	read by hand
+itunes	iTunes	web
+lg	LG	web
+iii	III	subtitles and web
+ipod	iPod	subtitles and web
+huawei	Huawei	subtitles and web
+macbook	MacBook	subtitles and web
+jquery	jQuery	web
+github	GitHub	web
+nvidia	Nvidia	web
+ssl	SSL	subtitles and web
+shaw	Shaw	subtitles and web
+jira	Jira	subtitles and web
+mysql	MySQL	web
+gpu	GPU	subtitles and web
+barney	Barney	subtitles and web
+nbc	NBC	subtitles and web
+php	PHP	subtitles and web
+usd	USD	subtitles and web
+dj	DJ	subtitles and web
+pinterest	Pinterest	subtitles and web
+fda	FDA	subtitles and web
+apache	Apache	subtitles and web
+marc	Marc	subtitles and web
+vmware	VMware	web
+nba	NBA	subtitles and web
+sdk	SDK	web
+bbc	BBC	subtitles and web
+nasa	NASA	subtitles and web
+kubernetes	Kubernetes	web
+veronica	Veronica	subtitles and web
+abc	ABC	subtitles and web
+paypal	PayPal	subtitles and web
+phd	PhD	subtitles and web
+fitbit	Fitbit	subtitles and web
+mel	Mel	web
+hector	Hector	subtitles and web
+devops	DevOps	web
+diy	DIY	subtitles and web
+benny	Benny	subtitles and web
+cnn	CNN	subtitles and web
+snapchat	Snapchat	subtitles and web
+linkedin	LinkedIn	subtitles and web
+manny	Manny	subtitles and web
+nicky	Nicky	subtitles and web
+griffin	Griffin	read by hand
+mick	Mick	web
+kang	Kang	subtitles and web
+bmw	BMW	subtitles and web
+vm	VM	subtitles and web
+cloudflare	Cloudflare	web
+zack	Zack	subtitles and web
+gb	GB	subtitles and web
+json	JSON	web
+nsa	NSA	subtitles and web
+ssd	SSD	subtitles and web
+tucker	Tucker	web
+ebay	eBay	subtitles and web
+vip	VIP	subtitles and web
+mikey	Mikey	subtitles and web
+phoebe	Phoebe	subtitles and web
+peggy	Peggy	subtitles and web
+romeo	Romeo	subtitles and web
+vpn	VPN	subtitles and web
+llc	LLC	subtitles and web
+ana	Ana	read by hand
+carmen	Carmen	subtitles and web
+gmail	Gmail	web
+wu	Wu	subtitles and web
+jr	Jr	subtitles and web
+xml	XML	web
+cagr	CAGR	web
+pentagon	Pentagon	web
+bing	Bing	web
+tardis	TARDIS	subtitles and web
+saas	SaaS	web
+hiv	HIV	subtitles and web
+hbo	HBO	subtitles and web
+zendesk	Zendesk	web
+espn	ESPN	subtitles and web
+sheila	Sheila	subtitles and web
+vp	VP	subtitles and web
+dexter	Dexter	web
+uv	UV	web
+gartner	Gartner	subtitles and web
+crm	CRM	subtitles and web
+uc	UC	web
+theo	Theo	read by hand
+roi	ROI	web
+otto	Otto	subtitles and web
+excellency	Excellency	read by hand
+scully	Scully	subtitles and web
+atlassian	Atlassian	web
+mcgee	McGee	subtitles and web
+lgbt	LGBT	subtitles and web
+macos	macOS	read by hand
+lte	LTE	web
+shopify	Shopify	web
+raj	Raj	subtitles and web
+mongodb	MongoDB	web
+fcc	FCC	web
+cdn	CDN	web
+ids	IDs	read by hand
+wally	Wally	subtitles and web
+mccain	McCain	subtitles and web
+fletcher	Fletcher	subtitles and web
+holocaust	Holocaust	read by hand
+clarence	Clarence	subtitles and web
+iq	IQ	subtitles and web
+woocommerce	WooCommerce	web
+ari	Ari	subtitles and web
+scarlett	Scarlett	subtitles and web
+wes	Wes	subtitles and web
+sox	Sox	read by hand
+cio	CIO	subtitles and web
+whatsapp	WhatsApp	subtitles and web
+brody	Brody	subtitles and web
+epa	EPA	subtitles and web
+lcd	LCD	subtitles and web
+choi	Choi	subtitles and web
+sms	SMS	web
+playstation	PlayStation	subtitles and web
+suv	SUV	subtitles and web
+kira	Kira	subtitles and web
+marge	Marge	subtitles and web
+daphne	Daphne	subtitles and web
+abigail	Abigail	subtitles and web
+barbie	Barbie	read by hand
+napoleon	Napoleon	subtitles and web
+oneplus	OnePlus	web
+htc	HTC	web
+milo	Milo	subtitles and web
+erp	ERP	web
+mcdonald's	McDonald's	like McDonald
+bea	Bea	subtitles and web
+pga	PGA	subtitles and web
+hdmi	HDMI	subtitles and web
+cms	CMS	web
+jax	Jax	subtitles and web
+liu	Liu	subtitles and web
+nginx	Nginx	web
+sd	SD	subtitles and web
+gtx	GTX	subtitles and web
+pci	PCI	subtitles and web
+nypd	NYPD	subtitles and web
+cdc	CDC	subtitles and web
+powershell	PowerShell	web
+holt	Holt	web
+lgbtq	LGBTQ	subtitles and web
+ux	UX	subtitles and web
+openstack	OpenStack	web
+voip	VoIP	subtitles and web
+burton	Burton	subtitles and web
+jun	Jun	subtitles and web
+nato	NATO	subtitles and web
+mcdonald	McDonald	subtitles and web
+mccarthy	McCarthy	subtitles and web
+spf	SPF	subtitles and web
+tammy	Tammy	subtitles and web
+nec	NEC	web
+mtv	MTV	subtitles and web
+shelly	Shelly	subtitles and web
+pj	PJ	subtitles and web
+etsy	Etsy	subtitles and web
+tanner	Tanner	read by hand
+peyton	Peyton	subtitles and web
+wheeler	Wheeler	read by hand
+bbq	BBQ	subtitles and web
+asus	Asus	web
+ibm's	IBM's	like IBM
+gemma	Gemma	subtitles and web
+yorker	Yorker	web
+goa	Goa	subtitles and web
+bates	Bates	subtitles and web
+tls	TLS	web
+lucifer	Lucifer	read by hand
+icloud	iCloud	subtitles and web
+buzzfeed	BuzzFeed	subtitles and web
+georgie	Georgie	subtitles and web
+reddit	Reddit	read by hand
+monte	Monte	web
+kickstarter	Kickstarter	read by hand
+lilly	Lilly	subtitles and web
+holden	Holden	read by hand
+jasper	Jasper	read by hand
+fifa	FIFA	subtitles and web
+soundcloud	SoundCloud	read by hand
+maddie	Maddie	read by hand
+zhang	Zhang	subtitles and web
+oled	OLED	web
+yoon	Yoon	subtitles and web
+brent	Brent	subtitles and web
+merlin	Merlin	subtitles and web
+benedict	Benedict	subtitles and web
+paulie	Paulie	subtitles, a name
+rss	RSS	subtitles and web
+mba	MBA	subtitles and web
+cain	Cain	web
+felicity	Felicity	read by hand
+logitech	Logitech	web
+maxwell	Maxwell	subtitles and web
+Ikea	IKEA	subtitles and web
+grayson	Grayson	read by hand
+marcel	Marcel	web
+hassan	Hassan	subtitles and web
+nasdaq	Nasdaq	subtitles and web
+ariel	Ariel	subtitles and web
+hq	HQ	subtitles and web
+xp	XP	subtitles and web
+qa	QA	subtitles and web
+sawyer	Sawyer	subtitles and web
+mccoy	McCoy	subtitles and web
+emc	EMC	subtitles and web
+vikings	Vikings	web
+covid	COVID	subtitles and web
+yui	Yui	subtitles, a name
+madeleine	Madeleine	read by hand
+viktor	Viktor	subtitles and web
+trish	Trish	subtitles and web
+sharepoint	SharePoint	web
+ssds	SSDs	web
+dani	Dani	subtitles and web
+ipo	IPO	subtitles and web
+gui	GUI	subtitles and web
+mri	MRI	subtitles and web
+fitz	Fitz	subtitles and web
+ollie	Ollie	web
+colleen	Colleen	web
+lapd	LAPD	subtitles and web
+trey	Trey	read by hand
+hicks	Hicks	web
+mara	Mara	subtitles and web
+morocco	Morocco	subtitles and web
+airbnb	Airbnb	subtitles and web
+dickens	Dickens	web
+morse	Morse	web
+pandora	Pandora	read by hand
+nfc	NFC	subtitles and web
+peters	Peters	subtitles and web
+jj	JJ	subtitles and web
+sookie	Sookie	subtitles, a name
+adhd	ADHD	subtitles and web
+dre	Dre	subtitles and web
+cpus	CPUs	read by hand
+ncaa	NCAA	subtitles and web
+mckay	McKay	subtitles and web
+adwords	AdWords	web
+ddos	DDoS	subtitles and web
+chapman	Chapman	subtitles and web
+pbs	PBS	subtitles and web
+cto	CTO	subtitles and web
+powerpoint	PowerPoint	read by hand
+ryzen	Ryzen	web
+panama	Panama	subtitles and web
+malik	Malik	subtitles and web
+trello	Trello	web
+fowler	Fowler	web
+xi	Xi	subtitles and web
+xl	XL	web
+noel	Noel	subtitles and web
+edie	Edie	subtitles and web
+wwii	WWII	subtitles and web
+uk's	UK's	like UK
+hogan	Hogan	subtitles and web
+kumar	Kumar	subtitles and web
+gdp	GDP	subtitles and web
+sri	Sri	subtitles and web
+bennet	Bennet	read by hand
+christy	Christy	subtitles and web
+newbery	Newbery	subtitles, a name
+goodreads	Goodreads	web
+citrix	Citrix	web
+magnus	Magnus	subtitles and web
+matty	Matty	web
+brock	Brock	subtitles and web
+pd	PD	subtitles and web
+evie	Evie	subtitles and web
+pratt	Pratt	subtitles and web
+tsa	TSA	subtitles and web
+cfo	CFO	subtitles and web
+jai	Jai	subtitles and web
+barton	Barton	web
+jd	JD	subtitles and web
+rgb	RGB	subtitles and web
+nyse	NYSE	web
+gigi	Gigi	subtitles and web
+panthers	Panthers	web
+mina	Mina	read by hand
+martian	Martian	subtitles and web
+inmarsat	Inmarsat	subtitles, a name
+npr	NPR	subtitles and web
+isp	ISP	web
+bourne	Bourne	read by hand
+luca	Luca	subtitles and web
+afghan	Afghan	read by hand
+rsa	RSA	web
+ufo	UFO	web
+ftp	FTP	subtitles and web
+faq	FAQ	web
+tcp	TCP	subtitles and web
+godaddy	GoDaddy	web
+lightroom	Lightroom	web
+pcie	PCIe	web
+markle	Markle	subtitles and web
+coulson	Coulson	subtitles, a name
+imac	iMac	subtitles and web
+johns	Johns	web
+lars	Lars	subtitles and web
+rv	RV	subtitles and web
+vespa	Vespa	subtitles and web
+oem	OEM	subtitles and web
+ptsd	PTSD	subtitles and web
+lebron	LeBron	subtitles and web
+lambert	Lambert	subtitles and web
+hayley	Hayley	subtitles and web
+chet	Chet	subtitles, a name
+fedex	FedEx	subtitles and web
+vps	VPS	subtitles and web
+bree	Bree	read by hand
+xfinity	Xfinity	web
+luthor	Luthor	subtitles, a name
+doj	DOJ	subtitles and web
+eu's	EU's	like EU
+rosen	Rosen	subtitles and web
+rahul	Rahul	subtitles and web
+jfk	JFK	subtitles and web
+emea	EMEA	web
+syd	Syd	subtitles, a name
+ncis	NCIS	subtitles and web
+izzy	Izzy	subtitles and web
+robbins	Robbins	subtitles and web
+ucla	UCLA	subtitles and web
+cortana	Cortana	subtitles and web
+mcqueen	McQueen	subtitles and web
+eta	ETA	web
+nico	Nico	subtitles and web
+mets	Mets	web
+mcafee	McAfee	subtitles and web
+pvc	PVC	subtitles and web
+jong	Jong	subtitles and web
+elle	Elle	subtitles and web
+fujifilm	Fujifilm	web
+draper	Draper	read by hand
+aol	AOL	read by hand
+bowie	Bowie	web
+rey	Rey	subtitles and web
+comey	Comey	subtitles, a name
+slade	Slade	subtitles and web
+slater	Slater	web
+nhl	NHL	subtitles and web
+jeong	Jeong	subtitles and web
+parsons	Parsons	subtitles and web
+goodman	Goodman	subtitles and web
+shiva	Shiva	web
+welsh	Welsh	web
+gabby	Gabby	subtitles and web
+kev	Kev	subtitles and web
+maddy	Maddy	subtitles and web
+anders	Anders	subtitles and web
+dirk	Dirk	web
+ftc	FTC	subtitles and web
+rbi	RBI	subtitles and web
+fc	FC	subtitles and web
+geoff	Geoff	subtitles and web
+frankfurt	Frankfurt	subtitles and web
+paulo	Paulo	subtitles and web
+nc	NC	web
+cheng	Cheng	subtitles and web
+ravi	Ravi	subtitles and web
+apac	APAC	web
+onedrive	OneDrive	web
+vc	VC	subtitles and web
+cctv	CCTV	subtitles and web
+minecraft	Minecraft	read by hand
+nvidia's	Nvidia's	like Nvidia
+myspace	Myspace	read by hand
+constance	Constance	subtitles and web
+dslr	DSLR	subtitles and web
+dixie	Dixie	subtitles and web
+sdn	Sdn	web
+kgb	KGB	subtitles and web
+pascal	Pascal	subtitles and web
+brits	Brits	web
+galactica	Galactica	read by hand
+dora	Dora	subtitles and web
+mvp	MVP	subtitles and web
+bullock	Bullock	read by hand
+mercer	Mercer	subtitles and web
+jbl	JBL	web
+analytica	Analytica	subtitles and web
+byod	BYOD	web
+experian	Experian	web
+thc	THC	subtitles and web
+daly	Daly	subtitles and web
+reeves	Reeves	subtitles and web
+yun	Yun	subtitles and web
+xander	Xander	subtitles and web
+nyu	NYU	subtitles and web
+xiao	Xiao	subtitles and web
+etf	ETF	subtitles and web
+faa	FAA	web
+robb	Robb	subtitles and web
+skywalker	Skywalker	subtitles and web
+derrick	Derrick	read by hand
+csi	CSI	subtitles and web
+squarespace	Squarespace	web
+gestapo	Gestapo	subtitles and web
+worf	Worf	read by hand
+murdock	Murdock	subtitles, a name
+chevy	Chevy	read by hand
+paolo	Paolo	subtitles and web
+nicki	Nicki	subtitles and web
+morty	Morty	subtitles, a name
+nra	NRA	subtitles and web
+hamburg	Hamburg	subtitles and web
+protestant	Protestant	read by hand
+zoey	Zoey	subtitles and web
+ebitda	EBITDA	subtitles and web
+nj	NJ	subtitles and web
+yoast	Yoast	subtitles and web
+Wikileaks	WikiLeaks	subtitles and web
+mfa	MFA	subtitles and web
+bowman	Bowman	read by hand
+aaa	AAA	web
+scrooge	Scrooge	web
+celeste	Celeste	read by hand
+lp	LP	web
+devlin	Devlin	subtitles and web
+arnie	Arnie	subtitles, a name
+rossi	Rossi	subtitles and web
+ibs	IBS	subtitles and web
+borg	Borg	subtitles and web
+heller	Heller	subtitles and web
+talbot	Talbot	subtitles and web
+nand	NAND	subtitles and web
+bilbo	Bilbo	subtitles, a name
+rpg	RPG	subtitles and web
+kaplan	Kaplan	subtitles and web
+flickr	Flickr	subtitles and web
+rhys	Rhys	subtitles and web
+cesar	Cesar	subtitles and web
+supergirl	Supergirl	subtitles and web
+chrissy	Chrissy	subtitles and web
+csv	CSV	web
+rihanna	Rihanna	subtitles and web
+yahoo's	Yahoo's	like Yahoo
+kensington	Kensington	subtitles and web
+hermione	Hermione	subtitles and web
+cece	Cece	subtitles and web
+notre	Notre	subtitles and web
+aidan	Aidan	subtitles and web
+imdb	IMDB	subtitles and web
+weber	Weber	web
+crossfit	CrossFit	read by hand
+oauth	OAuth	web
+fallon	Fallon	subtitles and web
+rohan	Rohan	subtitles and web
+leela	Leela	subtitles and web
+geforce	GeForce	web
+bourdain	Bourdain	subtitles and web
+caitlyn	Caitlyn	subtitles and web
+ldl	LDL	web
+garth	Garth	subtitles and web
+steph	Steph	subtitles and web
+wellington	Wellington	subtitles and web
+bieber	Bieber	subtitles and web
+chamberlain	Chamberlain	web
+dod	DoD	read by hand
+nemo	Nemo	subtitles and web
+lakers	Lakers	subtitles and web
+mbps	Mbps	web
+etfs	ETFs	web
+microsd	microSD	web
+seahawks	Seahawks	web
+kaiser	Kaiser	web
+iab	IAB	subtitles and web
+benji	Benji	subtitles and web
+anakin	Anakin	subtitles, a name
+soviets	Soviets	read by hand
+dhs	DHS	subtitles and web
+underwood	Underwood	subtitles and web
+cnbc	CNBC	subtitles and web
+mateo	Mateo	subtitles and web
+msrp	MSRP	subtitles and web
+zhao	Zhao	subtitles and web
+dunham	Dunham	subtitles and web
+ghz	GHz	web
+sundance	Sundance	web
+tensorflow	TensorFlow	web
+remy	Remy	subtitles and web
+manila	Manila	web
+frasier	Frasier	subtitles, a name
+sabbath	Sabbath	subtitles and web
+grover	Grover	subtitles and web
+opengl	OpenGL	web
+netgalley	NetGalley	web
+smbs	SMBs	web
+karan	Karan	subtitles and web
+coachella	Coachella	subtitles and web
+macarthur	MacArthur	subtitles and web
+conor	Conor	subtitles and web
+escobar	Escobar	subtitles and web
+Macdonald	MacDonald	subtitles and web
+nupur	Nupur	subtitles, a name
+bixby	Bixby	subtitles and web
+cpr	CPR	subtitles and web
+nvme	NVMe	web
+davey	Davey	subtitles and web
+lockhart	Lockhart	subtitles and web
+bach	Bach	read by hand
+elon	Elon	subtitles and web
+thorne	Thorne	subtitles and web
+bundy	Bundy	subtitles and web
+katz	Katz	subtitles and web
+spence	Spence	subtitles and web
+amir	Amir	read by hand
+nascar	NASCAR	subtitles and web
+beckham	Beckham	subtitles and web
+vijay	Vijay	subtitles and web
+mps	MPs	web
+rica	Rica	subtitles and web
+svg	SVG	web
+hud	HUD	subtitles and web
+rican	Rican	subtitles and web
+abi	Abi	web
+riviera	Riviera	read by hand
+ambrose	Ambrose	subtitles and web
+hamptons	Hamptons	subtitles and web
+apk	APK	web
+goliath	Goliath	subtitles and web
+mcconnell	McConnell	subtitles and web
+dvr	DVR	web
+nino	Nino	subtitles and web
+glyndebourne	Glyndebourne	subtitles, a name
+Unesco	UNESCO	subtitles and web
+qb	QB	subtitles and web
+qr	QR	subtitles and web
+conner	Conner	subtitles and web
+qaeda	Qaeda	subtitles and web
+acer	Acer	web
+hades	Hades	subtitles and web
+hpc	HPC	web
+dobbs	Dobbs	subtitles and web
+hipaa	HIPAA	subtitles and web
+vox	Vox	web
+cuomo	Cuomo	subtitles and web
+hailey	Hailey	subtitles and web
+thatcher	Thatcher	web
+hawkeye	Hawkeye	web
+roz	Roz	subtitles, a name
+anya	Anya	subtitles and web
+vimeo	Vimeo	subtitles and web
+novak	Novak	subtitles and web
+hodges	Hodges	web
+cw	CW	web
+howie	Howie	subtitles and web
+qing	Qing	subtitles and web
+levin	Levin	subtitles and web
+silva	Silva	web
+sxsw	SXSW	web
+katniss	Katniss	subtitles and web
+schumer	Schumer	subtitles and web
+gerd	GERD	subtitles and web
+waldo	Waldo	subtitles and web
+lsd	LSD	subtitles and web
+ritchie	Ritchie	subtitles and web
+mccall	McCall	subtitles and web
+mlb	MLB	subtitles and web
+leica	Leica	subtitles and web
+marnie	Marnie	subtitles, a name
+selina	Selina	subtitles and web
+td	TD	web
+fong	Fong	read by hand
+enzo	Enzo	subtitles and web
+cvs	CVS	subtitles and web
+cmos	CMOS	web
+cutler	Cutler	web
+drm	DRM	web
+msnbc	MSNBC	subtitles and web
+tv's	TV's	like TV
+veeam	Veeam	web
+mcbride	McBride	subtitles and web
+liang	Liang	subtitles and web
+aiden	Aiden	subtitles and web
+dubois	Dubois	read by hand
+dnc	DNC	subtitles and web
+sharma	Sharma	subtitles and web
+regan	Regan	subtitles and web
+donnelly	Donnelly	subtitles and web
+mcu	MCU	subtitles and web
+chico	Chico	web
+icu	ICU	subtitles and web
+kemp	Kemp	subtitles and web
+usda	USDA	subtitles and web
+hyatt	Hyatt	subtitles and web
+hurley	Hurley	web
+carplay	CarPlay	web
+cv	CV	subtitles and web
+declan	Declan	subtitles and web
+pelosi	Pelosi	subtitles and web
+waterloo	Waterloo	subtitles and web
+dimitri	Dimitri	subtitles, a name
+emirates	Emirates	read by hand
+moz	Moz	subtitles and web
+tlc	TLC	subtitles and web
+sauron	Sauron	subtitles, a name
+luc	Luc	subtitles and web
+gillam	Gillam	subtitles, a name
+mcgill	McGill	subtitles and web
+granger	Granger	subtitles and web
+ems	EMS	web
+suzie	Suzie	subtitles and web
+gregor	Gregor	subtitles and web
+francesco	Francesco	subtitles and web
+samir	Samir	subtitles and web
+presbyterian	Presbyterian	web
+llp	LLP	subtitles and web
+ocd	OCD	subtitles and web
+hadley	Hadley	subtitles and web
+sonoma	Sonoma	subtitles and web
+angelica	Angelica	read by hand
+airpods	AirPods	subtitles and web
+chromecast	Chromecast	web
+franken	Franken	subtitles and web
+serge	Serge	read by hand
+scripps	Scripps	web
+botox	Botox	web
+hiro	Hiro	subtitles, a name
+sso	SSO	web
+zac	Zac	subtitles and web
+redskins	Redskins	read by hand
+kelvin	Kelvin	web
+hpv	HPV	subtitles and web
+dodd	Dodd	subtitles and web
+clooney	Clooney	subtitles and web
+antarctic	Antarctic	subtitles and web
+rowan	Rowan	web
+ict	ICT	web
+cao	Cao	subtitles and web
+fei	Fei	subtitles and web
+spicer	Spicer	read by hand
+nasa's	NASA's	like NASA
+jonny	Jonny	read by hand
+dmv	DMV	subtitles and web
+markus	Markus	subtitles and web
+cj	CJ	subtitles and web
+morales	Morales	web
+cheung	Cheung	subtitles and web
+copd	COPD	subtitles and web
+gaston	Gaston	read by hand
+larkin	Larkin	subtitles and web
+pearce	Pearce	subtitles and web
+irina	Irina	subtitles and web
+lexi	Lexi	subtitles and web
+clarkson	Clarkson	subtitles and web
+nutella	Nutella	subtitles and web
+andi	Andi	subtitles and web
+basque	Basque	web
+wwe	WWE	web
+trixie	Trixie	subtitles and web
+kpis	KPIs	subtitles and web
+zak	Zak	read by hand
+airbus	Airbus	web
+tripp	Tripp	subtitles and web
+deadpool	Deadpool	subtitles and web
+andie	Andie	subtitles, a name
+leia	Leia	subtitles and web
+jw	JW	subtitles and web
+jem	Jem	subtitles and web
+simms	Simms	subtitles and web
+hadid	Hadid	subtitles and web
+nhs	NHS	subtitles and web
+kapoor	Kapoor	subtitles and web
+ppc	PPC	web
+mardi	Mardi	subtitles and web
+ajay	Ajay	subtitles and web
+pasha	Pasha	web
+burgess	Burgess	web
+vpc	VPC	web
+magento	Magento	web
+dahl	Dahl	web
+coney	Coney	web
+jpeg	JPEG	web
+vinny	Vinny	subtitles, a name
+melania	Melania	subtitles and web
+vail	Vail	web
+yuki	Yuki	subtitles and web
+colton	Colton	subtitles and web
+marlins	Marlins	web
+redding	Redding	subtitles and web
+gao	Gao	subtitles and web
+goku	Goku	subtitles and web
+huckabee	Huckabee	read by hand
+viv	Viv	subtitles and web
+pixar	Pixar	subtitles and web
+giorgio	Giorgio	subtitles and web
+paas	PaaS	read by hand
+rhett	Rhett	subtitles and web
+jiang	Jiang	subtitles and web
+kushner	Kushner	subtitles and web
+faraday	Faraday	subtitles and web
+gaap	GAAP	subtitles and web
+aclu	ACLU	subtitles and web
+arlo	Arlo	subtitles and web
+jeb	Jeb	subtitles and web
+tex	Tex	subtitles and web
+steelers	Steelers	web
+webber	Webber	subtitles and web
+kessler	Kessler	subtitles and web
+micky	Micky	subtitles, a name
+sanderson	Sanderson	subtitles and web
+kia	Kia	subtitles and web
+boca	Boca	web
+oskar	Oskar	subtitles, a name
+abbie	Abbie	subtitles and web
+jia	Jia	subtitles and web
+equifax	Equifax	subtitles and web
+howe	Howe	read by hand
+postgresql	PostgreSQL	web
+nick's	Nick's	like Nick
+brit	Brit	web
+atticus	Atticus	subtitles and web
+ico	ICO	subtitles and web
+jace	Jace	read by hand
+mgm	MGM	subtitles and web
+rosenthal	Rosenthal	subtitles and web
+shay	Shay	subtitles and web
+jenn	Jenn	subtitles and web
+broncos	Broncos	web
+issa	Issa	subtitles and web
+alfie	Alfie	subtitles and web
+oleg	Oleg	subtitles and web
+tanaka	Tanaka	subtitles and web
+davenport	Davenport	web
+bmi	BMI	subtitles and web
+lukas	Lukas	subtitles and web
+cpanel	cPanel	web
+Wrestlemania	WrestleMania	subtitles and web
+sahara	Sahara	subtitles and web
+lisbeth	Lisbeth	subtitles, a name
+hanks	Hanks	read by hand
+tori	Tori	read by hand
+louvre	Louvre	web
+xing	Xing	subtitles and web
+ibrahim	Ibrahim	subtitles and web
+mccann	McCann	subtitles and web
+mccartney	McCartney	subtitles and web
+raines	Raines	subtitles, a name
+rc	RC	subtitles and web
+osama	Osama	subtitles and web
+shu	Shu	subtitles and web
+axl	Axl	subtitles, a name
+goldstein	Goldstein	subtitles and web
+mckenna	McKenna	subtitles and web
+dss	DSS	subtitles and web
+usps	USPS	subtitles and web
+amc	AMC	web
+lennox	Lennox	subtitles and web
+mila	Mila	subtitles and web
+mackey	Mackey	subtitles and web
+hoyt	Hoyt	subtitles and web
+vogel	Vogel	subtitles and web
+dupont	DuPont	subtitles and web
+suvs	SUVs	subtitles and web
+sheikh	Sheikh	web
+ronan	Ronan	subtitles and web
+zhou	Zhou	subtitles and web
+sla	SLA	web
+cbc	CBC	subtitles and web
+groot	Groot	subtitles and web
+marguerite	Marguerite	subtitles, a name
+pmi	PMI	subtitles and web
+mcgregor	McGregor	subtitles and web
+harman	Harman	subtitles and web
+pompeo	Pompeo	subtitles and web
+niki	Niki	subtitles and web
+greenberg	Greenberg	subtitles and web
+pak	Pak	web
+balboa	Balboa	subtitles and web
+ngo	NGO	subtitles and web
+huawei's	Huawei's	like Huawei
+mccabe	McCabe	subtitles and web
+lai	Lai	subtitles and web
+jetblue	JetBlue	subtitles and web
+bce	BCE	web
+gabi	Gabi	subtitles, a name
+johan	Johan	subtitles and web
+rohit	Rohit	subtitles and web
+tariq	Tariq	subtitles and web
+optimus	Optimus	subtitles and web
+kishan	Kishan	subtitles and web
+branson	Branson	subtitles and web
+pritchard	Pritchard	subtitles and web
+taj	Taj	read by hand
+tj	TJ	read by hand
+tesco	Tesco	subtitles and web
+adsense	AdSense	web
+fbi's	FBI's	like FBI
+mailchimp	Mailchimp	web
+tandy	Tandy	subtitles, a name
+knicks	Knicks	web
+aes	AES	web
+keating	Keating	subtitles and web
+chiang	Chiang	subtitles and web
+welch	Welch	web
+centauri	Centauri	read by hand
+connelly	Connelly	subtitles and web
+dems	Dems	subtitles and web
+canterbury	Canterbury	web
+lili	Lili	subtitles and web
+svp	SVP	web
+springer	Springer	read by hand
+downey	Downey	subtitles and web
+langdon	Langdon	subtitles, a name
+wechat	WeChat	subtitles and web
+celine	Celine	subtitles and web
+grc	GRC	subtitles and web
+esg	ESG	subtitles and web
+psa	PSA	subtitles and web
+berman	Berman	subtitles and web
+drummond	Drummond	subtitles and web
+vw	VW	read by hand
+astros	Astros	subtitles and web
+doi	DOI	web
+ix	IX	web
+clement	Clement	web
+mckinsey	McKinsey	subtitles and web
+hooper	Hooper	subtitles and web
+carrington	Carrington	subtitles and web
+ciso	CISO	subtitles and web
+fdr	FDR	subtitles and web
+loomis	Loomis	subtitles and web
+nelly	Nelly	read by hand
+gorman	Gorman	subtitles and web
+modi	Modi	subtitles and web
+skyler	Skyler	subtitles, a name
+sansa	Sansa	subtitles, a name
+rizzo	Rizzo	subtitles and web
+salman	Salman	subtitles and web
+sonos	Sonos	web
+vii	VII	read by hand
+turner's	Turner's	like Turner
+abc's	ABC's	like ABC
+gbps	Gbps	web
+mcguire	McGuire	subtitles and web
+pavel	Pavel	subtitles and web
+mckenzie	McKenzie	subtitles and web
+mhz	MHz	subtitles and web
+amex	Amex	subtitles and web
+hdl	HDL	read by hand
+salim	Salim	subtitles and web
+dolan	Dolan	read by hand
+kc	KC	web
+caldecott	Caldecott	subtitles, a name
+channing	Channing	subtitles and web
+dhabi	Dhabi	subtitles and web
+mma	MMA	subtitles and web
+watergate	Watergate	subtitles and web
+xerox	Xerox	web
+zeppelin	Zeppelin	web
+bjp	BJP	subtitles and web
+maguire	Maguire	subtitles and web
+huffington	Huffington	subtitles and web
+kimmel	Kimmel	web
+dhcp	DHCP	web
+fisa	FISA	subtitles and web
+westchester	Westchester	subtitles and web
+frida	Frida	subtitles and web
+crowe	Crowe	subtitles and web
+jms	JMS	subtitles, a name
+dc's	DC's	like DC
+miley	Miley	subtitles and web
+acl	ACL	subtitles and web
+driscoll	Driscoll	subtitles and web
+djs	DJs	subtitles and web
+aziz	Aziz	subtitles and web
+columbo	Columbo	subtitles, a name
+tully	Tully	subtitles, a name
+png	PNG	subtitles and web
+abdullah	Abdullah	subtitles and web
+tribeca	Tribeca	subtitles and web
+kurtz	Kurtz	subtitles and web
+seamus	Seamus	subtitles and web
+usc	USC	subtitles and web
+mvc	MVC	subtitles and web
+herbie	Herbie	subtitles, a name
+qin	Qin	subtitles and web
+hwa	Hwa	subtitles, a name
+scots	Scots	web
+bey	Bey	web
+dx	DX	web
+mariah	Mariah	subtitles and web
+lauderdale	Lauderdale	subtitles and web
+kwon	Kwon	subtitles and web
+mx	MX	subtitles and web
+vlan	VLAN	web
+emery	Emery	read by hand
+nbc's	NBC's	like NBC
+pandora's	Pandora's	like Pandora
+garibaldi	Garibaldi	subtitles and web
+straus	Straus	subtitles, a name
+cersei	Cersei	read by hand
+kincaid	Kincaid	subtitles, a name
+gibbons	Gibbons	read by hand
+fuhrer	Fuhrer	subtitles, a name
+bai	Bai	subtitles and web
+jolie	Jolie	web
+leone	Leone	subtitles and web
+raina	Raina	subtitles and web
+vodafone	Vodafone	subtitles and web
+beale	Beale	subtitles and web
+cps	CPS	subtitles and web
+ec	EC	web
+tyrell	Tyrell	subtitles, a name
+danvers	Danvers	subtitles, a name
+bertha	Bertha	subtitles, a name
+emmet	Emmet	subtitles, a name
+mayfield	Mayfield	subtitles and web
+meryl	Meryl	subtitles and web
+egan	Egan	subtitles and web
+softbank	SoftBank	subtitles and web
+latinos	Latinos	read by hand
+raf	RAF	subtitles and web
+rao	Rao	subtitles and web
+fabio	Fabio	subtitles and web
+wakanda	Wakanda	subtitles and web
+cpa	CPA	subtitles and web
+marlo	Marlo	subtitles, a name
+ufc	UFC	subtitles and web
+phillies	Phillies	subtitles and web
+hannity	Hannity	subtitles and web
+mj	MJ	subtitles and web
+sanjay	Sanjay	subtitles and web
+dsl	DSL	subtitles and web
+mckinley	McKinley	subtitles and web
+rosenstein	Rosenstein	subtitles, a name
+ultron	Ultron	subtitles and web
+ariana	Ariana	subtitles and web
+ivf	IVF	subtitles and web
+madigan	Madigan	subtitles, a name
+heathrow	Heathrow	subtitles and web
+dlc	DLC	subtitles and web
+lovejoy	Lovejoy	subtitles, a name
+mcgrath	McGrath	subtitles and web
+isbn	ISBN	web
+merkel	Merkel	subtitles and web
+gunnar	Gunnar	subtitles and web
+webmd	WebMD	read by hand
+niko	Niko	subtitles and web
+Cid	CID	subtitles and web
+kfc	KFC	subtitles and web
+kuala	Kuala	subtitles and web
+keyes	Keyes	subtitles, a name
+cy	Cy	web
+uae	UAE	subtitles and web
+lexie	Lexie	read by hand
+qvc	QVC	subtitles and web
+conroy	Conroy	subtitles and web
+witherspoon	Witherspoon	subtitles and web
+alain	Alain	subtitles and web
+riverdale	Riverdale	subtitles and web
+Macleod	MacLeod	subtitles and web
+dci	DCI	subtitles and web
+farnsworth	Farnsworth	subtitles, a name
+beyonce	Beyonce	subtitles and web
+sergey	Sergey	subtitles and web
+healy	Healy	subtitles and web
+imf	IMF	subtitles and web
+fema	FEMA	subtitles and web
+nordstrom	Nordstrom	subtitles and web
+arya	Arya	subtitles and web
+irc	IRC	subtitles and web
+argentine	Argentine	subtitles and web
+hci	HCI	subtitles, a name
+msi	MSI	web
+gianni	Gianni	subtitles and web
+cnn's	CNN's	like CNN
+iphone's	iPhone's	like iPhone
+cbi	CBI	subtitles and web
+pietro	Pietro	subtitles and web
+marko	Marko	subtitles and web
+karim	Karim	subtitles and web
+xanax	Xanax	read by hand
+nia	Nia	web
+gump	Gump	subtitles, a name
+mustafa	Mustafa	subtitles and web
+glover	Glover	web
+wonka	Wonka	read by hand
+mahoney	Mahoney	subtitles and web
+talia	Talia	subtitles, a name
+siobhan	Siobhan	subtitles and web
+spacex	SpaceX	subtitles and web
+pim	PIM	subtitles and web
+lotte	Lotte	subtitles, a name
+kenji	Kenji	subtitles and web
+esposito	Esposito	subtitles, a name
+daca	DACA	subtitles and web
+denzel	Denzel	subtitles and web
+edt	EDT	web
+vpns	VPNs	subtitles and web
+cramer	Cramer	subtitles and web
+mcnamara	McNamara	subtitles and web
+templeton	Templeton	subtitles and web
+downton	Downton	subtitles and web
+winslow	Winslow	subtitles and web
+potus	POTUS	subtitles and web
+rancho	Rancho	web
+ieee	IEEE	web
+mclaren	McLaren	subtitles and web
+ldap	LDAP	web
+tencent	Tencent	subtitles and web
+shenzhen	Shenzhen	subtitles and web
+sacha	Sacha	subtitles and web
+tmz	TMZ	subtitles and web
+pta	PTA	web
+pcb	PCB	subtitles and web
+gruber	Gruber	subtitles, a name
+mls	MLS	web
+prius	Prius	subtitles and web
+jc	JC	subtitles and web
+cg	CG	subtitles and web
+dsp	DSP	subtitles and web
+lutz	Lutz	read by hand
+tnt	TNT	subtitles and web
+collette	Collette	subtitles, a name
+moby	Moby	web
+sutter	Sutter	read by hand
+assange	Assange	subtitles and web
+gpa	GPA	subtitles and web
+bram	Bram	subtitles and web
+uva	UVA	web
+galen	Galen	subtitles and web
+arkham	Arkham	subtitles and web
+saml	SAML	web
+cupertino	Cupertino	subtitles and web
+corbett	Corbett	subtitles and web
+neanderthals	Neanderthals	read by hand
+kashmir	Kashmir	read by hand
+malloy	Malloy	subtitles, a name
+cahill	Cahill	subtitles and web
+travers	Travers	read by hand
+daytona	Daytona	subtitles and web
+atf	ATF	subtitles and web
+clem	Clem	subtitles and web
+lando	Lando	subtitles and web
+martine	Martine	subtitles, a name
+naacp	NAACP	subtitles and web
+grossman	Grossman	subtitles and web
+tuttle	Tuttle	subtitles and web
+buffett	Buffett	subtitles and web
+ronaldo	Ronaldo	subtitles and web
+utc	UTC	subtitles and web
+vhs	VHS	subtitles and web
+teigen	Teigen	subtitles, a name
+janeway	Janeway	subtitles, a name
+csr	CSR	subtitles and web
+greenwood	Greenwood	web
+dui	DUI	subtitles and web
+siem	Siem	web
+uvb	UVB	subtitles and web
+rfid	RFID	subtitles and web
+rsvp	RSVP	subtitles and web
+zhu	Zhu	subtitles and web
+sdi	SDI	subtitles and web
+schulman	Schulman	subtitles, a name
+udp	UDP	web
+chiu	Chiu	subtitles, a name
+macron	Macron	web
+amar	Amar	subtitles and web
+aniston	Aniston	subtitles and web
+killian	Killian	subtitles, a name
+cole's	Cole's	like Cole
+duterte	Duterte	subtitles and web
+evernote	Evernote	web
+hbo's	HBO's	like HBO
+lg's	LG's	like LG
+lupin	Lupin	subtitles, a name
+wsj	WSJ	web
+byzantine	Byzantine	subtitles and web
+siegel	Siegel	subtitles and web
+platt	Platt	subtitles and web
+scc	SCC	web
+wickham	Wickham	subtitles and web
+sima	Sima	subtitles and web
+ritter	Ritter	web
+warcraft	Warcraft	web
+gordo	Gordo	subtitles, a name
+xu	Xu	subtitles and web
+misha	Misha	subtitles and web
+byrne	Byrne	subtitles and web
+msp	MSP	subtitles and web
+cohn	Cohn	subtitles and web
+mcmahon	McMahon	subtitles and web
+kenobi	Kenobi	subtitles and web
+paulson	Paulson	subtitles and web
+rosati	Rosati	subtitles, a name
+csa	CSA	subtitles and web
+mikael	Mikael	subtitles and web
+gmo	GMO	subtitles and web
+hayward	Hayward	subtitles and web
+jakob	Jakob	subtitles and web
+luka	Luka	subtitles and web
+comptia	CompTIA	web
+fios	Fios	web
+glassdoor	Glassdoor	web
+lumpur	Lumpur	subtitles and web
+hamish	Hamish	subtitles and web
+sao	Sao	subtitles and web
+marino	Marino	subtitles and web
+amit	Amit	subtitles and web
+netanyahu	Netanyahu	subtitles and web
+garmin	Garmin	subtitles and web
+tobin	Tobin	subtitles and web
+valentina	Valentina	subtitles and web
+ulrich	Ulrich	subtitles and web
+anand	Anand	subtitles and web
+mika	Mika	subtitles and web
+cicero	Cicero	subtitles and web
+zillow	Zillow	subtitles and web
+nlp	NLP	subtitles and web
+nathalie	Nathalie	subtitles and web
+altima	Altima	read by hand
+thom	Thom	subtitles and web
+guzzi	Guzzi	subtitles, a name
+feldman	Feldman	subtitles and web
+forman	Forman	subtitles and web
+capcom	Capcom	subtitles and web
+muller	Muller	subtitles and web
+weiner	Weiner	web
+ekg	EKG	subtitles and web
+ics	ICS	subtitles and web
+tripadvisor	TripAdvisor	subtitles and web
+ipa	IPA	subtitles and web
+khaled	Khaled	subtitles and web
+nsx	NSX	read by hand
+leung	Leung	subtitles and web
+kaepernick	Kaepernick	subtitles, a name
+uhd	UHD	web
+hiroshi	Hiroshi	subtitles and web
+laszlo	Laszlo	subtitles, a name
+fmcg	FMCG	web
+nec's	NEC's	like NEC
+nfl's	NFL's	like NFL
+vmware's	VMware's	like VMware
+schiller	Schiller	read by hand
+rj	RJ	subtitles and web
+langston	Langston	subtitles and web
+mccormick	McCormick	subtitles and web
+westbrook	Westbrook	subtitles and web
+mcnally	McNally	subtitles and web
+stackhouse	Stackhouse	subtitles, a name
+carney	Carney	read by hand
+satya	Satya	subtitles and web
+cta	CTA	subtitles and web
+takashi	Takashi	subtitles and web
+swann	Swann	subtitles and web
+aki	Aki	subtitles and web
+iain	Iain	subtitles and web
+lucie	Lucie	subtitles and web
+glennon	Glennon	subtitles, a name
+alexandre	Alexandre	subtitles and web
+jeffries	Jeffries	subtitles and web
+giulia	Giulia	subtitles and web
+moshe	Moshe	subtitles and web
+wyndham	Wyndham	subtitles and web
+rashid	Rashid	subtitles and web
+baja	Baja	subtitles and web
+cavendish	Cavendish	subtitles and web
+okta	Okta	subtitles and web
+ctr	CTR	web
+dmca	DMCA	web
+hirsch	Hirsch	subtitles and web
+johannes	Johannes	subtitles and web
+arcgis	ArcGIS	web
+msn	MSN	web
+camila	Camila	subtitles and web
+lange	Lange	subtitles and web
+mifflin	Mifflin	subtitles and web
+kourtney	Kourtney	subtitles and web
+savoy	Savoy	subtitles and web
+rmb	RMB	web
+viii	VIII	subtitles and web
+somerset	Somerset	subtitles and web
+herzog	Herzog	subtitles and web
+ashland	Ashland	subtitles and web
+khalil	Khalil	subtitles and web
+mollie	Mollie	subtitles and web
+woodhouse	Woodhouse	subtitles and web
+guo	Guo	subtitles and web
+gopro	GoPro	subtitles and web
+masha	Masha	subtitles, a name
+tivo	TiVo	read by hand
+protestants	Protestants	read by hand
+miki	Miki	subtitles, a name
+dps	DPS	subtitles and web
+malkovich	Malkovich	subtitles, a name
+westlake	Westlake	subtitles and web
+mendes	Mendes	subtitles and web
+nobu	Nobu	read by hand
+higgs	Higgs	subtitles and web
+ibd	IBD	subtitles and web
+vicodin	Vicodin	subtitles, a name
+pda	PDA	subtitles and web
+aquaman	Aquaman	subtitles and web
+mclean	McLean	subtitles and web
+zulu	Zulu	subtitles and web
+hdd	HDD	web
+chong	Chong	subtitles and web
+angularjs	AngularJS	web
+cloudflare's	Cloudflare's	like Cloudflare
+dan's	Dan's	like Dan
+isobel	Isobel	subtitles and web
+hansel	Hansel	subtitles and web
+nast	Nast	subtitles and web
+stefano	Stefano	subtitles and web
+hardwick	Hardwick	subtitles and web
+ymca	YMCA	subtitles and web
+ufos	UFOs	web
+nunes	Nunes	read by hand
+tyrion	Tyrion	subtitles, a name
+tupac	Tupac	subtitles and web
+coulter	Coulter	web
+sochi	Sochi	subtitles and web
+vcr	VCR	read by hand
+rudd	Rudd	subtitles and web
+iggy	Iggy	subtitles, a name
+moines	Moines	subtitles and web
+pippi	Pippi	subtitles, a name
+schwab	Schwab	subtitles and web
+halling	Halling	subtitles, a name
+mclaughlin	McLaughlin	subtitles and web
+sami	Sami	subtitles and web
+skylar	Skylar	subtitles and web
+kieran	Kieran	subtitles and web
+adi	Adi	subtitles and web
+techcrunch	TechCrunch	subtitles and web
+easton	Easton	subtitles and web
+falco	Falco	subtitles and web
+fsb	FSB	subtitles and web
+jwt	JWT	web
+fenton	Fenton	subtitles and web
+segal	Segal	subtitles and web
+meeks	Meeks	subtitles and web
+scot	Scot	web
+rackspace	Rackspace	web
+broadcom	Broadcom	web
+gartner's	Gartner's	like Gartner
+naruto	Naruto	read by hand
+onenote	OneNote	web
+nik	Nik	subtitles and web
+kolkata	Kolkata	subtitles and web
+pms	PMS	subtitles and web
+delphine	Delphine	subtitles, a name
+karp	Karp	subtitles, a name
+kern	Kern	web
+mta	MTA	subtitles and web
+afp	AFP	subtitles and web
+milano	Milano	subtitles and web
+gabriella	Gabriella	subtitles and web
+ngos	NGOs	subtitles and web
+keegan	Keegan	subtitles and web
+hamid	Hamid	subtitles and web
+flannery	Flannery	subtitles and web
+fca	FCA	subtitles and web
+imran	Imran	subtitles and web
+letty	Letty	subtitles, a name
+harcourt	Harcourt	subtitles and web
+elektra	Elektra	subtitles, a name
+salander	Salander	subtitles, a name
+gcse	GCSE	subtitles and web
+nih	NIH	subtitles and web
+pdfs	PDFs	web
+ric	Ric	subtitles and web
+khloe	Khloe	subtitles and web
+darpa	DARPA	subtitles and web
+dmitry	Dmitry	subtitles and web
+yusuf	Yusuf	subtitles and web
+dlp	DLP	web
+duval	Duval	subtitles and web
+annika	Annika	subtitles, a name
+marek	Marek	subtitles and web
+rahm	Rahm	subtitles and web
+adc	ADC	subtitles and web
+aldi	Aldi	subtitles and web
+kaylee	Kaylee	subtitles and web
+viber	Viber	web
+csu	CSU	subtitles and web
+mulan	Mulan	subtitles and web
+bluehost	Bluehost	web
+hashimoto's	Hashimoto's	like Hashimoto
+sisko	Sisko	subtitles, a name
+lc	LC	web
+hobson	Hobson	subtitles and web
+keiko	Keiko	subtitles, a name
+adr	ADR	subtitles and web
+lorne	Lorne	subtitles, a name
+mahal	Mahal	web
+kamal	Kamal	subtitles and web
+milner	Milner	subtitles and web
+acs	ACS	subtitles and web
+cristo	Cristo	subtitles and web
+niro	Niro	subtitles and web
+laila	Laila	subtitles, a name
+whittaker	Whittaker	subtitles and web
+lister	Lister	read by hand
+davos	Davos	subtitles and web
+streep	Streep	subtitles and web
+erdogan	Erdogan	subtitles and web
+isd	ISD	web
+brodie	Brodie	subtitles and web
+mcdermott	McDermott	subtitles and web
+crowder	Crowder	web
+feinstein	Feinstein	subtitles and web
+mcclure	McClure	subtitles and web
+gru	Gru	subtitles, a name
+mavis	Mavis	subtitles and web
+spector	Spector	subtitles and web
+reza	Reza	subtitles and web
+roald	Roald	subtitles and web
+ecs	ECS	subtitles and web
+haines	Haines	subtitles and web
+bernardino	Bernardino	subtitles and web
+sheeran	Sheeran	subtitles and web
+moma	MoMA	web
+Leblanc	LeBlanc	subtitles and web
+zimmer	Zimmer	subtitles and web
+apm	APM	subtitles and web
+lsu	LSU	subtitles and web
+moretti	Moretti	subtitles, a name
+gmbh	GmbH	subtitles and web
+pendleton	Pendleton	subtitles and web
+faqs	FAQs	web
+hubspot	HubSpot	web
+youtube's	YouTube's	like YouTube
+zoho	Zoho	web
+houghton	Houghton	subtitles and web
+abbas	Abbas	subtitles and web
+arun	Arun	subtitles and web
+mavic	Mavic	subtitles and web
+spiderman	Spiderman	read by hand
+krueger	Krueger	subtitles and web
+pippa	Pippa	subtitles, a name
+ghostbusters	Ghostbusters	web
+nafta	NAFTA	subtitles and web
+versace	Versace	subtitles and web
+hasan	Hasan	subtitles and web
+keane	Keane	subtitles and web
+johansson	Johansson	subtitles and web
+blumberg	Blumberg	subtitles, a name
+mori	Mori	web
+daniela	Daniela	subtitles and web
+ahsoka	Ahsoka	read by hand
+fontaine	Fontaine	subtitles, a name
+melrose	Melrose	subtitles and web
+nist	NIST	read by hand
+cayman	Cayman	web
+crocker	Crocker	subtitles and web
+solaris	Solaris	subtitles and web
+daenerys	Daenerys	subtitles, a name
+malia	Malia	subtitles and web
+nps	NPS	subtitles and web
+gwyneth	Gwyneth	subtitles, a name
+accuweather	AccuWeather	read by hand
+katarina	Katarina	subtitles and web
+bastille	Bastille	read by hand
+bristow	Bristow	subtitles, a name
+harald	Harald	subtitles and web
+xr	XR	subtitles and web
+fairchild	Fairchild	subtitles and web
+seagate	Seagate	subtitles and web
+wainwright	Wainwright	subtitles and web
+mongol	Mongol	subtitles and web
+smes	SMEs	web
+breitbart	Breitbart	subtitles and web
+piaggio	Piaggio	subtitles and web
+wto	WTO	subtitles and web
+jacoby	Jacoby	subtitles and web
+luce	Luce	subtitles and web
+mehta	Mehta	subtitles and web
+congress's	Congress's	like Congress
+potter's	Potter's	like Potter
+fcc's	FCC's	like FCC
+pc's	PC's	like PC
+riordan	Riordan	subtitles and web
+ackerman	Ackerman	subtitles and web
+cirque	Cirque	web
+cpi	CPI	subtitles and web
+cait	Cait	subtitles, a name
+qc	QC	subtitles and web
+portman	Portman	subtitles and web
+wexler	Wexler	subtitles, a name
+asu	ASU	web
+keene	Keene	subtitles and web
+odette	Odette	subtitles, a name
+aarp	AARP	subtitles and web
+gilles	Gilles	subtitles and web
+jafar	Jafar	subtitles, a name
+tron	Tron	subtitles and web
+goldilocks	Goldilocks	read by hand
+vlc	VLC	web
+graeme	Graeme	subtitles and web
+hb	HB	web
+maeve	Maeve	subtitles, a name
+psu	PSU	subtitles and web
+pcp	PCP	subtitles and web
+jimi	Jimi	subtitles and web
+kidman	Kidman	subtitles and web
+postmates	Postmates	subtitles and web
+nugent	Nugent	subtitles and web
+sruthi	Sruthi	subtitles, a name
+mckinney	McKinney	subtitles and web
+westfield	Westfield	subtitles and web
+ged	GED	subtitles and web
+wray	Wray	subtitles and web
+affleck	Affleck	subtitles and web
+lumia	Lumia	web
+weasley	Weasley	read by hand
+jie	Jie	subtitles and web
+kimball	Kimball	subtitles and web
+mcnulty	McNulty	subtitles, a name
+joomla	Joomla	web
+peralta	Peralta	subtitles and web
+westeros	Westeros	subtitles and web
+malhotra	Malhotra	subtitles and web
+scotia	Scotia	web
+pbr	PBR	subtitles and web
+sandberg	Sandberg	subtitles, a name
+anwar	Anwar	subtitles and web
+machu	Machu	subtitles and web
+rainer	Rainer	subtitles and web
+hdds	HDDs	web
+hotjar	Hotjar	web
+markle's	Markle's	like Markle
+snapchat's	Snapchat's	like Snapchat
+srgb	sRGB	web
+maddow	Maddow	subtitles, a name
+coraline	Coraline	subtitles, a name
+lauder	Lauder	web
+lassiter	Lassiter	subtitles, a name
+silverman	Silverman	read by hand
+ussr	USSR	subtitles and web
+waverly	Waverly	subtitles and web
+mcphee	McPhee	subtitles and web
+dicaprio	DiCaprio	read by hand
+mattis	Mattis	subtitles and web
+meng	Meng	subtitles and web
+gdc	GDC	subtitles and web
+renata	Renata	subtitles and web
+glock	Glock	web
+gsa	GSA	web
+isla	Isla	subtitles and web
+vips	VIPs	subtitles and web
+bpa	BPA	subtitles and web
+aac	AAC	subtitles and web
+capt	Capt	web
+nikola	Nikola	subtitles and web
+eldridge	Eldridge	subtitles, a name
+minh	Minh	subtitles and web
+drax	Drax	subtitles, a name
+jessup	Jessup	subtitles, a name
+thiel	Thiel	subtitles and web
+henning	Henning	subtitles and web
+kitchenaid	KitchenAid	subtitles and web
+nassar	Nassar	subtitles, a name
+inca	Inca	read by hand
+burnham	Burnham	subtitles and web
+middlesex	Middlesex	subtitles and web
+dumas	Dumas	subtitles and web
+hhs	HHS	web
+rhea	Rhea	read by hand
+sunil	Sunil	subtitles and web
+dunkin	Dunkin	web
+schiff	Schiff	subtitles and web
+paloma	Paloma	read by hand
+rothstein	Rothstein	subtitles and web
+deepak	Deepak	subtitles and web
+alonso	Alonso	subtitles and web
+bhk	BHK	web
+cdp	CDP	subtitles and web
+camaro	Camaro	read by hand
+pii	PII	web
+thierry	Thierry	subtitles and web
+uti	UTI	subtitles and web
+gamache	Gamache	subtitles, a name
+tzu	Tzu	web
+smtp	SMTP	web
+alanna	Alanna	subtitles, a name
+marlow	Marlow	subtitles and web
+solange	Solange	subtitles, a name
+ubisoft	Ubisoft	web
+willem	Willem	subtitles and web
+mullen	Mullen	subtitles and web
+reece	Reece	subtitles and web
+yoshida	Yoshida	subtitles and web
+displayport	DisplayPort	web
+logitech's	Logitech's	like Logitech
+serps	SERPs	web
+sls	SLS	web
+tpm	TPM	web
+eeg	EEG	subtitles and web
+anc	ANC	read by hand
+idf	IDF	subtitles and web
+illuminati	Illuminati	subtitles and web
+michaela	Michaela	subtitles and web
+watanabe	Watanabe	subtitles and web
+laguna	Laguna	subtitles and web
+pbx	PBX	subtitles and web
+jabba	Jabba	read by hand
+westwood	Westwood	subtitles and web
+bryson	Bryson	subtitles and web
+kiera	Kiera	subtitles, a name
+pps	PPS	subtitles and web
+surrey	Surrey	web
+viet	Viet	subtitles and web
+weil	Weil	subtitles and web
+caputo	Caputo	subtitles, a name
+blum	Blum	subtitles and web
+brunson	Brunson	subtitles and web
+jamison	Jamison	subtitles and web
+paz	Paz	subtitles and web
+triton	Triton	web
+stryker	Stryker	subtitles and web
+hvac	HVAC	subtitles and web
+mariko	Mariko	subtitles, a name
+winona	Winona	subtitles and web
+ganga	Ganga	read by hand
+rajesh	Rajesh	subtitles and web
+rajiv	Rajiv	subtitles and web
+dade	Dade	subtitles and web
+gaulle	Gaulle	subtitles and web
+targaryen	Targaryen	subtitles and web
+nickelodeon	Nickelodeon	web
+jpmorgan	JPMorgan	subtitles and web
+klara	Klara	subtitles, a name
+ipos	IPOs	web
+payton	Payton	subtitles and web
+pto	PTO	subtitles and web
+telemundo	Telemundo	read by hand
+timberlake	Timberlake	subtitles and web
+cranston	Cranston	subtitles and web
+soros	Soros	web
+brickell	Brickell	subtitles and web
+edm	EDM	subtitles and web
+lund	Lund	subtitles and web
+desantis	DeSantis	subtitles and web
+jinping	Jinping	subtitles and web
+mda	MDA	subtitles and web
+negan	Negan	subtitles, a name
+pritzker	Pritzker	subtitles and web
+gladwell	Gladwell	subtitles, a name
+nsaids	NSAIDs	subtitles and web
+boggs	Boggs	subtitles and web
+farr	Farr	subtitles and web
+pikachu	Pikachu	subtitles and web
+hackett	Hackett	subtitles and web
+hurst	Hurst	read by hand
+faber	Faber	read by hand
+trask	Trask	subtitles, a name
+rna	RNA	subtitles and web
+activision	Activision	subtitles and web
+alina	Alina	subtitles and web
+pepsico	PepsiCo	web
+colosseum	Colosseum	read by hand
+mayhew	Mayhew	subtitles, a name
+vizio	Vizio	web
+gofundme	GoFundMe	subtitles and web
+pcos	PCOS	web
+swedes	Swedes	web
+waze	Waze	subtitles and web
+heathcliff	Heathcliff	subtitles, a name
+snape	Snape	subtitles and web
+mcmanus	McManus	subtitles, a name
+unicef	UNICEF	subtitles and web
+dst	DST	web
+alameda	Alameda	web
+espn's	ESPN's	like ESPN
+ewan	Ewan	subtitles and web
+flipkart	Flipkart	web
+hercule	Hercule	read by hand
+linkedin's	LinkedIn's	like LinkedIn
+mcdowell	McDowell	subtitles and web
+zi	Zi	subtitles and web
+hakeem	Hakeem	subtitles and web
+padma	Padma	subtitles and web
+silvio	Silvio	subtitles and web
+corcoran	Corcoran	subtitles and web
+dac	DAC	subtitles and web
+defcon	DEFCON	read by hand
+podesta	Podesta	subtitles, a name
+torchwood	Torchwood	read by hand
+kyra	Kyra	subtitles and web
+soa	SOA	web
+acura	Acura	subtitles and web
+tyra	Tyra	subtitles, a name
+blume	Blume	subtitles and web
+crais	Crais	subtitles, a name
+gnu	GNU	web
+grisham	Grisham	subtitles and web
+cabo	Cabo	subtitles and web
+matias	Matias	subtitles, a name
+mcallister	McAllister	subtitles and web
+beecher	Beecher	subtitles, a name
+raton	Raton	subtitles and web
+fha	FHA	subtitles and web
+gottlieb	Gottlieb	subtitles and web
+thayer	Thayer	subtitles and web
+nye	Nye	subtitles and web
+deus	Deus	web
+sofie	Sofie	subtitles, a name
+mckee	McKee	subtitles and web
+mcmaster	McMaster	subtitles and web
+lia	Lia	subtitles and web
+nisha	Nisha	subtitles, a name
+dreamworks	DreamWorks	subtitles and web
+svetlana	Svetlana	subtitles, a name
+lazar	Lazar	subtitles and web
+denham	Denham	subtitles, a name
+matteo	Matteo	subtitles and web
+janeiro	Janeiro	subtitles and web
+wwi	WWI	subtitles and web
+dutton	Dutton	subtitles and web
+pwc	PwC	web
+hoboken	Hoboken	subtitles and web
+etienne	Etienne	subtitles and web
+jpg	JPG	web
+rogen	Rogen	subtitles and web
+esri	Esri	web
+amoled	AMOLED	web
+ccc	CCC	web
+margherita	Margherita	web
+bible's	Bible's	like Bible
+jay's	Jay's	like Jay
+molly's	Molly's	like Molly
+phoebe's	Phoebe's	like Phoebe
+wilshire	Wilshire	subtitles and web
+dorado	Dorado	web
+murakami	Murakami	subtitles and web
+sher	Sher	subtitles and web
+ilana	Ilana	subtitles, a name
+ubs	UBS	subtitles and web
+yue	Yue	subtitles and web
+gustave	Gustave	subtitles, a name
+rnc	RNC	subtitles and web
+annabeth	Annabeth	subtitles, a name
+greenleaf	Greenleaf	subtitles and web
+fenway	Fenway	subtitles and web
+yuen	Yuen	subtitles and web
+derry	Derry	web
+dugan	Dugan	subtitles, a name
+ghibli	Ghibli	subtitles and web
+mcpherson	McPherson	subtitles and web
+germanic	Germanic	web
+sandro	Sandro	subtitles and web
+klux	Klux	subtitles and web
+wellesley	Wellesley	subtitles and web
+montecito	Montecito	subtitles and web
+esme	Esme	subtitles, a name
+pradesh	Pradesh	subtitles and web
+kaz	Kaz	subtitles, a name
+maybelline	Maybelline	subtitles and web
+picchu	Picchu	subtitles and web
+poc	POC	web
+roddy	Roddy	subtitles, a name
+mcdonnell	McDonnell	subtitles and web
+megyn	Megyn	subtitles, a name
+garvey	Garvey	subtitles and web
+heuer	Heuer	web
+pdt	PDT	web
+zora	Zora	subtitles, a name
+rbc	RBC	subtitles and web
+guillaume	Guillaume	subtitles and web
+pyeongchang	Pyeongchang	subtitles, a name
+whitehead	Whitehead	web
+xiv	XIV	subtitles and web
+mcgovern	McGovern	subtitles and web
+expedia	Expedia	subtitles and web
+stahl	Stahl	subtitles, a name
+gantt	Gantt	subtitles and web
+spiegel	Spiegel	subtitles and web
+cinco	Cinco	web
+evp	EVP	web
+jackman	Jackman	subtitles and web
+levinson	Levinson	subtitles and web
+mischa	Mischa	subtitles, a name
+krauss	Krauss	subtitles, a name
+turbotax	TurboTax	subtitles and web
+ocr	OCR	subtitles and web
+engel	Engel	subtitles and web
+spongebob	SpongeBob	subtitles and web
+kvm	KVM	web
+shazam	Shazam	web
+afghans	Afghans	web
+corbin	Corbin	subtitles and web
+gop's	GOP's	like GOP
+mcmillan	McMillan	subtitles and web
+redmi	Redmi	web
+stubbs	Stubbs	subtitles and web
+vedic	Vedic	subtitles and web
+bader	Bader	subtitles and web
+caulfield	Caulfield	subtitles and web
+hc	HC	subtitles and web
+nord	Nord	subtitles and web
+dbs	DBS	subtitles and web
+reardon	Reardon	subtitles, a name
+mla	MLA	subtitles and web
+verma	Verma	subtitles and web
+mcneil	McNeil	subtitles and web
+rina	Rina	subtitles, a name
+rubicon	Rubicon	web
+valle	Valle	subtitles and web
+suse	SUSE	subtitles and web
+hussain	Hussain	subtitles and web
+chf	CHF	subtitles and web
+koh	Koh	subtitles and web
+kodi	Kodi	subtitles and web
+mcgraw	McGraw	subtitles and web
+paltrow	Paltrow	subtitles, a name
+rana	Rana	subtitles and web
+sentra	Sentra	subtitles and web
+bateman	Bateman	subtitles and web
+crabtree	Crabtree	subtitles, a name
+keeler	Keeler	subtitles, a name
+bilal	Bilal	subtitles and web
+durbin	Durbin	subtitles and web
+adonis	Adonis	subtitles and web
+corbyn	Corbyn	subtitles and web
+rees	Rees	subtitles and web
+fdic	FDIC	subtitles and web
+salinas	Salinas	subtitles and web
+norah	Norah	subtitles, a name
+farrah	Farrah	subtitles, a name
+dsm	DSM	subtitles and web
+machado	Machado	subtitles and web
+reddy	Reddy	read by hand
+beto	Beto	read by hand
+steinberg	Steinberg	subtitles and web
+kuo	Kuo	subtitles and web
+shaq	Shaq	subtitles and web
+cpc	CPC	subtitles and web
+petrie	Petrie	subtitles and web
+ntsb	NTSB	subtitles and web
+proteus	Proteus	subtitles, a name
+bainbridge	Bainbridge	subtitles and web
+noonan	Noonan	subtitles, a name
+xiii	XIII	subtitles and web
+astra	Astra	subtitles and web
+firth	Firth	read by hand
+mookie	Mookie	subtitles, a name
+mme	Mme	subtitles and web
+slas	SLAs	web
+tco	TCO	web
+bowles	Bowles	read by hand
+diggs	Diggs	read by hand
+germain	Germain	subtitles and web
+seaworld	SeaWorld	subtitles and web
+kaitlyn	Kaitlyn	subtitles, a name
+pcr	PCR	subtitles and web
+lohan	Lohan	subtitles and web
+cfos	CFOs	web
+lj	LJ	subtitles and web
+neiman	Neiman	subtitles and web
+amara	Amara	subtitles and web
+nicu	NICU	subtitles and web
+romana	Romana	subtitles and web
+alipay	Alipay	read by hand
+apu	APU	subtitles and web
+bourdain's	Bourdain's	like Bourdain
+elementor	Elementor	web
+inmarsat's	Inmarsat's	like Inmarsat
+minaj	Minaj	subtitles and web
+msps	MSPs	web
+barney's	Barney's	like Barney
+theroux	Theroux	subtitles, a name
+gq	GQ	subtitles and web
+massimo	Massimo	subtitles and web
+munson	Munson	subtitles, a name
+cormac	Cormac	subtitles, a name
+shao	Shao	subtitles and web
+stanfield	Stanfield	subtitles and web
+stratton	Stratton	subtitles and web
+drexel	Drexel	subtitles and web
+hdtv	HDTV	subtitles and web
+ssa	SSA	web
+ning	Ning	subtitles and web
+edelman	Edelman	subtitles and web
+ccd	CCD	subtitles and web
+fawcett	Fawcett	subtitles, a name
+wentz	Wentz	subtitles and web
+messi	Messi	read by hand
+drucker	Drucker	subtitles and web
+gryffindor	Gryffindor	read by hand
+cadbury	Cadbury	subtitles and web
+hz	Hz	subtitles and web
+rittenhouse	Rittenhouse	subtitles and web
+stef	Stef	subtitles, a name
+firestone	Firestone	web
+gmt	GMT	subtitles and web
+karlsson	Karlsson	subtitles and web
+mccullough	McCullough	subtitles and web
+alessandro	Alessandro	subtitles and web
+colson	Colson	subtitles and web
+amalfi	Amalfi	subtitles and web
+christophe	Christophe	subtitles and web
+pandey	Pandey	subtitles and web
+nessa	Nessa	subtitles and web
+nevins	Nevins	subtitles, a name
+humbert	Humbert	subtitles and web
+nda	NDA	web
+laguardia	LaGuardia	subtitles, a name
+dumont	Dumont	subtitles, a name
+freedman	Freedman	read by hand
+chantal	Chantal	subtitles, a name
+isc	ISC	subtitles and web
+jazeera	Jazeera	subtitles and web
+montauk	Montauk	subtitles, a name
+pentium	Pentium	subtitles and web
+corrigan	Corrigan	subtitles and web
+wheaton	Wheaton	subtitles and web
+kellerman	Kellerman	subtitles, a name
+stefani	Stefani	subtitles, a name
+dozier	Dozier	subtitles, a name
+moritz	Moritz	subtitles and web
+chappelle	Chappelle	subtitles, a name
+dez	Dez	subtitles, a name
+patchett	Patchett	subtitles, a name
+armitage	Armitage	subtitles and web
+prakash	Prakash	subtitles and web
+vick	Vick	subtitles and web
+cbt	CBT	web
+morrie	Morrie	subtitles, a name
+neverland	Neverland	read by hand
+tiana	Tiana	subtitles, a name
+evs	EVs	web
+kerrigan	Kerrigan	subtitles, a name
+schrader	Schrader	subtitles and web
+venmo	Venmo	subtitles and web
+cpm	CPM	subtitles and web
+hitchens	Hitchens	subtitles and web
+icc	ICC	subtitles and web
+evers	Evers	subtitles and web
+ascii	ASCII	read by hand
+msc	MSc	subtitles and web
+csp	CSP	web
+shel	Shel	subtitles, a name
+tillerson	Tillerson	subtitles and web
+dji	DJI	web
+larissa	Larissa	subtitles and web
+russert	Russert	subtitles, a name
+atv	ATV	subtitles and web
+farah	Farah	subtitles and web
+mcintyre	McIntyre	subtitles and web
+murano	Murano	subtitles and web
+pfeiffer	Pfeiffer	subtitles and web
+kirsty	Kirsty	subtitles and web
+deepmind	DeepMind	subtitles and web
+cochrane	Cochrane	subtitles and web
+fba	FBA	web
+macbooks	MacBooks	web
+plummer	Plummer	subtitles, a name
+diddy	Diddy	web
+openid	OpenID	web
+sv	SV	web
+woodson	Woodson	subtitles and web
+nyssa	Nyssa	subtitles, a name
+jett	Jett	subtitles and web
+cyndi	Cyndi	subtitles and web
+krug	Krug	subtitles, a name
+ballmer	Ballmer	subtitles, a name
+morelli	Morelli	subtitles, a name
+rafferty	Rafferty	subtitles, a name
+dori	Dori	subtitles, a name
+lauer	Lauer	subtitles, a name
+arie	Arie	web
+demarco	DeMarco	subtitles and web
+khanna	Khanna	subtitles and web
+bedouin	Bedouin	subtitles and web
+juilliard	Juilliard	subtitles and web
+lombardo	Lombardo	subtitles and web
+cline	Cline	read by hand
+breen	Breen	subtitles and web
+curran	Curran	subtitles and web
+caa	CAA	web
+dougherty	Dougherty	subtitles, a name
+faris	Faris	subtitles, a name
+larsson	Larsson	subtitles and web
+stephanopoulos	Stephanopoulos	subtitles, a name
+afc	AFC	subtitles and web
+brant	Brant	read by hand
+crispr	CRISPR	subtitles and web
+airtel	Airtel	subtitles and web
+tegan	Tegan	subtitles, a name
+jenni	Jenni	subtitles and web
+knightley	Knightley	subtitles, a name
+iaa	IAA	subtitles and web
+lenox	Lenox	subtitles and web
+gmos	GMOs	subtitles and web
+marlena	Marlena	subtitles, a name
+ricans	Ricans	subtitles and web
+dogg	Dogg	subtitles and web
+ebs	EBS	subtitles and web
+aetna	Aetna	subtitles and web
+panera	Panera	subtitles and web
+baer	Baer	subtitles and web
+jaeger	Jaeger	web
+ppa	PPA	web
+shaheen	Shaheen	web
+wynne	Wynne	subtitles and web
+itv	ITV	subtitles and web
+tilda	Tilda	subtitles, a name
+noaa	NOAA	subtitles and web
+prasad	Prasad	read by hand
+pvp	PvP	subtitles and web
+unger	Unger	subtitles, a name
+fett	Fett	read by hand
+psp	PSP	subtitles and web
+rpgs	RPGs	subtitles and web
+trayvon	Trayvon	subtitles, a name
+pichai	Pichai	read by hand
+mcfarland	McFarland	subtitles and web
+morningstar	Morningstar	web
+harkness	Harkness	subtitles, a name
+landis	Landis	subtitles, a name
+msm	MSM	web
+blumenthal	Blumenthal	subtitles and web
+broderick	Broderick	subtitles and web
+digby	Digby	subtitles, a name
+horst	Horst	subtitles and web
+visio	Visio	web
+delorean	DeLorean	subtitles, a name
+hmo	HMO	subtitles and web
+isil	ISIL	subtitles and web
+rowley	Rowley	subtitles and web
+libra	Libra	subtitles and web
+romy	Romy	subtitles, a name
+macron's	Macron's	like Macron
+pentagon's	Pentagon's	like Pentagon
+warren's	Warren's	like Warren
+wheeler's	Wheeler's	like Wheeler
+prentice	Prentice	subtitles and web
+sqlite	SQLite	web
+hoskins	Hoskins	subtitles, a name
+rawls	Rawls	subtitles and web
+thane	Thane	web
+pemberton	Pemberton	subtitles and web
+parton	Parton	subtitles and web
+rtl	RTL	subtitles and web
+whalen	Whalen	subtitles, a name
+konstantin	Konstantin	subtitles and web
+bigelow	Bigelow	subtitles and web
+filippo	Filippo	subtitles and web
+idris	Idris	subtitles and web
+maher	Maher	subtitles and web
+maja	Maja	subtitles and web
+tripoli	Tripoli	subtitles and web
+argus	Argus	web
+outlander	Outlander	web
+kona	Kona	web
+pollan	Pollan	subtitles, a name
+broussard	Broussard	subtitles and web
+sedaris	Sedaris	read by hand
+hsbc	HSBC	subtitles and web
+catwoman	Catwoman	read by hand
+chewbacca	Chewbacca	read by hand
+rapoport	Rapoport	subtitles and web
+priyanka	Priyanka	subtitles and web
+anker	Anker	subtitles and web
+malkin	Malkin	subtitles, a name
+mayweather	Mayweather	subtitles and web
+radiohead	Radiohead	read by hand
+kenney	Kenney	subtitles and web
+menlo	Menlo	read by hand
+sbc	SBC	subtitles and web
+alessandra	Alessandra	subtitles and web
+lidl	Lidl	subtitles and web
+mdc	MDC	subtitles and web
+abbi	Abbi	subtitles, a name
+duckworth	Duckworth	subtitles, a name
+exxonmobil	ExxonMobil	subtitles and web
+cso	CSO	subtitles and web
+paddington	Paddington	subtitles and web
+rishi	Rishi	subtitles and web
+cai	Cai	subtitles and web
+stoneman	Stoneman	subtitles, a name
+vga	VGA	subtitles and web
+narendra	Narendra	subtitles and web
+newsom	Newsom	subtitles and web
+sandler	Sandler	subtitles and web
+doherty	Doherty	subtitles and web
+sabha	Sabha	web
+sba	SBA	subtitles and web
+lucasfilm	Lucasfilm	subtitles and web
+cfa	CFA	subtitles and web
+gx	GX	web
+kogan	Kogan	subtitles, a name
+quidditch	Quidditch	read by hand
+abdel	Abdel	subtitles and web
+ephron	Ephron	subtitles, a name
+zeiss	Zeiss	subtitles and web
+pti	PTI	subtitles and web
+stoddard	Stoddard	subtitles, a name
+koenig	Koenig	subtitles, a name
+kath	Kath	subtitles, a name
+columbine	Columbine	read by hand
+peta	PETA	web
+hemsworth	Hemsworth	subtitles and web
+santorini	Santorini	subtitles and web
+famer	Famer	web
+ingraham	Ingraham	subtitles, a name
+mcgowan	McGowan	subtitles and web
+swf	SWF	subtitles, a name
+bethel	Bethel	web
+lurie	Lurie	subtitles and web
+stds	STDs	subtitles and web
+tdp	TDP	web
+ajit	Ajit	subtitles and web
+gamora	Gamora	read by hand
+hanuman	Hanuman	subtitles and web
+mms	MMS	subtitles and web
+spd	SPD	web
+ifrs	IFRS	web
+mrsa	MRSA	subtitles and web
+federer	Federer	subtitles and web
+indesign	InDesign	web
+kahlo	Kahlo	subtitles and web
+api's	API's	like API
+bigcommerce	BigCommerce	web
+cfpb	CFPB	web
+comey's	Comey's	like Comey
+elearning	eLearning	web
+jupyter	Jupyter	web
+lippman	Lippman	subtitles, a name
+msnbc's	MSNBC's	like MSNBC
+nyc's	NYC's	like NYC
+somerville	Somerville	subtitles and web
+acm	ACM	web
+sigrid	Sigrid	subtitles, a name
+bassett	Bassett	read by hand
+foxx	Foxx	subtitles and web
+abercrombie	Abercrombie	subtitles and web
+elie	Elie	subtitles, a name
+gmc	GMC	subtitles and web
+stamos	Stamos	subtitles, a name
+vfx	VFX	subtitles and web
+yasmin	Yasmin	subtitles and web
+mongols	Mongols	subtitles and web
+hanley	Hanley	subtitles and web
+nui	Nui	subtitles and web
+snl	SNL	subtitles and web
+ellery	Ellery	subtitles, a name
+ansel	Ansel	subtitles, a name
+ashby	Ashby	subtitles and web
+braden	Braden	subtitles and web
+ied	IED	subtitles and web
+xia	Xia	subtitles and web
+palais	Palais	subtitles and web
+alafair	Alafair	subtitles, a name
+stroud	Stroud	read by hand
+shlomo	Shlomo	subtitles, a name
+hollister	Hollister	subtitles, a name
+fsa	FSA	subtitles and web
+renton	Renton	subtitles and web
+ucs	UCS	subtitles and web
+cheech	Cheech	subtitles, a name
+tucci	Tucci	subtitles, a name
+fontana	Fontana	subtitles and web
+toussaint	Toussaint	subtitles, a name
+kos	Kos	web
+niall	Niall	subtitles and web
+adderall	Adderall	read by hand
+aig	AIG	subtitles and web
+farrar	Farrar	subtitles, a name
+gisele	Gisele	subtitles, a name
+zayn	Zayn	subtitles and web
+hcl	HCL	subtitles and web
+justina	Justina	subtitles, a name
+nadal	Nadal	subtitles and web
+roarke	Roarke	subtitles, a name
+aldrich	Aldrich	subtitles and web
+worthington	Worthington	subtitles and web
+bechdel	Bechdel	subtitles, a name
+clemente	Clemente	subtitles and web
+natalya	Natalya	subtitles, a name
+iud	IUD	subtitles and web
+teague	Teague	subtitles and web
+kondo	Kondo	subtitles and web
+roxane	Roxane	subtitles, a name
+harwood	Harwood	subtitles and web
+rpa	RPA	subtitles and web
+ansari	Ansari	subtitles and web
+laine	Laine	subtitles, a name
+splunk	Splunk	web
+wnba	WNBA	subtitles and web
+musa	Musa	subtitles and web
+gcc	GCC	subtitles and web
+jurgen	Jurgen	subtitles and web
+kasper	Kasper	subtitles and web
+sedona	Sedona	subtitles and web
+westworld	Westworld	read by hand
+mckinnon	McKinnon	subtitles and web
+ponzi	Ponzi	subtitles and web
+siddharth	Siddharth	subtitles, a name
+arlen	Arlen	subtitles, a name
+fukushima	Fukushima	subtitles and web
+nz	NZ	subtitles and web
+sputnik	Sputnik	web
+hutchins	Hutchins	subtitles and web
+youtuber	YouTuber	subtitles and web
+elyse	Elyse	subtitles, a name
+etl	ETL	web
+gorsuch	Gorsuch	subtitles and web
+ptfe	PTFE	web
+cve	CVE	web
+elkins	Elkins	subtitles, a name
+alastair	Alastair	subtitles and web
+gladstone	Gladstone	subtitles and web
+rif	Rif	subtitles, a name
+percocet	Percocet	subtitles and web
+rendell	Rendell	subtitles, a name
+gta	GTA	web
+jv	JV	subtitles and web
+jordy	Jordy	subtitles, a name
+woz	Woz	subtitles, a name
+ricci	Ricci	subtitles and web
+bach's	Bach's	like Bach
+cain's	Cain's	like Cain
+dexter's	Dexter's	like Dexter
+isis's	ISIS's	like ISIS
+maxwell's	Maxwell's	like Maxwell
+terry's	Terry's	like Terry
+ceo's	CEO's	like CEO
+convertkit	ConvertKit	web
+fujifilm's	Fujifilm's	like Fujifilm
+funko	Funko	subtitles and web
+infowars	InfoWars	subtitles and web
+ipad's	iPad's	like iPad
+laravel	Laravel	subtitles and web
+opex	OPEX	web
+rohingya	Rohingya	subtitles and web
+siriusxm	SiriusXM	web
+spieth	Spieth	subtitles, a name
+bukowski	Bukowski	subtitles, a name
+hsu	Hsu	subtitles and web
+lahiri	Lahiri	subtitles, a name
+mahmoud	Mahmoud	subtitles and web
+kunis	Kunis	subtitles, a name
+tsai	Tsai	subtitles and web
+benjy	Benjy	subtitles, a name
+bruni	Bruni	subtitles, a name
+nuys	Nuys	subtitles and web
+sandford	Sandford	read by hand
+davie	Davie	read by hand
+gabbana	Gabbana	read by hand
+mcdonough	McDonough	subtitles and web
+miao	Miao	subtitles and web
+ivana	Ivana	subtitles, a name
+thurston	Thurston	read by hand
+bashar	Bashar	subtitles and web
+leavitt	Leavitt	subtitles and web
+papadopoulos	Papadopoulos	subtitles, a name
+selene	Selene	subtitles, a name
+shinjuku	Shinjuku	subtitles and web
+litchfield	Litchfield	subtitles, a name
+mcdougal	McDougal	subtitles, a name
+ioc	IOC	subtitles and web
+montrose	Montrose	subtitles and web
+sewell	Sewell	subtitles and web
+stratford	Stratford	subtitles and web
+eggers	Eggers	read by hand
+galvin	Galvin	subtitles and web
+starz	Starz	subtitles and web
+mackie	Mackie	subtitles and web
+wasserman	Wasserman	subtitles and web
+belkin	Belkin	subtitles and web
+cnc	CNC	subtitles and web
+lucca	Lucca	subtitles and web
+ciara	Ciara	subtitles and web
+miri	Miri	subtitles and web
+asha	Asha	subtitles and web
+schneiderman	Schneiderman	subtitles, a name
+giancarlo	Giancarlo	subtitles, a name
+amal	Amal	subtitles and web
+christoph	Christoph	subtitles and web
+pv	PV	subtitles and web
+tomi	Tomi	subtitles, a name
+axios	Axios	subtitles and web
+bullard	Bullard	subtitles and web
+asbury	Asbury	subtitles and web
+giroux	Giroux	subtitles, a name
+mpeg	MPEG	web
+seb	Seb	subtitles and web
+calvary	Calvary	web
+osha	OSHA	web
+shriver	Shriver	subtitles, a name
+bdsm	BDSM	subtitles and web
+scotus	SCOTUS	subtitles and web
+turnbull	Turnbull	subtitles and web
+fordham	Fordham	subtitles and web
+infiniti	Infiniti	subtitles and web
+cern	CERN	subtitles and web
+hrc	HRC	subtitles and web
+kinect	Kinect	web
+sandusky	Sandusky	subtitles and web
+jefferies	Jefferies	subtitles, a name
+pacifica	Pacifica	subtitles and web
+boko	Boko	web
+gronkowski	Gronkowski	subtitles, a name
+mackay	Mackay	subtitles and web
+pacs	PACS	web
+butterfield	Butterfield	subtitles and web
+ftse	FTSE	subtitles and web
+gallifrey	Gallifrey	read by hand
+kwame	Kwame	subtitles and web
+rfp	RFP	subtitles and web
+neale	Neale	subtitles and web
+pederson	Pederson	subtitles, a name
+sars	SARS	subtitles and web
+applegate	Applegate	subtitles, a name
+mccormack	McCormack	subtitles and web
+sj	SJ	subtitles and web
+melina	Melina	subtitles and web
+kravitz	Kravitz	subtitles and web
+slytherin	Slytherin	read by hand
+stinson	Stinson	subtitles and web
+wahlberg	Wahlberg	subtitles and web
+haight	Haight	subtitles, a name
+schaefer	Schaefer	subtitles and web
+sweetwater	Sweetwater	subtitles and web
+gio	Gio	subtitles and web
+mandel	Mandel	read by hand
+girard	Girard	subtitles and web
+keira	Keira	subtitles, a name
+tierney	Tierney	subtitles and web
+winkler	Winkler	web
+blaise	Blaise	subtitles and web
+cns	CNS	subtitles and web
+campos	Campos	read by hand
+gitmo	Gitmo	subtitles, a name
+silverstein	Silverstein	subtitles and web
+ssris	SSRIs	read by hand
+argento	Argento	subtitles, a name
+kylo	Kylo	subtitles, a name
+shatner	Shatner	subtitles, a name
+whelan	Whelan	subtitles and web
+apks	APKs	web
+atlassian's	Atlassian's	like Atlassian
+cia's	CIA's	like CIA
+fda's	FDA's	like FDA
+fdi	FDI	subtitles and web
+kyc	KYC	web
+mccarthy's	McCarthy's	like McCarthy
+npr's	NPR's	like NPR
+ucp	UCP	web
+wework	WeWork	read by hand
+mcknight	McKnight	subtitles and web
+karnataka	Karnataka	subtitles and web
+tamar	Tamar	subtitles and web
+krispy	Krispy	subtitles and web
+dpr	DPR	subtitles and web
+heyer	Heyer	subtitles, a name
+iad	IAD	subtitles, a name
+kirill	Kirill	subtitles and web
+plimpton	Plimpton	subtitles, a name
+rajan	Rajan	subtitles, a name
+xie	Xie	subtitles and web
+albrecht	Albrecht	subtitles and web
+franzen	Franzen	subtitles, a name
+lps	LPs	subtitles and web
+naylor	Naylor	subtitles, a name
+raam	Raam	subtitles, a name
+noor	Noor	subtitles and web
+silverado	Silverado	subtitles and web
+ocp	OCP	subtitles and web
+arnett	Arnett	subtitles, a name
+kroll	Kroll	subtitles, a name
+weibo	Weibo	subtitles and web
+dma	DMA	subtitles and web
+mcc	MCC	subtitles and web
+griswold	Griswold	subtitles and web
+bondi	Bondi	subtitles and web
+kohli	Kohli	subtitles and web
+ryanair	Ryanair	subtitles and web
+duvall	Duvall	subtitles and web
+moana	Moana	subtitles and web
+hepa	HEPA	web
+crc	CRC	subtitles and web
+lupita	Lupita	read by hand
+inspiron	Inspiron	read by hand
+saskia	Saskia	subtitles, a name
+seti	SETI	subtitles and web
+benning	Benning	subtitles, a name
+ariane	Ariane	subtitles, a name
+mdma	MDMA	subtitles and web
+cristiano	Cristiano	subtitles and web
+guilin	Guilin	subtitles, a name
+rca	RCA	subtitles and web
+deaver	Deaver	subtitles, a name
+erlich	Erlich	subtitles, a name
+julianna	Julianna	subtitles, a name
+duggar	Duggar	subtitles and web
+payson	Payson	subtitles, a name
+szechuan	Szechuan	subtitles and web
+emr	EMR	subtitles and web
+kenneally	Kenneally	subtitles, a name
+kitkat	KitKat	subtitles and web
+lbj	LBJ	subtitles, a name
+ailes	Ailes	subtitles, a name
+bsc	BSc	subtitles and web
+byrnes	Byrnes	subtitles, a name
+rahman	Rahman	subtitles and web
+blvd	Blvd	web
+hms	HMS	subtitles and web
+resnick	Resnick	subtitles, a name
+arnaud	Arnaud	subtitles and web
+bts	BTS	subtitles and web
+barrington	Barrington	subtitles and web
+mulholland	Mulholland	subtitles and web
+perlmutter	Perlmutter	subtitles, a name
+aretha	Aretha	subtitles and web
+jessa	Jessa	subtitles, a name
+spellman	Spellman	subtitles, a name
+aml	AML	web
+quickbooks	QuickBooks	subtitles and web
+bbb	BBB	web
+becket	Becket	subtitles and web
+garnier	Garnier	subtitles and web
+boyer	Boyer	subtitles and web
+nika	Nika	subtitles, a name
+tanna	Tanna	subtitles, a name
+sheehan	Sheehan	subtitles and web
+dany	Dany	subtitles and web
+fredrik	Fredrik	subtitles, a name
+keanu	Keanu	subtitles, a name
+asic	ASIC	subtitles and web
+caplan	Caplan	subtitles, a name
+esi	Esi	subtitles, a name
+kearns	Kearns	subtitles, a name
+kpmg	KPMG	web
+sinha	Sinha	subtitles and web
+davros	Davros	read by hand
+dimaggio	DiMaggio	subtitles, a name
+lestat	Lestat	read by hand
+malina	Malina	subtitles, a name
+youtubers	YouTubers	subtitles and web
+maricopa	Maricopa	subtitles and web
+biel	Biel	subtitles, a name
+haus	Haus	web
+malek	Malek	subtitles, a name
+stabler	Stabler	subtitles, a name
+aadhaar	Aadhaar	subtitles and web
+fmla	FMLA	web
+mcquarrie	McQuarrie	subtitles, a name
+autocad	AutoCAD	web
+eea	EEA	web
+indiegogo	Indiegogo	web
+jio	Jio	web
+nxp	NXP	web
+vasco	Vasco	subtitles, a name
+pwa	PWA	web
+trebek	Trebek	subtitles, a name
+cossack	Cossack	subtitles, a name
+cnbc's	CNBC's	like CNBC
+curley	Curley	subtitles, a name
+ipcc	IPCC	subtitles and web
+kalanick	Kalanick	read by hand
+mtv's	MTV's	like MTV
+usa's	USA's	like USA
+ariel's	Ariel's	like Ariel
+bobby's	Bobby's	like Bobby
+bowie's	Bowie's	like Bowie
+fowler's	Fowler's	like Fowler
+hogan's	Hogan's	like Hogan
+jess's	Jess's	like Jess
+bolshevik	Bolshevik	subtitles and web
+bolsheviks	Bolsheviks	read by hand
+cena	Cena	web
+iu	IU	web
+crain	Crain	subtitles, a name
+phds	PhDs	subtitles and web
+kohler	Kohler	subtitles and web
+paulsen	Paulsen	subtitles and web
+strix	Strix	web
+messner	Messner	subtitles, a name
+pch	PCH	subtitles, a name
+riccardo	Riccardo	subtitles and web
+kamala	Kamala	subtitles and web
+newtown	Newtown	subtitles and web
+englewood	Englewood	subtitles and web
+csf	CSF	subtitles and web
+ddr	DDR	subtitles and web
+spyder	Spyder	web
+britton	Britton	subtitles and web
+stapleton	Stapleton	subtitles and web
+amg	AMG	subtitles and web
+jolla	Jolla	subtitles and web
+fairmont	Fairmont	subtitles and web
+zev	Zev	subtitles, a name
+demille	DeMille	subtitles, a name
+kloss	Kloss	subtitles, a name
+mahatma	Mahatma	read by hand
+appleby	Appleby	subtitles, a name
+conde	Conde	web
+coogan	Coogan	subtitles, a name
+rcmp	RCMP	subtitles and web
+ronson	Ronson	subtitles, a name
+uefa	UEFA	subtitles and web
+cst	CST	subtitles and web
+cic	CIC	subtitles and web
+cinque	Cinque	web
+braintree	Braintree	subtitles and web
+miyazaki	Miyazaki	subtitles and web
+bianco	Bianco	subtitles and web
+brogan	Brogan	subtitles, a name
+firebird	Firebird	web
+patrik	Patrik	subtitles and web
+robles	Robles	read by hand
+cbr	CBR	subtitles and web
+xm	XM	subtitles and web
+nicholls	Nicholls	subtitles and web
+yom	Yom	subtitles and web
+marsden	Marsden	subtitles and web
+overton	Overton	subtitles and web
+quicktime	QuickTime	subtitles and web
+motogp	MotoGP	subtitles and web
+pba	PBA	subtitles, a name
+coben	Coben	subtitles, a name
+sebastien	Sebastien	subtitles, a name
+dewan	Dewan	subtitles, a name
+greenwald	Greenwald	subtitles and web
+halpern	Halpern	subtitles, a name
+scm	SCM	subtitles and web
+crt	CRT	subtitles and web
+lowery	Lowery	subtitles and web
+nac	NAC	web
+barca	Barca	web
+delany	Delany	subtitles, a name
+ltv	LTV	web
+tarik	Tarik	subtitles, a name
+blount	Blount	subtitles and web
+jindal	Jindal	subtitles and web
+mishra	Mishra	subtitles and web
+phelan	Phelan	subtitles and web
+vulkan	Vulkan	subtitles and web
+amazonian	Amazonian	subtitles and web
+gotti	Gotti	subtitles, a name
+helvetica	Helvetica	subtitles, a name
+usp	USP	subtitles and web
+claremont	Claremont	subtitles and web
+hali	Hali	subtitles, a name
+cfl	CFL	subtitles and web
+hagan	Hagan	subtitles and web
+cma	CMA	subtitles and web
+barris	Barris	subtitles, a name
+neumann	Neumann	subtitles and web
+nsfw	NSFW	subtitles and web
+pharisees	Pharisees	subtitles and web
+salomon	Salomon	subtitles and web
+muldoon	Muldoon	subtitles, a name
+npd	NPD	subtitles and web
+samara	Samara	web
+leahy	Leahy	subtitles and web
+philipp	Philipp	subtitles and web
+norwood	Norwood	subtitles and web
+rawlins	Rawlins	subtitles, a name
+azul	Azul	subtitles and web
+rfc	RFC	subtitles and web
+hashem	Hashem	web
+simi	Simi	subtitles and web
+damme	Damme	subtitles, a name
+durand	Durand	subtitles and web
+kerberos	Kerberos	subtitles, a name
+fp	FP	subtitles and web
+oecd	OECD	subtitles and web
+stearns	Stearns	subtitles and web
+keeley	Keeley	subtitles, a name
+nrc	NRC	subtitles and web
+syed	Syed	subtitles and web
+tangier	Tangier	read by hand
+gtm	GTM	web
+zune	Zune	read by hand
+mccaffrey	McCaffrey	subtitles and web
+gini	Gini	subtitles, a name
+itil	ITIL	web
+marais	Marais	subtitles and web
+mnuchin	Mnuchin	subtitles and web
+shimon	Shimon	subtitles and web
+skus	SKUs	web
+bryn	Bryn	subtitles and web
+gottfried	Gottfried	subtitles, a name
+tfl	TfL	web
+whedon	Whedon	subtitles, a name
+nelle	Nelle	subtitles, a name
+sophos	Sophos	web
+crain's	Crain's	like Crain
+dahl's	Dahl's	like Dahl
+godaddy's	GoDaddy's	like GoDaddy
+instacart	Instacart	subtitles and web
+nsa's	NSA's	like NSA
+openvpn	OpenVPN	web
+webgl	WebGL	web
+enright	Enright	subtitles, a name
+ferrante	Ferrante	subtitles, a name
+mayberry	Mayberry	subtitles, a name
+hillsborough	Hillsborough	subtitles and web
+latour	Latour	subtitles, a name
+madras	Madras	web
+munroe	Munroe	subtitles, a name
+alda	Alda	subtitles, a name
+doma	DOMA	subtitles and web
+mccallum	McCallum	subtitles and web
+souza	Souza	subtitles and web
+tamsin	Tamsin	subtitles, a name
+finkelstein	Finkelstein	subtitles, a name
+kaminsky	Kaminsky	subtitles, a name
+ppp	PPP	subtitles and web
+uttar	Uttar	subtitles and web
+broward	Broward	subtitles and web
+benadryl	Benadryl	read by hand
+fd	FD	web
+orman	Orman	subtitles, a name
+yann	Yann	subtitles, a name
+cosgrove	Cosgrove	subtitles, a name
+cummins	Cummins	subtitles and web
+ecg	ECG	subtitles and web
+heyman	Heyman	subtitles and web
+ipc	IPC	subtitles and web
+koreatown	Koreatown	subtitles, a name
+lehane	Lehane	subtitles, a name
+malin	Malin	subtitles and web
+raffi	Raffi	subtitles, a name
+cipriani	Cipriani	subtitles, a name
+dg	DG	subtitles and web
+haller	Haller	subtitles and web
+sharpton	Sharpton	subtitles and web
+curie	Curie	read by hand
+ervin	Ervin	subtitles, a name
+soledad	Soledad	subtitles, a name
+novell	Novell	subtitles and web
+ecc	ECC	subtitles and web
+gregoire	Gregoire	subtitles, a name
+somers	Somers	subtitles and web
+sgt	Sgt	web
+stp	STP	web
+tiananmen	Tiananmen	subtitles and web
+datsun	Datsun	read by hand
+ias	IAS	subtitles and web
+freemasonry	Freemasonry	web
+mesozoic	Mesozoic	subtitles, a name
+mcclellan	McClellan	subtitles and web
+seabiscuit	Seabiscuit	read by hand
+anthropologie	Anthropologie	subtitles and web
+morrissey	Morrissey	subtitles and web
+hawley	Hawley	subtitles and web
+baptists	Baptists	web
+blagojevich	Blagojevich	subtitles, a name
+hellboy	Hellboy	subtitles and web
+mockingjay	Mockingjay	read by hand
+piet	Piet	subtitles and web
+pnc	PNC	subtitles and web
+warhammer	Warhammer	web
+banerjee	Banerjee	subtitles and web
+romanoff	Romanoff	subtitles, a name
+sdr	SDR	subtitles and web
+sds	SDS	subtitles and web
+copa	Copa	web
+weeknd	Weeknd	subtitles and web
+cbo	CBO	subtitles and web
+dolph	Dolph	subtitles, a name
+jaffe	Jaffe	subtitles, a name
+mcveigh	McVeigh	subtitles, a name
+mukherjee	Mukherjee	subtitles and web
+spira	Spira	subtitles, a name
+bmc	BMC	subtitles and web
+ilse	Ilse	subtitles, a name
+blasio	Blasio	subtitles and web
+eyal	Eyal	subtitles, a name
+fenix	Fenix	subtitles and web
+lms	LMS	web
+mundy	Mundy	subtitles, a name
+zuma	Zuma	subtitles and web
+kraus	Kraus	subtitles and web
+menon	Menon	subtitles and web
+maryam	Maryam	subtitles and web
+silverstone	Silverstone	web
+edmonds	Edmonds	subtitles and web
+ingalls	Ingalls	subtitles and web
+macfarlane	Macfarlane	subtitles and web
+pardo	Pardo	subtitles and web
+akshay	Akshay	subtitles and web
+itc	ITC	subtitles and web
+jetson	Jetson	subtitles and web
+antonin	Antonin	subtitles and web
+yadav	Yadav	subtitles and web
+hanne	Hanne	subtitles, a name
+adamson	Adamson	subtitles and web
+birkin	Birkin	subtitles and web
+comstock	Comstock	subtitles and web
+gamestop	GameStop	subtitles and web
+timberwolves	Timberwolves	web
+maidan	Maidan	subtitles and web
+asc	ASC	subtitles and web
+guernsey	Guernsey	web
+xf	XF	web
+mcilroy	McIlroy	subtitles and web
+morehouse	Morehouse	subtitles, a name
+pmp	PMP	web
+aurelia	Aurelia	subtitles, a name
+ginza	Ginza	subtitles and web
+iverson	Iverson	subtitles, a name
+renzo	Renzo	subtitles and web
+mykonos	Mykonos	subtitles and web
+brixton	Brixton	subtitles and web
+domo	Domo	web
+valera	Valera	subtitles, a name
+charli	Charli	subtitles, a name
+kpi	KPI	subtitles and web
+mrc	MRC	subtitles and web
+esv	ESV	web
+kw	kW	web
+narcan	Narcan	subtitles and web
+noam	Noam	subtitles and web
+ugc	UGC	web
+atx	ATX	web
+duquesne	Duquesne	subtitles, a name
+pwm	PWM	web
+stetson	Stetson	subtitles, a name
+tetris	Tetris	read by hand
+uml	UML	web
+ctas	CTAs	web
+jac	Jac	subtitles, a name
+asda	Asda	subtitles and web
+beyoncé's	Beyoncé's	like Beyoncé
+cpg	CPG	web
+emc's	EMC's	like EMC
+hiit	HIIT	web
+htc's	HTC's	like HTC
+libreoffice	LibreOffice	web
+mcelroy	McElroy	subtitles and web
+pagespeed	PageSpeed	web
+patreon	Patreon	web
+sdgs	SDGs	web
+shopify's	Shopify's	like Shopify
+wps	WPS	web
+cutler's	Cutler's	like Cutler
+goodman's	Goodman's	like Goodman
+milo's	Milo's	like Milo
+napoleon's	Napoleon's	like Napoleon
+westin	Westin	subtitles and web
+wuthering	Wuthering	read by hand
+naidu	Naidu	subtitles and web
+bastian	Bastian	subtitles, a name
+bharti	Bharti	subtitles and web
+emmerich	Emmerich	subtitles, a name
+lds	LDS	subtitles and web
+pegg	Pegg	read by hand
+bellagio	Bellagio	subtitles and web
+farber	Farber	subtitles, a name
+littlefinger	Littlefinger	read by hand
+neel	Neel	subtitles and web
+flavia	Flavia	subtitles, a name
+hashimoto	Hashimoto	subtitles, a name
+matlock	Matlock	subtitles, a name
+blt	BLT	subtitles and web
+dunhill	Dunhill	read by hand
+swartz	Swartz	subtitles and web
+cuyahoga	Cuyahoga	subtitles and web
+punta	Punta	web
+dhl	DHL	subtitles and web
+sundar	Sundar	subtitles and web
+surratt	Surratt	subtitles, a name
+halliday	Halliday	subtitles and web
+rian	Rian	subtitles, a name
+tottenham	Tottenham	subtitles and web
+xy	XY	subtitles and web
+hackney	Hackney	web
+pvt	Pvt	subtitles and web
+varga	Varga	subtitles, a name
+bachmann	Bachmann	subtitles and web
+edc	EDC	web
+villanova	Villanova	subtitles and web
+goodell	Goodell	subtitles and web
+mimo	MIMO	subtitles and web
+phan	Phan	read by hand
+wadsworth	Wadsworth	subtitles and web
+farris	Farris	subtitles, a name
+nss	NSS	subtitles and web
+brookfield	Brookfield	subtitles and web
+lewandowski	Lewandowski	subtitles and web
+rialto	Rialto	read by hand
+azkaban	Azkaban	read by hand
+desai	Desai	subtitles and web
+hidalgo	Hidalgo	read by hand
+levante	Levante	subtitles and web
+coldplay	Coldplay	subtitles and web
+napoli	Napoli	subtitles and web
+opec	OPEC	subtitles and web
+usaf	USAF	subtitles and web
+mauer	Mauer	subtitles, a name
+ptc	PTC	subtitles and web
+addis	Addis	subtitles and web
+nadu	Nadu	subtitles and web
+betsey	Betsey	subtitles, a name
+joost	Joost	subtitles, a name
+rdx	RDX	subtitles and web
+rosh	Rosh	subtitles and web
+arianna	Arianna	subtitles and web
+tcs	TCS	subtitles and web
+kippur	Kippur	subtitles and web
+lehigh	Lehigh	subtitles and web
+mahesh	Mahesh	subtitles and web
+cornwell	Cornwell	subtitles, a name
+liga	Liga	subtitles and web
+madoff	Madoff	subtitles, a name
+ruffalo	Ruffalo	subtitles, a name
+starwood	Starwood	web
+batgirl	Batgirl	read by hand
+ddt	DDT	subtitles and web
+doran	Doran	subtitles, a name
+dtr	DTR	subtitles, a name
+ducati	Ducati	subtitles and web
+aec	AEC	subtitles and web
+breslin	Breslin	subtitles, a name
+bruins	Bruins	web
+kiefer	Kiefer	subtitles, a name
+blackhawks	Blackhawks	subtitles and web
+giordano	Giordano	subtitles, a name
+murad	Murad	subtitles and web
+tcu	TCU	subtitles and web
+foia	FOIA	subtitles and web
+saban	Saban	subtitles, a name
+cls	CLS	subtitles and web
+bautista	Bautista	subtitles and web
+healey	Healey	subtitles and web
+rma	RMA	web
+cordoba	Cordoba	subtitles, a name
+kellyanne	Kellyanne	subtitles, a name
+kratos	Kratos	web
+lng	LNG	web
+mercier	Mercier	subtitles and web
+andrey	Andrey	subtitles and web
+dashiell	Dashiell	subtitles, a name
+jal	Jal	subtitles and web
+smithfield	Smithfield	subtitles and web
+psd	PSD	subtitles and web
+calum	Calum	subtitles and web
+mpc	MPC	subtitles and web
+afd	AfD	read by hand
+anil	Anil	read by hand
+ihop	IHOP	subtitles, a name
+lhc	LHC	subtitles and web
+iovine	Iovine	subtitles, a name
+ulster	Ulster	web
+mcdaniel	McDaniel	subtitles and web
+skyrim	Skyrim	read by hand
+sofi	SoFi	subtitles and web
+ainsley	Ainsley	subtitles, a name
+cbp	CBP	subtitles and web
+davide	Davide	subtitles and web
+deezer	Deezer	web
+mcclain	McClain	subtitles and web
+tekken	Tekken	subtitles and web
+dpa	DPA	web
+kiko	Kiko	subtitles, a name
+sagar	Sagar	subtitles and web
+bridgewater	Bridgewater	subtitles and web
+couric	Couric	subtitles and web
+millward	Millward	subtitles, a name
+betts	Betts	subtitles and web
+gaynor	Gaynor	subtitles, a name
+kors	Kors	read by hand
+balenciaga	Balenciaga	subtitles and web
+kde	KDE	web
+dershowitz	Dershowitz	subtitles, a name
+bisbee	Bisbee	subtitles and web
+fnc	FNC	subtitles, a name
+trimble	Trimble	subtitles and web
+isaacson	Isaacson	subtitles, a name
+tbd	TBD	read by hand
+nawaz	Nawaz	subtitles and web
+rsus	RSUs	web
+winslet	Winslet	read by hand
+andreessen	Andreessen	subtitles and web
+coretta	Coretta	subtitles, a name
+legere	Legere	subtitles, a name
+pfc	PFC	subtitles and web
+webex	Webex	web
+atl	ATL	read by hand
+bleecker	Bleecker	subtitles, a name
+campion	Campion	subtitles, a name
+gts	GTS	subtitles and web
+gyllenhaal	Gyllenhaal	subtitles, a name
+santander	Santander	subtitles and web
+tamir	Tamir	subtitles, a name
+atherton	Atherton	subtitles and web
+buxton	Buxton	subtitles and web
+cantwell	Cantwell	subtitles, a name
+schaeffer	Schaeffer	subtitles and web
+acronis	Acronis	web
+adb	ADB	web
+aol's	AOL's	like AOL
+arpaio	Arpaio	read by hand
+epa's	EPA's	like EPA
+haruki	Haruki	subtitles, a name
+moser	Moser	web
+mqtt	MQTT	web
+netgear	Netgear	web
+pubg	PUBG	read by hand
+serkis	Serkis	subtitles, a name
+servicenow	ServiceNow	web
+holi	Holi	read by hand
+andhra	Andhra	subtitles and web
+grindr	Grindr	read by hand
+scalise	Scalise	subtitles, a name
+fillion	Fillion	subtitles, a name
+orm	ORM	subtitles and web
+sano	Sano	subtitles, a name
+cushman	Cushman	subtitles and web
+menendez	Menendez	subtitles, a name
+rashad	Rashad	subtitles and web
+waltham	Waltham	subtitles and web
+auguste	Auguste	subtitles and web
+beckwith	Beckwith	subtitles, a name
+mcavoy	McAvoy	subtitles, a name
+dv	DV	subtitles and web
+shukla	Shukla	subtitles and web
+snooki	Snooki	read by hand
+tallulah	Tallulah	subtitles, a name
+whoopi	Whoopi	subtitles, a name
+ayres	Ayres	web
+kearney	Kearney	subtitles and web
+awan	Awan	subtitles and web
+cmp	CMP	subtitles and web
+feeney	Feeney	subtitles, a name
+gaba	GABA	web
+aly	Aly	subtitles and web
+uli	Uli	subtitles, a name
+rogan	Rogan	subtitles and web
+rupaul	RuPaul	read by hand
+scada	SCADA	subtitles and web
+shira	Shira	subtitles, a name
+caden	Caden	subtitles and web
+rinaldi	Rinaldi	subtitles, a name
+xv	XV	subtitles and web
+imax	IMAX	subtitles and web
+parc	Parc	web
+rosso	Rosso	subtitles and web
+calrissian	Calrissian	read by hand
+gpo	GPO	subtitles and web
+mlk	MLK	subtitles and web
+moussa	Moussa	subtitles and web
+sausalito	Sausalito	subtitles, a name
+zito	Zito	subtitles, a name
+notting	Notting	subtitles and web
+childers	Childers	subtitles, a name
+kristian	Kristian	subtitles and web
+moscone	Moscone	subtitles, a name
+yosef	Yosef	subtitles and web
+angell	Angell	subtitles, a name
+chicagoland	Chicagoland	subtitles and web
+jpl	JPL	subtitles and web
+mchale	McHale	subtitles, a name
+nikolas	Nikolas	subtitles, a name
+apc	APC	subtitles and web
+jacinto	Jacinto	subtitles and web
+noida	Noida	subtitles and web
+proxima	Proxima	subtitles, a name
+schwarz	Schwarz	subtitles and web
+swenson	Swenson	subtitles, a name
+yancey	Yancey	subtitles and web
+skechers	Skechers	subtitles and web
+swarovski	Swarovski	subtitles and web
+newsome	Newsome	subtitles, a name
+tps	TPS	subtitles and web
+sharkey	Sharkey	subtitles, a name
+babbitt	Babbitt	subtitles, a name
+mcfadden	McFadden	subtitles and web
+gurley	Gurley	subtitles, a name
+cordray	Cordray	subtitles, a name
+elgin	Elgin	subtitles and web
+quattro	Quattro	web
+drury	Drury	subtitles and web
+cowan	Cowan	web
+gustafson	Gustafson	subtitles, a name
+lucerne	Lucerne	subtitles and web
+virat	Virat	subtitles and web
+malala	Malala	subtitles and web
+brendon	Brendon	subtitles, a name
+lansdale	Lansdale	subtitles, a name
+suny	SUNY	subtitles and web
+alamos	Alamos	web
+bmx	BMX	subtitles and web
+ecco	Ecco	subtitles and web
+wolverines	Wolverines	web
+bfa	BFA	subtitles and web
+bozeman	Bozeman	subtitles and web
+brees	Brees	web
+degrasse	deGrasse	subtitles, a name
+kelton	Kelton	subtitles, a name
+stephenie	Stephenie	subtitles, a name
+whitehouse	Whitehouse	subtitles, a name
+farhan	Farhan	subtitles and web
+hirst	Hirst	subtitles and web
+kobach	Kobach	subtitles, a name
+tiberias	Tiberias	subtitles, a name
+wyden	Wyden	subtitles, a name
+cfs	CFS	subtitles and web
+creech	Creech	subtitles, a name
+quattroporte	Quattroporte	read by hand
+reits	REITs	web
+wintour	Wintour	subtitles, a name
+amina	Amina	subtitles, a name
+highsmith	Highsmith	subtitles, a name
+keras	Keras	read by hand
+bds	BDS	subtitles and web
+cpt	CPT	subtitles and web
+dennison	Dennison	subtitles, a name
+shanahan	Shanahan	subtitles and web
+swinton	Swinton	subtitles and web
+croix	Croix	subtitles and web
+haddon	Haddon	subtitles and web
+ldp	LDP	subtitles, a name
+otp	OTP	subtitles and web
+prager	Prager	subtitles and web
+cfp	CFP	web
+foles	Foles	subtitles, a name
+martyn	Martyn	subtitles and web
+bosworth	Bosworth	subtitles and web
+sulzberger	Sulzberger	subtitles, a name
+utis	UTIs	web
+ashish	Ashish	subtitles and web
+benioff	Benioff	subtitles and web
+laia	Laia	subtitles, a name
+pham	Pham	subtitles and web
+sns	SNS	subtitles and web
+asos	ASOS	subtitles and web
+mcginnis	McGinnis	subtitles, a name
+moffat	Moffat	subtitles and web
+phuket	Phuket	read by hand
+angelika	Angelika	subtitles, a name
+kreme	Kreme	subtitles and web
+longmire	Longmire	subtitles, a name
+weis	Weis	subtitles, a name
+binney	Binney	subtitles, a name
+cassini	Cassini	subtitles, a name
+shaquille	Shaquille	subtitles and web
+tcg	TCG	web
+acker	Acker	subtitles, a name
+embarcadero	Embarcadero	read by hand
+everly	Everly	subtitles, a name
+metzler	Metzler	subtitles, a name
+sanya	Sanya	subtitles and web
+zacks	Zacks	subtitles, a name
+englander	Englander	subtitles, a name
+hearn	Hearn	read by hand
+iiot	IIoT	web
+kinsella	Kinsella	subtitles, a name
+omb	OMB	subtitles, a name
+spann	Spann	subtitles, a name
+towne	Towne	subtitles and web
+charing	Charing	subtitles and web
+icann	ICANN	web
+ponte	Ponte	subtitles and web
+telstra	Telstra	subtitles and web
+tsx	TSX	web
+wsl	WSL	web
+hiller	Hiller	subtitles and web
+kjv	KJV	web
+saldana	Saldana	subtitles, a name
+mcallen	McAllen	subtitles and web
+glebe	Glebe	subtitles, a name
+abigail's	Abigail's	like Abigail
+griffin's	Griffin's	like Griffin
+heather's	Heather's	like Heather
+lilly's	Lilly's	like Lilly
+marc's	Marc's	like Marc
+morocco's	Morocco's	like Morocco
+sally's	Sally's	like Sally
+scrooge's	Scrooge's	like Scrooge
+tucker's	Tucker's	like Tucker
+underwood's	Underwood's	like Underwood
+bbc's	BBC's	like BBC
+broadcom's	Broadcom's	like Broadcom
+buffett's	Buffett's	like Buffett
+docusign	DocuSign	web
+emf	EMF	web
+fanduel	FanDuel	web
+fitbit's	Fitbit's	like Fitbit
+fogel	Fogel	subtitles, a name
+ghg	GHG	web
+grindelwald	Grindelwald	subtitles, a name
+hornby	Hornby	subtitles and web
+isp's	ISP's	like ISP
+litecoin	Litecoin	web
+mccain's	McCain's	like McCain
+mcconnell's	McConnell's	like McConnell
+mongodb's	MongoDB's	like MongoDB
+nra's	NRA's	like NRA
+pixar's	Pixar's	like Pixar
+rihanna's	Rihanna's	like Rihanna
+sfp	SFP	web
+xrp	XRP	web
+zendesk's	Zendesk's	like Zendesk
+danica	Danica	subtitles and web
+ferragamo	Ferragamo	subtitles, a name
+jamil	Jamil	subtitles and web
+mcintosh	McIntosh	subtitles and web
+coburn	Coburn	subtitles, a name
+liane	Liane	subtitles, a name
+punxsutawney	Punxsutawney	subtitles, a name
+redd	Redd	subtitles and web
+pacquiao	Pacquiao	subtitles and web
+rumi	Rumi	subtitles, a name
+gatwick	Gatwick	subtitles and web
+calabrese	Calabrese	subtitles, a name
+dfs	DFS	subtitles and web
+northridge	Northridge	subtitles and web
+deerfield	Deerfield	subtitles and web
+grier	Grier	subtitles and web
+jeddah	Jeddah	subtitles and web
+syfy	Syfy	read by hand
+carrey	Carrey	subtitles, a name
+cretaceous	Cretaceous	read by hand
+dwyane	Dwyane	read by hand
+rucker	Rucker	subtitles and web
+eudora	Eudora	subtitles, a name
+jada	Jada	subtitles and web
+stanislaus	Stanislaus	subtitles and web
+albans	Albans	subtitles and web
+okcupid	OkCupid	read by hand
+stephane	Stephane	subtitles and web
+maclean	MacLean	subtitles and web
+nomura	Nomura	subtitles and web
+adria	Adria	subtitles and web
+greenblatt	Greenblatt	subtitles, a name
+chesney	Chesney	subtitles, a name
+gchq	GCHQ	subtitles, a name
+giffords	Giffords	subtitles, a name
+hcm	HCM	web
+pitti	Pitti	subtitles, a name
+davison	Davison	subtitles and web
+klm	KLM	subtitles and web
+mccarty	McCarty	subtitles and web
+steptoe	Steptoe	subtitles, a name
+bushwick	Bushwick	subtitles, a name
+mccloud	McCloud	subtitles, a name
+southgate	Southgate	subtitles and web
+vitale	Vitale	subtitles, a name
+blackrock	BlackRock	web
+pellegrino	Pellegrino	subtitles, a name
+ccp	CCP	subtitles and web
+feinberg	Feinberg	subtitles and web
+lanier	Lanier	read by hand
+tms	TMS	subtitles and web
+vitamix	Vitamix	read by hand
+zadie	Zadie	subtitles, a name
+mcarthur	McArthur	subtitles and web
+varney	Varney	subtitles, a name
+huddleston	Huddleston	subtitles, a name
+igg	IgG	web
+quinto	Quinto	subtitles, a name
+cargill	Cargill	subtitles and web
+tcm	TCM	subtitles and web
+arial	Arial	read by hand
+fec	FEC	subtitles and web
+pereira	Pereira	subtitles and web
+durkin	Durkin	subtitles, a name
+murtagh	Murtagh	subtitles, a name
+npcs	NPCs	subtitles and web
+dts	DTS	subtitles and web
+Mosquitos	mosquitos	read by hand
+sbs	SBS	subtitles and web
+mckeon	McKeon	subtitles, a name
+banksy	Banksy	subtitles and web
+norco	Norco	subtitles, a name
+nha	Nha	subtitles and web
+sx	SX	web
+vonn	Vonn	subtitles, a name
+aleksandr	Aleksandr	subtitles and web
+bregman	Bregman	subtitles and web
+mbs	MBS	subtitles and web
+oxfam	Oxfam	subtitles and web
+carta	Carta	subtitles and web
+colm	Colm	subtitles, a name
+ibrahimovic	Ibrahimovic	subtitles, a name
+juncker	Juncker	subtitles, a name
+lamarr	Lamarr	subtitles, a name
+efi	EFI	subtitles and web
+krugman	Krugman	subtitles and web
+radu	Radu	subtitles, a name
+tamblyn	Tamblyn	subtitles, a name
+givenchy	Givenchy	subtitles and web
+umass	UMass	subtitles and web
+waitrose	Waitrose	subtitles and web
+boynton	Boynton	subtitles and web
+callaway	Callaway	subtitles and web
+lepage	LePage	subtitles and web
+reiss	Reiss	subtitles, a name
+vinod	Vinod	subtitles and web
+yanukovych	Yanukovych	subtitles and web
+lauryn	Lauryn	subtitles, a name
+arvind	Arvind	subtitles and web
+geisel	Geisel	subtitles, a name
+pirro	Pirro	subtitles, a name
+lada	Lada	subtitles, a name
+pesach	Pesach	subtitles and web
+agm	AGM	subtitles and web
+camilo	Camilo	subtitles, a name
+crist	Crist	subtitles and web
+einhorn	Einhorn	subtitles, a name
+fendi	Fendi	subtitles and web
+mourinho	Mourinho	subtitles and web
+ashkenazi	Ashkenazi	subtitles, a name
+haryana	Haryana	subtitles and web
+prc	PRC	subtitles and web
+ackroyd	Ackroyd	subtitles, a name
+hamer	Hamer	subtitles, a name
+knott	Knott	subtitles, a name
+miu	Miu	subtitles and web
+zobrist	Zobrist	subtitles, a name
+gramercy	Gramercy	subtitles, a name
+mattingly	Mattingly	subtitles, a name
+melton	Melton	subtitles and web
+chastain	Chastain	subtitles and web
+kacey	Kacey	subtitles, a name
+miramax	Miramax	read by hand
+bmd	BMD	web
+ntt	NTT	web
+smyth	Smyth	subtitles and web
+zucker	Zucker	subtitles, a name
+bernd	Bernd	subtitles, a name
+elissa	Elissa	subtitles, a name
+montblanc	Montblanc	subtitles, a name
+rps	RPS	web
+tayyip	Tayyip	web
+asx	ASX	web
+kadir	Kadir	subtitles, a name
+asics	ASICS	web
+koehler	Koehler	subtitles, a name
+millar	Millar	subtitles and web
+penh	Penh	subtitles and web
+estee	Estee	subtitles, a name
+jcpenney	JCPenney	read by hand
+kwh	kWh	web
+tdd	TDD	web
+nox	NOx	web
+trd	TRD	web
+coley	Coley	read by hand
+edelstein	Edelstein	subtitles, a name
+yangshuo	Yangshuo	subtitles, a name
+kl	KL	subtitles and web
+medvedev	Medvedev	subtitles and web
+selleck	Selleck	read by hand
+wta	WTA	web
+npc	NPC	subtitles and web
+acer's	Acer's	like Acer
+cio's	CIO's	like CIO
+cliftonstrengths	CliftonStrengths	web
+concordia	Concordia	web
+cw's	CW's	like CW
+ebay's	eBay's	like eBay
+fiverr	Fiverr	web
+gitlab	GitLab	web
+iii's	III's	like III
+instax	Instax	web
+jira's	Jira's	like Jira
+Macdonald's	MacDonald's	like MacDonald
+mbappe	Mbappe	web
+netanyahu's	Netanyahu's	like Netanyahu
+paytm	Paytm	subtitles and web
+pinterest's	Pinterest's	like Pinterest
+rey's	Rey's	like Rey
+rubenstein	Rubenstein	subtitles, a name
+sps	SPS	subtitles and web
+twilio	Twilio	web
+utm	UTM	web
+waldman	Waldman	subtitles and web
+zapier	Zapier	web
+cpd	CPD	web
+everton	Everton	subtitles and web
+goldblum	Goldblum	subtitles, a name
+windham	Windham	subtitles and web
+cialis	Cialis	read by hand
+clemmons	Clemmons	subtitles, a name
+inr	INR	subtitles and web
+didion	Didion	subtitles, a name
+korn	Korn	subtitles and web
+pitney	Pitney	subtitles, a name
+westgate	Westgate	subtitles and web
+flacco	Flacco	subtitles, a name
+perla	Perla	subtitles and web
+talos	Talos	subtitles and web
+zarah	Zarah	subtitles, a name
+basquiat	Basquiat	subtitles, a name
+europol	Europol	subtitles, a name
+flagstaff	Flagstaff	web
+neeson	Neeson	subtitles and web
+brownstein	Brownstein	subtitles, a name
+celts	Celts	read by hand
+palacio	Palacio	read by hand
+slava	Slava	subtitles, a name
+abm	ABM	subtitles and web
+kansai	Kansai	subtitles and web
+oswalt	Oswalt	subtitles, a name
+saeed	Saeed	subtitles and web
+kauffman	Kauffman	subtitles, a name
+legrand	Legrand	subtitles, a name
+atul	Atul	subtitles and web
+matson	Matson	subtitles, a name
+fassbender	Fassbender	subtitles, a name
+ghraib	Ghraib	read by hand
+mchugh	McHugh	subtitles and web
+renner	Renner	subtitles and web
+soulcycle	SoulCycle	read by hand
+sturgis	Sturgis	subtitles, a name
+geico	GEICO	read by hand
+haspel	Haspel	subtitles, a name
+shakur	Shakur	subtitles and web
+telluride	Telluride	read by hand
+dcu	DCU	subtitles and web
+martinique	Martinique	subtitles and web
+paxil	Paxil	subtitles, a name
+bnp	BNP	subtitles and web
+montclair	Montclair	subtitles and web
+sandeep	Sandeep	subtitles and web
+battersea	Battersea	subtitles and web
+behar	Behar	subtitles, a name
+eurovision	Eurovision	subtitles and web
+crisco	Crisco	subtitles, a name
+gough	Gough	subtitles, a name
+lynley	Lynley	read by hand
+poehler	Poehler	read by hand
+sek	SEK	subtitles and web
+shmuel	Shmuel	subtitles, a name
+berlusconi	Berlusconi	subtitles, a name
+masson	Masson	subtitles, a name
+sandow	Sandow	subtitles, a name
+oliphant	Oliphant	subtitles, a name
+aran	Aran	subtitles and web
+benicio	Benicio	subtitles, a name
+gerrit	Gerrit	read by hand
+saskatoon	Saskatoon	read by hand
+bengaluru	Bengaluru	subtitles and web
+biennale	Biennale	web
+dpo	DPO	subtitles and web
+mehdi	Mehdi	subtitles, a name
+vann	Vann	subtitles, a name
+vivek	Vivek	subtitles and web
+zeller	Zeller	subtitles, a name
+kp	KP	subtitles and web
+mpaa	MPAA	subtitles, a name
+sina	Sina	subtitles and web
+stoller	Stoller	subtitles, a name
+theodor	Theodor	subtitles, a name
+discworld	Discworld	read by hand
+ferrer	Ferrer	subtitles and web
+iger	Iger	subtitles, a name
+sethi	Sethi	subtitles and web
+standish	Standish	subtitles, a name
+yellen	Yellen	subtitles and web
+cpo	CPO	subtitles and web
+ipl	IPL	subtitles and web
+mullin	Mullin	subtitles, a name
+tomlinson	Tomlinson	subtitles and web
+brenna	Brenna	subtitles, a name
+juventus	Juventus	read by hand
+usain	Usain	subtitles, a name
+ica	ICA	web
+jura	Jura	subtitles and web
+mirren	Mirren	subtitles and web
+craddock	Craddock	subtitles, a name
+eisenberg	Eisenberg	subtitles and web
+maurier	Maurier	read by hand
+snopes	Snopes	subtitles, a name
+tibbetts	Tibbetts	subtitles, a name
+tinsley	Tinsley	subtitles, a name
+tremblay	Tremblay	subtitles and web
+fincher	Fincher	subtitles and web
+mossberg	Mossberg	subtitles, a name
+blanchett	Blanchett	read by hand
+ferran	Ferran	subtitles, a name
+gillibrand	Gillibrand	subtitles and web
+nespresso	Nespresso	subtitles and web
+rsi	RSI	subtitles and web
+schofield	Schofield	subtitles and web
+usgs	USGS	subtitles and web
+accutane	Accutane	read by hand
+mvps	MVPs	subtitles and web
+alcantara	Alcantara	read by hand
+aung	Aung	subtitles and web
+dassault	Dassault	subtitles and web
+phnom	Phnom	subtitles and web
+woodley	Woodley	subtitles, a name
+sherrod	Sherrod	subtitles, a name
+tepper	Tepper	subtitles, a name
+etheridge	Etheridge	subtitles, a name
+mccollum	McCollum	subtitles and web
+megiddo	Megiddo	subtitles, a name
+albertsons	Albertsons	subtitles and web
+allred	Allred	subtitles, a name
+dmx	DMX	subtitles and web
+miata	Miata	subtitles and web
+nso	NSO	subtitles, a name
+harbaugh	Harbaugh	subtitles and web
+hgh	HGH	web
+mcadams	McAdams	subtitles, a name
+gabor	Gabor	subtitles, a name
+arora	Arora	subtitles and web
+beattie	Beattie	subtitles and web
+hotmail	Hotmail	web
+jacqui	Jacqui	subtitles and web
+beit	Beit	web
+franki	Franki	subtitles, a name
+muscat	Muscat	web
+afl	AFL	subtitles and web
+goodwood	Goodwood	subtitles and web
+houser	Houser	subtitles, a name
+mdf	MDF	subtitles and web
+cdu	CDU	subtitles and web
+dfw	DFW	subtitles and web
+halston	Halston	subtitles, a name
+jalen	Jalen	subtitles and web
+ramallah	Ramallah	subtitles and web
+bernal	Bernal	subtitles, a name
+dhoni	Dhoni	read by hand
+moncrief	Moncrief	subtitles, a name
+bls	BLS	web
+duvernay	DuVernay	subtitles, a name
+khosla	Khosla	subtitles and web
+pfas	PFAS	web
+yoder	Yoder	subtitles, a name
+dorie	Dorie	subtitles, a name
+eoin	Eoin	subtitles and web
+morey	Morey	subtitles, a name
+hermon	Hermon	subtitles and web
+knowlton	Knowlton	subtitles, a name
+siloam	Siloam	subtitles, a name
+berlanti	Berlanti	read by hand
+cem	Cem	subtitles, a name
+hoda	Hoda	subtitles, a name
+montparnasse	Montparnasse	subtitles, a name
+zita	Zita	subtitles, a name
+ashoka	Ashoka	subtitles and web
+slc	SLC	web
+bpo	BPO	subtitles and web
+enix	Enix	web
+ferreira	Ferreira	subtitles and web
+amato	Amato	subtitles, a name
+bittman	Bittman	subtitles, a name
+epo	EPO	subtitles and web
+gulfstream	Gulfstream	web
+kaia	Kaia	subtitles, a name
+fafsa	FAFSA	web
+iec	IEC	web
+pathak	Pathak	subtitles, a name
+ratner	Ratner	subtitles and web
+romo	Romo	subtitles and web
+rupp	Rupp	subtitles, a name
+joshi	Joshi	subtitles and web
+lauper	Lauper	subtitles, a name
+morganna	Morganna	subtitles, a name
+serp	SERP	web
+zigbee	Zigbee	web
+gabriele	Gabriele	subtitles, a name
+gadot	Gadot	subtitles and web
+lasseter	Lasseter	subtitles, a name
+nepa	NEPA	subtitles, a name
+tedx	TEDx	web
+brock's	Brock's	like Brock
+chamberlain's	Chamberlain's	like Chamberlain
+clement's	Clement's	like Clement
+coulter's	Coulter's	like Coulter
+dora's	Dora's	like Dora
+hector's	Hector's	like Hector
+heller's	Heller's	like Heller
+holden's	Holden's	like Holden
+holt's	Holt's	like Holt
+kaiser's	Kaiser's	like Kaiser
+ken's	Ken's	like Ken
+mara's	Mara's	like Mara
+mel's	Mel's	like Mel
+pj's	PJ's	like PJ
+randy's	Randy's	like Randy
+ai's	AI's	like AI
+alexie	Alexie	read by hand
+amc's	AMC's	like AMC
+anya's	Anya's	like Anya
+buzzfeed's	BuzzFeed's	like BuzzFeed
+databricks	Databricks	web
+github's	GitHub's	like GitHub
+gma	GMA	web
+instagrammable	Instagrammable	subtitles and web
+ipod's	iPod's	like iPod
+iptv	IPTV	web
+jeter's	Jeter's	like Jeter
+marketo	Marketo	web
+medtronic	Medtronic	web
+nba's	NBA's	like NBA
+revit	Revit	web
+severin	Severin	subtitles, a name
+sevilla	Sevilla	subtitles and web
+tj's	TJ's	like TJ
+whatsapp's	WhatsApp's	like WhatsApp
+mcconaughey	McConaughey	subtitles, a name
+alix	Alix	subtitles and web
+cormier	Cormier	subtitles and web
+haden	Haden	subtitles, a name
+rhimes	Rhimes	read by hand
+edgerton	Edgerton	subtitles, a name
+ssp	SSP	subtitles and web
+osu	OSU	subtitles and web
+mpi	MPI	web
+cmc	CMC	subtitles and web
+emmeline	Emmeline	subtitles, a name
+frantz	Frantz	subtitles, a name
+macquarie	Macquarie	subtitles and web
+psg	PSG	subtitles and web
+escoffier	Escoffier	subtitles, a name
+sonoran	Sonoran	subtitles and web
+twix	Twix	read by hand
+aoc	AOC	subtitles and web
+napolitano	Napolitano	subtitles and web
+zumba	Zumba	web
+mep	MEP	web
+notaro	Notaro	subtitles, a name
+shostakovich	Shostakovich	subtitles and web
+myerson	Myerson	subtitles, a name
+lustig	Lustig	subtitles, a name
+sma	SMA	web
+hendrickson	Hendrickson	subtitles, a name
+valente	Valente	subtitles, a name
+gowdy	Gowdy	subtitles, a name
+mazur	Mazur	subtitles, a name
+brien	Brien	subtitles, a name
+bse	BSE	subtitles and web
+levis	Levis	subtitles, a name
+maplewood	Maplewood	subtitles and web
+yorke	Yorke	subtitles and web
+dunford	Dunford	subtitles, a name
+eastenders	EastEnders	subtitles and web
+sorrell	Sorrell	subtitles, a name
+boylston	Boylston	subtitles, a name
+kiernan	Kiernan	subtitles, a name
+chenault	Chenault	subtitles, a name
+dca	DCA	subtitles and web
+hynes	Hynes	subtitles, a name
+pantene	Pantene	read by hand
+sisi	Sisi	subtitles and web
+vcrs	VCRs	read by hand
+doral	Doral	subtitles and web
+fieri	Fieri	subtitles, a name
+rangel	Rangel	subtitles, a name
+ubi	UBI	web
+bayless	Bayless	subtitles, a name
+dowling	Dowling	subtitles and web
+schmitt	Schmitt	subtitles and web
+mcrae	McRae	subtitles and web
+aishwarya	Aishwarya	subtitles, a name
+bulli	Bulli	subtitles, a name
+gomes	Gomes	subtitles and web
+iyer	Iyer	subtitles and web
+lamott	Lamott	subtitles, a name
+prieto	Prieto	subtitles, a name
+raqqa	Raqqa	subtitles and web
+andrade	Andrade	subtitles and web
+saleh	Saleh	subtitles and web
+upc	UPC	web
+brunton	Brunton	subtitles, a name
+needham	Needham	subtitles and web
+deangelo	DeAngelo	subtitles, a name
+hsn	HSN	subtitles and web
+kenzo	Kenzo	subtitles, a name
+margaritaville	Margaritaville	web
+morimoto	Morimoto	subtitles, a name
+nsf	NSF	subtitles and web
+rg	RG	web
+wpa	WPA	subtitles and web
+blige	Blige	subtitles, a name
+coen	Coen	subtitles and web
+fagan	Fagan	subtitles and web
+littlefield	Littlefield	subtitles, a name
+nuri	Nuri	subtitles, a name
+qe	QE	subtitles and web
+delfina	Delfina	subtitles, a name
+depaul	DePaul	subtitles and web
+gambino	Gambino	subtitles, a name
+hufflepuff	Hufflepuff	read by hand
+mcs	MCS	subtitles and web
+norwalk	Norwalk	subtitles and web
+seabrook	Seabrook	subtitles, a name
+alexia	Alexia	read by hand
+kaufmann	Kaufmann	subtitles and web
+xii	XII	subtitles and web
+adelina	Adelina	subtitles, a name
+applebaum	Applebaum	subtitles, a name
+cpap	CPAP	subtitles and web
+dominika	Dominika	subtitles, a name
+jaz	Jaz	subtitles, a name
+avp	AVP	subtitles and web
+geoghan	Geoghan	subtitles, a name
+mcevoy	McEvoy	subtitles, a name
+atwell	Atwell	subtitles and web
+ncr	NCR	subtitles and web
+zaire	Zaire	subtitles, a name
+kitchener	Kitchener	subtitles and web
+neilson	Neilson	subtitles and web
+skrill	Skrill	web
+imani	Imani	subtitles, a name
+klonopin	Klonopin	read by hand
+rti	RTI	web
+beaverton	Beaverton	subtitles and web
+houthis	Houthis	subtitles and web
+hutchison	Hutchison	subtitles and web
+lanzarote	Lanzarote	subtitles and web
+mcchrystal	McChrystal	subtitles, a name
+ridgewood	Ridgewood	subtitles, a name
+bendis	Bendis	subtitles, a name
+bethsaida	Bethsaida	subtitles, a name
+cpac	CPAC	subtitles, a name
+etihad	Etihad	web
+klopp	Klopp	subtitles and web
+orkin	Orkin	subtitles, a name
+warburg	Warburg	subtitles, a name
+dsa	DSA	subtitles and web
+gallen	Gallen	subtitles, a name
+mixon	Mixon	subtitles, a name
+protestantism	Protestantism	read by hand
+tambor	Tambor	subtitles, a name
+beal	Beal	web
+dmd	DMD	web
+emmerson	Emmerson	subtitles, a name
+jhumpa	Jhumpa	read by hand
+ojibwe	Ojibwe	subtitles, a name
+sigourney	Sigourney	subtitles, a name
+tamron	Tamron	read by hand
+bhatia	Bhatia	subtitles and web
+ipas	IPAs	subtitles and web
+geralt	Geralt	subtitles and web
+levar	Levar	subtitles, a name
+rosenfeld	Rosenfeld	subtitles, a name
+willson	Willson	subtitles, a name
+wiseman	Wiseman	subtitles and web
+berner	Berner	subtitles and web
+clapham	Clapham	subtitles and web
+gershon	Gershon	subtitles, a name
+haaretz	Haaretz	web
+sagrada	Sagrada	subtitles and web
+yisrael	Yisrael	web
+ecb	ECB	subtitles and web
+reinhart	Reinhart	subtitles, a name
+bsa	BSA	subtitles and web
+ilm	ILM	subtitles and web
+khalifa	Khalifa	web
+offerman	Offerman	subtitles, a name
+palme	Palme	subtitles, a name
+sauer	Sauer	web
+allianz	Allianz	web
+tonga	Tonga	web
+brookings	Brookings	read by hand
+hodder	Hodder	subtitles, a name
+lemmon	Lemmon	subtitles, a name
+manchin	Manchin	subtitles and web
+mclain	McLain	subtitles, a name
+darden	Darden	subtitles and web
+kristof	Kristof	subtitles, a name
+zelle	Zelle	subtitles and web
+nhtsa	NHTSA	web
+pte	PTE	web
+taobao	Taobao	read by hand
+canva	Canva	web
+esl	ESL	subtitles and web
+theranos	Theranos	read by hand
+ahuja	Ahuja	subtitles and web
+cfr	CFR	subtitles and web
+airbnb's	Airbnb's	like Airbnb
+astrazeneca	AstraZeneca	web
+bmw's	BMW's	like BMW
+cbs's	CBS's	like CBS
+cdc's	CDC's	like CDC
+diageo	Diageo	web
+dynatrace	Dynatrace	web
+etsy's	Etsy's	like Etsy
+eventbrite	Eventbrite	web
+gmb	GMB	web
+hdpe	HDPE	web
+hevc	HEVC	web
+ii's	II's	like II
+Ikea's	IKEA's	like IKEA
+larsson's	Larsson's	like Larsson
+latam	LATAM	web
+leia's	Leia's	like Leia
+manish	Manish	subtitles and web
+mckinsey's	McKinsey's	like McKinsey
+netsuite	NetSuite	web
+rcp	RCP	web
+sarkozy	Sarkozy	subtitles and web
+siteground	SiteGround	web
+udemy	Udemy	web
+webp	WebP	read by hand
+bms	BMS	subtitles and web
+harrelson	Harrelson	subtitles and web
+kathi	Kathi	subtitles, a name
+lawler	Lawler	subtitles, a name
+mckean	McKean	subtitles, a name
+metcalfe	Metcalfe	subtitles and web
+balaji	Balaji	subtitles and web
+dennett	Dennett	subtitles, a name
+lse	LSE	read by hand
+starcraft	StarCraft	read by hand
+thibodeaux	Thibodeaux	subtitles, a name
+headley	Headley	subtitles, a name
+menken	Menken	subtitles, a name
+yaris	Yaris	subtitles and web
+gribble	Gribble	subtitles, a name
+garcetti	Garcetti	subtitles, a name
+hallett	Hallett	subtitles, a name
+knightsbridge	Knightsbridge	subtitles and web
+friedkin	Friedkin	subtitles, a name
+guglielmo	Guglielmo	subtitles, a name
+ileana	Ileana	subtitles, a name
+kurtzman	Kurtzman	subtitles, a name
+apus	APUs	subtitles, a name
+bacharach	Bacharach	subtitles, a name
+caicos	Caicos	subtitles and web
+harrogate	Harrogate	subtitles and web
+raskin	Raskin	subtitles, a name
+trafford	Trafford	subtitles and web
+ransome	Ransome	subtitles, a name
+auster	Auster	subtitles, a name
+chyna	Chyna	subtitles, a name
+herve	Herve	read by hand
+lasik	LASIK	web
+paterno	Paterno	subtitles, a name
+shai	Shai	subtitles, a name
+unlv	UNLV	subtitles, a name
+crombie	Crombie	subtitles, a name
+vogt	Vogt	subtitles, a name
+cmt	CMT	web
+dunst	Dunst	subtitles, a name
+ailey	Ailey	subtitles and web
+bikram	Bikram	read by hand
+crayola	Crayola	subtitles, a name
+jonestown	Jonestown	subtitles and web
+hofmann	Hofmann	subtitles, a name
+uhf	UHF	subtitles and web
+jepsen	Jepsen	subtitles, a name
+jha	Jha	subtitles and web
+schatz	Schatz	subtitles, a name
+alito	Alito	web
+brca	BRCA	subtitles and web
+latifah	Latifah	subtitles, a name
+mcdaniels	McDaniels	subtitles, a name
+usm	USM	subtitles and web
+yeshua	Yeshua	subtitles and web
+farnborough	Farnborough	subtitles and web
+kayne	Kayne	subtitles, a name
+wallingford	Wallingford	subtitles, a name
+adel	Adel	subtitles and web
+sonali	Sonali	subtitles and web
+lugano	Lugano	subtitles and web
+permanente	Permanente	web
+stackpole	Stackpole	subtitles, a name
+stax	Stax	subtitles, a name
+utley	Utley	subtitles, a name
+bayview	Bayview	subtitles and web
+ditko	Ditko	subtitles, a name
+blm	BLM	subtitles and web
+eisen	Eisen	subtitles, a name
+ifc	IFC	web
+pinkney	Pinkney	subtitles, a name
+popovich	Popovich	subtitles, a name
+sotomayor	Sotomayor	subtitles and web
+vickery	Vickery	subtitles, a name
+zyprexa	Zyprexa	subtitles, a name
+kelby	Kelby	subtitles, a name
+kenwood	Kenwood	subtitles and web
+mahon	Mahon	subtitles, a name
+universidad	Universidad	subtitles and web
+wayans	Wayans	subtitles and web
+weintraub	Weintraub	subtitles, a name
+carell	Carell	subtitles, a name
+ghani	Ghani	subtitles, a name
+herndon	Herndon	subtitles and web
+rda	RDA	web
+vandermeer	Vandermeer	subtitles, a name
+wenzel	Wenzel	subtitles, a name
+bucs	Bucs	web
+kirke	Kirke	subtitles, a name
+roethlisberger	Roethlisberger	subtitles, a name
+snp	SNP	subtitles and web
+aalto	Aalto	subtitles and web
+cappadocia	Cappadocia	subtitles and web
+eilat	Eilat	subtitles, a name
+mcewan	McEwan	subtitles, a name
+raytheon	Raytheon	subtitles and web
+duchenne	Duchenne	subtitles, a name
+goel	Goel	subtitles and web
+heyward	Heyward	subtitles, a name
+lonsdale	Lonsdale	subtitles and web
+symon	Symon	subtitles, a name
+cbgb	CBGB	read by hand
+ecu	ECU	web
+gleeson	Gleeson	subtitles, a name
+hodgson	Hodgson	subtitles and web
+kaine	Kaine	subtitles, a name
+patmos	Patmos	subtitles, a name
+hersh	Hersh	subtitles, a name
+jh	JH	subtitles and web
+molson	Molson	subtitles, a name
+sharjah	Sharjah	subtitles and web
+uconn	UConn	subtitles and web
+kroft	Kroft	subtitles, a name
+gonzaga	Gonzaga	subtitles and web
+wenner	Wenner	subtitles, a name
+birla	Birla	subtitles and web
+currie	Currie	subtitles and web
+draymond	Draymond	read by hand
+groff	Groff	subtitles, a name
+leibovitz	Leibovitz	subtitles, a name
+musgraves	Musgraves	subtitles, a name
+obispo	Obispo	subtitles and web
+sarandon	Sarandon	subtitles, a name
+shultz	Shultz	subtitles, a name
+gti	GTI	subtitles and web
+khz	kHz	web
+lavie	Lavie	subtitles, a name
+roden	Roden	subtitles, a name
+takei	Takei	subtitles, a name
+worrall	Worrall	subtitles and web
+ababa	Ababa	subtitles and web
+herold	Herold	subtitles, a name
+jumanji	Jumanji	read by hand
+ppe	PPE	subtitles and web
+bowdoin	Bowdoin	subtitles and web
+feige	Feige	subtitles, a name
+adventist	Adventist	subtitles and web
+dundas	Dundas	subtitles, a name
+hsieh	Hsieh	subtitles, a name
+mtp	MTP	subtitles, a name
+pradhan	Pradhan	subtitles and web
+xvi	XVI	subtitles and web
+crs	CRS	subtitles and web
+dpp	DPP	subtitles and web
+monza	Monza	subtitles and web
+dti	DTI	subtitles and web
+giannis	Giannis	subtitles, a name
+sanjeev	Sanjeev	subtitles and web
+creuset	Creuset	read by hand
+herne	Herne	subtitles, a name
+icp	ICP	subtitles and web
+tca	TCA	subtitles and web
+vram	VRAM	web
+ecm	ECM	subtitles and web
+hl	HL	web
+karlie	Karlie	subtitles, a name
+macomber	Macomber	subtitles, a name
+rbg	RBG	subtitles, a name
+rvs	RVs	subtitles and web
+shulman	Shulman	subtitles, a name
+lca	LCA	web
+mulvaney	Mulvaney	subtitles, a name
+nieto	Nieto	read by hand
+pendergast	Pendergast	subtitles, a name
+penske	Penske	subtitles and web
+schloss	Schloss	subtitles, a name
+tisch	Tisch	subtitles, a name
+houthi	Houthi	subtitles and web
+idp	IDP	subtitles and web
+kamara	Kamara	subtitles and web
+mcguinness	McGuinness	subtitles and web
+tdi	TDI	web
+zahn	Zahn	subtitles, a name
+jalan	Jalan	web
+mamata	Mamata	subtitles, a name
+rajya	Rajya	subtitles and web
+rhona	Rhona	subtitles, a name
+alam	Alam	subtitles and web
+colicchio	Colicchio	subtitles, a name
+wipro	Wipro	web
+huda	Huda	subtitles, a name
+lavigne	Lavigne	subtitles and web
+lexapro	Lexapro	subtitles, a name
+reit	REIT	web
+rsvps	RSVPs	subtitles and web
+bourke	Bourke	subtitles, a name
+cpe	CPE	web
+opm	OPM	subtitles and web
+schlafly	Schlafly	subtitles, a name
+elmhurst	Elmhurst	subtitles, a name
+lvmh	LVMH	subtitles and web
+namco	Namco	web
+olney	Olney	subtitles, a name
+pma	PMA	subtitles and web
+straub	Straub	subtitles and web
+hbcu	HBCU	subtitles and web
+moyers	Moyers	subtitles, a name
+rowell	Rowell	subtitles, a name
+manziel	Manziel	subtitles and web
+quinta	Quinta	web
+browder	Browder	subtitles, a name
+cumberbatch	Cumberbatch	subtitles and web
+nextgen	NextGen	web
+pittsburg	Pittsburg	subtitles and web
+pubmed	PubMed	web
+rothenberg	Rothenberg	subtitles, a name
+tds	TDS	subtitles and web
+awd	AWD	web
+elsevier	Elsevier	web
+farfetch	Farfetch	read by hand
+pogba	Pogba	read by hand
+richland	Richland	subtitles and web
+ricketts	Ricketts	subtitles and web
+rosedale	Rosedale	subtitles, a name
+spanier	Spanier	subtitles, a name
+vilna	Vilna	subtitles, a name
+maurer	Maurer	subtitles and web
+venkatesh	Venkatesh	subtitles, a name
+villegas	Villegas	subtitles, a name
+carine	Carine	subtitles, a name
+cricut	Cricut	web
+doj's	DOJ's	like DOJ
+duterte's	Duterte's	like Duterte
+dvd's	DVD's	like DVD
+equifax's	Equifax's	like Equifax
+evie's	Evie's	like Evie
+experian's	Experian's	like Experian
+ftc's	FTC's	like FTC
+gdpr's	GDPR's	like GDPR
+iab's	IAB's	like IAB
+mahomes	Mahomes	subtitles and web
+mcgregor's	McGregor's	like McGregor
+modi's	Modi's	like Modi
+paribas	Paribas	web
+pbms	PBMs	web
+pwc's	PwC's	like PwC
+radiohead's	Radiohead's	like Radiohead
+showalter	Showalter	subtitles and web
+sorensen	Sorensen	subtitles and web
+sram	SRAM	web
+tesco's	Tesco's	like Tesco
+tsa's	TSA's	like TSA
+ubisoft's	Ubisoft's	like Ubisoft
+unsplash	Unsplash	web
+willett	Willett	subtitles and web
+woodson's	Woodson's	like Woodson
+yhwh	YHWH	web
+zoosk	Zoosk	web
+bowman's	Bowman's	like Bowman
+draper's	Draper's	like Draper
+greenwood's	Greenwood's	like Greenwood
+jasper's	Jasper's	like Jasper
+nickelodeon's	Nickelodeon's	like Nickelodeon
+whitehead's	Whitehead's	like Whitehead
+benedictine	Benedictine	subtitles and web
+shani	Shani	subtitles and web
+ducasse	Ducasse	subtitles, a name
+shuri	Shuri	subtitles, a name
+cashman	Cashman	subtitles, a name
+chua	Chua	subtitles and web
+colman	Colman	subtitles, a name
+djing	DJing	subtitles and web
+ertz	Ertz	subtitles, a name
+lyanna	Lyanna	subtitles, a name
+gorka	Gorka	subtitles, a name
+bafta	BAFTA	web
+bigg	Bigg	subtitles and web
+mmr	MMR	subtitles and web
+philippi	Philippi	subtitles, a name
+saxony	Saxony	subtitles and web
+donte	Donte	subtitles, a name
+schmid	Schmid	subtitles, a name
+scs	SCS	subtitles and web
+bangla	Bangla	subtitles and web
+bergeron	Bergeron	subtitles and web
+ctv	CTV	subtitles and web
+lewin	Lewin	subtitles and web
+haslam	Haslam	subtitles, a name
+horgan	Horgan	subtitles, a name
+pohl	Pohl	subtitles, a name
+tolbert	Tolbert	subtitles, a name
+davinci	DaVinci	subtitles and web
+lagerfeld	Lagerfeld	subtitles and web
+bahn	Bahn	subtitles and web
+northfield	Northfield	subtitles and web
+sandia	Sandia	subtitles and web
+libor	LIBOR	read by hand
+macklemore	Macklemore	read by hand
+mickelson	Mickelson	subtitles and web
+crider	Crider	subtitles, a name
+omari	Omari	subtitles, a name
+balmain	Balmain	subtitles and web
+comaneci	Comaneci	subtitles, a name
+klosterman	Klosterman	subtitles, a name
+aed	AED	web
+doshi	Doshi	subtitles, a name
+mmorpg	MMORPG	subtitles and web
+weiser	Weiser	subtitles, a name
+berenstain	Berenstain	read by hand
+kesha	Kesha	subtitles and web
+redlands	Redlands	subtitles, a name
+tebow	Tebow	subtitles and web
+pudong	Pudong	subtitles, a name
+uac	UAC	subtitles and web
+waterfield	Waterfield	subtitles, a name
+aip	AIP	web
+beersheba	Beersheba	subtitles, a name
+kennebunkport	Kennebunkport	subtitles, a name
+tsm	TSM	subtitles, a name
+charlaine	Charlaine	subtitles, a name
+lehrer	Lehrer	subtitles, a name
+pantera	Pantera	subtitles, a name
+pfeffer	Pfeffer	subtitles, a name
+tilbury	Tilbury	subtitles and web
+albers	Albers	subtitles, a name
+dekalb	DeKalb	subtitles and web
+lpga	LPGA	subtitles and web
+rte	RTE	subtitles and web
+smalley	Smalley	subtitles, a name
+correa	Correa	subtitles and web
+munn	Munn	subtitles, a name
+bbm	BBM	subtitles, a name
+dolomites	Dolomites	read by hand
+iac	IaC	subtitles and web
+lpg	LPG	subtitles and web
+pmc	PMC	subtitles and web
+smu	SMU	subtitles and web
+cavan	Cavan	subtitles and web
+mendelsohn	Mendelsohn	subtitles, a name
+robicheaux	Robicheaux	subtitles, a name
+tove	Tove	subtitles, a name
+museo	Museo	web
+osa	OSA	subtitles and web
+stis	STIs	subtitles and web
+cmu	CMU	subtitles and web
+odenkirk	Odenkirk	subtitles, a name
+padgett	Padgett	subtitles, a name
+vaux	Vaux	subtitles, a name
+yeezy	Yeezy	subtitles and web
+donoghue	Donoghue	subtitles, a name
+emanuele	Emanuele	subtitles, a name
+kem	Kem	subtitles, a name
+kowal	Kowal	subtitles and web
+kudrow	Kudrow	read by hand
+zendaya	Zendaya	subtitles and web
+crp	CRP	subtitles and web
+lcc	LCC	subtitles, a name
+lululemon	Lululemon	web
+sebastopol	Sebastopol	subtitles, a name
+cuny	CUNY	read by hand
+wegner	Wegner	subtitles, a name
+brunello	Brunello	subtitles, a name
+heinemann	Heinemann	subtitles, a name
+mccarron	McCarron	subtitles and web
+msf	MSF	subtitles and web
+puig	Puig	subtitles and web
+ucc	UCC	subtitles and web
+dsc	DSC	subtitles and web
+metroid	Metroid	subtitles and web
+nrg	NRG	subtitles and web
+rbs	RBS	subtitles and web
+taleb	Taleb	subtitles, a name
+tci	TCI	subtitles, a name
+akashic	Akashic	web
+framingham	Framingham	subtitles and web
+ibc	IBC	subtitles and web
+mahindra	Mahindra	subtitles and web
+merkle	Merkle	subtitles, a name
+safran	Safran	subtitles and web
+behr	Behr	subtitles, a name
+gagosian	Gagosian	subtitles, a name
+hempstead	Hempstead	subtitles and web
+hosseini	Hosseini	subtitles, a name
+osuna	Osuna	subtitles, a name
+pdc	PDC	subtitles and web
+ofcom	Ofcom	subtitles and web
+symons	Symons	subtitles, a name
+univision	Univision	read by hand
+gamecube	GameCube	read by hand
+leong	Leong	subtitles and web
+longman	Longman	subtitles, a name
+orbitz	Orbitz	read by hand
+rav	Rav	web
+aspca	ASPCA	read by hand
+guilfoyle	Guilfoyle	subtitles, a name
+mcdonagh	McDonagh	subtitles and web
+nanjiani	Nanjiani	read by hand
+northbrook	Northbrook	subtitles, a name
+welty	Welty	subtitles, a name
+zante	Zante	subtitles, a name
+biles	Biles	web
+bratz	Bratz	subtitles, a name
+indycar	IndyCar	subtitles and web
+janata	Janata	subtitles and web
+nuvaring	NuvaRing	read by hand
+riggio	Riggio	subtitles, a name
+spca	SPCA	subtitles and web
+lsi	LSI	subtitles and web
+sda	SDA	subtitles and web
+whitbread	Whitbread	subtitles, a name
+xterra	Xterra	subtitles and web
+abramowitz	Abramowitz	subtitles, a name
+daisie	Daisie	subtitles, a name
+linney	Linney	subtitles, a name
+umc	UMC	web
+blackmon	Blackmon	subtitles, a name
+clancey	Clancey	subtitles, a name
+interlaken	Interlaken	subtitles, a name
+lcs	LCS	subtitles and web
+strout	Strout	subtitles, a name
+vocs	VOCs	web
+lochte	Lochte	subtitles, a name
+munger	Munger	read by hand
+opc	OPC	subtitles and web
+rambam	Rambam	subtitles, a name
+maisel	Maisel	subtitles, a name
+mcdougall	McDougall	subtitles, a name
+tanglewood	Tanglewood	subtitles, a name
+alcon	Alcon	subtitles, a name
+avicii	Avicii	read by hand
+beckford	Beckford	subtitles, a name
+krakauer	Krakauer	subtitles, a name
+ssn	SSN	subtitles and web
+ivr	IVR	web
+meltzer	Meltzer	subtitles, a name
+agrawal	Agrawal	web
+ginni	Ginni	subtitles, a name
+kumail	Kumail	subtitles, a name
+ohtani	Ohtani	subtitles and web
+schengen	Schengen	subtitles and web
+ucl	UCL	subtitles and web
+afa	AFA	subtitles and web
+bellaire	Bellaire	web
+kress	Kress	subtitles, a name
+abington	Abington	subtitles, a name
+lavalle	Lavalle	subtitles, a name
+ngozi	Ngozi	subtitles, a name
+edgewater	Edgewater	subtitles and web
+likud	Likud	subtitles and web
+cosco	Cosco	subtitles, a name
+fbs	FBS	web
+grubhub	Grubhub	subtitles and web
+propublica	ProPublica	subtitles and web
+idyllwild	Idyllwild	subtitles, a name
+juul	JUUL	subtitles, a name
+sahm	Sahm	subtitles, a name
+seguin	Seguin	subtitles, a name
+vdc	VDC	web
+aperol	Aperol	subtitles, a name
+ipsos	Ipsos	web
+itin	ITIN	read by hand
+osd	OSD	web
+pcbs	PCBs	subtitles and web
+vce	VCE	web
+draftkings	DraftKings	web
+ellicott	Ellicott	subtitles and web
+muji	Muji	subtitles, a name
+sanofi	Sanofi	web
+badu	Badu	subtitles, a name
+bortles	Bortles	subtitles, a name
+delonge	DeLonge	subtitles, a name
+hootsuite	Hootsuite	web
+hrv	HRV	web
+kylian	Kylian	subtitles, a name
+binance	Binance	web
+blasio's	Blasio's	like Blasio
+brunson's	Brunson's	like Brunson
+bundy's	Bundy's	like Bundy
+ccnp	CCNP	web
+cuomo's	Cuomo's	like Cuomo
+dodd's	Dodd's	like Dodd
+doordash	DoorDash	subtitles and web
+egfr	EGFR	web
+gillam's	Gillam's	like Gillam
+gmail's	Gmail's	like Gmail
+halling's	Halling's	like Halling
+isc's	ISC's	like ISC
+jazeera's	Jazeera's	like Jazeera
+jd's	JD's	like JD
+jio's	Jio's	like Jio
+jquery's	jQuery's	like jQuery
+kaepernick's	Kaepernick's	like Kaepernick
+katz's	Katz's	like Katz
+kenney's	Kenney's	like Kenney
+merkel's	Merkel's	like Merkel
+msci	MSCI	web
+nato's	NATO's	like NATO
+nestlé's	Nestlé's	like Nestlé
+netgear's	Netgear's	like Netgear
+okrs	OKRs	web
+paypal's	PayPal's	like PayPal
+pizzagate	Pizzagate	subtitles, a name
+podesta's	Podesta's	like Podesta
+prisma	Prisma	subtitles and web
+rupaul's	RuPaul's	like RuPaul
+semrush	SEMrush	web
+sidman	Sidman	subtitles, a name
+waithe	Waithe	subtitles, a name
+webmd's	WebMD's	like WebMD
+weeknd's	Weeknd's	like Weeknd
+weiner's	Weiner's	like Weiner
+xg	XG	web
+yorker's	Yorker's	like Yorker
+zoey's	Zoey's	like Zoey
+gelb	Gelb	subtitles, a name
+irb	IRB	subtitles and web
+iui	IUI	subtitles and web
+pinkett	Pinkett	subtitles, a name
+aia	AIA	web
+forde	Forde	subtitles, a name
+goldblatt	Goldblatt	subtitles, a name
+kocher	Kocher	subtitles, a name
+bankhead	Bankhead	subtitles, a name
+beren	Beren	subtitles, a name
+billingham	Billingham	subtitles, a name
+fairhaven	Fairhaven	subtitles, a name
+mccullers	McCullers	subtitles, a name
+gehry	Gehry	subtitles, a name
+gualtieri	Gualtieri	subtitles, a name
+letizia	Letizia	subtitles, a name
+maduro	Maduro	web
+abramson	Abramson	subtitles, a name
+swot	SWOT	read by hand
+fiennes	Fiennes	subtitles, a name
+fisker	Fisker	subtitles, a name
+lacie	Lacie	subtitles, a name
+meunier	Meunier	subtitles, a name
+rivlin	Rivlin	subtitles, a name
+sibert	Sibert	subtitles, a name
+stricker	Stricker	subtitles, a name
+buress	Buress	subtitles, a name
+cagle	Cagle	subtitles, a name
+adelson	Adelson	subtitles, a name
+hst	HST	web
+kelleher	Kelleher	subtitles and web
+dsd	DSD	subtitles and web
+thorsten	Thorsten	subtitles, a name
+blankfein	Blankfein	subtitles, a name
+breyer	Breyer	subtitles, a name
+norquist	Norquist	subtitles, a name
+phair	Phair	subtitles, a name
+sharapova	Sharapova	read by hand
+homan	Homan	subtitles, a name
+neustadt	Neustadt	subtitles, a name
+lipman	Lipman	subtitles, a name
+brinker	Brinker	subtitles and web
+cnp	CNP	subtitles, a name
+nhk	NHK	subtitles and web
+curacao	Curacao	web
+gwinnett	Gwinnett	subtitles and web
+arrieta	Arrieta	subtitles, a name
+buckeyes	Buckeyes	web
+denon	Denon	subtitles, a name
+mcalpine	McAlpine	subtitles, a name
+perriman	Perriman	subtitles, a name
+iop	IOP	subtitles and web
+lankford	Lankford	subtitles, a name
+vardy	Vardy	subtitles, a name
+wrx	WRX	subtitles and web
+stieg	Stieg	subtitles, a name
+mtc	MTC	subtitles, a name
+pbc	PBC	subtitles and web
+scheer	Scheer	subtitles and web
+tpg	TPG	subtitles and web
+eeoc	EEOC	subtitles and web
+fg	FG	web
+hasselblad	Hasselblad	subtitles, a name
+psl	PSL	subtitles and web
+staub	Staub	subtitles, a name
+mcvay	McVay	subtitles, a name
+adl	ADL	subtitles and web
+asean	ASEAN	subtitles and web
+cosentino	Cosentino	subtitles, a name
+jaffrey	Jaffrey	subtitles, a name
+mcclelland	McClelland	subtitles, a name
+rozier	Rozier	subtitles, a name
+scp	SCP	subtitles and web
+boyne	Boyne	subtitles, a name
+plcs	PLCs	subtitles and web
+aggarwal	Aggarwal	subtitles and web
+baiyun	Baiyun	subtitles, a name
+byu	BYU	read by hand
+fogelman	Fogelman	subtitles, a name
+grigson	Grigson	subtitles, a name
+hopkinson	Hopkinson	subtitles, a name
+horwitz	Horwitz	subtitles, a name
+mishnah	Mishnah	subtitles and web
+shami	Shami	subtitles, a name
+umayyad	Umayyad	read by hand
+agence	Agence	subtitles and web
+crozier	Crozier	subtitles, a name
+gurgaon	Gurgaon	subtitles and web
+ligurian	Ligurian	subtitles and web
+mct	MCT	subtitles and web
+thibaut	Thibaut	subtitles, a name
+vaswani	Vaswani	subtitles, a name
+chernow	Chernow	subtitles, a name
+xero	Xero	web
+bastrop	Bastrop	subtitles, a name
+corgan	Corgan	subtitles, a name
+glaad	GLAAD	read by hand
+moyes	Moyes	subtitles and web
+neutrogena	Neutrogena	read by hand
+barnhill	Barnhill	subtitles, a name
+delillo	DeLillo	subtitles, a name
+magen	Magen	subtitles, a name
+trivago	Trivago	read by hand
+rtx	RTX	subtitles and web
+emporio	Emporio	read by hand
+flac	FLAC	web
+fsc	FSC	subtitles and web
+pnp	PNP	subtitles and web
+shinnecock	Shinnecock	subtitles, a name
+perera	Perera	subtitles, a name
+auer	Auer	subtitles, a name
+gavriel	Gavriel	subtitles and web
+grantland	Grantland	subtitles, a name
+hanke	Hanke	subtitles, a name
+ucb	UCB	subtitles, a name
+yousafzai	Yousafzai	subtitles, a name
+arians	Arians	subtitles, a name
+corba	CORBA	read by hand
+ffa	FFA	subtitles and web
+jaylen	Jaylen	subtitles and web
+livestrong	Livestrong	read by hand
+ndp	NDP	web
+sanibel	Sanibel	subtitles, a name
+bundesliga	Bundesliga	web
+carnoustie	Carnoustie	subtitles, a name
+neufeld	Neufeld	subtitles, a name
+sennheiser	Sennheiser	web
+cdg	CDG	subtitles, a name
+kinneret	Kinneret	subtitles, a name
+mrna	mRNA	subtitles and web
+flv	FLV	web
+multnomah	Multnomah	subtitles, a name
+pantone	Pantone	subtitles and web
+qbs	QBs	subtitles and web
+okc	OKC	subtitles and web
+cftc	CFTC	web
+keurig	Keurig	subtitles and web
+scania	Scania	subtitles and web
+ansi	ANSI	subtitles and web
+ghirardelli	Ghirardelli	subtitles, a name
+krasinski	Krasinski	subtitles and web
+ucf	UCF	web
+ypg	YPG	subtitles and web
+smm	SMM	web
+ipr	IPR	web
+mq	MQ	subtitles and web
+mullally	Mullally	subtitles, a name
+spm	SPM	subtitles and web
+calkins	Calkins	subtitles, a name
+cdt	CDT	web
+gmat	GMAT	subtitles and web
+lgbtqia	LGBTQIA	subtitles and web
+delevingne	Delevingne	read by hand
+loesch	Loesch	subtitles, a name
+altima's	Altima's	like Altima
+balfe	Balfe	subtitles, a name
+beckham's	Beckham's	like Beckham
+beyonce's	Beyonce's	like Beyonce
+bittman's	Bittman's	like Bittman
+chalamet	Chalamet	subtitles and web
+clooney's	Clooney's	like Clooney
+dani's	Dani's	like Dani
+dmarc	DMARC	web
+egan's	Egan's	like Egan
+elle's	Elle's	like Elle
+expressvpn	ExpressVPN	web
+gabbana's	Gabbana's	like Gabbana
+glassdoor's	Glassdoor's	like Glassdoor
+glyndebourne's	Glyndebourne's	like Glyndebourne
+grisham's	Grisham's	like Grisham
+haredi	Haredi	read by hand
+harman's	Harman's	like Harman
+hbcus	HBCUs	subtitles and web
+ico's	ICO's	like ICO
+isaacson's	Isaacson's	like Isaacson
+isaca	ISACA	web
+jetblue's	JetBlue's	like JetBlue
+kimmel's	Kimmel's	like Kimmel
+maybelline's	Maybelline's	like Maybelline
+mbti	MBTI	subtitles, a name
+mcbride's	McBride's	like McBride
+mcnamara's	McNamara's	like McNamara
+miyazaki's	Miyazaki's	like Miyazaki
+murakami's	Murakami's	like Murakami
+nordvpn	NordVPN	web
+oem's	OEM's	like OEM
+pagerduty	PagerDuty	web
+parton's	Parton's	like Parton
+pearce's	Pearce's	like Pearce
+rakhine	Rakhine	web
+scc's	SCC's	like SCC
+sdg	SDG	web
+selina's	Selina's	like Selina
+skywalker's	Skywalker's	like Skywalker
+squarespace's	Squarespace's	like Squarespace
+steptoe's	Steptoe's	like Steptoe
+ucla's	UCLA's	like UCLA
+ultron's	Ultron's	like Ultron
+Unesco's	UNESCO's	like UNESCO
+upwork	Upwork	web
+vc's	VC's	like VC
+vizio's	Vizio's	like Vizio
+vox's	Vox's	like Vox
+westlake's	Westlake's	like Westlake
+wikimedia	Wikimedia	web
+wyze	Wyze	web
+yoon's	Yoon's	like Yoon
+pascal's	Pascal's	like Pascal
+tanner's	Tanner's	like Tanner
+trey's	Trey's	like Trey
+wellington's	Wellington's	like Wellington
+fermi	Fermi	read by hand
+dds	DDS	subtitles and web
+dixieland	Dixieland	subtitles, a name
+pyrex	Pyrex	web
+silesia	Silesia	subtitles and web
+solon	Solon	subtitles, a name
+activision's	Activision's	like Activision
+aiden's	Aiden's	like Aiden
+amal's	Amal's	like Amal
+analytica's	Analytica's	like Analytica
+aniston's	Aniston's	like Aniston
+anthropologie's	Anthropologie's	like Anthropologie
+bea's	Bea's	like Bea
+burnham's	Burnham's	like Burnham
+ccc's	CCC's	like CCC
+cms's	CMS's	like CMS
+cramer's	Cramer's	like Cramer
+davison's	Davison's	like Davison
+deadpool's	Deadpool's	like Deadpool
+dji's	DJI's	like DJI
+erdogan's	Erdogan's	like Erdogan
+fdr's	FDR's	like FDR
+fifa's	FIFA's	like FIFA
+franken's	Franken's	like Franken
+gpu's	GPU's	like GPU
+grayson's	Grayson's	like Grayson
+greenberg's	Greenberg's	like Greenberg
+groff's	Groff's	like Groff
+howie's	Howie's	like Howie
+idf's	IDF's	like IDF
+javascript's	JavaScript's	like JavaScript
+kensington's	Kensington's	like Kensington
+knott's	Knott's	like Knott
+kushner's	Kushner's	like Kushner
+lamott's	Lamott's	like Lamott
+lululemon's	Lululemon's	like Lululemon
+macarthur's	MacArthur's	like MacArthur
+madigan's	Madigan's	like Madigan
+malik's	Malik's	like Malik
+mccabe's	McCabe's	like McCabe
+mccoy's	McCoy's	like McCoy
+mcewan's	McEwan's	like McEwan
+mckinley's	McKinley's	like McKinley
+mclaughlin's	McLaughlin's	like McLaughlin
+mgm's	MGM's	like MGM
+mina's	Mina's	like Mina
+mlb's	MLB's	like MLB
+nascar's	NASCAR's	like NASCAR
+nassar's	Nassar's	like Nassar
+ncaa's	NCAA's	like NCAA
+negan's	Negan's	like Negan
+neutrogena's	Neutrogena's	like Neutrogena
+newsom's	Newsom's	like Newsom
+nhl's	NHL's	like NHL
+nypd's	NYPD's	like NYPD
+pollan's	Pollan's	like Pollan
+portman's	Portman's	like Portman
+reddit's	Reddit's	like Reddit
+ronaldo's	Ronaldo's	like Ronaldo
+sandusky's	Sandusky's	like Sandusky
+sansa's	Sansa's	like Sansa
+scarlett's	Scarlett's	like Scarlett
+schwab's	Schwab's	like Schwab
+sdk's	SDK's	like SDK
+sentra's	Sentra's	like Sentra
+softbank's	SoftBank's	like SoftBank
+soundcloud's	SoundCloud's	like SoundCloud
+usc's	USC's	like USC
+vm's	VM's	like VM
+welch's	Welch's	like Welch
+witherspoon's	Witherspoon's	like Witherspoon
+wordpress's	WordPress's	like WordPress
+yui's	Yui's	like Yui
+hillier	Hillier	subtitles, a name
+vhf	VHF	subtitles and web

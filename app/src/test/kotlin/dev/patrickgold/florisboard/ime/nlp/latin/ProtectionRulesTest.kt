@@ -12,9 +12,11 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
@@ -174,6 +176,14 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a name that is a slip of an ordinary word elsewhere stays where its capital is its own`() {
+        for (name in listOf("Neve", "Cristian", "Cornel", "Fynn", "Vanesa", "Seren", "Remi")) {
+            assertNull(taken("I had lunch with ", name), name)
+        }
+        assertEquals("never", taken("I ", "neve"))
+    }
+
+    @Test
     fun `no rule turns a name in mid-sentence into another word`() {
         // The corrector read `Whistlers` as `Whistles`, the apostrophe rule `Fergusons` as `Ferguson's`.
         assertNull(taken("He drank six shots at ", "Whistlers"))
@@ -227,19 +237,19 @@ class ProtectionRulesTest {
 
     @Test
     fun `a plural the list leaves out stays as typed`() {
-        // The list holds `iphone's`, `gpu's` and `tesla's` but not the plurals, so nothing weighed against the possessive.
+        // The list holds `chrome's`, `tesla's` and `citadel's` but not the plurals, so nothing weighed against the possessive.
         for ((prefix, plural) in listOf(
-            "They sell " to "iphones", "She bought two " to "gpus", "I like " to "teslas", "Two " to "citadels",
+            "Two old " to "chromes", "I like " to "teslas", "Two " to "citadels",
         )) {
             assertNull(taken(prefix, plural), plural)
         }
-        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString().equals("iphone's", ignoreCase = true) })
+        assertTrue(suggestions("I like ", "teslas").any { it.text.toString().equals("tesla's", ignoreCase = true) })
         // Words without a plural `s` are a possessive that lost its apostrophe.
         assertEquals("women's", taken("The ", "womens"))
         assertEquals("tonight's", taken("What is ", "tonights"))
         assertEquals("today's", taken("What is ", "todays"))
         // And the typed word is in the strip, to be long-pressed and learned.
-        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString() == "iphones" })
+        assertTrue(suggestions("I like ", "teslas").any { it.text.toString() == "teslas" })
     }
 
     @Test
@@ -273,11 +283,11 @@ class ProtectionRulesTest {
     fun `words the list before held are not changed into commoner ones`() {
         for ((prefix, word) in listOf(
             "My " to "grandad", "My " to "aunty", "Well " to "welp", "The " to "radii", "Two local " to "minima",
-            "A " to "notional", "The " to "lessee", "They were " to "marginalised", "She caught " to "covid",
-            "He moved to " to "Derbyshire", "They face " to "relegation",
+            "A " to "notional", "The " to "lessee", "They were " to "marginalised", "He moved to " to "Derbyshire", "They face " to "relegation",
         )) {
             assertNull(taken(prefix, word), word)
         }
+        assertEquals("COVID", taken("She caught ", "covid"), "but for its capitals")
     }
 
     @Test
@@ -292,6 +302,173 @@ class ProtectionRulesTest {
         assertEquals("bigger", taken("The ", "nigger"))
     }
 
+    // ── Words the list lacks and people mean ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun `slang, a dropped g and names the list lacks stay as typed`() {
+        for ((prefix, word) in listOf(
+            "I'm " to "tryna", "She's " to "finna", "Just " to "chillin", "We're " to "gettin", "A " to "lil",
+            "I saw " to "Zoya", "I saw " to "zoya", "That's " to "zoya's", "She said " to "yeet", "Oh " to "heyy",
+            "Goal by " to "balotelli", "In " to "nollywood",
+            "Say " to "wot", "So " to "gd", "Hey " to "pple", "Oh " to "wth",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `a possessive stays, though the list holds the noun alone`() {
+        assertNull(taken("I met ", "Kiran's"))
+        assertNull(taken("That's ", "Landon's"))
+        assertNull(taken("Her ", "fingertip's"), "nor is that of any other noun changed: the apostrophe was typed on purpose")
+    }
+
+    @Test
+    fun `what thumbs hit by mistake more often than people mean it is still put right`() {
+        for ((typed, meant) in listOf(
+            "teh" to "the", "wouls" to "would", "jist" to "just", "wold" to "would",
+        )) {
+            assertEquals(meant, taken("They ", typed))
+        }
+    }
+
+    @Test
+    fun `what is mostly a slip in plain English stays where the text before is none`() {
+        assertEquals("wrote", taken("They ", "worte"))
+        // After a word of another language, though the misspelling table has this one.
+        assertNull(taken("She always says schoene ", "worte"))
+        assertNull(taken("She always says ich ", "habe"))
+        assertNull(taken("Schoene ", "worte"), "its capital is the sentence's")
+        assertNull(taken("tryna tell u ", "jus"), "after slang and chat")
+        // Neither one chat spelling nor another slip makes it another language, a name stands in any text, and the line
+        // before is another one.
+        for (plain in listOf("When u ", "I thimk they ", "What Zoya ", "Schoene\nThey ")) {
+            assertEquals("wrote", taken(plain, "worte"), plain)
+        }
+    }
+
+    @Test
+    fun `a contraction the list lacks stays, of a word it holds or of a chat spelling`() {
+        for ((prefix, word) in listOf(
+            "When " to "u'll", "If " to "u're", "So " to "what're", "" to "Why're", "How " to "ya'll",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+        for ((prefix, word) in listOf("" to "Theo'll", "I think " to "that've", "I think " to "mum'll", "If " to "when're")) {
+            assertNull(taken(prefix, word), word)
+        }
+        // Not one letter from a contraction the list has: `your` and `the` take none of these endings.
+        for ((typed, meant) in listOf(
+            "your're" to "you're", "the're" to "they're", "the'll" to "they'll", "cold've" to "could've", "wee'll" to "we'll",
+            "the've" to "they've",
+        )) {
+            assertEquals(meant, taken("I think ", typed), typed)
+        }
+        // Nobody means a contraction of `whst` or of a single letter that is no pronoun.
+        assertEquals("what's", taken("So ", "whst's"))
+        assertEquals("I'll", taken("Okay sure, ", "o'll"))
+    }
+
+    @Test
+    fun `the strip still offers what a word left alone was read as`() {
+        assertTrue(suggestions("I saw ", "Karyn").any { it.text.toString() == "Karen" })
+        assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })
+    }
+
+    @Test
+    fun `no missed space is read into a word people mean`() {
+        assertNull(taken("I'm ", "tryna"))
+        assertEquals("for the", taken("Thanks ", "forthe"), "what two words typed as one still get")
+    }
+
+    @Test
+    fun `the spell checker underlines no word that is left alone`() {
+        fun fixes(word: String) = runBlocking { provider.spellingFixesFor(word, Subtype.DEFAULT, emptyList(), 5) }
+        for (word in listOf("tryna", "Zoya", "zoya's", "Davido's", "chillin", "idk", "modulo", "bungalows")) assertNull(fixes(word), word)
+        for (word in listOf("teh", "habe", "recieve", "wouls")) assertTrue(!fixes(word).isNullOrEmpty(), word)
+        // It sees the words before: a name in mid-sentence, a German sentence.
+        assertNull(runBlocking { provider.spellingFixesFor("Neve", Subtype.DEFAULT, listOf("I", "met"), 5) })
+        assertNull(runBlocking { provider.spellingFixesFor("habe", Subtype.DEFAULT, listOf("und", "ich"), 5) })
+    }
+
+    @Test
+    fun `other languages do not ask the English table`() {
+        // `acuh` is Indonesian, which the English table knows; in German it is a slip.
+        assertEquals("auch", taken("Das ist ", "acuh", german))
+    }
+
+    // ── A text all in capitals ───────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `in a text all in capitals a slip is put right, in capitals`() {
+        assertEquals("BIRTHDAY", taken("HAPPY ", "BIRHTDAY"))
+        assertEquals("BECAUSE", taken("I LEFT EARLY ", "BECUASE"))
+        assertEquals("DOESN'T", taken("SHE SAID IT ", "DOESNT"))
+        assertEquals("birthday", taken("HAPPY happy ", "birhtday"), "in small letters as ever")
+        val strip = suggestions("HAPPY ", "BIRHTDAY").map { it.text.toString() }
+        assertTrue("BIRHTDAY" in strip, "what was typed is there to be tapped: $strip")
+        assertEquals(strip.map { it.uppercase() }.distinct(), strip)
+    }
+
+    @Test
+    fun `in a text all in capitals nothing happens to a word that is right`() {
+        for ((prefix, word) in listOf(
+            "HAPPY " to "BIRTHDAY", "I LIVE IN " to "BERLIN", "WE SAW " to "NASA", "IM " to "TRYNA", "WE ARE " to "GONNA",
+            "I MET " to "ZOYA", "WHERE IS MY " to "IPHONE",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `in a text all in capitals a name stays, and what stands in code`() {
+        for ((prefix, word) in listOf(
+            "MY NAME IS " to "KINE", "MY NAME IS " to "LETT", "MY NAME IS " to "ROYER", "PLEASE CALL MR " to "NEVE",
+            "MY NAME IS " to "CRISTIAN", "SELECT ID FROM " to "ACCTS", "SELECT ID FROM " to "USRS", "SELECT ID\nFROM USERS\nWHERE " to "FNAME",
+            "SET THE NAME = " to "LOGN",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `in a text all in capitals the user's own words stay as they are stored`() {
+        fun entry(word: String, shortcut: String? = null) = UserDictionaryEntry(0, word, 200, null, shortcut)
+        val stored = listOf(entry("https://meet.example.com/aBcXyZ", "meet"), entry("DE12 abCd", "iban"), entry("Zorbalski"))
+        val host = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+            override fun userDictionary() = object : LatinLanguageProvider.UserWords {
+                override fun load() = Unit
+                override val version = 1
+                override fun allFor(locale: FlorisLocale) = stored
+            }
+        }
+        val own = LatinLanguageProvider(host)
+        fun strip(on: LatinLanguageProvider, prefix: String, word: String): List<SuggestionCandidate> {
+            val text = prefix + word
+            val composing = EditorRange(prefix.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            return runBlocking { on.suggest(Subtype.DEFAULT, content, on.maxCandidates, true, false) }
+        }
+        assertTrue(strip(own, "PLEASE JOIN ", "MEET").any { it.text.toString() == "https://meet.example.com/aBcXyZ" })
+        assertTrue(strip(own, "USE THE ", "IBAN").any { it.text.toString() == "DE12 abCd" })
+        // A learned word is shown, tapped and forgotten under the spelling it was learned in.
+        runBlocking { repeat(2) { provider.learnTypedWord(Subtype.DEFAULT, "Davidoski", WordOrigin.TYPED, null, false, 1, true) } }
+        val learned = strip(provider, "PLEASE CALL ", "DAVIDOS").single { it.isLearned }
+        assertEquals("Davidoski", learned.text.toString())
+        assertFalse(learned.isEligibleForAutoCommit)
+    }
+
+    @Test
+    fun `capitals of its own still protect a word`() {
+        // `birthday` in small letters around it, a row of abbreviations, a tag, a code.
+        assertNull(taken("Happy ", "BIRHTDAY"))
+        assertNull(taken("", "BIRHTDAY"))
+        assertNull(taken("HTML CSS ", "BIRHTDAY"))
+        assertNull(taken("HAPPY #", "BIRHTDAY"))
+        assertNull(taken("HAPPY ", "BIRHTDAY1"))
+        assertNull(taken("ICH DANKE DIR ", "FUR", german), "and in other languages all capitals do")
+    }
+
     // ── A word of three letters ──────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -301,17 +478,21 @@ class ProtectionRulesTest {
         assertEquals("not", taken("That is ", "nto"))
         assertEquals("had", taken("They ", "ahd"))
         // Other slips of so short a word stay as typed: too many abbreviations are one letter from a word.
-        for (word in listOf("idk", "smh", "btw", "omw", "tbh", "aws", "hdr", "nba")) {
+        for (word in listOf("idk", "smh", "btw", "omw", "tbh", "hdr")) {
             assertNull(taken("So ", word), word)
         }
+        // Not `was` and `and`: at most their own capitals.
+        assertEquals("AWS", taken("So ", "aws"))
+        assertEquals("NBA", taken("So ", "nba"))
     }
 
     @Test
     fun `a slip in a contraction is put right though a noun stands before its s`() {
         val slips = mapOf(
-            "tat's" to "that's", "wat's" to "what's", "thee's" to "there's", "jt's" to "it's", "hw's" to "he's",
+            "tat's" to "that's", "whst's" to "what's", "thee's" to "there's", "jt's" to "it's", "hw's" to "he's",
         )
         for ((typed, meant) in slips) assertEquals(meant, taken("I think ", typed), typed)
+        assertNull(taken("I think ", "wat's"), "that is how some write it")
         assertEquals("let's", taken("And now ", "le's"))
         assertEquals("I'm", taken("I think ", "u'm"))
         // Few possessives are listed, and one is as good as the next.
@@ -334,24 +515,36 @@ class ProtectionRulesTest {
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
 
     @Test
+    fun `an abbreviation thumbs hit for a common word gets no capital`() {
+        // `and`, `my`, `up`, `it`, `do`: in capitals the slip would be put beyond repair.
+        for (slip in listOf("amd", "ny", "ip", "jt", "dk", "irs")) {
+            assertNotEquals(slip.uppercase(), taken("You ", slip), slip)
+        }
+    }
+
+    @Test
     fun `names typed small get their capital, a possessive too`() {
         for (name in listOf("John", "Peter", "French", "Japan", "Tuesday")) {
             assertEquals(name, taken("I like ", name.lowercase()))
         }
         assertEquals("John's", taken("This is ", "john's"))
+        for (brand in listOf("iPhone", "YouTube", "NASA", "WhatsApp", "McCarthy")) {
+            assertEquals(brand, taken("I like ", brand.lowercase()))
+            assertEquals(brand, taken("", brand.lowercase().replaceFirstChar { it.uppercaseChar() }))
+        }
     }
 
     // ── Rule 7: what waits for the word's real end ───────────────────────────────────────────────────────
 
     @Test
     fun `at an apostrophe nothing that only adds letters is taken`() {
-        // From the misspelling table (`nothin`) and from the corrector, whose lead is no completion (`sayin`).
-        assertNull(takenAt('\'', "It's ", "nothin"))
-        assertNull(takenAt('’', "It's ", "nothin"))
-        assertEquals("nothing", taken("It's ", "nothin"), "at Space it is")
-        assertNull(takenAt('\'', "Just ", "sayin"))
+        // From the misspelling table (`accordin`) and from the corrector, whose lead is no completion (`anythin`).
+        assertNull(takenAt('\'', "And ", "accordin"))
+        assertNull(takenAt('’', "And ", "accordin"))
+        assertEquals("according", taken("And ", "accordin"), "at Space it is")
+        assertNull(takenAt('\'', "Just ", "anythin"))
         assertNotEquals(AutoCommitGate.Path.COMPLETION, provider.lastDecision?.path, "a finishing fix, no completion")
-        assertEquals("saying", taken("Just ", "sayin"))
+        assertEquals("anything", taken("Just ", "anythin"))
         // A fix that changes letters is still taken there.
         assertEquals("because", takenAt('\'', "I left ", "becuase"))
     }

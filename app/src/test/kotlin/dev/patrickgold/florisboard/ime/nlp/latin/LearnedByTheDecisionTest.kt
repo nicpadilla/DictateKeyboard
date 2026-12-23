@@ -88,8 +88,8 @@ class LearnedByTheDecisionTest {
         assertFalse(isLearned("pround"))
         assertEquals("proud", type("I am so ", "pround"))
         // A name is learned there as anywhere.
-        assertNull(type("", "kowalczyk"))
-        assertTrue(isLearned("kowalczyk"))
+        assertNull(type("", "szymanska"))
+        assertTrue(isLearned("szymanska"))
     }
 
     @Test
@@ -111,15 +111,15 @@ class LearnedByTheDecisionTest {
 
     @Test
     fun `a word written before is changed less readily`() {
-        val slip = "Kamer" // one letter from `Kramer`
+        val slip = "claessen" // one letter from `classes`
         fun confidence(): Double {
-            type("I met ", slip.lowercase())
+            type("I met ", slip)
             return provider.lastDecision!!.confidence
         }
         val never = confidence()
-        host.learned.noteWord("kamer", "kamer", "en", 1)
+        host.learned.noteWord(slip, slip, "en", 1)
         val once = confidence()
-        host.learned.noteWord("kamer", "kamer", "en", 1)
+        host.learned.noteWord(slip, slip, "en", 1)
         val twice = confidence()
         assertTrue(never > once + 2 && once > twice + 0.5, "$never, $once, $twice")
     }

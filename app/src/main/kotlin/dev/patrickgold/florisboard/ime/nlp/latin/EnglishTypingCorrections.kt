@@ -97,8 +97,7 @@ internal object EnglishTypingCorrections {
         val replacement = (corrections ?: replacements)[lower] ?: return null
         return when {
             autoCapitalize && replacement.startsWith("i'") -> replacement.replaceFirstChar { 'I' }
-            word.first().isUpperCase() -> replacement.replaceFirstChar { it.titlecase(Locale.ROOT) }
-            else -> replacement
+            else -> withFirstCapital(replacement, capitalized = word.first().isUpperCase())
         }
     }
 }

@@ -158,8 +158,9 @@ class OwnWordsTest {
         assertEquals("Kowalczyk", names.taken("", "Kowalcyzk"))
         assertEquals("Mckenzie", names.taken("and then ", "Mckebzie"))
         assertEquals("Kovář", names.taken("I met ", "Kovar"), "the accents are on no key")
-        val name = names.strip("I met ", "Kowalcyzk").first { it.isEligibleForAutoCommit }
-        assertTrue(name.isLearned, "marked as theirs")
+        val name = keyboardWith("Roelants").strip("I met ", "Roelanst").first { it.isEligibleForAutoCommit }
+        assertEquals("Roelants", name.text)
+        assertTrue(name.isLearned, "marked as theirs, as the list has nobody of that name")
     }
 
     @Test
@@ -183,6 +184,15 @@ class OwnWordsTest {
     }
 
     @Test
+    fun `what others write is no slip of their own, but where little speaks for it`() {
+        for (word in listOf("Zoya", "Kovar", "tryna")) assertNull(keyboardWith().taken("I met ", word), word)
+        val names = keyboardWith("Zoyla", "Kovář", "Trina")
+        assertNull(names.taken("I met ", "Zoya"))
+        assertNull(names.taken("She was ", "tryna"))
+        assertEquals("Kovář", names.taken("I met ", "Kovar"))
+    }
+
+    @Test
     fun `another form of a word of their own is right as typed`() {
         val plurals = keyboardWith("Kowalczyks", "AirPods", learned = listOf("configmaps", "userIds", "dockerized"))
         val singles = keyboardWith("Kowalczyk", "AirPod", "Marie", learned = listOf("configmap", "userId", "dockerize"))
@@ -201,13 +211,14 @@ class OwnWordsTest {
 
     @Test
     fun `a slip in a word with capitals inside is put right to a word of that spelling`() {
-        val words = keyboardWith("iPhone", "OpenAI", "Kowalczyk", "GPUs")
-        assertEquals("iPhone", words.taken("I lost my ", "iPhoen"))
-        assertEquals("iPhone", words.taken("", "iPhoen"))
+        val words = keyboardWith("DokuWiki", "iPhone", "OpenAI", "Kowalczyk", "GPUs")
+        assertEquals("DokuWiki", words.taken("I wrote it in ", "DkouWiki"))
+        assertEquals("DokuWiki", words.taken("", "DkouWiki"))
         assertEquals("OpenAI", words.taken("I work at ", "OoenAI"))
         assertEquals("GPUs", words.taken("They bought more ", "GPUa"))
         assertNull(words.taken("They bought more ", "TPUs"), "another abbreviation, and no slip")
-        assertNull(keyboardWith().taken("I lost my ", "iPhoen"))
+        assertNull(keyboardWith().taken("I wrote it in ", "DkouWiki"))
+        assertEquals("iPhone", keyboardWith().taken("I lost my ", "iPhoen"), "the list has this one, for everybody")
         // What else is written so on purpose stays: a handle, a tag, code, digits, other capitals.
         assertNull(words.taken("I lost my @", "iPhoen"))
         assertNull(words.taken("I lost my #", "iPhoen"))
@@ -243,7 +254,8 @@ class OwnWordsTest {
     fun `what only the user has is written, whatever it is`() {
         assertTrue(AutoCommitGate.isTaboo("dyke"))
         assertEquals("dyke", keyboardWith("dyke").taken("Water behind the ", "dyek"))
-        assertNull(keyboardWith("Wanker").taken("What a ", "wankre"), "a word of the list stays under the list's rule")
+        assertEquals("Wanker", keyboardWith("Wanker").taken("What a ", "wankre"), "though the list has it, too")
+        assertNull(keyboardWith().taken("What a ", "wankre"), "nobody else gets it")
     }
 
     @Test

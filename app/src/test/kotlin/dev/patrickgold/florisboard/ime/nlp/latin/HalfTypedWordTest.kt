@@ -61,7 +61,7 @@ class HalfTypedWordTest {
 
     @Test
     fun `what no word begins with is marked at once`() {
-        for ((typed, meant) in listOf("adn" to "and", "becuase" to "because", "tomrrow" to "tomorrow")) {
+        for ((typed, meant) in listOf("hte" to "the", "becuase" to "because", "tomrrow" to "tomorrow")) {
             val taken = provider.taken("We will see it ", typed)
             assertEquals(meant, taken.text)
             assertFalse(taken.mayStillGrow, typed)
@@ -81,9 +81,9 @@ class HalfTypedWordTest {
     @Test
     fun `half of a word of the user's own waits, too`() {
         val host = ShippedHost(prefs)
-        host.learned.promote("Adnan", entryId = 0, locale = "en")
-        val taken = LatinLanguageProvider(host).taken("We will see it ", "adn")
-        assertEquals("and", taken.text)
+        host.learned.promote("Tahtinen", entryId = 0, locale = "en")
+        val taken = LatinLanguageProvider(host).taken("We will see it ", "taht")
+        assertEquals("that", taken.text)
         assertTrue(taken.mayStillGrow)
     }
 

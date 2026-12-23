@@ -7,8 +7,10 @@ split holds out, and which of the rest make the table.
 """
 import collections, hashlib, os, tempfile, unittest
 
-from generate_corrections import (build_table, held_out, hunspell_forms, make_pairs, name_keys, parse_codespell,
-                                  parse_wikipedia, prune_keys, refit, sightings, stem, write_table)
+from generate_corrections import (ASSETS, build_table, held_out, hunspell_forms, make_pairs, marked_lower, name_keys,
+                                  parse_codespell, parse_wikipedia, prune_keys, refit, sightings, stem, write_table)
+from generate_left_as_typed import read_table
+from app_words import NEVER_WRITTEN
 
 WIKIPEDIA = """\
 Some prose about the list.
@@ -150,23 +152,38 @@ class Prune(unittest.TestCase):
         # on its way to is its fix. `carmel` stays though the corpus writes it as a name: name_keys marks it, so
         # that only its lower-case typing is answered.
 
+    def test_what_people_write_on_purpose_and_what_becomes_a_swear_word_go(self):
+        table, dropped = prune_keys({"gettin": "getting", "dota": "data", "asshoel": "asshole"},
+                                    {"getting": 240, "data": 230, "asshole": 150}, set(), set(),
+                                    meant={"gettin"}, never={"asshole"})
+        self.assertEqual({"dota": "data"}, table)
+        self.assertEqual(collections.Counter({"written on purpose": 1, "a swear word": 1}), dropped)
+
 
 class NameKeys(unittest.TestCase):
-    TABLE = {"carmel": "caramel", "teh": "the", "grammer": "grammar", "dota": "data"}
+    TABLE = {"carmel": "caramel", "teh": "the", "grammer": "grammar", "dota": "data", "maybee": "maybe"}
     FORMS = {"carmel": {"Carmel": 21, "carmel": 3}, "teh": {"teh": 2},  # load_mid_sentence_forms' shape
-             "grammer": {"Grammer": 1}, "dota": {"Dota": 3, "dota": 1}}
+             "grammer": {"Grammer": 1}, "dota": {"Dota": 3, "dota": 1}, "maybee": {"Maybee": 5}}
+    WORDS = {"caramel": 160, "the": 255, "grammar": 200, "data": 230, "maybe": 240}
 
     def test_a_misspelling_the_corpus_writes_as_a_name_is_marked(self):
         # Carmel 21 of 24 sightings; `grammer` has one capitalised sighting (a title-cased heading, say), and
-        # `dota` 3 of 4, under NAME_SHARE.
-        self.assertEqual({"carmel"}, name_keys(self.TABLE, self.FORMS))
+        # `dota` 3 of 4, under NAME_SHARE. Five of `Maybee` are too few to tell a name from the first word of a sentence.
+        self.assertEqual({"carmel"}, name_keys(self.TABLE, self.FORMS, self.WORDS))
+        self.assertEqual({"carmel", "maybee"}, name_keys(self.TABLE, {**self.FORMS, "maybee": {"Maybee": 10}}, self.WORDS))
+
+    def test_a_typo_in_a_title_is_no_name(self):
+        table, forms = {"institue": "institute"}, {"institue": {"Institue": 9}}
+        self.assertEqual(set(), name_keys(table, forms, {"institute": 200}, is_name=lambda word: False))
 
     def test_the_mark_is_a_third_field(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "table.txt")
             write_table({"carmel": "caramel", "teh": "the"}, path, ["A header."], {"carmel"})
             with open(path, encoding="utf-8") as f:
-                self.assertEqual("# A header.\ncarmel\tcaramel\tlower\nteh\tthe\n", f.read())
+                text = f.read()
+            self.assertEqual("# A header.\ncarmel\tcaramel\tlower\nteh\tthe\n", text)
+            self.assertEqual({"carmel"}, marked_lower(text))
 
 
 class Refit(unittest.TestCase):
@@ -185,6 +202,10 @@ class Refit(unittest.TestCase):
         self.assertEqual(2, gone)
         self.assertEqual(["febuary\tFebruary\tlower"], text.splitlines()[1:])
 
+    def test_a_misspelling_left_as_typed_goes(self):
+        text, _, gone = refit(self.TABLE, b'{"a": 250, "lot": 240, "February": 200}', {"alot"})
+        self.assertEqual((1, ["febuary\tFebruary\tlower"]), (gone, text.splitlines()[1:]))
+
     def test_a_correction_the_list_lacks_takes_a_whole_run(self):
         with self.assertRaises(ValueError):
             refit(self.TABLE, b'{"a": 250, "lot": 240}')
@@ -199,6 +220,26 @@ class Sightings(unittest.TestCase):
         self.assertEqual((0, 0, 43, 43), sightings(self.FORMS, "eu's"))  # `’` read as `'`, the `'s` aside
         self.assertEqual((10, 2, 0, 12), sightings(self.FORMS, "i"))     # one letter is not all capitals
         self.assertEqual((17, 2, 0, 22), sightings(self.FORMS, "zeus"))  # nor is a capital inside a word
+
+
+class FinishedTable(unittest.TestCase):
+    """en_corrections.txt as it ships."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ASSETS, "en_corrections.txt"), encoding="utf-8") as f:
+            cls.fixes = {line.split("\t")[0]: line.rstrip("\n").split("\t")[1] for line in f if not line.startswith("#")}
+
+    def test_it_changes_nothing_people_write_on_purpose(self):
+        self.assertEqual(set(), self.fixes.keys() & read_table()[0])
+        self.assertEqual([], [w for w in ("reallly", "realllly", "freee") if w in self.fixes], "drawn out on purpose")
+
+    def test_it_writes_no_swear_word(self):
+        self.assertEqual([], [w for w, fix in self.fixes.items() if NEVER_WRITTEN & set(fix.lower().split())])
+
+    def test_it_holds_common_misspellings(self):
+        for typed, fix in (("recieve", "receive"), ("definately", "definitely"), ("tommorow", "tomorrow"), ("incase", "in case")):
+            self.assertEqual(fix, self.fixes.get(typed))
 
 
 if __name__ == "__main__":

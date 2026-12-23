@@ -1,0 +1,226 @@
+# Spellings decided by hand for the table of what is left as typed: word<TAB>class<TAB>reason. It overrides what
+# generate_left_as_typed.py counts. `always` left alone, `odd` only with a capital in mid-sentence and where the
+# words before are no plain English, `never`.
+# Each was held against how often phone typists hit it by mistake; where that is common the words around it have to speak
+# for it, and it is `odd`.
+#
+# Slang too new to be counted, or one slip from a common word.
+yeet	always	slang of 2018 and later; one slip from `yet` and `meet`, hit twice in a hundred million words
+yeeted	always	as `yeet`
+yeeting	always	slang of 2018 and later; `meeting` is two keys away
+thot	always	slang; in tweets used six times as often as `that` is hit so
+huzz	always	slang of 2024
+pog	always	gaming; as a slip it is `dog` or `log`, seldom hit
+pogs	always	as `pog`
+rizz	always	slang of 2021, "charm"
+rizzed	always	as `rizz`; `rose` and `razed` are two letters away
+rizzing	always	as `rizz`; `rising` is two letters away
+goated	always	slang of 2021, beside `coated` and `goaded`
+unalive	always	slang of 2020 for "dead"
+simp	always	slang of 2019; cut short of `simple`, but hardly anybody stops there
+gooning	always	slang of 2023, two letters from `going`
+crine	odd	"crying" in chat; `crime` with a key beside
+hodl	always	slang for keeping one's bitcoin; `hold` is hit so nine times less often. In the word list it would be put right
+gatekeep	always	not cut short of `gatekeeper`
+bussin	always	slang of 2021
+stannin	always	from `stan`, a fan
+wya	always	"where you at"; hit half a time in a million words for `way`
+hbu	always	"how about you"
+wbu	always	"what about you"
+wyd	always	"what you doing"
+ily	always	"I love you"
+smth	always	"something", in all of chat
+istg	always	"I swear to God"
+iykyk	always	"if you know you know"
+tysm	always	"thank you so much"
+heyy	always	drawn out on purpose
+okayy	always	drawn out on purpose
+yess	always	drawn out on purpose
+yayy	always	drawn out on purpose
+gud	always	"good", written so on purpose; nobody hits it by mistake
+lil	always	"little", written forty times as often as `li'l`
+wth	always	"what the hell"; a slip of `with` too, but in tweets meant twice as often
+wot	always	"what" in chat; nobody hits `o` for `ha`
+gd	always	"good" in chat, written twenty times as often as it is hit
+pple	always	"people" in chat; nobody hits it by mistake
+muz	always	"must" in Singapore; nobody hits it by mistake
+lar	always	`lah` in Singapore, written six times as often as it is hit
+bfor	always	"before" in chat; nobody hits it by mistake
+missin	always	a dropped g, for all that a list of misspellings holds it
+fukk	always	written so on purpose
+wht	odd	"what" in chat, and as often a slip of it
+sm	odd	"so much", and a slip of `am`
+yta	odd	Reddit; a slip of `yea` and `ya`
+nta	odd	Reddit
+ggs	odd	gaming, "good games"
+eow	odd	"end of the week"; a slip of `row` and `now`
+tnx	odd	"thanks"
+frm	odd	"from" in chat, and a slip of it
+becoz	odd	stands for `because` and nothing else
+becuz	odd	stands for `because` and nothing else
+bcoz	odd	stands for `because` and nothing else
+bcuz	odd	stands for `because` and nothing else
+jus	odd	`just` in chat, and a slip of it
+haf	odd	`have` in chat, and a slip of `had`
+hav	never	hit by mistake as often as it is written
+vor	odd	German; in English a slip of `for`
+pitty	never	a pit bull, and far more often "pity"
+hander	never	only in `left-hander`; else a slip of `handler`
+#
+# English of other countries.
+feck	always	Irish; today's keyboard makes a swear word of it
+fecking	always	as `feck`
+eejit	always	Irish
+arvo	always	Australian, "afternoon"
+smoko	always	Australian, a break
+mozzie	always	Australian and British
+servo	always	Australian, a petrol station
+arre	odd	Hindi in English; a slip of `are`
+yaar	odd	Hindi in English; a slip of `year`
+lor	odd	Singapore; a slip of `for` and `lot`
+leh	odd	Singapore; a slip of `let`
+sef	odd	Nigeria; a slip of `see` and `self`
+omo	odd	Nigeria
+#
+# Names and brands a common word is one slip from.
+aldi	always	the supermarket
+lidl	always	the supermarket
+temu	always	the shop
+ublock	always	what blocks advertisements in a browser
+#
+# First names a list of misspellings holds: in small letters the misspelling, with a capital in mid-sentence somebody.
+adin	odd	else `admin`
+asser	odd	else `assert`
+azma	odd	else `asthma`
+cassim	odd	else `chasm`
+chanell	odd	else `channel`
+colum	odd	else `column`
+cornel	odd	else `colonel`
+evey	odd	else `every`
+lene	odd	else `lens`
+maily	odd	else `mainly`
+meida	odd	else `media`
+meraj	odd	else `mirage`
+raed	odd	else `read`
+sherif	odd	else `sheriff`
+#
+# The one slur that is left to be corrected: b and n are neighbours, and `bigger` with that slip must not stand. One
+# Backspace brings back what was typed.
+nigger	odd	a slip of `bigger`; Hunspell knows it, and `never` would leave it alone
+niggers	odd	a slip of `biggers`
+#
+# Written so on purpose, though it is no more than a word in another spelling.
+kno	odd	"know" in the tweets of 2013; the phone study saw it 42 times, always a slip of `know`
+enuf	odd	stands for `enough` and nothing else
+altho	always	`although`, as `tho` is `though`
+skool	always	`school` in the names of clubs, bands and shops, and old skool
+skools	always	as `skool`
+klicks	always	kilometres, and the plural of `klick`
+opps	always	opponents, in rap and games; `oops` is another word
+halp	always	a joke; nobody hits `a` for `e`
+wew	always	what relief sounds like
+memer	always	who makes memes
+irregardless	always	who writes it means it
+#
+# Right, though a list of misspellings holds it: another spelling the dictionaries give, British or older.
+cancelation	always	American
+cancelations	always	American
+collet	always	what holds a drill or a stone
+combatting	always	British
+connexion	always	British, older
+conveyer	always	beside `conveyor`
+debateable	always	beside `debatable`
+despatch	always	British
+despatched	always	British
+despatches	always	British
+digitalize	always	to make digital, more than `digitize`
+digitalizing	always	as `digitalize`
+discernable	always	beside `discernible`
+earnt	always	British
+floatation	always	beside `flotation`
+heterogenous	always	biology; elsewhere beside `heterogeneous`
+homogenous	always	biology; elsewhere beside `homogeneous`
+imbedded	always	beside `embedded`
+milage	always	beside `mileage`
+quitted	always	British
+racoon	always	British
+racoons	always	British
+reoccurrence	always	a word of its own beside `recurrence`
+requestor	always	in software and law, beside `requester`
+transferrable	always	beside `transferable`
+useable	always	beside `usable`
+vermillion	always	beside `vermilion`
+#
+# Names and brands on a list of misspellings.
+ambien	always	the medicine
+basf	always	the company
+cmo	always	chief marketing officer
+cristal	always	the champagne
+cruze	always	the car
+cruzes	always	the car
+dota	always	the game
+eazy	always	Eazy-E, and `easy` on purpose
+lightyear	always	Buzz
+technics	always	the brand
+tigger	always	Pooh's friend
+kike	odd	a slur, but phones hit it for `like` and `kick` six times as often as people write it
+kikes	odd	as `kike`
+forgor	always	"forgot" in a meme of 2022
+doomer	always	somebody who thinks all is lost; `doomed` with a key beside is rarer
+terrifier	always	a series of films, one letter from `terrified`
+poaster	always	somebody who posts too much, written so on purpose
+poasters	always	as `poaster`
+poasting	always	as `poaster`
+cunty	always	slang of 2020; a coarse word is not turned into another
+carrd	always	a site for profiles; `card` with the `r` hit twice is rarer
+gottem	always	"got them" in a meme
+babby	always	"baby" in a meme
+haver	always	somebody who has, "an opinion haver"
+hbomb	always	short for a well-known name
+loicence	always	"licence" in a joke
+pawws	always	"paws" in chat
+goofs	always	a rare form, hit for `goods` seldom enough
+goron	always	a people in Zelda
+gorons	always	as `goron`
+hetman	always	a rank, in history and games
+michiel	always	a Dutch name, far more often than `Michael` misspelt
+scritch	always	what one does to a cat
+scritches	always	as `scritch`
+scritching	always	as `scritch`
+kidnappees	always	a word, one letter from `kidnappers`
+labeler	always	a word, one letter from `labeled`
+conmen	always	a word, two letters from `common`
+offshored	always	a word, one letter more than `offshore`
+moid	always	slang of 2020
+moids	always	as `moid`
+manglement	always	"management" in a joke
+pickme	always	slang of 2020, "a pickme girl"
+unhear	always	a word, one letter from `unheard`
+blaseball	always	a game of 2020
+genocider	always	a word, one letter more than `genocide`
+dooper	always	from "super dooper"
+awesomes	always	written so on purpose
+handfeel	always	how cloth feels, as one word
+greenscreen	always	written as one word as often
+yknow	always	"you know" in chat; nobody means `you now`
+naww	always	`naw` drawn out, not a line break and `aww`
+phasin	always	a protein, for all that a list of misspellings takes it for `phasing`
+workin	always	said without the g, as `lookin` and `playin`; five times as often written as hit for `working`
+samual	odd	a name, and `Samuel` misspelt
+amera	odd	a name, and `camera` without its first letter
+louve	odd	French, and a slip of `love`
+morring	odd	a name, and `morning` misspelt
+beeter	odd	a name, and `better` misspelt
+fransisco	odd	a name, and `Francisco` misspelt
+dto	odd	Spanish; in English a slip of `to`
+dhis	odd	"this" in dialect, and a slip of it
+thg	odd	an abbreviation, and a slip of `the` or `thing`
+thf	odd	an abbreviation, and a slip of `the`
+betther	never	"better" in Irish dialect, and far more often a slip of it
+dowh	never	a slip of `down`, for all that tweets of 2013 hold it
+wasent	never	`wasn't` misspelt
+nthe	never	what the source made of a line break and `the`; so are the next four
+nyou	never	a line break and `you`
+nwho	never	a line break and `who`
+nget	never	a line break and `get`
+nlets	never	a line break and `lets`

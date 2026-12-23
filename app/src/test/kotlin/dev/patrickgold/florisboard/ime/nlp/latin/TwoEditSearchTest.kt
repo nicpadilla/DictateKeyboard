@@ -54,18 +54,18 @@ class TwoEditSearchTest {
     @Test
     fun `a word two edits away waits for the word's end`() {
         val provider = provider()
-        val looking = suggestions(provider, "I was ", "lookn").first { it.isEligibleForAutoCommit }
-        assertEquals("looking", looking.text.toString())
+        val beautiful = suggestions(provider, "She is ", "beutifl").first { it.isEligibleForAutoCommit }
+        assertEquals("beautiful", beautiful.text.toString())
         assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
-        // "lookn'" may be meant as typed, as "lookin'" is: an apostrophe or a hyphen does not take the fix.
-        assertTrue(looking.onlyAtWordEnd)
-        assertFalse(mayTakeAtMark(looking, "lookn", '\''))
-        assertFalse(mayTakeAtMark(looking, "lookn", '-'))
-        assertTrue(mayTakeAtMark(looking, "lookn", null))
+        // At an apostrophe or a hyphen the word goes on, and may be meant as typed (`lookn'`).
+        assertTrue(beautiful.onlyAtWordEnd)
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '\''))
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '-'))
+        assertTrue(mayTakeAtMark(beautiful, "beutifl", null))
     }
 
     @Test
-    fun `a swear word two edits away stays in the strip`() {
+    fun `a swear word two edits away is neither written nor offered`() {
         val provider = provider()
         val strip = suggestions(provider, "He is an ", "asohle")
         val decision = provider.lastDecision
@@ -73,13 +73,15 @@ class TwoEditSearchTest {
         assertEquals(AutoCommitGate.Path.TWO_EDITS, decision?.path)
         assertTrue(decision!!.confidence >= CorrectionOdds.bar(AutoCorrectStrength.BALANCED), "it leads clearly enough")
         assertNull(strip.firstOrNull { it.isEligibleForAutoCommit })
-        assertEquals("asshole", strip.first { it.text.toString() != "asohle" }.text.toString())
+        assertTrue(strip.none { it.text.toString().equals("asshole", ignoreCase = true) })
     }
 
     @Test
     fun `a rare word Hunspell accepts is left alone`() {
         val provider = provider()
-        // Correct as typed, and once changed into a commoner word one or two edits away.
+        // Correct as typed, and once changed into a commoner word one or two edits away. `minsters` is a slip of `monsters`
+        // often enough to be corrected where the lead is wide; the others are always left alone.
+        assertNull(taken(provider, "We saw the ", "minsters"))
         assertNull(taken(provider, "We try to ", "civilize"))
         assertNull(taken(provider, "Students are not guaranteed a ", "practicum"))
         assertNull(taken(provider, "", "Practicum"), "at a sentence start, in lower case")

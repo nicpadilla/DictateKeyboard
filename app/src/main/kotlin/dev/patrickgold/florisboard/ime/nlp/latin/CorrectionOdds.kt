@@ -109,6 +109,13 @@ internal object CorrectionOdds {
     private const val AS_TYPED_NAME = 1.75
 
     /**
+     * Slang, a name or a spelling of chat, against the user's own words ([UnlistedWord.isKnown]). Set by hand: of 3,000
+     * strangers' names beside a contacts book, this changes none more than keeping every such word, and puts five of
+     * the 849 slips in the book's names right that spell somebody else's. One less changes one name for six slips.
+     */
+    private const val AS_TYPED_KNOWN = 2.5
+
+    /**
      * Everyday words set together with capitals inside. Set by hand, as nothing the rest is fitted to has any: the
      * capitals say already which of the user's own words was meant, but one name in code often stands a slip from
      * another (`getDate`, `getData`). Of 87 such right ones that would become the other, this keeps 84, for 17 of 949
@@ -173,6 +180,7 @@ internal object CorrectionOdds {
         if (n == 2) sum += AS_TYPED_TWO_LETTERS
         if (n == 3 && '\'' !in typed.folded) sum += AS_TYPED_THREE_LETTERS
         if (typed.isName) sum += AS_TYPED_NAME
+        if (typed.isKnown) sum += AS_TYPED_KNOWN
         if (typed.isMadeOfWords) sum += AS_TYPED_MADE_OF_WORDS
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM

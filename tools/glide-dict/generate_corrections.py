@@ -30,24 +30,26 @@ whole. Two sources that cannot agree on what was meant are no reason to choose f
 
 Then whole misspellings go (prune_keys): names and brands, which Hunspell takes capitalised (`segway`), words
 cut short of a word other than their fix (`gir`, on its way to `girl` rather than `git`), which are for
-completion to finish rather than for this table to replace, and the few in LEFT_OUT.
+completion to finish rather than for this table to replace, what people write on purpose (`gettin`, `gud`,
+`homogenous`: whatever en_left_as_typed.txt always leaves as typed), what would become a swear word, and the few in
+LEFT_OUT.
 
-Misspellings the corpus writes capitalised (`carmel`, `cleary`) are a name's spelling as well. With
---corpus-case they are marked (name_keys), and the keyboard answers them only when typed in lower case
-(keyboards project, phase 4a): `carmel` becomes `caramel`, while `Carmel` and `Cleary` stay, at the start of a
-sentence too. Phase 2 left them out instead.
+A misspelling that is a name's spelling as well (`carmel`, `cleary`) is marked `lower`, and the keyboard answers it only
+when typed in lower case: `carmel` becomes `caramel`, while `Carmel` and `Cleary` stay, at the start of a sentence too. It
+is one where a list of names knows it and web_counts.py's pages write it with a capital inside sentences (name_keys). The
+marks of the table there is are kept: the corpus they come from, Leipzig's, is served no more. --corpus-case counts
+another one like it as well.
 
-`--hold-out` takes the keyboards benchmark's split of Wikipedia's list (its split_misspellings.py), which
-keeps a development and a test share of the misspellings for scoring. Every pair in those shares, and
-every pair from either source with the same misspelling or word family, is left out before anything else,
-so the table never holds a case the benchmark scores. It is required.
+    python web_counts.py && python generate_left_as_typed.py     # what this script reads of theirs
+    python generate_corrections.py [--words en.json] [--out PATH]
 
-    python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M \\
-        [--words en.json] [--out PATH]
+`--hold-out` takes a benchmark's split of Wikipedia's list, which keeps a development and a test share of the misspellings
+for scoring. Every pair in those shares, and every pair from either source with the same misspelling or word family, is
+left out before anything else, so that the table holds no case that benchmark scores.
 
-When the word list only gains words or capitals (english_words.py --keep, --case-from), the table needs no new run,
-which takes the split and the corpus: `--refit` spells the corrections of the table there is as the list now does, and
-drops the misspellings it now holds and those of LEFT_OUT.
+When the word list only gains words or capitals (add_words.py; english_words.py --keep, --case-from), the table needs no new
+run: `--refit` spells the corrections of the table there is as the list now does, and drops the misspellings the list now
+holds, those of LEFT_OUT and those en_left_as_typed.txt always leaves as typed.
 
     python generate_corrections.py --refit
 
@@ -393,19 +395,30 @@ def build_table(pairs: list, words, hunspell: set, british: set = frozenset()) -
 
 
 # Misspellings left out by hand, each for the reason given (keyboards project, phase 4a review).
-LEFT_OUT = {
-    "didi": "a name (Didi) more often than `did` misspelt",
-    "suh": "slang more often than `such` misspelt",
-    "markey": "one key from `market`, a likelier slip than this misspelling of `marquee`",
-    "ahed": "one key from `shed`, which noisy taps of it produce",
-}
+LEFT_OUT = {word: reason for reason, words in {
+    "a name (Didi) more often than `did` misspelt": "didi",
+    "slang more often than `such` misspelt": "suh",
+    "one key from `market`, a likelier slip than this misspelling of `marquee`": "markey",
+    "one key from `shed`, which noisy taps of it produce": "ahed",
+    # The table answers whatever stands around the word. These are slips of a commoner word than the one named there as
+    # well (`jist` of `just`, `yot` of `you`), or are written on purpose now and then (`wth`, `ded`, `socal`), and the
+    # words around them say more.
+    "a slip of several words": """alo appy beling bion cace comon daa dake dout gool hases hass hax jist lits lond nees
+        noo ons onw pash ptd sais swith tham toom yot""",
+    "written on purpose now and then": "ded gya mayu retarted socal thq woh wth",
+    "drawn out on purpose": "reallly realllly reallllly freee fulll deeep",
+    "a possessive that lost its apostrophe": "anothers everythings lifes",
+}.items() for word in words.split()}
 
 
-def prune_keys(table: dict, words, hunspell: set, british: set) -> tuple[dict, collections.Counter]:
+def prune_keys(table: dict, words, hunspell: set, british: set, meant=frozenset(),
+               never=frozenset()) -> tuple[dict, collections.Counter]:
     """[table] without the misspellings a keyboard must leave alone, or leave to completion, and how many
     each rule took (the first rule a misspelling fails is the one it is counted under):
 
       * left out by hand (LEFT_OUT);
+      * written on purpose: one of [meant], what the keyboard always leaves as typed;
+      * its correction holds one of [never], the words the keyboard never writes unasked;
       * a name or a brand to Hunspell: en_US or en_GB accepts it capitalised (`segway` is `Segway`);
       * cut short: a word of the list other than the fix starts with it, is one or two letters longer, and
         is at least as frequent as the fix (`gir` is on its way to `girl`, not `git`). Completing those is
@@ -418,6 +431,12 @@ def prune_keys(table: dict, words, hunspell: set, british: set) -> tuple[dict, c
     for typed, fix in table.items():
         if typed in LEFT_OUT:
             dropped["left out by hand"] += 1
+            continue
+        if typed in meant:
+            dropped["written on purpose"] += 1
+            continue
+        if any(w.lower() in never for w in fix.split()):
+            dropped["a swear word"] += 1
             continue
         capital = typed[:1].upper() + typed[1:]
         if accepts(hunspell, capital) or accepts(british, capital):
@@ -441,20 +460,30 @@ def prune_keys(table: dict, words, hunspell: set, british: set) -> tuple[dict, c
 
 # A misspelling the corpus writes capitalised in at least this share of at least NAME_MIN mid-sentence
 # sightings is also a name's spelling: `carmel`, 21 of 24. Fewer sightings say too little: a typo in a
-# title-cased heading (`Andriod`, `Grammer`) is a sighting too.
+# title-cased heading (`Andriod`, `Grammer`) is a sighting too. For a word as frequent as COMMON it takes more: many a
+# sentence begins with `Maybee`, `Durning` or `Nott`, and few of them with the name.
 NAME_SHARE = 0.8
 NAME_MIN = 3
+COMMON, COMMON_NAME_MIN = 205, 10
 
 
-def name_keys(table: dict, forms: dict) -> set:
-    """The misspellings of [table] that [forms] (generate.py's load_mid_sentence_forms) writes as a name, by
-    NAME_SHARE and NAME_MIN. The keyboard answers them only when typed in lower case."""
+def name_keys(table: dict, forms: dict, words, is_name=lambda word: True) -> set:
+    """The misspellings of [table] that [forms] (generate.py's load_mid_sentence_forms) writes as a name, by NAME_SHARE and
+    NAME_MIN, and that [is_name] knows as one. The keyboard answers them only when typed in lower case. [words]: the word
+    list, for how frequent a correction is."""
+    freq = {w.lower(): f for w, f in words.items()}
     names = set()
-    for typed in table:
+    for typed, fix in table.items():
         title, _, _, seen = sightings(forms, typed)
-        if seen >= NAME_MIN and title >= NAME_SHARE * seen:
+        least = COMMON_NAME_MIN if all(freq.get(w.lower(), 0) >= COMMON for w in fix.split()) else NAME_MIN
+        if seen >= least and title >= NAME_SHARE * seen and is_name(typed):
             names.add(typed)
     return names
+
+
+def marked_lower(text: str) -> set:
+    """The misspellings the table [text] marks `lower`."""
+    return {line.split("\t")[0] for line in text.splitlines() if line.endswith("\tlower") and not line.startswith("#")}
 
 
 def write_table(table: dict, path: str, header: list, lower: set = frozenset()) -> tuple[int, str]:
@@ -468,11 +497,11 @@ def write_table(table: dict, path: str, header: list, lower: set = frozenset()) 
     return len(data), hashlib.sha256(data).hexdigest()
 
 
-def refit(text: str, words_blob: bytes) -> tuple[str, int, int]:
+def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, int]:
     """
     The table [text] fitted to the list in [words_blob], which its header then names: every word of a correction spelled
-    as the list spells it, and no entry for a misspelling the list holds or LEFT_OUT names. With how many entries were
-    spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
+    as the list spells it, and no entry for a misspelling the list holds, LEFT_OUT names or the keyboard always leaves as
+    typed ([meant]). With how many entries were spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
     whole run.
     """
     spelled = {w.lower(): w for w in json.loads(words_blob.decode("utf-8"))}
@@ -483,7 +512,7 @@ def refit(text: str, words_blob: bytes) -> tuple[str, int, int]:
                                 lambda m: m[1] + hashlib.sha256(words_blob).hexdigest(), line))
             continue
         typed, correction, *mark = line.split("\t")
-        if typed in spelled or typed in LEFT_OUT:
+        if typed in spelled or typed in LEFT_OUT or typed in meant:
             gone += 1
             continue
         if any(w not in spelled for w in correction.lower().split(" ")):
@@ -498,29 +527,38 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--words", default=os.path.join(ASSETS, "en.json"), help="the English word list it must agree with")
     ap.add_argument("--hold-out",
-                    help="the benchmark's misspellings-split.tsv: its held-out pairs must never reach the table")
+                    help="a benchmark's split of Wikipedia's list, whose held-out pairs then stay out of the table")
     ap.add_argument("--refit", action="store_true", help="only fit the table at --out to the word list (refit)")
     ap.add_argument("--corpus-case", default="",
-                    help="Leipzig package whose mid-sentence spellings show which misspellings are names (name_keys)")
+                    help="a Leipzig package whose mid-sentence spellings show more misspellings that are names")
     ap.add_argument("--out", default=os.path.join(ASSETS, "en_corrections.txt"))
     a = ap.parse_args()
     words_blob = open(a.words, "rb").read()
 
+    # Read here: it reads the sources with this module's functions.
+    from generate_left_as_typed import read_table
+
     if a.refit:
-        text, changed, gone = refit(open(a.out, encoding="utf-8").read(), words_blob)
+        text, changed, gone = refit(open(a.out, encoding="utf-8").read(), words_blob, read_table()[0])
         with open(a.out, "wb") as f:
             f.write(text.encode("utf-8"))
         sys.stderr.write(f"  {changed} corrections spelled as the word list spells them, {gone} entries dropped\n")
         return
-    if not a.hold_out:
-        ap.error("--hold-out is required")
+
+    from app_words import NEVER_WRITTEN
+    from word_evidence import name_lists, web_counts
 
     pairs, info = source_pairs(a.hold_out)
     words = json.loads(words_blob.decode("utf-8"))
     hunspell, british = load_hunspell("en"), load_hunspell("en-GB")
     table, dropped = build_table(pairs, words, hunspell, british)
-    table, pruned = prune_keys(table, words, hunspell, british)
-    lower = name_keys(table, generate.load_mid_sentence_forms(a.corpus_case)) if a.corpus_case else set()
+    table, pruned = prune_keys(table, words, hunspell, british, read_table()[0], NEVER_WRITTEN)
+    is_name = name_lists()
+    lower = name_keys(table, {w: forms for w, (_, _, forms) in web_counts()[0].items()}, words, is_name)
+    if a.corpus_case:
+        lower |= name_keys(table, generate.load_mid_sentence_forms(a.corpus_case), words)
+    if os.path.isfile(a.out):
+        lower |= marked_lower(open(a.out, encoding="utf-8").read()) & table.keys()
 
     header = [
         "Common English misspellings, and the word(s) autocorrect puts in their place: misspelling<TAB>correction,",
@@ -537,12 +575,15 @@ def main():
         "Filtered against the English word list (ime/dict/en.json, sha256 "
         f"{hashlib.sha256(words_blob).hexdigest()}) and Hunspell en_US and en_GB from wooorm/dictionaries at commit "
         f"{WOOORM_COMMIT}.",
+        "Without what people write on purpose (ime/dict/en_left_as_typed.txt).",
+        "A misspelling that is a name as well is marked `lower`: the keyboard answers it only when typed in lower case. The",
+        "names are those that English web pages (FineWeb, Hugging Face, ODC-BY 1.0) or the Leipzig Corpora Collection's",
+        "eng-com_web-public_2018_1M (CC BY) write with a capital, and that Wiktionary (CC BY-SA 4.0), the Office for National",
+        "Statistics (Open Government Licence v3.0) or the US Census Bureau (public domain) know as a name.",
     ]
-    if a.corpus_case:
-        header += [f"Misspellings the Leipzig Corpora Collection's {a.corpus_case} (CC BY) writes as a name are marked",
-                   "`lower`: the keyboard answers them only when typed in lower case."]
+    if info["hold_out"]:
+        header.append(f"Pairs held out for a benchmark's scoring were left out: {info['hold_out']}.")
     header += [
-        f"Pairs held out for the keyboard benchmark's scoring were left out: {info['hold_out']}.",
         "",
         "This file is shared under CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ . It adapts",
         "Wikipedia's text (CC BY-SA 4.0) and codespell's dictionary (CC BY-SA 3.0, whose terms allow an adaptation",
@@ -557,8 +598,7 @@ def main():
     sys.stderr.write(f"  kept    {kept:>6}  pairs\n")
     for reason, n in sorted(pruned.items(), key=lambda kv: -kv[1]):
         sys.stderr.write(f"  then removed {n:>5} misspellings: {reason}\n")
-    if a.corpus_case:
-        sys.stderr.write(f"  marked {len(lower):>5} misspellings `lower`: a name in the corpus\n")
+    sys.stderr.write(f"  marked {len(lower):>5} misspellings `lower`: a name as well\n")
     sys.stderr.write(f"  wrote {a.out}: {len(table)} misspellings, {size} bytes, sha256 {sha}\n")
 
 

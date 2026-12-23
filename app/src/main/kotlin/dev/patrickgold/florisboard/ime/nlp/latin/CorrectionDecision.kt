@@ -20,8 +20,16 @@ internal class UnlistedWord(
     val layout: KeyProximityInfo.Layout? = null,
     /** Hunspell accepts it although the list leaves it out. */
     val isRareForm: Boolean = false,
-    /** The plural of a word the list holds or a form of one of the user's own, which is never changed. */
-    val isInflected: Boolean = false,
+    /**
+     * Known to be meant although the list leaves it out, and so never changed: the plural of a word the list holds, a
+     * form of one of the user's own.
+     */
+    val isMeant: Boolean = false,
+    /**
+     * Slang, a name or a spelling of chat that people write ([LeftAsTyped]): changed to no word of the list, only to
+     * one of the user's own, and to that less readily than another.
+     */
+    val isKnown: Boolean = false,
     /** The possessive of a word the list holds: only ever a slip of a contraction ([Rules.isContractionInS]). */
     val isPossessive: Boolean = false,
     /** Everyday words set together with capitals, as code names things: `getValue`. */
@@ -94,8 +102,13 @@ internal class Reading(
 
     private val isOnlyTheirs: Boolean get() = own != null && !isListed
 
-    /** Set where it is written as the user writes it: the list lacks it, or has it without its capitals (`iPhone`). */
-    val asUserWrites: OwnWords.Entry? get() = own?.takeIf { isOnlyTheirs || it.isMixedCase }
+    private val isTaboo: Boolean get() = text.split(' ').any(AutoCommitGate::isTaboo)
+
+    /**
+     * Set where it is written as the user writes it: the list lacks it, has it without its capitals (`iPhone`), or has
+     * a word the keyboard keeps to itself, which can only be theirs (`Dick`).
+     */
+    val asUserWrites: OwnWords.Entry? get() = own?.takeIf { isOnlyTheirs || it.isMixedCase || isTaboo }
 
     /** Whether the typed word may be a slip of this one at all. */
     var isPossible: Boolean = false
@@ -107,11 +120,11 @@ internal class Reading(
 
     /**
      * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence
-     * says so, and the typed word stays: the next best is one the evidence speaks against. A word only the user has is
+     * says so, and the typed word stays: the next best is one the evidence speaks against. A word the user has is
      * wanted, whatever it is, once it is more than a slip made twice.
      */
     val isBarred: Boolean
-        get() = if (isOnlyTheirs) own?.isProven != true else AutoCommitGate.isTaboo(text)
+        get() = if (own == null) isTaboo else (isOnlyTheirs || isTaboo) && !own.isProven
 
     /** Whether it is so rare that Space has to be surer of it than of others ([CorrectionOdds.RARE_BAR]). */
     val isRare: Boolean
@@ -124,7 +137,8 @@ internal class Reading(
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
         isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
-            !typed.isInflected && (!typed.isPossessive || rules.isContractionInS(this)) &&
+            !typed.isMeant && (!typed.isKnown || own?.isProven == true) &&
+            (!typed.isPossessive || rules.isContractionInS(this)) &&
             (own == null || !OwnWords.areOtherNames(typed.word, own.spelled))
         isRival = isPossible && rules.mayBecome(this)
     }

@@ -192,6 +192,9 @@ class SpaceErrorsTest {
         // At a sentence start the capital stays with the first word, and the pronoun keeps its own.
         assertEquals("This is", taken("", "Thisis"))
         assertEquals("I think", taken("Yes ", "ithink"))
+        assertEquals("On Monday", taken("", "Onmonday"), "though the second has one of its own")
+        assertEquals("New York", taken("", "Newyork"))
+        assertEquals("on Monday", taken("We met ", "onmonday"))
         // A word with its apostrophe is one of the two.
         assertEquals("don't know", taken("I ", "don'tknow"))
         assertEquals("I'm not", taken("Sorry, ", "i'mnot"))

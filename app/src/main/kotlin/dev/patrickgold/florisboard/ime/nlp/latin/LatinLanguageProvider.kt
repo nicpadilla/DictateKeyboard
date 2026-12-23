@@ -356,10 +356,19 @@ class LatinLanguageProvider internal constructor(
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
+        // The words people contract with any of these, and the pronouns of chat, which take the same endings, and the fewest
+        // letters of any other word that does ([isUnlistedContraction]).
+        private val CONTRACTED_STEMS = setOf(
+            "what", "who", "where", "when", "why", "how", "there", "that", "this", "these", "those",
+        )
+        private val CHAT_PRONOUNS = setOf("u", "ya")
+        private const val CONTRACTED_FROM = 3
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
         // v3 (phase 5): the words Hunspell en_US or en_GB accepts that the list leaves out, see [englishRareForms].
         private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
+        // The spellings the list leaves out that people mean, see [LeftAsTyped].
+        private const val ENGLISH_LEFT_AS_TYPED = "ime/dict/en_left_as_typed.txt"
 
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
@@ -974,6 +983,11 @@ class LatinLanguageProvider internal constructor(
             forms.binarySearch(lower) >= 0
     }
 
+    /** The spellings the English list lacks that people mean ([LeftAsTyped]), read once, beside the word list. */
+    private val englishLeftAsTyped: LeftAsTyped by lazy {
+        runCatching { LeftAsTyped.parse(host.assetBytes(ENGLISH_LEFT_AS_TYPED)) }.getOrDefault(LeftAsTyped.EMPTY)
+    }
+
     /**
      * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
      * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
@@ -1211,7 +1225,7 @@ class LatinLanguageProvider internal constructor(
      * [contextScore] reads it — or null, where the word is not to be split:
      *  - it stands earlier in the field, typed so or put back ([standsBefore]);
      *  - Hunspell accepts it ([isRareForm]): `seethe` is no "see the";
-     *  - it is a spelling of chat ([RealWords.isChatSpelling]): `tryna`, `shoulda`;
+     *  - it is meant as typed ([staysAsTyped]): `tryna`, `shoulda`, `Meghann`;
      *  - it stands in a code span ([inCodeSpan]): `sizeof`;
      *  - the field holds an address ([Host.isAddressField]), which no space can be part of: `bestbuy.com`.
      *
@@ -1230,7 +1244,7 @@ class LatinLanguageProvider internal constructor(
         val bigrams = bigramsFor(subtype)
         val trigrams = if (context.isNotEmpty()) trigramsFor(subtype) else NgramIndex.EMPTY
         return {
-            if (standsBefore(word, before) || isRareForm(word, before) || RealWords.isChatSpelling(folded) ||
+            if (standsBefore(word, before) || isRareForm(word, before) || staysAsTyped(word, before, index) ||
                 inCodeSpan(before) || host.isAddressField()
             ) {
                 null
@@ -1269,8 +1283,9 @@ class LatinLanguageProvider internal constructor(
                 folded = index.fold(word),
                 points = TouchTrace.pointsFor(word),
                 layout = layout,
-                isRareForm = isRareForm(word, before),
-                isInflected = isUnlistedPlural(word, index) || isFormOfOwn(word, index, own),
+                isRareForm = isRareFormMeant(word, before, index),
+                isMeant = isFormMeant(word, index) || isFormOfOwn(word, index, own),
+                isKnown = isKnownSpelling(word, before, index),
                 isPossessive = isUnlistedPossessive(word, index),
                 isMadeOfWords = isMadeOfWords(word, index),
                 isName = isName,
@@ -1336,10 +1351,10 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
-     * project, phase 6); none for any other.
+     * project, phase 6); none for any other, nor for slang the pair tables are too old to know (`yeet`, no slip of "yet").
      */
     private fun realWordPartnersOf(folded: String, index: LowerIndex): List<String> =
-        if (index.canonical[folded] != folded) {
+        if (index.canonical[folded] != folded || englishLeftAsTyped.always(folded)) {
             emptyList()
         } else {
             val lowerCase: (String) -> Boolean = { index.canonical[it] == it }
@@ -1768,7 +1783,7 @@ class LatinLanguageProvider internal constructor(
         val active = dictLangFor(subtype) ?: return false
         for (lang in acceptedDictLangs(subtype)) {
             if (lang == active) continue
-            if (lowerIndexForLang(lang).canonical[lower]?.first()?.isLowerCase() == true) return true
+            if (lowerIndexForLang(lang).canonical[lower]?.let { !hasCapital(it) } == true) return true
         }
         return false
     }
@@ -1801,7 +1816,7 @@ class LatinLanguageProvider internal constructor(
             }
             fun keepsCapital(w: String) = mixed.any { w in it } ||
                 langs.any { standaloneCapitalizationIn(w, it) != null || capitalAlsoUsualIn(w, it) } ||
-                spellingsOf(w).any { it.first().isUpperCase() }
+                spellingsOf(w).any { hasCapital(it) }
             // A possessive follows its name (`Chuck's`), and a compound its first word (`English-speaking`).
             val stem = lower.removeSuffix("'s").removeSuffix("’s").substringBefore('-')
             spellingsOf(lower).isNotEmpty() && !keepsCapital(lower) && (stem.isEmpty() || stem == lower || !keepsCapital(stem))
@@ -2013,11 +2028,11 @@ class LatinLanguageProvider internal constructor(
         val trigrams = trigramsFor(subtype)
         val deepPrefix = if (context.size >= 2) context.joinToString(" ") else null
         val deepPairs = if (deepPrefix != null && !trigrams.isEmpty) {
-            trigrams.topContinuations(deepPrefix, maxCandidateCount)
+            trigrams.topContinuations(deepPrefix, maxCandidateCount).filter { mayBringUp(it, index.lang) }
         } else {
             emptyList()
         }
-        val corpusPairs = bigrams.topContinuations(prevWord, maxCandidateCount)
+        val corpusPairs = bigrams.topContinuations(prevWord, maxCandidateCount).filter { mayBringUp(it, index.lang) }
 
         // When nothing above matched, the most common words of the language rather than an empty strip
         // (issue #334, his §3.2).
@@ -2057,6 +2072,13 @@ class LatinLanguageProvider internal constructor(
             )
         }
     }
+
+    /**
+     * Whether the keyboard may bring [word], of the list of [lang], up by itself: as a completion, a correction, a next
+     * word or the reading of a swipe. Not a swear word or a slur ([OffensiveWords]), which a user has to type in full or to have
+     * among their own words: those are offered from there. Only English has such a list.
+     */
+    private fun mayBringUp(word: String, lang: String?): Boolean = lang != "en" || !OffensiveWords.neverOffered(word)
 
     // --- Touch-decoded corrections (issue #242) -----------------------------------------------------
 
@@ -2205,7 +2227,19 @@ class LatinLanguageProvider internal constructor(
         val lowercase: Set<String>,
         /** Shortcut, lowercased → what is stored behind it, in storage order. */
         val shortcuts: Map<String, List<String>>,
-    )
+    ) {
+        /**
+         * How the user spells [word], whatever its case here: as it is, if they stored it so too. Null if they have stored
+         * neither it nor, for a possessive, the name in it.
+         */
+        fun spellingOf(word: String): String? {
+            if (word.lowercase() !in lowercase) {
+                return if (word.endsWith("'s")) spellingOf(word.dropLast(2))?.plus("'s") else null
+            }
+            val stored = words.filter { it.second.equals(word, ignoreCase = true) }.map { it.second }
+            return stored.lastOrNull { it == word } ?: stored.lastOrNull()
+        }
+    }
 
     private val userVocabularyByLocale = guardedByLock { mutableMapOf<String, UserVocabulary>() }
 
@@ -2353,6 +2387,7 @@ class LatinLanguageProvider internal constructor(
         if (dictLangFor(subtype) == "en") {
             englishCorrections.fixes.size
             englishRareForms.size
+            englishLeftAsTyped.always("")
             englishHistoryTotals.size
             prefixIndexFor(subtype)?.letters
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
@@ -2425,14 +2460,27 @@ class LatinLanguageProvider internal constructor(
         val trimmed = word.trim()
         // Don't flag single characters, numbers or words containing digits.
         if (trimmed.length <= 1 || !isDictionaryJudgeable(trimmed)) return SpellingResult.validWord()
-        val index = lowerIndexFor(subtype)
         // No dictionary for this language (#265): say nothing rather than underline every word of it.
-        if (index.freq.isEmpty()) return SpellingResult.unspecified()
+        if (lowerIndexFor(subtype).freq.isEmpty()) return SpellingResult.unspecified()
+        val fixes = spellingFixesFor(trimmed, subtype, precedingWords, maxSuggestionCount)
+        return if (fixes == null) SpellingResult.validWord() else SpellingResult.typo(fixes.toTypedArray())
+    }
+
+    /**
+     * What the spell checker underlines [word] for: the words it may have been, none where nothing is close, or null where
+     * it is right as it stands. Apart from [spell], whose results only exist on a device.
+     */
+    internal suspend fun spellingFixesFor(
+        word: String,
+        subtype: Subtype,
+        precedingWords: List<String>,
+        maxCount: Int,
+    ): List<String>? {
+        val index = lowerIndexFor(subtype)
         // Known in the active language OR any other configured keyboard language (multilingual, #190).
-        if (isKnownWord(trimmed, subtype)) {
-            accentlessSpellingOf(trimmed, subtype)?.let { return SpellingResult.typo(it.toTypedArray()) }
-            return SpellingResult.validWord()
-        }
+        if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)
+        // Nor is a word underlined that Space leaves alone, a slang word or a name the list lacks.
+        if (staysAsTyped(word, before = precedingWords.joinToString("") { "$it " }, index)) return null
         // Unknown word → typo, offering the closest dictionary words as corrections (may be empty).
         // Re-rank by the previous word (Tier 2 bigram context) when available.
         val prevWord = precedingWords.lastOrNull()
@@ -2446,10 +2494,8 @@ class LatinLanguageProvider internal constructor(
         } else {
             bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
         }
-        val suggestions = correctionsFor(
-            trimmed, index, prefixIndexFor(subtype), maxSuggestionCount, allowDistance2 = true, context,
-        )
-        return SpellingResult.typo(suggestions.toTypedArray())
+        return correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
+            .filter { mayBringUp(it, index.lang) }
     }
 
     // --- Where a word ends (issue #318, round 3) ------------------------------------------------------
@@ -2504,6 +2550,36 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    /**
+     * [content] with [word], the composing one, in small letters, where it is in capitals only because everything around it
+     * is ([isShouted]), or null. What would be done about it in small letters is then done, in capitals. English only.
+     */
+    private suspend fun inSmallLettersIfShouted(word: String, subtype: Subtype, content: EditorContent): EditorContent? {
+        if (!word.first().isUpperCase()) return null
+        val index = lowerIndexFor(subtype)
+        val before = content.textBeforeSelection.removeSuffix(word)
+        if (index.lang != "en" || !isShouted(word, before) { index.canonical[it] == it }) return null
+        val small = word.lowercase()
+        // The place of every letter in the text stays what it was.
+        if (small.length != word.length) return null
+        return content.copy(text = before + small + content.text.substring(before.length + word.length))
+    }
+
+    /**
+     * [candidate], found for the word [typed] in capitals as if it were in small letters. The user's own words and what
+     * they stored behind a shortcut stay as they are stored: capitals would break a web address, and a learned word would
+     * be learned anew in them.
+     */
+    private fun inCapitals(candidate: SuggestionCandidate, typed: String): SuggestionCandidate {
+        if (candidate !is WordSuggestionCandidate) return candidate
+        if (candidate.isLearned || candidate.text.any { !DictFold.isWordChar(it) && it !in " '’-" }) {
+            return candidate.copy(isEligibleForAutoCommit = false)
+        }
+        val text = candidate.text.toString().uppercase()
+        // The capital of a name is there already.
+        return candidate.copy(text = text, isEligibleForAutoCommit = candidate.isEligibleForAutoCommit && text != typed)
+    }
+
     override suspend fun suggest(
         subtype: Subtype,
         content: EditorContent,
@@ -2523,14 +2599,13 @@ class LatinLanguageProvider internal constructor(
         }
         // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
         if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
+        inSmallLettersIfShouted(word, subtype, content)?.let { quiet ->
+            return suggest(subtype, quiet, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
+                .map { inCapitals(it, word) }.distinctBy { it.text.toString() }
+        }
 
         val wantCapitalized = word.first().isUpperCase()
-        fun cased(dictWord: String): String =
-            if (wantCapitalized && dictWord.firstOrNull()?.isLowerCase() == true) {
-                dictWord.replaceFirstChar { it.uppercaseChar() }
-            } else {
-                dictWord
-            }
+        fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)
 
         // Dedup by lowercase key, preserving order: German umlaut/ß restoration first (so it leads the
         // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
@@ -2541,8 +2616,7 @@ class LatinLanguageProvider internal constructor(
         // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
         val before = content.textBeforeSelection.removeSuffix(word)
         val untouchable = isProtectedToken(word, before)
-        val nameInSentence =
-            index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
+        val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
         // The user's own words take part in English's decision, and the last filter below has to know the same ones,
         // even when another is learned meanwhile.
         val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
@@ -2574,8 +2648,10 @@ class LatinLanguageProvider internal constructor(
             )
         } else null
         // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
-        // is no name's spelling: `Wendsday` is still `Wednesday`.
+        // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
+        // (`adres`, `deine`).
         if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
+            !isAmongItsLike(word, before, index) &&
             !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
@@ -2584,7 +2660,8 @@ class LatinLanguageProvider internal constructor(
             )
             // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
             // to be ready when a quick Space arrives, not after the whole pass below.
-            if ((prefixIndexFor(subtype)?.rangeOf(index.fold(word)) ?: -1L) < 0L) {
+            val folded = index.fold(word)
+            if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded)) {
                 return listOf(typed, fix).take(maxCandidateCount)
             }
             // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
@@ -2836,10 +2913,11 @@ class LatinLanguageProvider internal constructor(
                     val form = index.fold(top.second)
                     val contractionAfterArticle =
                         previous.lastOrNull() in ARTICLES_AND_POSSESSIVES && !form.endsWith("'s")
-                    // For a word the list leaves out, a possessive only where the word is no plural (rule 4, `iphones`
-                    // but not `companys`), and no rare form that is neither a contraction nor a name (`d'or`).
+                    // For a word the list leaves out, nothing where it is meant as typed ([staysAsTyped]): no possessive
+                    // for a plural (rule 4, `iphones` but not `companys`), no `li'l` for `lil`. And no rare form that is
+                    // neither a contraction nor a name (`d'or`).
                     if (typedFreq == 0) {
-                        !isUnlistedPlural(word, index) &&
+                        !staysAsTyped(word, before, index) &&
                             (top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form) || isNameInO(form))
                     } else {
                         !isPossessiveOf(index.fold(word), form) && !contractionAfterArticle
@@ -2888,12 +2966,25 @@ class LatinLanguageProvider internal constructor(
         // Deliberately hangs off the existing "Auto-capitalization" preference rather than adding its own:
         // anyone who types in all-lowercase on purpose has already turned that off, since it would otherwise
         // capitalise every sentence start too.
-        if (prefs.correction.autoCapitalization.get() && word.length >= 2 && word.none { it.isUpperCase() }) {
+        //
+        // English names, abbreviations and brands go the same way, capitals inside the word included
+        // ([takesCapitalsOf]). A Backspace takes such a capital back for the session only. Whoever always writes the
+        // word another way (`nasa`, or `Nasa`) says so by storing it that way in the personal dictionary. In English,
+        // the strip alone offers them where they do not belong ([mayTakeCapitals]), and for a word typed with a big
+        // first letter that is as good a spelling: `Dupont`, `Isis`.
+        if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
-            val canonical = index.canonical[lower]
-            if (canonical != null && canonical.first().isUpperCase() && canonical != word &&
+            val listed = index.canonical[lower]
+            val own = if (index.lang == "en" && listed != null && hasCapital(listed)) {
+                userVocabularyFor(subtype)?.spellingOf(word)
+            } else null
+            val canonical = own ?: listed
+            if (canonical != null && takesCapitalsOf(word, canonical) &&
                 !isLowercaseWordInAnotherLanguage(lower, subtype)
             ) {
+                val asGood = wantCapitalized && own == null &&
+                    englishLeftAsTyped.withBigLetter(lower.removeSuffix("'s"), nameInSentence)
+                val belong = index.lang != "en" || !asGood && mayTakeCapitals(canonical, before) && !inCodeSpan(before)
                 // Keep the typed spelling tappable and left-most so the capitalisation can be bypassed
                 // (issue #150). It shares its case-folded key with the capitalised form, so it goes in under
                 // a key that no dictionary word can produce.
@@ -2916,7 +3007,7 @@ class LatinLanguageProvider internal constructor(
                     // folds onto Afrikaans) and proposes exactly what this block would. Counting that
                     // proposal against itself replaced it with one that could never be taken, so `france`
                     // and Afrikaans `engels` stayed lowercase while German `haus` became Haus.
-                    isEligibleForAutoCommit = autoCorrectOn && out.none { (key, candidate) ->
+                    isEligibleForAutoCommit = autoCorrectOn && belong && out.none { (key, candidate) ->
                         candidate.isEligibleForAutoCommit && !(key == lower && candidate.text.toString() == canonical)
                     },
                     sourceProvider = this,
@@ -2946,7 +3037,8 @@ class LatinLanguageProvider internal constructor(
                 out[lower] = WordSuggestionCandidate(
                     text = capital,
                     confidence = (index.freq[lower] ?: 0) / 255.0,
-                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE,
+                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE && mayTakeCapitals(capital, before) &&
+                        !inCodeSpan(before),
                     sourceProvider = this,
                     // v3 (phase 4a, rule 7): the word before speaks for this word only once the word has ended.
                     onlyAtWordEnd = true,
@@ -3136,6 +3228,7 @@ class LatinLanguageProvider internal constructor(
             }
             for (continuation in orderContextCompletions(deep, blessed, CONTEXT_COMPLETION_MAX)) {
                 if (out.size >= completionCap) break
+                if (continuation != foldedTyped && !mayBringUp(continuation, index.lang)) continue
                 // In the spelling the corpus used after these words, not the language's commonest one.
                 val written = (if (continuation == deep) deepPrefix else null)
                     ?.let { ctxTrigrams.spellingOf("$it $continuation")?.first }
@@ -3165,6 +3258,8 @@ class LatinLanguageProvider internal constructor(
         val rankedKeys = rankedFoldKeysFor(subtype, ranked)
         val foldedPrefix = if (rankedKeys != null) index.fold(word) else ""
 
+        val ownSpellings = if (index.lang == "en") userVocabularyFor(subtype) else null
+
         /** Offers the dictionary word at [rank] if it extends the prefix; false once the strip is full. */
         fun offerCompletion(rank: Int, dictWord: String): Boolean {
             if (out.size >= completionCap) return false
@@ -3174,11 +3269,13 @@ class LatinLanguageProvider internal constructor(
                 dictWord.startsWith(word, ignoreCase = true)
             }
             if (!matches) return true
+            if (!mayBringUp(dictWord, index.lang) && !dictWord.equals(word, ignoreCase = true)) return true
             val freq = data[dictWord] ?: 0
             addPersonalDownTo(freq)
             addLearnedDownTo(freq)
             if (out.size >= completionCap) return false
-            val text = cased(dictWord)
+            // A name the user spells another way than the list goes by their spelling.
+            val text = cased(if (hasCapital(dictWord)) ownSpellings?.spellingOf(dictWord) ?: dictWord else dictWord)
             out.putIfAbsent(
                 text.lowercase(),
                 WordSuggestionCandidate(
@@ -3245,8 +3342,11 @@ class LatinLanguageProvider internal constructor(
             // Those of the fixes that are written as the user writes them.
             var ownFixes = emptyMap<String, OwnWords.Entry>()
             if (english) {
-                // A contact named like a word of the list is written as the list writes it, with the typed capital.
-                fun written(reading: Reading) = reading.asUserWrites?.writtenFor(word) ?: asWritten(reading.text, index)
+                // A contact named like a word of the list is written as the list writes it, with the typed capital, but
+                // for a name the list has, too: that is spelled as they spell it (`Mckenzie`).
+                fun asTheyWrite(reading: Reading) = reading.asUserWrites
+                    ?: reading.own?.takeIf { it.spelled != index.canonical[reading.text] && isListedName(reading.text, index) }
+                fun written(reading: Reading) = asTheyWrite(reading)?.writtenFor(word) ?: asWritten(reading.text, index)
                 val rules = Rules(
                     mayBecome = { reading ->
                         val isFree = !untouchable && !nameInSentence
@@ -3266,14 +3366,16 @@ class LatinLanguageProvider internal constructor(
                 }
                 decision = outcome?.decision
                 lastDecision = decision
-                allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true
+                allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true &&
+                    (!isShouting(before, index) ||
+                        decision.confidence >= CorrectionOdds.bar(strength) + SHOUTED_LEAD)
                 // Below the bar, too, the likeliest word leads the strip, one tap away. What the typed letters only
                 // begin is there already, among the completions.
                 val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision?.lead }
                 val offered = if (isBrief) lead else lead + others.filter { cased(written(it)).lowercase() !in out }
                 corrections = offered.take(CORRECTION_MAX).map(::written)
                 ownFixes = offered
-                    .mapNotNull { reading -> reading.asUserWrites?.let { written(reading) to it } }.toMap()
+                    .mapNotNull { reading -> asTheyWrite(reading)?.let { written(reading) to it } }.toMap()
             } else {
                 decision = null
                 // Preferred: decode from the actual tap positions (issue #242). Null whenever no usable tap
@@ -3377,6 +3479,10 @@ class LatinLanguageProvider internal constructor(
             val lead = corrections.firstOrNull()
             offers.forEach { correction ->
                 val own = ownFixes[correction]
+                // Never brought up, not even one tap away, unless it is one of the user's own words. As the lead it still
+                // blocks the others: Space then leaves the word as typed, instead of writing a reading the taps speak
+                // against.
+                if (own == null && !mayBringUp(correction, index.lang)) return@forEach
                 // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
                 // apostrophe restoration and the standalone capital write it, and as the table does, only while
                 // auto-capitalisation is on.
@@ -3535,6 +3641,10 @@ class LatinLanguageProvider internal constructor(
     private suspend fun beginsLongerWord(folded: String, subtype: Subtype, index: LowerIndex, own: OwnWords): Boolean =
         own.anyLongerThan(folded) || prefixIndexFor(subtype)?.anyLongerThan(folded) == true
 
+    /** Whether [word], after [before], has a capital that is its own and not a sentence's. */
+    private fun hasCapitalInSentence(word: String, before: CharSequence): Boolean =
+        word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
+
     /**
      * Whether [fix] may take the place of [word], a capitalised word in mid-sentence and so most likely a name
      * (keyboards project, phase 4a, rules 2 and 5): when no name is spelt like it. That is a contraction (`Didnt` →
@@ -3546,9 +3656,11 @@ class LatinLanguageProvider internal constructor(
         if (isContraction(fix.lowercase().replace('’', '\''))) return true
         if (addsApostrophe(word, fix)) return false
         val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
-        val fromList = index.canonical[index.fold(fix)]
-        return fromTable?.first()?.isUpperCase() == true || fromList?.first()?.isUpperCase() == true
+        return fromTable != null && hasCapital(fromTable) || isListedName(index.fold(fix), index)
     }
+
+    /** Whether the list writes [folded] with a capital. */
+    private fun isListedName(folded: String, index: LowerIndex): Boolean = index.canonical[folded]?.let(::hasCapital) == true
 
     private fun addsApostrophe(word: String, fix: String): Boolean {
         fun apostrophes(s: String) = s.count { it == '\'' || it == '’' }
@@ -3635,6 +3747,86 @@ class LatinLanguageProvider internal constructor(
                 parts.all { it.length > 1 && (index.freq[index.fold(it)] ?: 0) >= CorrectionOdds.EVERYDAY }
         }
 
+    /**
+     * Whether [word], after [before], is one the English list lacks but is meant as typed: nothing takes its place at
+     * Space, no missed space is read into it and the spell checker does not underline it. The strip still offers what the
+     * corrector reads. That is
+     *  - the plural of a noun the list holds ([isUnlistedPlural]);
+     *  - a spelling of chat ([ChatSpellings]);
+     *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
+     *  - a word Hunspell accepts ([isRareFormMeant]);
+     *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]), as `habe`
+     *    after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name (`Neve`), or may
+     *    have made it one if the text were not all in capitals (`MR ROYER`);
+     *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`).
+     *
+     * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
+     * (`Kiran's`, no slip of "Iran's"). Not that of any listed noun, which English's corrector weighs
+     * ([isUnlistedPossessive]): `tat's` is no tattoo.
+     */
+    private fun staysAsTyped(word: String, before: CharSequence, index: LowerIndex): Boolean =
+        isFormMeant(word, index) || isKnownSpelling(word, before, index) ||
+            index.lang == "en" && isRareFormMeant(word.removeSuffix("'s").removeSuffix("’s"), before, index)
+
+    /** Whether Hunspell accepts [word], and thumbs do not hit it by mistake more often than people mean it (`wold`). */
+    private fun isRareFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean =
+        isRareForm(word, before) && !englishLeftAsTyped.amongOddWords(index.fold(word))
+
+    /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
+    private fun isFormMeant(word: String, index: LowerIndex): Boolean {
+        if (index.lang != "en") return false
+        val noun = word.removeSuffix("'s").removeSuffix("’s")
+        val folded = index.fold(noun)
+        return isUnlistedPlural(word, index) || noun.length < word.length && isListedName(folded, index) ||
+            isUnlistedContraction(folded, index)
+    }
+
+    /** Of [staysAsTyped], a spelling people are known to write: of chat, or of one of the tables' words. */
+    private fun isKnownSpelling(word: String, before: CharSequence, index: LowerIndex): Boolean {
+        if (index.lang != "en") return false
+        val noun = word.removeSuffix("'s").removeSuffix("’s")
+        val folded = index.fold(noun)
+        return folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
+            englishLeftAsTyped.amongOddWords(folded) &&
+            (hasCapitalInSentence(word, before) || isShouting(before, index) || isAmongItsLike(noun, before, index))
+    }
+
+    /** Whether the text [before] a word is all in capitals ([isShouting]), which then say nothing about the word. */
+    private fun isShouting(before: CharSequence, index: LowerIndex): Boolean = isShouting(before) { index.canonical[it] == it }
+
+    /** Whether [word] is mostly a slip in plain English ([LeftAsTyped.amongOddWords]), and the text [before] is none. */
+    private fun isAmongItsLike(word: String, before: CharSequence, index: LowerIndex): Boolean =
+        index.lang == "en" && englishLeftAsTyped.amongOddWords(index.fold(word)) &&
+            isAmongOddWords(before) { oddityOf(it, before, index) }
+
+    /** What [word], one of the text [before] another word, says about the English of that text. */
+    private fun oddityOf(word: WordBefore, before: CharSequence, index: LowerIndex): Oddity {
+        val folded = index.fold(word.text)
+        return when {
+            folded in ChatSpellings -> Oddity.CHAT
+            !englishLeftAsTyped.always(folded) && !englishLeftAsTyped.amongOddWords(folded) -> Oddity.NONE
+            // A name, unless the capital is only the sentence's: "Ich habe".
+            hasCapitalInSentence(word.text, before.subSequence(0, word.start)) &&
+                !isProtectedToken(word.text, "") -> Oddity.NONE
+            else -> Oddity.UNLISTED
+        }
+    }
+
+    /**
+     * Whether [folded] is a contraction the list lacks: of a question word or one that points (`why're`, `that've`), of a
+     * chat spelling (`u'll`, no slip of "I'll"), or of another word it holds (`mum'll`). Such a word must not be one slip
+     * from another that takes the same ending: `your're` and `the'll` are meant for "you're" and "they'll".
+     */
+    private fun isUnlistedContraction(folded: String, index: LowerIndex): Boolean {
+        val ending = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) } ?: return false
+        val stem = folded.removeSuffix(ending)
+        if (stem in CONTRACTED_STEMS || stem in CHAT_PRONOUNS) return true
+        val listed = index.canonical[stem]?.takeIf { stem.length >= CONTRACTED_FROM } ?: return false
+        return hasCapital(listed) || EditDistance.edits1(stem, index.alphabet).none { meant ->
+            meant in CONTRACTED_STEMS || index.freq.containsKey(meant + ending)
+        }
+    }
+
     // --- Word learning (issue #318) ------------------------------------------------------------------
 
     /**
@@ -3716,6 +3908,8 @@ class LatinLanguageProvider internal constructor(
         val slipOdds = if (index.lang == "en") slipOddsSeen.of(folded) else null
         val slip = when {
             trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed) -> false
+            // Judged with nothing typed on the screen: a spelling the keyboard leaves alone is no slip.
+            slipOdds == null && staysAsTyped(trimmed, before = "", index) -> false
             // The corrector has weighed the word a moment ago, with all it knows: the words before, the taps, the
             // look of it.
             slipOdds != null -> slipOdds >= CorrectionOdds.LEARNED_BELOW
@@ -3834,10 +4028,10 @@ class LatinLanguageProvider internal constructor(
         // Remember them for getFrequencyForWord, which is asked about these very words moments later.
         glideUserWords = subtype.primaryLocale.localeTag() to personal
         flogDebug { "glide vocabulary (${subtype.primaryLocale.localeTag()}): ${bundled.size} + ${personal.size} personal" }
-        if (personal.isEmpty()) return bundled.keys.toList()
+        val lang = dictLangFor(subtype)
         return buildList(bundled.size + personal.size) {
-            addAll(bundled.keys)
-            for (word in personal.keys) if (!bundled.containsKey(word)) add(word)
+            for (word in bundled.keys) if (mayBringUp(word, lang)) add(word)
+            for (word in personal.keys) if (!bundled.containsKey(word) || !mayBringUp(word, lang)) add(word)
         }
     }
 
