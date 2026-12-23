@@ -842,13 +842,10 @@ class LatinLanguageProvider internal constructor(
      */
     internal var tuning = CorrectionReaders.Tuning()
 
-    /**
-     * What English's corrector last made of a word, and what it put forward for it: for the tests and for the tool that
-     * fits its weights to read; nothing else does.
-     */
-    @Volatile
-    internal var lastOutcome: CorrectionDecision.Outcome? = null
+    /** Set by the tool that fits the weights: called with everything English's corrector weighed for a word. */
+    internal var onOutcome: ((CorrectionDecision.Outcome) -> Unit)? = null
 
+    /** What it last put forward for a word, for the tests to read; nothing else does. */
     @Volatile
     internal var lastDecision: AutoCommitGate.Decision? = null
 
@@ -3263,8 +3260,10 @@ class LatinLanguageProvider internal constructor(
                 val outcome = decisionOn(
                     subtype, index, word, before, context, ctx, tapKeys, ownWords, nameInSentence, rules,
                 )
-                lastOutcome = outcome
-                outcome?.let { slipOddsSeen.note(foldedTyped, it.slipOdds) }
+                outcome?.let {
+                    onOutcome?.invoke(it)
+                    slipOddsSeen.note(foldedTyped, it.slipOdds)
+                }
                 decision = outcome?.decision
                 lastDecision = decision
                 allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true

@@ -82,14 +82,15 @@ class CorrectionEvidenceDump {
         type(typed, case.getOrElse(5) { "" })
         val text = before.replace("\\n", "\n") + typed
         val composing = EditorRange(text.length - typed.length, text.length)
-        provider.lastOutcome = null
+        var seen: CorrectionDecision.Outcome? = null
+        provider.onOutcome = { seen = it }
         val strip = runBlocking {
             provider.suggest(
                 Subtype.DEFAULT, EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing),
                 provider.maxCandidates, true, true,
             )
         }
-        val outcome = provider.lastOutcome
+        val outcome = seen
         return buildJsonObject {
             put("id", id)
             put("set", set)
