@@ -1,0 +1,295 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.lib.FlorisLocale
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/**
+ * What [LatinLanguageProvider] reads when: everything typing needs in [LatinLanguageProvider.warm], so that no key
+ * press has to, and nothing at all for whoever does not type. Every read of a file or a store goes through
+ * [LatinLanguageProvider.Host], which writes it down here.
+ */
+class ReadAheadTest {
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    /** The shipped files, a small French list of its own, and a record of what was asked for. */
+    private inner class RecordingHost(
+        private val shipped: ShippedHost = ShippedHost(prefs),
+    ) : LatinLanguageProvider.Host by shipped {
+        private val log: MutableList<String> = Collections.synchronizedList(ArrayList())
+
+        /** What was read since the last time this was asked, in order. */
+        fun reads(): List<String> = synchronized(log) { log.toList().also { log.clear() } }
+
+        /** Held closed, the reading of a word list waits here. */
+        var gate = CountDownLatch(0)
+
+        var failing = false
+        var userDictionaryFailing = false
+
+        override fun bundledDictLangs(): Set<String> = setOf("en", "fr")
+
+        override fun dictText(lang: String): String {
+            log.add("$lang words")
+            gate.await()
+            if (failing) throw OutOfMemoryError("not now")
+            return if (lang == "fr") FRENCH_WORDS else shipped.dictText(lang)
+        }
+
+        override fun tableText(lang: String, kind: String): String? {
+            log.add("$lang $kind")
+            return if (lang == "fr") "j'aime de\t40\nhôte de\t12\n" else shipped.tableText(lang, kind)
+        }
+
+        override fun assetText(path: String): String {
+            log.add(path.substringAfterLast('/'))
+            return shipped.assetText(path)
+        }
+
+        override fun assetBytes(path: String): ByteArray {
+            log.add(path.substringAfterLast('/'))
+            return shipped.assetBytes(path)
+        }
+
+        override fun userDictionary(): LatinLanguageProvider.UserWords = object : LatinLanguageProvider.UserWords {
+            override fun load() = Unit
+            override val version = 1
+            override fun allFor(locale: FlorisLocale) = emptyList<Nothing>().also {
+                log.add("user's dictionary")
+                if (userDictionaryFailing) throw IllegalStateException("no such provider")
+            }
+        }
+
+        /** As the store keeps what it read of a language, so does this. */
+        private val stored = HashMap<String, Any>()
+
+        @Suppress("UNCHECKED_CAST")
+        private fun <T : Any> once(what: String, read: () -> T): T =
+            synchronized(stored) { stored.getOrPut(what) { log.add(what); read() } as T }
+
+        override suspend fun learnedSnapshot(lang: String): LearnedSnapshot =
+            once("$lang learned words") { LearnedSnapshot.of(lang, emptyList(), 0L) }
+
+        override suspend fun learnedPairs(lang: String): Map<String, Int> = once("$lang learned pairs") { emptyMap() }
+
+        override fun tapOffsets(): TapOffsets = once("tap offsets") { TapOffsets() }
+
+        override suspend fun pruneLearned(lang: String) {
+            log.add("$lang expired")
+        }
+    }
+
+    private val english = Subtype.DEFAULT
+    private val french = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("fr", "FR"))
+
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() {
+        KeyProximityInfo.reset()
+        TouchTrace.reset()
+    }
+
+    /** Types [text] letter by letter, each with everything a key press asks for, and returns the last word's strip. */
+    private fun LatinLanguageProvider.type(text: String, subtype: Subtype): List<String> {
+        var strip = emptyList<String>()
+        for (end in 1..text.length) {
+            val sofar = text.take(end)
+            val word = sofar.takeLastWhile { it != ' ' }
+            TouchTrace.reset()
+            for (ch in word) {
+                EvalKeyboard.centres[ch.lowercaseChar()]
+                    ?.let { TouchTrace.pendingTap(it.first, it.second) } ?: TouchTrace.markPendingExact()
+                TouchTrace.commit(ch.toString())
+            }
+            val range = if (word.isEmpty()) EditorRange.Unspecified else EditorRange(end - word.length, end)
+            val content = EditorContent(sofar, 0, EditorRange.cursor(end), range, range)
+            strip = runBlocking {
+                revisionBefore(subtype, content)
+                suggest(subtype, content, maxCandidates, true, true).map { it.text.toString() }
+            }
+        }
+        return strip
+    }
+
+    @Test
+    fun `once warm, typing English reads nothing`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            provider.preload(english)
+            provider.warm(english, forTyping = true)
+            provider.readApostropheTables().join()
+        }
+        assertTrue(provider.isWarm(english))
+        assertNotEquals(emptyList(), host.reads())
+        assertEquals("home", provider.type("I want to go hpme", english).first { it != "hpme" })
+        assertEquals(emptyList(), host.reads())
+        provider.type("Its were goign to tuesday, thier dont ", english)
+        assertEquals(emptyList(), host.reads())
+    }
+
+    @Test
+    fun `once warm, typing a language with accents reads nothing`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertEquals(
+            setOf(
+                "fr words", "fr bigrams", "fr trigrams",
+                "user's dictionary", "fr learned words", "fr learned pairs", "tap offsets",
+            ),
+            host.reads().toSet(), "its own tables and no English ones",
+        )
+        assertTrue("j'aime" in provider.type("hote de jaime", french))
+        assertEquals(emptyList(), host.reads())
+    }
+
+    @Test
+    fun `the words are read before what the words before them say, and the apostrophes last`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            provider.warm(english, forTyping = true)
+            provider.readApostropheTables().join()
+        }
+        val tables = host.reads().filter { it.startsWith("en") && "learned" !in it }
+        assertEquals(
+            listOf(
+                "en words", "en_corrections.txt", "en_rare_forms.txt", "en bigrams", "en trigrams",
+                "en_history_totals.txt", "en_capitals.txt", "en_apostrophe_windows.txt", "en_apostrophe_ngrams.txt",
+            ),
+            tables,
+        )
+    }
+
+    @Test
+    fun `with several languages typed, the others' words are read ahead too`() {
+        val host = RecordingHost(ShippedHost(prefs).apply { subtypes = listOf(french, english) })
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            prefs.suggestion.multilingualTyping.set(true)
+            try {
+                provider.warm(french, forTyping = true)
+            } finally {
+                prefs.suggestion.multilingualTyping.set(false)
+            }
+        }
+        val reads = host.reads()
+        assertTrue("en words" in reads)
+        assertFalse("en bigrams" in reads, "but not their context, which nothing asks for")
+    }
+
+    @Test
+    fun `the spell checker has the word list read, by its first word and no sooner`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking { provider.preload(english) }
+        assertEquals(emptyList(), host.reads())
+        // The answer itself is Android's `SuggestionsInfo`, a stub on the JVM.
+        runCatching { runBlocking { provider.spell(english, "hpme", emptyList(), emptyList(), 5, true, true) } }
+        assertEquals(listOf("en words", "user's dictionary"), host.reads())
+        assertFalse(provider.apostropheTablesStarted)
+    }
+
+    @Test
+    fun `where words are only swiped, the word list alone is read`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking { provider.warm(english, forTyping = false) }
+        assertEquals(listOf("en words"), host.reads())
+        assertFalse(provider.isWarm(english), "that is not all typing needs")
+    }
+
+    @Test
+    fun `nothing learned is read while learning is off, and what is old expires all the same`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        val was = prefs.suggestion.learnTypedWords.get()
+        runBlocking {
+            prefs.suggestion.learnTypedWords.set(false)
+            try {
+                provider.warm(french, forTyping = true)
+                assertEquals(setOf("fr words", "fr bigrams", "fr trigrams", "user's dictionary"), host.reads().toSet())
+                provider.tidy(french)
+                assertEquals(listOf("fr expired"), host.reads())
+            } finally {
+                prefs.suggestion.learnTypedWords.set(was)
+            }
+        }
+    }
+
+    @Test
+    fun `a list that could not be read leaves nothing to wait for, and is read by the next warm`() {
+        val host = RecordingHost().apply { failing = true }
+        val provider = LatinLanguageProvider(host)
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertTrue(provider.isWarm(french))
+        host.failing = false
+        assertFalse("hôte" in provider.type("hote", french), "not by every key press")
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertTrue("hôte" in provider.type("hote", french))
+        host.reads()
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertEquals(emptyList(), host.reads(), "what is there is not read again")
+    }
+
+    @Test
+    fun `a dictionary of the user's that cannot be asked keeps no table from being read`() {
+        val host = RecordingHost().apply { userDictionaryFailing = true }
+        val provider = LatinLanguageProvider(host)
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertTrue(host.reads().containsAll(listOf("fr words", "fr bigrams", "fr trigrams")))
+        assertTrue(provider.isWarm(french))
+    }
+
+    @Test
+    fun `a switch of language stops the reading after the table it is at, and keeps that one`() {
+        val host = RecordingHost().apply { gate = CountDownLatch(1) }
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            val reading = CoroutineScope(Dispatchers.Default).launch { provider.warm(french, forTyping = true) }
+            while (host.reads().none { it == "fr words" }) Thread.sleep(1)
+            reading.cancel()
+            host.gate.countDown()
+            reading.join()
+            assertEquals(emptyList(), host.reads().filter { it.startsWith("fr") && "learned" !in it })
+            assertFalse(provider.isWarm(french))
+            provider.warm(french, forTyping = true)
+        }
+        assertFalse("fr words" in host.reads())
+        assertTrue(provider.isWarm(french))
+    }
+
+    private companion object {
+        const val FRENCH_WORDS = """{"de":255,"hôte":180,"aime":200,"j'aime":170,"hotel":160}"""
+    }
+}

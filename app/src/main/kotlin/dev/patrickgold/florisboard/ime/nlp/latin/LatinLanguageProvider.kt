@@ -51,6 +51,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
@@ -993,7 +994,7 @@ class LatinLanguageProvider internal constructor(
     /**
      * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
      * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
-     * [preload] reads it beside the English word list, off the main thread — and kept, because the table ships in
+     * [warm] reads it beside the English word list, off the main thread — and kept, because the table ships in
      * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
      * on their own, which is all there was before.
      */
@@ -1015,7 +1016,7 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3 (phase 3): how often the whole corpus follows each history of the English context tables with a word,
-     * for [contextScore]. Read in [preload] with the misspelling table, not inside the first keystroke that
+     * for [contextScore]. Read in [warm] with the misspelling table, not inside the first keystroke that
      * needs it; empty when it cannot be read, which leaves English without context rather than with a wrong one.
      */
     private val englishHistoryTotals: NgramIndex by lazy {
@@ -1025,11 +1026,9 @@ class LatinLanguageProvider internal constructor(
     /**
      * v3 (apostrophe pairs): the window table and the conversational n-grams [ApostrophePairs] weighs a plain word's
      * two forms by, about 9 MB once read, or null until they are. Read in a job of their own ([readApostropheTables]),
-     * which [preload] starts and never waits for: it runs while `NlpManager` holds the providers' lock, and a reading
-     * of 150 ms or more there would hold every key press's suggestions, and Space's wait for them, behind it. Until the
-     * tables are in — and where they cannot be read, until a later preload reads them — the pairs are skipped, never
-     * waited for, and the ten words keep the rules there were before them: phase 6's revision, and Space's restoration
-     * of `can't` and `won't`.
+     * which [warm] starts last and never waits for. Until the tables are in — and where they cannot be read, until a
+     * later [warm] reads them — the pairs are skipped, never waited for, and the ten words keep the rules there were
+     * before them: phase 6's revision, and Space's restoration of `can't` and `won't`.
      */
     @Volatile
     private var englishApostrophes: ApostrophePairs.Tables? = null
@@ -1041,7 +1040,7 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Starts reading the apostrophe pairs' tables ([englishApostrophes]) once, and returns the job reading them: what
-     * [preload] starts, and a test or the replay waits for.
+     * [warm] starts, and a test or the replay waits for.
      */
     internal fun readApostropheTables(): Job = synchronized(apostropheTablesLock) {
         apostropheTablesRead ?: ioScope.launch {
@@ -1052,7 +1051,7 @@ class LatinLanguageProvider internal constructor(
                 )
             }.getOrNull()?.takeIf { it.isUsable }
             englishApostrophes = tables
-            // A reading that failed, short of memory at start-up say, is tried again at the next English preload.
+            // A reading that failed, short of memory at start-up say, is tried again by the next [warm].
             if (tables == null) synchronized(apostropheTablesLock) { apostropheTablesRead = null }
         }.also { apostropheTablesRead = it }
     }
@@ -1541,6 +1540,7 @@ class LatinLanguageProvider internal constructor(
     private suspend fun rankedWordsFor(subtype: Subtype): List<String> {
         val lang = dictLangFor(subtype) ?: return emptyList()
         val data = wordDataFor(subtype)
+        if (data.isEmpty()) return emptyList()
         return rankedWordsByLang.withLock { cache ->
             cache[lang] ?: run {
                 val ranked = data.entries.sortedByDescending { it.value }.map { it.key }
@@ -1616,6 +1616,7 @@ class LatinLanguageProvider internal constructor(
     private suspend fun prefixIndexFor(subtype: Subtype): TouchBeamDecoder.PrefixIndex? {
         val lang = dictLangFor(subtype) ?: return null
         val index = lowerIndexFor(subtype)
+        if (index.freq.isEmpty()) return null
         return prefixIndexByLang.withLock { cache ->
             cache[lang] ?: run {
                 val words = index.freq.keys.toTypedArray().apply { sort() }
@@ -2222,50 +2223,94 @@ class LatinLanguageProvider internal constructor(
         startDictionaryWatcher()
     }
 
+    /**
+     * Finds out anew which word list serves [subtype]'s language, so that one downloaded since the last activation is
+     * picked up, and starts downloading one that is missing. No table is read here, and no database opened: this is all
+     * the spell checker asks for, whose first word reads the word list by itself, and nothing but that.
+     */
     override suspend fun preload(subtype: Subtype) = withContext(Dispatchers.IO) {
-        // Here we have the chance to preload dictionaries and prepare a neural network for a specific language.
-        // Is kept in sync with the active keyboard subtype of the user, however a new preload does not necessary mean
-        // the previous language is not needed anymore (e.g. if the user constantly switches between two subtypes)
-
-        // To read a file from the APK assets the following methods can be used:
-        // appContext.assets.open()
-        // appContext.assets.reader()
-        // appContext.assets.bufferedReader()
-        // appContext.assets.readText()
-        // To copy an APK file/dir to the file system cache (appContext.cacheDir), the following methods are available:
-        // appContext.assets.copy()
-        // appContext.assets.copyRecursively()
-
-        // The subtype we get here contains a lot of data, however we are only interested in subtype.primaryLocale and
-        // subtype.secondaryLocales.
-
-        // Re-resolve languages so a dictionary downloaded since the last activation is picked up, then
-        // warm the cache for this subtype's dictionary language (used by glide typing / word lookups).
         resolvedDictLang.clear()
         maybeDownloadDict(subtype)
-        wordDataFor(subtype)
-        // v3: the misspelling table goes with the English word list, so it is read here rather than on the
-        // first key press — and the history totals and the capitals table with it (phase 3).
-        if (dictLangFor(subtype) == "en") {
-            englishCorrections.fixes.size
-            englishRareForms.size
-            englishHistoryTotals.size
-            if (prefs.correction.autoCapitalization.get()) englishCapitals.size
-            // v3 (apostrophe pairs): and the pairs' tables are started, in a job of their own: not waited for under the
-            // lock this runs in ([englishApostrophes]).
-            if (tuning.apostrophePairs) readApostropheTables()
+    }
+
+    /** The languages whose tables [warm] has read, or has tried to ([isWarm]). */
+    private val warmed = ConcurrentHashMap<String, Unit>()
+
+    override fun isWarm(subtype: Subtype): Boolean = warmed.containsKey(normalizeLang(subtype.primaryLocale.language))
+
+    /**
+     * Two things side by side, the tables ([warmTables]) and what is the user's own: that one opens two databases and
+     * asks another process for the system's dictionary, which takes a time of its own on the first start of the day.
+     * [suggest] waits for both.
+     */
+    override suspend fun warm(subtype: Subtype, forTyping: Boolean) {
+        try {
+            withContext(Dispatchers.IO) {
+                // A list that could not be read before, short of memory say, was kept as an empty one: another try.
+                wordDataByLang.withLock { lists -> lists.values.removeAll { it.isEmpty() } }
+                if (forTyping) {
+                    launch { warmOwnWords(subtype) }
+                    warmTables(subtype)
+                } else {
+                    wordDataFor(subtype)
+                }
+            }
+        } finally {
+            // Not where a switch of language ended it. Where it failed, though, there is nothing left to wait for.
+            if (forTyping && currentCoroutineContext().isActive) {
+                warmed[normalizeLang(subtype.primaryLocale.language)] = Unit
+            }
         }
-        // Housekeeping for the learned vocabulary (issue #318) rides along here: it is the one moment per
-        // language change that is already off the typing path and already expected to touch storage. So does
-        // reading where the user's taps land (keyboards phase 8), which the first key press would read otherwise.
-        // What was learned expires with learning switched off as well: that only deletes.
-        dictLangFor(subtype)?.let { lang ->
-            runCatching { host.pruneLearned(lang) }
+    }
+
+    /**
+     * The tables [suggest] and [revisionBefore] ask for, in the order the typist needs them: what corrects the first
+     * word, then what the words before it say, then the languages typed beside this one. One after the other, because a
+     * table takes several times its size while its text is read. A switch of language stops this between two of them;
+     * the one being read is finished and kept.
+     */
+    private suspend fun warmTables(subtype: Subtype) {
+        val english = dictLangFor(subtype) == "en"
+        val tables = listOf<suspend () -> Unit>(
+            { prefixIndexFor(subtype) },
+            {
+                val ranked = rankedWordsFor(subtype)
+                prefixOrderFor(subtype, ranked, rankedFoldKeysFor(subtype, ranked))
+            },
+            { if (english) englishCorrections.fixes.size },
+            { if (english) englishRareForms.size },
+            { bigramsFor(subtype) },
+            { trigramsFor(subtype) },
+            { if (english) englishHistoryTotals.size },
+            { if (english && prefs.correction.autoCapitalization.get()) englishCapitals.size },
+            // In a job of their own, not waited for: the pairs are skipped until these are in ([englishApostrophes]).
+            { if (english && tuning.apostrophePairs) readApostropheTables() },
+            { acceptedDictLangs(subtype).forEach { lowerIndexForLang(it) } },
+        )
+        for (read in tables) {
+            currentCoroutineContext().ensureActive()
+            read()
         }
-        if (prefs.wordLearningIsOn) {
-            runCatching { host.tapOffsets() }
-        }
+    }
+
+    /** The user's dictionaries and, while learning is on, what was learned from the user's typing. */
+    private suspend fun warmOwnWords(subtype: Subtype) {
+        val lang = dictLangFor(subtype) ?: return
+        // First, since it may take words out of both. It waits for the word list, which is being read anyway.
         runCatching { forgetAccentlessLearnedWords(subtype) }
+        userVocabularyFor(subtype)
+        if (!prefs.wordLearningIsOn) return
+        runCatching { host.tapOffsets() }
+        learnedSnapshotFor(subtype)
+        if (prefs.suggestion.nextWordPrediction.get()) runCatching { host.learnedPairs(lang) }
+    }
+
+    /**
+     * What the keyboard learned long ago and never saw again expires here (issue #318), with learning and suggestions
+     * switched off as well: that only deletes.
+     */
+    override suspend fun tidy(subtype: Subtype) = withContext(Dispatchers.IO) {
+        dictLangFor(subtype)?.let { lang -> runCatching { host.pruneLearned(lang) } }
         Unit
     }
 

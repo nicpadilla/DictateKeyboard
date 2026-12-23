@@ -207,7 +207,7 @@ class SpellingSpeedTest {
         suspend fun suggest(p: LatinLanguageProvider, c: EditorContent) {
             p.suggest(Subtype.DEFAULT, c, p.maxCandidates, true, true)
         }
-        // The pairs' tables, read in their own job as `preload` starts it, and waited for here; timed apart, once the word
+        // The pairs' tables, read in their own job as `warm` starts it, and waited for here; timed apart, once the word
         // list and the other tables are in.
         runBlocking { suggest(on, otherWords.first()) }
         val loadStart = System.nanoTime()
@@ -241,40 +241,39 @@ class SpellingSpeedTest {
     }
 
     /**
-     * How long `preload` takes for English with the apostrophe pairs and without them (keyboards project): it starts
-     * the pairs' tables in a job of their own and returns without waiting for them, since `NlpManager` holds the
-     * providers' lock while it runs. Each round on fresh providers, so that every table is read again; and how long the
-     * pairs' job then takes to end.
+     * How long `warm` takes for English with the apostrophe pairs and without them (keyboards project): it starts the
+     * pairs' tables in a job of their own and returns without waiting for them, since the first word can do without.
+     * Each round on fresh providers, so that every table is read again; and how long the pairs' job then takes to end.
      */
     @Test
-    fun `preload does not wait for the apostrophe pairs' tables`() {
-        fun preloadMillis(pairs: Boolean): Pair<Double, Double> {
+    fun `reading ahead does not wait for the apostrophe pairs' tables`() {
+        fun warmMillis(pairs: Boolean): Pair<Double, Double> {
             val provider = LatinLanguageProvider(ShippedHost(prefs)).apply {
                 tuning = CorrectionReaders.Tuning(apostrophePairs = pairs)
             }
             val start = System.nanoTime()
-            runBlocking { provider.preload(Subtype.DEFAULT) }
-            val preloaded = System.nanoTime()
+            runBlocking { provider.warm(Subtype.DEFAULT, forTyping = true) }
+            val warm = System.nanoTime()
             if (pairs) runBlocking { provider.readApostropheTables().join() }
-            return (preloaded - start) / 1e6 to (System.nanoTime() - preloaded) / 1e6
+            return (warm - start) / 1e6 to (System.nanoTime() - warm) / 1e6
         }
         repeat(2) {
-            preloadMillis(true)
-            preloadMillis(false)
+            warmMillis(true)
+            warmMillis(false)
         }
         val with = ArrayList<Pair<Double, Double>>()
         val without = ArrayList<Double>()
         repeat(7) {
-            with.add(preloadMillis(true))
-            without.add(preloadMillis(false).first)
+            with.add(warmMillis(true))
+            without.add(warmMillis(false).first)
         }
         fun median(xs: List<Double>) = xs.sorted()[xs.size / 2]
         println()
-        println("=== keyboards · preload for English, median of 7 ===")
+        println("=== keyboards · reading ahead for English, median of 7 ===")
         fun line(what: String, millis: Double) = println(String.format(Locale.ROOT, "%-46s %8.1f ms", what, millis))
-        line("preload(), with the apostrophe pairs:", median(with.map { it.first }))
-        line("preload(), without them:", median(without))
-        line("the pairs' tables, after preload() returned:", median(with.map { it.second }))
+        line("warm(), with the apostrophe pairs:", median(with.map { it.first }))
+        line("warm(), without them:", median(without))
+        line("the pairs' tables, after warm() returned:", median(with.map { it.second }))
     }
 
     // Two words typed as one (keyboards project, phase 7), each after the words before it, typed without taps.

@@ -357,7 +357,7 @@ class ApostrophePairsTest {
     fun forgetKeys() = KeyProximityInfo.reset()
 
     /**
-     * A provider with [change] made to its tuning and the pairs' tables read, as the keyboard has them once `preload`
+     * A provider with [change] made to its tuning and the pairs' tables read, as the keyboard has them once `warm`
      * has started their reading and it has ended.
      */
     private fun ready(
@@ -496,7 +496,7 @@ class ApostrophePairsTest {
 
     @Test
     fun `until the tables are read the pairs are skipped, and phase 6 and Space act as before them`() {
-        // Nothing has started the reading: no `preload` ran.
+        // Nothing has started the reading: no `warm` ran.
         val unread = LatinLanguageProvider(ShippedHost(prefs))
         assertFalse(unread.apostropheTablesStarted)
         assertNull(revision("Hello, were going", "going", on = unread), "the pairs are not waited for")
@@ -512,18 +512,22 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `preload starts reading the tables and does not wait for them`() {
+    fun `warm starts reading the tables, and preload does not`() {
         val loaded = LatinLanguageProvider(ShippedHost(prefs))
+        // All the spell checker asks for, which has no use for them.
         runBlocking { loaded.preload(Subtype.DEFAULT) }
+        assertFalse(loaded.apostropheTablesStarted)
+        runBlocking { loaded.warm(Subtype.DEFAULT, forTyping = true) }
         assertTrue(loaded.apostropheTablesStarted)
         runBlocking { loaded.readApostropheTables().join() }
         assertEquals("we're", revised("Hello, were going", "going", on = loaded))
         // Not with the pairs off, nor in another language.
         val off = LatinLanguageProvider(ShippedHost(prefs)).apply { tuning = tuning.copy(apostrophePairs = false) }
-        runBlocking { off.preload(Subtype.DEFAULT) }
+        runBlocking { off.warm(Subtype.DEFAULT, forTyping = true) }
         assertFalse(off.apostropheTablesStarted)
         val german = LatinLanguageProvider(ShippedHost(prefs))
-        runBlocking { german.preload(Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))) }
+        val subtype = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+        runBlocking { german.warm(subtype, forTyping = true) }
         assertFalse(german.apostropheTablesStarted)
     }
 

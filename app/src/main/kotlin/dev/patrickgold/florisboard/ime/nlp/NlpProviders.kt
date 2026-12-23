@@ -48,8 +48,10 @@ sealed interface NlpProvider {
     suspend fun create()
 
     /**
-     * Is called at least once before a task specific request occurs, to allow for locale-specific preloading of
-     * dictionaries and language models.
+     * Is called whenever [subtype] becomes the active one, or the spell checker's, in the background: the place to find
+     * out which data serves the language and to fetch what is missing. Nothing that takes long to read belongs here, as
+     * the spell checker asks for it too; see [SuggestionProvider.warm] for that. A task specific request may come
+     * before this has ended, or before it is called.
      *
      * @param subtype Information about the subtype to preload, primarily used for getting the primary and secondary
      *  language for correct dictionary selection.
@@ -112,6 +114,27 @@ interface SpellingProvider : NlpProvider {
  * Interface for an NLP provider specializing in next/current-word suggestion and autocorrect services.
  */
 interface SuggestionProvider : NlpProvider {
+    /**
+     * Reads ahead what typing in [subtype] is going to ask for, so that the first word does not wait for it. Called in
+     * the background after [preload], and only where the keyboard is there to be typed on; again whenever a feature is
+     * switched on that needs more. What is there already costs nothing.
+     *
+     * No request relies on it: whatever is missing when it is needed is read then.
+     *
+     * @param forTyping False where words are swiped but none are suggested: the word list alone is needed then
+     *  ([getListOfWords]).
+     */
+    suspend fun warm(subtype: Subtype, forTyping: Boolean) {}
+
+    /**
+     * Whether [warm] has read what typing in [subtype] needs, or has failed to: whether waiting for a suggestion is a
+     * matter of working it out, not of reading tables first. Asked by Space on the main thread.
+     */
+    fun isWarm(subtype: Subtype): Boolean = true
+
+    /** Housekeeping for [subtype]'s language that nobody waits for, called in the background after everything else. */
+    suspend fun tidy(subtype: Subtype) {}
+
     /**
      * Callback from the editor logic that the editor content has changed and that new suggestions should be generated
      * for the new user input. There is no guarantee that candidates returned are actually used, as there may be sudden

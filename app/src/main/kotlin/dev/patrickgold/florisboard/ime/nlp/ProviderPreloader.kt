@@ -64,18 +64,21 @@ internal class ProviderPreloader(
     }
 
     /**
-     * Reads what typing in [subtype] needs, the words before the emoji names: the words decide whether the first slip
-     * is corrected. Called from one thread at a time.
+     * Reads what typing in [subtype] needs, in the order it is missed: what corrects the first word, then the emoji
+     * names, then what nobody waits for. Called from one thread at a time.
      */
     fun forKeyboard(subtype: Subtype) {
         keyboardJob?.cancel()
         keyboardJob = scope.launch(dispatcher) {
+            val typing = provider(subtype.nlpProviders.suggestion) as? SuggestionProvider
             preload(setOf(subtype.nlpProviders.suggestion, subtype.nlpProviders.spelling), subtype)
+            attempt("read the tables") { typing?.warm(subtype, forTyping = true) }
             attempt("read the emoji names") { emoji.preload(subtype) }
+            attempt("tidy up") { typing?.tidy(subtype) }
         }
     }
 
-    /** Prepares spell checking in [subtype], beside whatever the keyboard has read. */
+    /** Prepares spell checking in [subtype], beside whatever the keyboard has read. No table is read for it ahead. */
     fun forSpelling(subtype: Subtype) {
         scope.launch(dispatcher) { preload(setOf(subtype.nlpProviders.spelling), subtype) }
     }

@@ -178,7 +178,7 @@ internal class DevSetReplay(
      * The provider every case is typed into. The replay moves its [LatinLanguageProvider.tuning] between passes:
      * the confidence gate open, to see every change the corrector would make, and each tuned number in turn
      * (keyboards project, phase 3). It starts from [shippedTuning], with the apostrophe pairs' tables read, as the
-     * keyboard has them once `preload` has started their reading and it has ended.
+     * keyboard has them once `warm` has started their reading and it has ended.
      */
     val provider = LatinLanguageProvider(host).apply {
         tuning = shippedTuning()
