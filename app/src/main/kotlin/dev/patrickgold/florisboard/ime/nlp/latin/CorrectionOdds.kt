@@ -123,10 +123,12 @@ internal object CorrectionOdds {
     private const val LONGEST = 12
 
     /**
-     * How frequent, on the dictionary's 128..255 scale, a word must be before Space writes it unasked. Below lie words
-     * more people meet in a list than in a text.
+     * How much surer than of others Space has to be of a word less frequent than [RARE_BELOW] on the dictionary's 128..255
+     * scale. Below lie words more people meet in a list than in a text, and the evidence knows too little of them to
+     * tell one from the name or the foreign word next to it.
      */
-    const val MIN_FREQ_AT_SPACE = 150
+    const val RARE_BAR = 2.5
+    const val RARE_BELOW = 150
 
     /**
      * Word learning remembers a word only while the odds that another was meant are below this

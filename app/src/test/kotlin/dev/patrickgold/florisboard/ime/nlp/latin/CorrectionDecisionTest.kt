@@ -243,12 +243,17 @@ class CorrectionDecisionTest {
     }
 
     @Test
-    fun `a word too rare to write unasked is offered`() {
-        val rare = CorrectionOdds.MIN_FREQ_AT_SPACE - 1
-        assertEquals("extensions", decide("extensoins", dictionary("extensions" to rare + 1)).taken())
-        val decision = decide("extensoins", dictionary("extensions" to rare)).decision
-        assertEquals("extensions", decision?.lead)
-        assertFalse(decision!!.isTakenAt(AutoCorrectStrength.AGGRESSIVE))
+    fun `a rare word has to be surer`() {
+        fun of(freq: Int, confidence: Double) = AutoCommitGate.Decision(
+            "extensoins", "extensions", AutoCommitGate.Path.SPELLING, confidence, hasContext = true,
+            isRare = decide("extensoins", dictionary("extensions" to freq)).decision!!.isRare,
+        )
+        for (strength in AutoCorrectStrength.entries) {
+            val bar = CorrectionOdds.bar(strength)
+            assertTrue(of(CorrectionOdds.RARE_BELOW, bar).isTakenAt(strength))
+            assertFalse(of(CorrectionOdds.RARE_BELOW - 1, bar + CorrectionOdds.RARE_BAR - 0.01).isTakenAt(strength))
+            assertTrue(of(CorrectionOdds.RARE_BELOW - 1, bar + CorrectionOdds.RARE_BAR).isTakenAt(strength))
+        }
     }
 
     @Test

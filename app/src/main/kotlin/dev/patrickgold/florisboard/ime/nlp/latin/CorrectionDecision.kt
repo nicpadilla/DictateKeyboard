@@ -71,16 +71,16 @@ internal class Reading(
         private set
 
     /**
-     * Whether Space must not write it however likely it is, too rare or taboo as it is. It leads all the same where the
-     * evidence says so, and the typed word stays: the next best is one the evidence speaks against. A word only the user
-     * has is wanted, whatever it is, once it is more than a slip made twice.
+     * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence says
+     * so, and the typed word stays: the next best is one the evidence speaks against. A word only the user has is wanted,
+     * whatever it is, once it is more than a slip made twice.
      */
     val isBarred: Boolean
-        get() = if (isOnlyTheirs) {
-            own?.isProven != true
-        } else {
-            split == null && freq < CorrectionOdds.MIN_FREQ_AT_SPACE || AutoCommitGate.isTaboo(text)
-        }
+        get() = if (isOnlyTheirs) own?.isProven != true else AutoCommitGate.isTaboo(text)
+
+    /** Whether it is so rare that Space has to be surer of it than of others ([CorrectionOdds.RARE_BAR]). */
+    val isRare: Boolean
+        get() = split == null && !isOnlyTheirs && freq < CorrectionOdds.RARE_BELOW
 
     /** Weighs it as what [typed] may have been meant to be. */
     fun weighFor(typed: UnlistedWord, mayBecome: (Reading) -> Boolean) {
@@ -266,6 +266,7 @@ internal object CorrectionDecision {
             confidence = CorrectionOdds.confidence(lead.odds, others),
             hasContext = typed.hasContext,
             isBarred = lead.isBarred,
+            isRare = lead.isRare,
         )
     }
 

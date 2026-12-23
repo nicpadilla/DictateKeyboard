@@ -150,7 +150,7 @@ def confidence(odds, lead):
 
 
 class Case:
-    __slots__ = ("id", "set", "options", "meant", "barred", "edits", "no_context", "weight")
+    __slots__ = ("id", "set", "options", "meant", "barred", "asks_more", "edits", "no_context", "weight")
 
 
 def read(path, model):
@@ -183,6 +183,7 @@ def read(path, model):
             # A right word is meant as typed, and a slip whose word was not found is best left alone.
             case.meant = texts.index(meant) if meant in texts else 0
             case.barred = [True] + [rivals[i - 1]["barred"] for i in keep[1:]]
+            case.asks_more = [0] + [model.fixed["RARE_BAR"] if rivals[i - 1]["rare"] else 0 for i in keep[1:]]
             case.edits = [0] + [rivals[i - 1]["slips"][-3] for i in keep[1:]]
             case.no_context = not word["context"]
             cases.append(case)
@@ -288,7 +289,7 @@ class Choice:
         odds = [model.odds(o, values) for o in case.options]
         self.case = case
         self.lead = max(range(1, len(odds)), key=odds.__getitem__)
-        self.sure = -math.inf if case.barred[self.lead] else confidence(odds, self.lead)
+        self.sure = -math.inf if case.barred[self.lead] else confidence(odds, self.lead) - case.asks_more[self.lead]
 
     @property
     def is_meant(self):
