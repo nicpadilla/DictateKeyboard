@@ -327,10 +327,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * What the strip's current field candidates were computed for — a correction on Space may only use
-     * them while the field still reads exactly that, since they arrive a moment after the keystroke.
+     * What the strip's current field candidates were computed for, [field] as it read and [word] as the word they
+     * answer — a correction on Space may only use them while the field still reads exactly that, since they arrive a
+     * moment after the keystroke.
      */
-    @Volatile private var fieldCandidatesFor: FieldText? = null
+    private class FieldCandidatesFor(val field: FieldText, val word: String)
+
+    @Volatile private var fieldCandidatesFor: FieldCandidatesFor? = null
 
     /** A glide's alternatives stand in the strip until the field changes again (issue #127, in a field). */
     @Volatile private var heldFieldText: FieldText? = null
@@ -366,7 +369,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (field == heldFieldText) return
         heldFieldText = null
         if (field.selection != null) {
-            fieldCandidatesFor = field
+            fieldCandidatesFor = FieldCandidatesFor(field, word = "")
             nlpManager.showFieldCandidates(emptyList())
             return
         }
@@ -379,7 +382,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             localCurrentWord = composing,
         )
         val candidates = nlpManager.suggestionsFor(subtypeManager.activeSubtype, content)
-        fieldCandidatesFor = field
+        fieldCandidatesFor = FieldCandidatesFor(field, content.composingText)
         // The copied text is offered in the translate bar (issue #433), by the app field's own rule: copy,
         // open the bar, paste is how translating something starts. Not in the searches, whose results
         // are already on screen — and the clipboard search lists the clip itself.
@@ -401,7 +404,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             runBlocking { candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate) }
             current.insert(textForField(field, candidate.clipboardItem.stringRepresentation()))
         } else {
-            current.replaceWord(candidate.text.toString())
+            val picked = candidate.text.toString()
+            val word = fieldCandidatesFor?.takeIf { it.field == current }?.word.orEmpty()
+            // Wanted after all, if it was a correction once taken back, as in the app's field ([commitCandidate]).
+            if (candidate is WordSuggestionCandidate) nlpManager.forgetUndoneCorrection(word, picked)
+            current.replaceAnswered(word, picked)
         }
         setFieldText(field, next)
         reevaluateInputShiftState()
@@ -478,15 +485,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private fun autoCorrectTranslateWord(): Boolean {
         val field = fieldText(InternalField.TRANSLATE) ?: return false
-        if (field.selection != null || field != fieldCandidatesFor) return false
+        val answered = fieldCandidatesFor?.takeIf { it.field == field } ?: return false
         val candidate = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit } ?: return false
-        val range = field.wordRange()
-        if (range.first == range.last || field.cursor != range.last) return false
-        val word = field.text.substring(range.first, range.last)
-        val corrected = candidate.text.toString()
-        if (corrected == word) return false
-        setFieldText(InternalField.TRANSLATE, field.replaceWord(corrected))
-        fieldAutoCorrection = FieldAutoCorrection(range.first, word, corrected)
+        val correction = fieldCorrection(field, answered.word, candidate.text.toString()) ?: return false
+        // The strip still marks a correction taken back a moment ago: this very Space is what shows that the word stood.
+        if (nlpManager.isUndoneCorrection(correction.original, correction.corrected)) return false
+        setFieldText(InternalField.TRANSLATE, field.replaceAnswered(correction.original, correction.corrected))
+        fieldAutoCorrection = correction
         return true
     }
 
@@ -2202,6 +2207,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (data.code == KeyCode.DELETE && correction != null) {
             correction.undo(current)?.let { undone ->
                 setFieldText(field, undone)
+                holdFieldUndo(correction)
                 reevaluateInputShiftState()
                 return true
             }
@@ -2263,6 +2269,22 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         reevaluateInputShiftState()
         return true
+    }
+
+    /**
+     * Keeps [correction], taken back in the translate bar, for the next key to decide on, as one in the app's field is
+     * ([takeBack]): once the word has stood, Space does not change it again. Nothing is left in the field to look for,
+     * so the place is not known to it.
+     */
+    private fun holdFieldUndo(correction: FieldAutoCorrection) {
+        val change = when {
+            nlpManager.providerForcesSuggestionOn(subtypeManager.activeSubtype) -> SilentChange.CONVERSION
+            correction.original.equals(correction.corrected, ignoreCase = true) -> SilentChange.CAPITAL
+            else -> SilentChange.CORRECTION
+        }
+        pendingUndo.hold(
+            AutoCorrection(inserted = correction.corrected, replaced = correction.original, change = change, start = -1),
+        )?.let(::confirmUndo)
     }
 
     /** Leaves a search for the panel it was opened from — what a Backspace on an empty one means. */

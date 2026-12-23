@@ -410,13 +410,7 @@ class NlpManager(context: Context) {
             val mayChange = {
                 requestEditorInfo.mayChangeUnasked(content.textBeforeSelection.removeSuffix(content.composingText))
             }
-            // A correction the user took back is not shown as one either (keyboards phase 4b).
-            val candidates = undoneCorrections.withoutUndoneAutoCommit(
-                computeSuggestions(subtype, content),
-                undoLangOf(subtype),
-                content.composingText,
-                withStored = prefs.wordLearningIsOn,
-            ).markedWhere(mayChange)
+            val candidates = computeSuggestions(subtype, content).markedWhere(mayChange)
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
             // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
             if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
@@ -437,7 +431,8 @@ class NlpManager(context: Context) {
     /**
      * The candidates for a keyboard-internal field (issue #424) — the translate bar or one of the searches —
      * computed exactly as for the app's field but not published: the strip shows them only through
-     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other.
+     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other. What the app's field
+     * allows does not count here: the text is the keyboard's own.
      */
     suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> =
         computeSuggestions(subtype, content)
@@ -474,12 +469,18 @@ class NlpManager(context: Context) {
             }
             else -> {
                 val provider = getSuggestionProvider(subtype)
-                provider.suggest(
-                    subtype = subtype,
-                    content = content,
-                    maxCandidateCount = provider.maxCandidates,
-                    allowPossiblyOffensive = true,
-                    isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                // A correction the user took back is not shown as one either (keyboards phase 4b).
+                undoneCorrections.withoutUndoneAutoCommit(
+                    provider.suggest(
+                        subtype = subtype,
+                        content = content,
+                        maxCandidateCount = provider.maxCandidates,
+                        allowPossiblyOffensive = true,
+                        isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                    ),
+                    lang = undoLangOf(subtype),
+                    typed = content.composingText,
+                    withStored = prefs.wordLearningIsOn,
                 )
             }
         }
@@ -606,7 +607,7 @@ class NlpManager(context: Context) {
      * restore counts as an undo, so the same revision is not made again.
      */
     fun isUndoneRevision(revision: WordRevision): Boolean =
-        isUndoneCorrection(revision.typed, revision.revised, subtypeManager.activeSubtype)
+        isUndoneCorrection(revision.typed, revision.revised)
 
     /**
      * Remembers that the user took back the silent change of [typed] into [corrected], and that the word it put
@@ -648,7 +649,12 @@ class NlpManager(context: Context) {
         undoneCorrections.endField()
     }
 
-    private fun isUndoneCorrection(typed: String, corrected: String, subtype: Subtype): Boolean =
+    /** Whether the user took the change of [typed] into [corrected] back before ([noteUndoneCorrection]). */
+    fun isUndoneCorrection(
+        typed: String,
+        corrected: String,
+        subtype: Subtype = subtypeManager.activeSubtype,
+    ): Boolean =
         undoneCorrections.contains(undoLangOf(subtype), typed, corrected, withStored = prefs.wordLearningIsOn)
 
     /** The language an undone correction is filed under: the subtype's, as the learned store names languages. */

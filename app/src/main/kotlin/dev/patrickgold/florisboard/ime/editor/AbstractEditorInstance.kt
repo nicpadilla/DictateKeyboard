@@ -464,10 +464,10 @@ abstract class AbstractEditorInstance(context: Context) {
     open fun finalizeComposingText(text: CharSequence, range: EditorRange, rangeText: String): Boolean {
         val ic = currentInputConnection() ?: return false
         val content = activeContent
+        // Before the batch is opened: one left open holds back every report the editor would make from then on.
+        if (activeInfo.isRawInputEditor || range.isNotValid) return false
         ic.beginBatchEdit()
-        if (activeInfo.isRawInputEditor || range.isNotValid) {
-            return false
-        } else runBlocking {
+        runBlocking {
             val behindCursor = (range.end - content.selection.end).coerceIn(0, rangeText.length)
             val newSelection = EditorRange.cursor(range.end + (text.length - rangeText.length))
             val newContent = content.generateCopy(
