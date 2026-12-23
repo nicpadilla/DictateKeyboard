@@ -15,6 +15,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.CoroutineScope
@@ -260,6 +261,24 @@ class ReadAheadTest {
         host.reads()
         runBlocking { provider.warm(french, forTyping = true) }
         assertEquals(emptyList(), host.reads(), "what is there is not read again")
+    }
+
+    @Test
+    fun `nothing is learned while the word list could not be read`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        fun learn(word: String) = runBlocking {
+            provider.learnTypedWord(
+                french, word, WordOrigin.TYPED, tapPoints = null, isPrivateSession = false, trustedByUser = true,
+            )
+        }
+        host.failing = true
+        assertFalse(learn("de").learned, "a common word looks unknown then")
+        assertFalse(learn("zorblax").learned)
+        host.failing = false
+        runBlocking { provider.warm(french, forTyping = true) }
+        assertTrue(learn("zorblax").learned)
+        assertFalse(learn("de").learned)
     }
 
     @Test

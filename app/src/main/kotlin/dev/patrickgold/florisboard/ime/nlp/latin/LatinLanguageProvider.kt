@@ -3583,6 +3583,9 @@ class LatinLanguageProvider internal constructor(
         if (!WordLearningGate.isLearnableForm(trimmed)) return LearnOutcome.NOTHING
         val lang = dictLangFor(subtype) ?: return LearnOutcome.NOTHING
         val index = lowerIndexFor(subtype)
+        // The list could not be read, so every word looks like one it lacks. None is learned for that: after three
+        // sightings "the" would stand in the personal dictionary for good.
+        if (index.freq.isEmpty()) return LearnOutcome.NOTHING
         val folded = index.fold(trimmed)
         // A word the vocabulary already holds is normally none of our business — with one exception: the
         // ones we put into the personal dictionary ourselves. Counting used to stop at promotion (and

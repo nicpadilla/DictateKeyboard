@@ -12,23 +12,33 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionEntry
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
- * [SuggestionStart] on the test scheduler's clock, with the settings read when a test says so: what is read before that
- * is read for nobody.
+ * [SuggestionStart] on the test scheduler's clock, with the settings read when a test says so: what is read or
+ * corrected before that is for nobody.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SuggestionStartTest {
@@ -52,6 +62,7 @@ class SuggestionStartTest {
         prefs.glide.enabled.reset()
         prefs.emoji.suggestionEnabled.reset()
         prefs.suggestion.multilingualTyping.reset()
+        prefs.suggestion.learnTypedWords.reset()
         Unit
     }
 
@@ -134,6 +145,78 @@ class SuggestionStartTest {
         prefs.emoji.suggestionEnabled.set(true)
         runCurrent()
         assertEquals(Wanted(german, typing = true, gliding = true, emoji = true, multilingual = true), wanted.last())
+    }
+
+    private val taken = UndoneCorrectionEntry(typed = "yurt", corrected = "hurt", lang = "en", lastUsed = 0)
+
+    private fun UndoneCorrections.hold(entry: UndoneCorrectionEntry) =
+        contains(entry.lang, entry.typed, entry.corrected, withStored = true)
+
+    /** Asks whether [subtype] is settled; the answer is null until there is one. */
+    private fun TestScope.settled(subtype: Subtype): () -> Boolean? {
+        val answer = backgroundScope.async { start.settled(subtype) }
+        runCurrent()
+        return { runCurrent(); if (answer.isCompleted) answer.getCompleted() else null }
+    }
+
+    @Test
+    fun `the stand-in is refused, and only once the settings are read`() = runTest {
+        backgroundScope.launch { start.followUndoneCorrections(UndoneCorrections()) { flowOf(emptyList()) } }
+        val standInSettled = settled(standIn)
+        val germanSettled = settled(german)
+        assertNull(standInSettled())
+        prefs.localization.subtypes.set("""[{"id":1758000000000}]""")
+        settingsRead.value = true
+        assertEquals(false, standInSettled())
+        assertEquals(true, germanSettled())
+    }
+
+    @Test
+    fun `nothing is corrected before it is known what the user took back`() = runTest {
+        val memory = UndoneCorrections()
+        var opened = false
+        backgroundScope.launch {
+            start.followUndoneCorrections(memory) { flow { opened = true; delay(150); emit(listOf(taken)) } }
+        }
+        val settled = settled(german)
+        advanceTimeBy(1_000)
+        assertFalse(opened, "the settings are not read, so nobody knows whether learning is on")
+        settingsRead.value = true
+        runCurrent()
+        advanceTimeBy(149)
+        assertNull(settled())
+        advanceTimeBy(2)
+        assertEquals(true, settled())
+        assertTrue(memory.hold(taken))
+    }
+
+    @Test
+    fun `a store that cannot be read counts as one that holds nothing`() = runTest {
+        settingsRead.value = true
+        val broken = listOf<() -> Flow<List<UndoneCorrectionEntry>>>({ flow { error("broken") } }, { error("locked") })
+        for (stored in broken) {
+            val start = SuggestionStart(prefs, settingsRead, active) { false }
+            backgroundScope.launch { start.followUndoneCorrections(UndoneCorrections(), stored) }
+            runCurrent()
+            assertEquals(true, withTimeoutOrNull(1) { start.settled(german) })
+        }
+    }
+
+    @Test
+    fun `with learning off the store is not read, and nothing waits for it`() = runTest {
+        settingsRead.value = true
+        prefs.suggestion.learnTypedWords.set(false)
+        val memory = UndoneCorrections()
+        var asked = 0
+        backgroundScope.launch { start.followUndoneCorrections(memory) { asked++; flowOf(listOf(taken)) } }
+        assertEquals(true, settled(german)())
+        assertEquals(0, asked)
+        prefs.suggestion.learnTypedWords.set(true)
+        runCurrent()
+        assertTrue(memory.hold(taken))
+        prefs.suggestion.learnTypedWords.set(false)
+        runCurrent()
+        assertFalse(memory.hold(taken))
     }
 
     @Test

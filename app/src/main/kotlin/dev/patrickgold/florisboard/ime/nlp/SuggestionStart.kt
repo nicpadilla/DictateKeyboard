@@ -12,14 +12,23 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionEntry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
- * The first moments of the keyboard's process, as far as words are concerned: what has to be read, and from when on.
+ * The first moments of the keyboard's process, as far as words are concerned: what has to be read, and from when on
+ * words may be suggested.
  *
  * The settings are read from a file while the keyboard is already starting, and until that is done every one of them
  * has its default and the language is a stand-in, English. Acting on those would read the English tables for somebody
@@ -69,6 +78,46 @@ internal class SuggestionStart(
             emoji = prefs.emoji.suggestionEnabled.get(),
             multilingual = prefs.suggestion.multilingualTyping.get(),
         )
+    }
+
+    /** Completed once what the user took back in earlier sessions is in memory, or turned out not to be had. */
+    private val undoneCorrectionsKnown = CompletableDeferred<Unit>()
+
+    /**
+     * Keeps in [memory] what the user took back in earlier sessions (keyboards phase 4b): what the store holds
+     * ([stored]) while learning is on, like the learned words, and again whenever it changes. Goes on for as long as
+     * the keyboard runs. The store is not opened before the settings are read: they say whether it is wanted, and
+     * before the first unlock after a restart, when they cannot be, neither can it.
+     */
+    suspend fun followUndoneCorrections(
+        memory: UndoneCorrections,
+        stored: () -> Flow<List<UndoneCorrectionEntry>>,
+    ) {
+        settingsRead.first { it }
+        prefs.suggestion.learnTypedWords.asFlow().collectLatest { learning ->
+            val pairs = if (learning) flow { emitAll(stored()) } else flowOf(emptyList())
+            pairs
+                // A store that cannot be read remembers nothing from before; this session's undos still count.
+                .catch { emit(emptyList()) }
+                .collect { rows ->
+                    memory.replaceStored(rows.map { Triple(it.lang, it.typed, it.corrected) })
+                    undoneCorrectionsKnown.complete(Unit)
+                }
+        }
+    }
+
+    /**
+     * Waits until a word may be suggested or corrected in [subtype]: the settings have to be read, and so has what the
+     * user took back, or the first correction after a start could be one that was refused before. After the first
+     * moments both are, and this costs nothing.
+     *
+     * False when [subtype] was only the stand-in. Nothing is worked out for that one; the keyboard asks again by itself
+     * as soon as the user's language is active.
+     */
+    suspend fun settled(subtype: Subtype): Boolean {
+        settingsRead.first { it }
+        undoneCorrectionsKnown.await()
+        return known(subtype) != null
     }
 
     private fun known(subtype: Subtype): Subtype? =

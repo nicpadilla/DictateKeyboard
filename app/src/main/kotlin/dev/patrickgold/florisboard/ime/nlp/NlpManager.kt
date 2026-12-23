@@ -53,7 +53,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -232,17 +231,8 @@ class NlpManager(context: Context) {
         suggestionStart.wanted.collectIn(scope) { wanted ->
             preloader.forKeyboard(wanted)
         }
-        // The corrections taken back in earlier sessions (keyboards phase 4b): read only while learning is on, like
-        // the learned words, and read again whenever the store changes.
-        prefs.suggestion.learnTypedWords.asFlow().collectLatestIn(scope) { learning ->
-            if (!learning) {
-                undoneCorrections.replaceStored(emptyList())
-                return@collectLatestIn
-            }
-            UndoneCorrectionsStore.all(appContext)
-                // A store that cannot be read remembers nothing from before; this session's undos still count.
-                .catch { undoneCorrections.replaceStored(emptyList()) }
-                .collect { rows -> undoneCorrections.replaceStored(rows.map { Triple(it.lang, it.typed, it.corrected) }) }
+        scope.launch {
+            suggestionStart.followUndoneCorrections(undoneCorrections) { UndoneCorrectionsStore.all(appContext) }
         }
     }
 
@@ -390,6 +380,11 @@ class NlpManager(context: Context) {
         autoCommitRequest = request
         suggestJob?.cancel()
         suggestJob = scope.launch {
+            // First of all: before this nothing is known of the language, the settings or what was taken back.
+            if (!suggestionStart.settled(subtype)) {
+                request.answer.complete(null)
+                return@launch
+            }
             // A correction the user took back is not shown as one either (keyboards phase 4b).
             val candidates = undoneCorrections.withoutUndoneAutoCommit(
                 computeSuggestions(subtype, content),
