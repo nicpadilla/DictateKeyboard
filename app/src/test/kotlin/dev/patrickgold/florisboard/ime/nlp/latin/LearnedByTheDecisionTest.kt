@@ -82,6 +82,17 @@ class LearnedByTheDecisionTest {
     }
 
     @Test
+    fun `a slip left standing at the start is not learned`() {
+        // With no words before it, Space keeps its hands off; that is no reason to leave it alone the next time.
+        assertNull(type("", "pround"))
+        assertFalse(isLearned("pround"))
+        assertEquals("proud", type("I am so ", "pround"))
+        // A name is learned there as anywhere.
+        assertNull(type("", "kowalczyk"))
+        assertTrue(isLearned("kowalczyk"))
+    }
+
+    @Test
     fun `the verdict is found although the next word is being typed`() {
         type("I ordered a ", "fernet")
         val taps = TouchTrace.pointsFor("fernet")

@@ -176,10 +176,13 @@ internal object CorrectionOdds {
         if (typed.isMadeOfWords) sum += AS_TYPED_MADE_OF_WORDS
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM
-        if (!typed.hasContext) sum += AS_TYPED_NO_CONTEXT
+        sum += caution(typed)
         if (typed.timesBefore > 0) sum += if (typed.timesBefore > 1) AS_TYPED_OFTEN_BEFORE else AS_TYPED_BEFORE
         return sum
     }
+
+    /** The part of [asTyped] that is no evidence for [typed], but for the want of any. */
+    fun caution(typed: UnlistedWord): Double = if (typed.hasContext) 0.0 else AS_TYPED_NO_CONTEXT
 
     /** What speaks for [reading] being what [typed] was meant to be. */
     fun reading(reading: Reading, typed: UnlistedWord): Double {

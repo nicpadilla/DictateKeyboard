@@ -184,11 +184,14 @@ internal object CorrectionDecision {
     ) {
         /**
          * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
-         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence and a
-         * contraction still without its end stay, and are slips all the same.
+         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence, a
+         * contraction still without its end and a slip at the start, where nothing before it helps to tell, all stay,
+         * and are slips all the same.
          */
         val slipOdds: Double
-            get() = -CorrectionOdds.confidence(asTyped, readings.filter { it.isPossible }.map { it.odds })
+            get() = -CorrectionOdds.confidence(
+                asTyped - CorrectionOdds.caution(typed), readings.filter { it.isPossible }.map { it.odds },
+            )
     }
 
     /**
