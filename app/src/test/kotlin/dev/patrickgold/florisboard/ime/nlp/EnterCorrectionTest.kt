@@ -33,10 +33,10 @@ class EnterCorrectionTest {
     @Test
     fun `not the last word of a dictation, whatever was typed before it`() {
         assertFalse(mayCorrectAtEnter("Rewe"))
-        // Space ended the last typed word.
+        // Space ended the last typed word, whose taps are still kept.
         type("bei")
-        TouchTrace.reset()
-        assertFalse(mayCorrectAtEnter("Rewe"))
+        TouchTrace.wordEnded()
+        assertFalse(mayCorrectAtEnter("Rewe") || mayCorrectAtEnter("bei"))
         // Dictated right behind letters, which no Space has ended, and as long as they are.
         type("Rama")
         assertFalse(mayCorrectAtEnter("Rewe"))

@@ -809,6 +809,10 @@ private class TextKeyboardLayoutController(
                     clearMomentaryHighlight()
                     onTouchCancelInternal(event, pointer, isRebind = true)
                     onTouchDownInternal(event, pointer)
+                } else if (activeKey !== initialKey && activeKey.computedData.type == KeyType.CHARACTER) {
+                    // The finger slid onto this key, and where it came over the border says nothing: every slide begins
+                    // there, also one that ends in the middle of the key. Where it rests is what was aimed at.
+                    TouchTrace.pendingTap(event.getX(pointer.index), event.getY(pointer.index))
                 }
             }
         }
