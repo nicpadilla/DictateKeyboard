@@ -69,6 +69,31 @@ class PendingUndoTest {
     }
 
     @Test
+    fun `where nothing ended the word, a letter goes on with it and drops the undo`() {
+        for (code in listOf('l'.code, 'é'.code, 'я'.code, '7'.code, '\''.code, '’'.code, '-'.code)) {
+            val pending = PendingUndo<String>()
+            pending.hold("wor→for", isWordOpen = true)
+            assertNull(pending.onKey(code), "wor on its way to world, key $code")
+            assertNull(pending.release(), "and it stays dropped")
+        }
+        for (code in listOf(KeyCode.SPACE, KeyCode.ENTER, KeyCode.SHIFT, ','.code, '.'.code)) {
+            val pending = PendingUndo<String>()
+            pending.hold("wor→for", isWordOpen = true)
+            assertEquals("wor→for", pending.onKey(code), "key $code")
+        }
+    }
+
+    @Test
+    fun `a word from the strip is written over an open word and behind any other`() {
+        val pending = PendingUndo<String>()
+        pending.hold("wor→for", isWordOpen = true)
+        assertNull(pending.onPick())
+        assertNull(pending.release())
+        pending.hold(yurt)
+        assertEquals(yurt, pending.onPick(), "the one held before says nothing about this one")
+    }
+
+    @Test
     fun `a second undo before any key confirms the first and waits itself`() {
         val pending = PendingUndo<String>()
         pending.hold(yurt)

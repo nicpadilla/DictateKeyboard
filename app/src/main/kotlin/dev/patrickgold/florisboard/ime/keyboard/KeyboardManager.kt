@@ -166,21 +166,42 @@ internal fun keyProducesSearchText(type: KeyType, text: String): Boolean =
  * the space before a word it meant to finish, or held down to clear a whole word. Counted at once, one such
  * backspace taught the keyboard the typo and switched the correction off for good. So it counts only once the word
  * has stood: another delete straight after drops it; typing on, finishing the word or leaving the field confirms it.
+ *
+ * Where the cursor stands right behind the restored word, with nothing that ended it in between (`isWordOpen`, as in
+ * the translate bar), typing on may be going on with that very word: `wor`, on its way to `world`. A letter drops the
+ * undo there, and so does a word picked from the strip, which is written over it.
  */
 internal class PendingUndo<T : Any> {
     private var held: T? = null
+    private var isWordOpen = false
 
     /** Holds [undo] for the next key, and hands back the one held before it, which this one has now confirmed. */
-    fun hold(undo: T): T? = release().also { held = undo }
+    fun hold(undo: T, isWordOpen: Boolean = false): T? = release().also {
+        held = undo
+        this.isWordOpen = isWordOpen
+    }
 
-    /** The next key, [code]: a delete drops what is held; any other key hands it back, confirmed. */
+    /** The next key, [code]: a delete, or a letter of the same word, drops what is held; any other key confirms it. */
     fun onKey(code: Int): T? {
-        val undo = release() ?: return null
-        return undo.takeUnless { code == KeyCode.DELETE || code == KeyCode.DELETE_WORD }
+        val isDropped = code == KeyCode.DELETE || code == KeyCode.DELETE_WORD || isWordOpen && goesOnWithWord(code)
+        return release().takeUnless { isDropped }
+    }
+
+    /** A word was picked from the strip: over the restored one where that is still open, and behind it elsewhere. */
+    fun onPick(): T? {
+        val isReplaced = isWordOpen
+        return release().takeUnless { isReplaced }
     }
 
     /** Typed on some other way, or the field let go of: what is held has stood, and comes back confirmed. */
-    fun release(): T? = held.also { held = null }
+    fun release(): T? = held.also {
+        held = null
+        isWordOpen = false
+    }
+
+    /** By the rule [FieldText.wordRange] finds a word with, so that both mean the same word. */
+    private fun goesOnWithWord(code: Int): Boolean =
+        code > 0 && FieldText("a").insert(String(Character.toChars(code))).wordRange().first == 0
 }
 
 class KeyboardManager(context: Context) : InputKeyEventReceiver {
@@ -1026,7 +1047,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return
         }
         // Writing on from the strip: an undo still waiting for the next key has stood (keyboards phase 4b).
-        pendingUndo.release()?.let(::confirmUndo)
+        pendingUndo.onPick()?.let(::confirmUndo)
         activeInternalField()?.let { field ->
             commitIntoField(field, candidate)
             return
@@ -2479,8 +2500,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /**
      * Keeps [correction], taken back in the translate bar, for the next key to decide on, as one in the app's field is
-     * ([takeBack]): once the word has stood, Space does not change it again. Nothing is left in the field to look for,
-     * so the place is not known to it.
+     * ([takeBack]): once the word has stood, Space does not change it again. Here the space goes with the correction,
+     * so the word stands open and may yet be gone on with. Nothing is left in the field to look for, so the place is
+     * not known to it.
      */
     private fun holdFieldUndo(correction: FieldAutoCorrection) {
         val change = when {
@@ -2490,6 +2512,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         pendingUndo.hold(
             AutoCorrection(inserted = correction.corrected, replaced = correction.original, change = change, start = -1),
+            isWordOpen = true,
         )?.let(::confirmUndo)
     }
 
