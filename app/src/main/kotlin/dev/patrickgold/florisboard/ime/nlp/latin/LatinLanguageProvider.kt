@@ -3587,13 +3587,14 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Whether [word] is the possessive of a word the English list holds (`neighbour's`), as few of them are listed, or
-     * the possessive or the plural of one of the user's [own] (`the Kowalczyks`).
+     * another form of one of the user's [own] (`the Kowalczyks`, `configmap`) or of any that is written with capitals
+     * inside (`AirPod`).
      */
     private fun isFormOfKnown(word: String, index: LowerIndex, own: OwnWords): Boolean {
-        val folded = index.fold(word).replace('’', '\'')
-        if (!folded.endsWith('s')) return false
+        val folded = index.fold(word)
         val noun = folded.removeSuffix("'s")
-        return own[folded.dropLast(1)] != null || noun != folded && (index.freq.containsKey(noun) || own[noun] != null)
+        return noun != folded && index.freq.containsKey(noun) || own.holdFormOf(folded) ||
+            OwnWords.isMixedCase(word) && OwnWords.formsOf(folded).any { index.freq.containsKey(it) }
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------

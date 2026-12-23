@@ -65,6 +65,15 @@ internal class OwnWords(entries: Collection<Entry>) {
         }
     }
 
+    /**
+     * Whether [typed], folded, is another form of one of them: `configmap` beside `configmaps`, `dockerized` beside
+     * `dockerize`. Who writes the one means the other when typing it, and it is a slip of nothing. Of a word with a
+     * capital only what a noun can have counts: with a Marie in the contacts, `maried` is still a slip.
+     */
+    fun holdFormOf(typed: String): Boolean =
+        formsOf(typed, NOUN_ENDINGS).any { byKey[it]?.isProven == true } ||
+            formsOf(typed).any { form -> byKey[form]?.let { it.isProven && it.spelled == it.key } == true }
+
     /** Whether one of them goes on where [typed], folded, ends. */
     fun anyLongerThan(typed: String): Boolean = all.any { it.key.length > typed.length && it.key.startsWith(typed) }
 
@@ -133,11 +142,29 @@ internal class OwnWords(entries: Collection<Entry>) {
             return abs(capitals.length - meant.length) + capitals.zip(meant).count { (a, b) -> a != b } <= 1
         }
 
+        private val NOUN_ENDINGS = listOf("", "s", "es", "'s")
+        private val ENDINGS = NOUN_ENDINGS + listOf("d", "ed")
+
+        /** Whether [ending] can follow [stem]: a word in s takes no other, and only one in e a bare d. */
+        private fun canTake(stem: String, ending: String): Boolean = stem.length >= MIN_LENGTH && when (ending) {
+            "s" -> !stem.endsWith('s')
+            "d" -> stem.endsWith('e')
+            else -> true
+        }
+
+        /**
+         * The other forms of the word that [key] is one of, going by its [endings] alone: there need not be such words.
+         */
+        fun formsOf(key: String, endings: List<String> = ENDINGS): Set<String> = endings
+            .filter { key.endsWith(it) && canTake(key.removeSuffix(it), it) }.map { key.removeSuffix(it) }
+            .flatMap { stem -> endings.filter { canTake(stem, it) }.map { stem + it } }
+            .toSet() - key
+
         /** Whether [word] is the plural of an abbreviation: `LLMs`, `GPUs`. */
         private fun isAbbreviations(word: String): Boolean =
             word.length >= MIN_LENGTH && word.last() == 's' && word.dropLast(1).all { it.isUpperCase() }
 
-        private fun isMixedCase(word: String): Boolean =
+        fun isMixedCase(word: String): Boolean =
             word.length >= 5 && word.all { it.isLetter() } && word.drop(1).any { it.isUpperCase() } &&
                 word.count { it.isLowerCase() } >= 2
 

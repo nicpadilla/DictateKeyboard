@@ -97,12 +97,22 @@ class OwnWordsTest {
         for (typed in listOf("KLMs", "LLM", "LLMA", "llma")) assertFalse(OwnWords.hasCapitalsOf("LLMs", typed), typed)
     }
 
+    @Test
+    fun `the forms of a word are known by its ending`() {
+        for ((a, b) in listOf("dockerize" to "dockerized", "dockerized" to "dockerizes", "webhook" to "webhooks")) {
+            assertTrue(b in OwnWords.formsOf(a) && a in OwnWords.formsOf(b), "$a and $b")
+        }
+        assertFalse("pods" in OwnWords.formsOf("podss"), "a second s is a slip")
+        assertFalse("kowalczyk" in OwnWords.formsOf("kowalczykd"), "and so is a d but after an e")
+    }
+
     // ── What Space makes of a slip ───────────────────────────────────────────────────────────────────────
 
-    /** The keyboard of somebody with [names] in their contacts. */
-    private fun keyboardWith(vararg names: String): LatinLanguageProvider {
+    /** The keyboard of somebody with [names] in their contacts, who has written each of [learned] three times. */
+    private fun keyboardWith(vararg names: String, learned: List<String> = emptyList()): LatinLanguageProvider {
         val host = ShippedHost(prefs)
         names.forEach { host.learned.promote(it, entryId = 0, locale = "en") }
+        learned.forEach { host.learned.noteWord(it, it.lowercase(), "en", 3) }
         return LatinLanguageProvider(host)
     }
 
@@ -151,6 +161,22 @@ class OwnWordsTest {
         assertNull(names.taken("I met ", "Kamara"))
         assertNull(names.taken("I met ", "Kowalczyk's"), "the possessive of their own name")
         assertNull(names.taken("I met ", "Kowalczyks"), "nor its plural")
+    }
+
+    @Test
+    fun `another form of a word of their own is right as typed`() {
+        val plurals = keyboardWith("Kowalczyks", "AirPods", learned = listOf("configmaps", "userIds", "dockerized"))
+        val singles = keyboardWith("Kowalczyk", "AirPod", "Marie", learned = listOf("configmap", "userId", "dockerize"))
+        for (word in listOf("configmap", "userId", "Kowalczyk", "AirPod", "dockerize")) {
+            assertNull(plurals.taken("this is one ", word), word)
+        }
+        for (word in listOf("configmaps", "userIds", "Kowalczyks", "Kowalczyk's", "AirPods", "dockerizes")) {
+            assertNull(singles.taken("this is one ", word), word)
+        }
+        // A letter more or less anywhere else is a slip as before, and a name is no verb.
+        assertEquals("configmaps", plurals.taken("these are the ", "confgmaps"))
+        assertEquals("userId", singles.taken("this is one ", "usrId"))
+        assertEquals("married", singles.taken("they got ", "maried"))
     }
 
     @Test
