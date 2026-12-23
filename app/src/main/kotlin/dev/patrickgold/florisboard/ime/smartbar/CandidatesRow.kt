@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +60,9 @@ import dev.patrickgold.florisboard.ime.nlp.EmojiSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.NlpManager
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.isMarkedInStrip
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.florisboard.lib.android.showShortToast
 import dev.patrickgold.florisboard.ime.theme.FlorisImeUi
@@ -109,6 +112,26 @@ private const val CLASSIC_MAX_EMOJI = 3
  */
 private const val CANDIDATE_MIN_FONT_RATIO = 0.75f
 
+/**
+ * How long no letter may have come before a change that the next letter may make needless is marked in the strip
+ * ([SuggestionCandidate.mayStillGrow]). Longer than the gap between two letters of a word, even typed with one finger,
+ * and short enough for whoever stops to look at the strip.
+ */
+private const val TYPING_PAUSE_MS = 500L
+
+/** Whether the typing has paused since [candidates] came into the strip, where that matters for one of them. */
+@Composable
+private fun rememberHasTypingPaused(candidates: List<SuggestionCandidate>): Boolean {
+    var hasPaused by remember(candidates) { mutableStateOf(false) }
+    val isAwaited = candidates.any { !it.isMarkedInStrip(paused = false) && it.isMarkedInStrip(paused = true) }
+    LaunchedEffect(candidates) {
+        if (!isAwaited) return@LaunchedEffect
+        delay(TYPING_PAUSE_MS)
+        hasPaused = true
+    }
+    return hasPaused
+}
+
 @Composable
 fun CandidatesRow(modifier: Modifier = Modifier) {
     val prefs by FlorisPreferenceStore
@@ -122,6 +145,7 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
     // Off by default — the strip belongs to the suggestions, and this only borrows it (issue #335).
     val showSelectionCounter = rememberSelectionCounterVisible()
     val candidates by nlpManager.activeCandidatesFlow.collectAsState()
+    val hasTypingPaused = rememberHasTypingPaused(candidates)
     // Read once per composition instead of a synchronous pref get() per candidate on every keystroke
     // (the candidates row recomposes on each character — issue: typing jank).
     val longPressDelay by prefs.keyboard.longPressDelay.collectAsState()
@@ -222,6 +246,7 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                 CandidateItem(
                     modifier = itemModifier,
                     candidate = candidate,
+                    isMarked = candidate.isMarkedInStrip(hasTypingPaused),
                     displayMode = displayMode,
                     onDismiss = if (n == lastClipIndex) {
                         {
@@ -304,6 +329,7 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
 @Composable
 private fun CandidateItem(
     candidate: SuggestionCandidate,
+    isMarked: Boolean,
     displayMode: CandidatesDisplayMode,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = { },
@@ -328,8 +354,7 @@ private fun CandidateItem(
     // Remembered so recomposing the row on each keystroke doesn't allocate a fresh map (which, as an
     // unstable arg to the Snygg composables below, would also defeat their skipping) — reduces the
     // per-keystroke recomposition + GC churn behind the typing jank.
-    val autoCommit = candidate.isEligibleForAutoCommit
-    val attributes = remember(autoCommit) { mapOf(FlorisImeUi.Attr.AutoCommit to if (autoCommit) 1 else 0) }
+    val attributes = remember(isMarked) { mapOf(FlorisImeUi.Attr.AutoCommit to if (isMarked) 1 else 0) }
     val selector = if (isPressed) SnyggSelector.PRESSED else SnyggSelector.NONE
 
     // The gesture block below is keyed on `Unit` on purpose — restarting it whenever this cell
@@ -433,7 +458,7 @@ private fun CandidateItem(
                     selector = selector,
                     // Gboard-style: bold the suggestion that will be auto-applied (autocorrect), so it's clear
                     // what will replace the typed word; other suggestions stay normal weight (issue #150).
-                    fontWeight = if (autoCommit) FontWeight.Bold else null,
+                    fontWeight = if (isMarked) FontWeight.Bold else null,
                     // Italic marks a word from the user's own vocabulary rather than the bundled dictionary
                     // (issue #318), so it is visible where a suggestion came from — and so the feature can be
                     // seen working at all without waiting for autocorrect to stop interfering.

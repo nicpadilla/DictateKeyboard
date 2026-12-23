@@ -151,7 +151,22 @@ interface SuggestionCandidate {
      */
     val notAtLineBreak: Boolean
         get() = false
+
+    /**
+     * True when the letters typed so far may well go on to another word than this candidate, one that needs no change.
+     * A space takes it now all the same if it is eligible, but the strip does not mark it before the typing pauses: a
+     * word that turns bold and plain again with every letter draws the eye away for nothing ([isMarkedInStrip]).
+     */
+    val mayStillGrow: Boolean
+        get() = false
 }
+
+/**
+ * Whether the strip marks this candidate as the one a space will write, once the typing has or has not [paused]. The
+ * mark alone waits: neither the order of the strip nor what a space does depends on it.
+ */
+internal fun SuggestionCandidate.isMarkedInStrip(paused: Boolean): Boolean =
+    isEligibleForAutoCommit && (paused || !mayStillGrow)
 
 /**
  * Default implementation for a word candidate (autocorrect and next/current word suggestion).
@@ -169,6 +184,7 @@ data class WordSuggestionCandidate(
     override val onlyAtWordEnd: Boolean = false,
     override val notAtFullStop: Boolean = false,
     override val notAtLineBreak: Boolean = false,
+    override val mayStillGrow: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
 }
