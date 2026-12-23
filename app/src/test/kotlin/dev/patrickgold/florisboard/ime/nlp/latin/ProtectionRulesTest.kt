@@ -56,8 +56,8 @@ class ProtectionRulesTest {
         suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
 
     /** What a mark typed right after [word] would take: `NlpManager.getAutoCommitCandidate` at [mark]. */
-    private fun takenAt(mark: Char, prefix: String, word: String): String? =
-        suggestions(prefix, word).firstOrNull { it.isEligibleForAutoCommit }
+    private fun takenAt(mark: Char, prefix: String, word: String, subtype: Subtype = Subtype.DEFAULT): String? =
+        suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }
             ?.takeIf { mayTakeAtMark(it, word, mark) }?.text?.toString()
 
     // ── Rule 1: tokens written that way on purpose ─────────────────────────────────────────────────────
@@ -345,6 +345,18 @@ class ProtectionRulesTest {
         }
         // With words before it on the line, a word at its end is like any other.
         assertEquals("it is", takenAt('\n', "Note: ", "itis"))
+    }
+
+    @Test
+    fun `outside English a word alone on its line is not corrected at a line break`() {
+        // Right words, and how clearly the change leads is not known there as it is in English.
+        for (word in listOf("Rama", "Kalle")) {
+            assertNotEquals(null, taken("", word, german), word)
+            for (before in listOf("", "Hafer\n- ")) assertNull(takenAt('\n', before, word, german), "$before$word")
+        }
+        // At the end of a line it is a word like any other, and what is only written without its marks gets them.
+        assertEquals("nicht", takenAt('\n', "Das ist ", "nciht", german))
+        assertEquals("für", takenAt('\n', "", "fur", german))
     }
 
     @Test

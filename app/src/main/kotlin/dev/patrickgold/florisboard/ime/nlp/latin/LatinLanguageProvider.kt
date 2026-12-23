@@ -3265,7 +3265,9 @@ class LatinLanguageProvider internal constructor(
             var leadWaits = false
             // v3 (phase 7): and whether it is two words typed as one, which a full stop does not take (`bestbuy.com`).
             var leadSplits = false
-            // And whether it leads by too little for a word alone on its line, which Enter then does not take.
+            // And whether it leads by too little for a word alone on its line, which Enter then does not take. Outside
+            // English nothing says how far it leads, so none leads far enough there: a German keyboard would change one
+            // right name in twenty.
             var leadIsThin = false
             if (phase3) {
                 // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
@@ -3343,6 +3345,7 @@ class LatinLanguageProvider internal constructor(
                         ?.let { index.canonical[it] ?: it }
                 } else null
                 allowLead = autoCorrectOn && !slotClaimed && (leadText != null || classicAllows)
+                leadIsThin = isAloneOnItsLine(before)
             }
             // The user's own words keep the rule they always had, the strength's budget per tap, in English too.
             // The decision cannot weigh them: they carry no frequency, only the band they are ranked at, and the
