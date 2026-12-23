@@ -1,6 +1,7 @@
 package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -53,6 +54,16 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
         else -> true
     }
 }
+
+/**
+ * Whether Enter may correct [word], which ends there: only a word of which every letter has just been typed.
+ *
+ * Space comes from the finger that typed the word. Enter also comes by itself after a dictation, or to add a line below
+ * an old one, and the word before it is then whatever stands there: dictated, pasted, picked from the strip, glided, or
+ * written long ago. Nobody asks for a second look at it, and none of its letters missed its key. Nor is a word from a
+ * hardware keyboard corrected here, whose letters go to the app without passing through this one.
+ */
+internal fun mayCorrectAtEnter(word: String): Boolean = TouchTrace.wasFullyTyped(word)
 
 /**
  * Whether [next], typed straight behind the mark [boundary], shows that the mark ended no word but holds a name

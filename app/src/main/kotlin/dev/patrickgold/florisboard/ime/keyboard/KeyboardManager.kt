@@ -77,6 +77,7 @@ import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.beginsAddress
 import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
+import dev.patrickgold.florisboard.ime.nlp.mayCorrectAtEnter
 import dev.patrickgold.florisboard.ime.nlp.nameBefore
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
@@ -1923,11 +1924,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * of several lines, where the change stands on the screen and one backspace takes it back. Anywhere else the word
      * would be rewritten in the instant it is sent, and it is only offered for learning ([offerWordEndedByEnter]).
      *
-     * So it is in an app that turned out to send on a line break ([lineBreakSends]), for a snippet's trigger, which
-     * Enter expands, and in a shape-based language, whose Enter writes the letters as they stand.
+     * So it is in an app that turned out to send on a line break ([lineBreakSends]), for a word the user did not just
+     * type ([mayCorrectAtEnter]), for a snippet's trigger, which Enter expands, and in a shape-based language, whose
+     * Enter writes the letters as they stand.
      */
     private fun endWordAtEnter(onlyBreaksLine: Boolean) {
         if (!onlyBreaksLine || lineBreakSends.sendsIn(editorInstance.activeInfo.packageName) ||
+            !mayCorrectAtEnter(editorInstance.activeContent.composingText) ||
             pendingSnippetTrigger() != null || nlpManager.providerForcesSuggestionOn(subtypeManager.activeSubtype)
         ) {
             offerWordEndedByEnter()
