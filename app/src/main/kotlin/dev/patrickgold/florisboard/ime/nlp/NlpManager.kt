@@ -410,7 +410,9 @@ class NlpManager(context: Context) {
             val mayChange = {
                 requestEditorInfo.mayChangeUnasked(content.textBeforeSelection.removeSuffix(content.composingText))
             }
-            val candidates = computeSuggestions(subtype, content).markedWhere(mayChange)
+            // Nor is a word changed that the user has just typed again after deleting what the keyboard made of it.
+            val candidates = computeSuggestions(subtype, content)
+                .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
             // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
             if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {

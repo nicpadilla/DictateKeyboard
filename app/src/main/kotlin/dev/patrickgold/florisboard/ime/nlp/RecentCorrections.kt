@@ -13,11 +13,18 @@ import dev.patrickgold.florisboard.ime.editor.wordTailLength
  * Nothing here is told about what the user types elsewhere in the text, or what the app does to it. So a change proves
  * itself by the text around the cursor before it is offered or taken back ([find]).
  *
+ * A changed word can also be taken back by hand, as everybody does who knows of no other way: deleted, and typed again
+ * as before. Whoever does that has said what was meant ([deleted], [wordEnded]).
+ *
  * Written on the main thread only. The strip asks from another one, so the list is replaced as a whole.
  */
 internal class RecentCorrections(private val limit: Int = 20) {
-    /** A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]). */
-    data class Entry(val correction: AutoCorrection, val before: String)
+    /**
+     * A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]).
+     * [isReopened] once the user has begun to delete the word: it is no longer the keyboard's, and what is typed there
+     * next shows what was wrong with it.
+     */
+    data class Entry(val correction: AutoCorrection, val before: String, val isReopened: Boolean = false)
 
     /**
      * The word of [entry] at the cursor: [behindCursor] of its characters stand in front of the cursor and
@@ -33,6 +40,13 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
+    /** The place the last delete ended at, and the one the deletes that led there without a break began at. */
+    private var deletedTo = -1
+    private var deletedFrom = -1
+
+    /** Whether it was the user who deleted the last of the text, who may be about to type it again. */
+    private var isEmptiedByUser = false
+
     /**
      * [correction] was just written behind [textBefore], with nothing after the cursor when [atEndOfText]: what is
      * known of the same place, or of one further on in a text that ends here, was deleted since. A change without a
@@ -46,6 +60,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
             isBefore || !atEndOfText && known.start >= replacedUpTo
         }
         entries = (listOf(Entry(correction, textBefore.takeLast(CONTEXT_LENGTH))) + standing).take(limit)
+        isEmptiedByUser = false
     }
 
     /** The keyboard changed the text in front of [editEnd] by [delta] characters: the words after it moved along. */
@@ -67,7 +82,9 @@ internal class RecentCorrections(private val limit: Int = 20) {
      */
     fun find(textBefore: String, selected: String, textAfter: String, start: Int): Found? =
         entries.firstNotNullOfOrNull { entry ->
-            if (selected.isEmpty()) {
+            if (entry.isReopened) {
+                null
+            } else if (selected.isEmpty()) {
                 entry.atCursor(textBefore, textAfter, start)
             } else {
                 Found(entry, behindCursor = 0, isSelected = true)
@@ -98,6 +115,65 @@ internal class RecentCorrections(private val limit: Int = 20) {
         return last.isLetterOrDigit() || (last == '\'' || last == '’') && text.getOrNull(text.length - 2)?.isLetter() == true
     }
 
+    /**
+     * The keyboard deleted the text from [from] back to [to], or a letter is typed over it, and the field holds nothing
+     * more when [leavesEmpty]. A word deleted into, or up to its start, is reopened. One deleted past its start is let
+     * go of: whoever writes the whole sentence anew may well make the same slip again.
+     *
+     * At the start of the field there is nothing further to delete, so deleting this word and clearing the field look the
+     * same. There it counts only when no more than the word went, with the mark and the space that ended it.
+     */
+    fun deleted(from: Int, to: Int, leavesEmpty: Boolean) {
+        if (to < 0 || from <= to) return
+        if (from != deletedTo) deletedFrom = from
+        deletedTo = to
+        isEmptiedByUser = leavesEmpty
+        entries = entries.mapNotNull { entry ->
+            val start = entry.correction.start
+            val end = start + entry.correction.inserted.length
+            when {
+                to >= end -> entry
+                from <= start -> entry.copy(correction = entry.correction.copy(start = start - (from - to)))
+                to < start || to == 0 && deletedFrom > end + MARK_AND_SPACE_LENGTH -> null
+                else -> entry.copy(isReopened = true)
+            }
+        }
+    }
+
+    /** Text is about to be written into the field, which held none when [isFieldEmpty]. */
+    fun writing(isFieldEmpty: Boolean) {
+        if (isFieldEmpty) emptied()
+        isEmptiedByUser = false
+    }
+
+    /**
+     * The field holds no text any more. When the user did not delete it, the app has sent it, and what is written next
+     * at the same place is another text.
+     */
+    fun emptied() {
+        if (!isEmptiedByUser) clear()
+    }
+
+    /**
+     * [word], which began at [start], has ended. Returns the change that is thereby taken back: it was reopened there,
+     * and the word reads again as it was typed at first. Reopened is not again, whatever the word reads.
+     */
+    fun wordEnded(word: String, start: Int): AutoCorrection? {
+        val entry = entries.firstOrNull { it.isReopenedAt(start) } ?: return null
+        entries = entries - entry
+        return entry.correction.takeIf { it.replacedReads(word) }
+    }
+
+    /** Whether [word] at [start], were it to end now, would take a change back ([wordEnded]). */
+    fun isTypedAgain(word: String, start: Int): Boolean =
+        entries.any { it.isReopenedAt(start) && it.correction.replacedReads(word) }
+
+    private fun Entry.isReopenedAt(start: Int) = isReopened && start >= 0 && correction.start == start
+
+    /** Whether [word] is the typed one again; its case only counts where the case was all that was changed. */
+    private fun AutoCorrection.replacedReads(word: String) =
+        word.equals(replaced, ignoreCase = change != SilentChange.CAPITAL)
+
     /** [correction] was taken back, or no longer matters. */
     fun forget(correction: AutoCorrection) {
         entries = entries.filterNot { (known) ->
@@ -113,5 +189,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
     private companion object {
         /** Enough to tell one place of a word from another, and little enough that most edits lie further away. */
         const val CONTEXT_LENGTH = 12
+
+        const val MARK_AND_SPACE_LENGTH = 2
     }
 }

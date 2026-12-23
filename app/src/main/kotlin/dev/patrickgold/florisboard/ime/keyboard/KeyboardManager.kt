@@ -846,12 +846,23 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val word = content.composingText
         val wordStart = wordStartOf(content)
         val fullyTyped = TouchTrace.wasFullyTyped(word)
-        val candidate = nlpManager.getAutoCommitCandidate(endingChar)
+        // Deleted after it was changed, and typed again as before: that says what a backspace would have said, and the
+        // word stays. The answer is asked for all the same, as the revision of the word before comes with it.
+        val typedAgain = if (endingChar == null || endingChar !in RevisionTracker.WORD_GOES_ON) {
+            recentCorrections.wordEnded(word, wordStart)
+        } else {
+            null
+        }
+        val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeIf { typedAgain == null }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
             commitAutoCorrection(candidate, promiseSpace = endingChar != '\n')
             learning.chainBroken()
+        } else if (typedAgain != null) {
+            lastWordCorrection = null
+            learning.chainBroken()
+            confirmUndo(typedAgain)
         } else {
             lastWordCorrection = null
             offerFinishedWordForLearning()
@@ -1611,12 +1622,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return
         }
         val isEmptied = info.initialSelection.end <= 0 && editorInstance.readsEmpty()
-        if (isSameKind && !isEmptied) {
-            learning.letGo()
-        } else {
-            letGoOfCorrections()
-            recentCorrections.clear()
-        }
+        if (isEmptied || !isSameKind) letGoOfCorrections() else learning.letGo()
+        if (!isSameKind) recentCorrections.clear() else if (isEmptied) recentCorrections.emptied()
         noteFieldAfterLineBreak()
     }
 
@@ -1678,13 +1685,34 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Text is about to be written. Where the field holds none, what was changed there before is gone with its text: the
-     * app has sent it without a word, or it stands on the line above, in a field of its own.
+     * Text is about to be written. Where the field holds none and the user has not deleted it, what was changed there
+     * before is gone with its text: the app has sent it without a word, or it stands on the line above, in a field of
+     * its own.
      */
     private fun noteWriting() {
-        if (recentCorrections.isEmpty || editorInstance.activeContent.text.isNotEmpty()) return
-        if (editorInstance.readsEmpty()) recentCorrections.clear()
+        if (recentCorrections.isEmpty) return
+        recentCorrections.writing(
+            isFieldEmpty = editorInstance.activeContent.text.isEmpty() && editorInstance.readsEmpty(),
+        )
     }
+
+    /** The text from [from] back to [to] was deleted by a key or a swipe of the keyboard's; see [RecentCorrections]. */
+    fun onTextDeleted(from: Int, to: Int) {
+        recentCorrections.deleted(from, to, leavesEmpty = editorInstance.activeContent.text.isEmpty())
+    }
+
+    /** A letter is about to be typed over the selected text, which deletes that. */
+    private fun noteTypedOverSelection() {
+        val selection = editorInstance.activeContent.selection
+        if (selection.isSelectionMode) recentCorrections.deleted(selection.end, selection.start, leavesEmpty = false)
+    }
+
+    /**
+     * Whether the word being typed in [content] is one the keyboard changed there and the user has deleted and typed
+     * again, so that Space will leave it ([endOfWord]) and the strip marks nothing in its place.
+     */
+    fun isTypedAgain(content: EditorContent): Boolean =
+        recentCorrections.isTypedAgain(content.composingText, wordStartOf(content))
 
     /**
      * Lets go of a correction once the app's cursor has left it behind (keyboards phase 4b): moved back in front of
@@ -2518,7 +2546,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (newStart == 0 && newEnd == 0) {
             noteFieldAfterLineBreak()
             // Sent, by a button of the app's for one: what is written next at the same place is another text.
-            if (!recentCorrections.isEmpty && editorInstance.readsEmpty()) recentCorrections.clear()
+            if (!recentCorrections.isEmpty && editorInstance.readsEmpty()) recentCorrections.emptied()
         }
         if (translateQuery.value != null) {
             translateBar.onSelectionChanged(oldStart, oldEnd, newStart, newEnd)
@@ -2892,6 +2920,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     }
                     else -> when (data.type) {
                         KeyType.CHARACTER, KeyType.NUMERIC ->{
+                            noteTypedOverSelection()
                             val text = data.asString(isForDisplay = false)
                             val codePoint = UCharacter.codePointAt(text, 0)
                             when {

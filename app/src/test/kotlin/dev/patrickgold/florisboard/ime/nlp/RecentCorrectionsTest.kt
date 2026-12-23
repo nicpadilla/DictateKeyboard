@@ -68,6 +68,31 @@ class RecentCorrectionsTest {
             )
         }
 
+        /** Backspace, [times] times: a letter each, or what is selected. */
+        fun backspace(times: Int = 1) = repeat(times) {
+            val from = selectionEnd
+            val to = if (cursor == selectionEnd) cursor - 1 else cursor
+            text = text.removeRange(to, from)
+            at(to)
+            recent.deleted(from, to, leavesEmpty = text.isEmpty())
+        }
+
+        /**
+         * [word] typed by the user, over what is selected if anything is, and ended. Returns the word the keyboard had
+         * made of it before, when this takes that back.
+         */
+        fun write(word: String, ending: String = " "): String? {
+            recent.writing(isFieldEmpty = text.isEmpty())
+            if (selectionEnd > cursor) recent.deleted(selectionEnd, cursor, leavesEmpty = false)
+            val start = cursor
+            type(word)
+            val isTypedAgain = recent.isTypedAgain(word, start)
+            val takenBack = recent.wordEnded(word, start)?.inserted
+            assertEquals(takenBack != null, isTypedAgain, "the strip says beforehand what Space will do")
+            type(ending)
+            return takenBack
+        }
+
         fun found(knowsPlace: Boolean = true): RecentCorrections.Found? = recent.find(
             textBefore = text.take(cursor),
             selected = text.substring(cursor, selectionEnd),
@@ -288,5 +313,130 @@ class RecentCorrectionsTest {
         field.behind("the")
         assertNull(field.offered())
         assertTrue(field.recent.isEmpty)
+    }
+
+    @Test
+    fun `a changed word deleted and typed again as before is taken back`() {
+        val field = Field("I saw ")
+        field.correct("teh", "the")
+        field.backspace("the ".length)
+        assertEquals("the", field.write("teh"))
+        assertEquals("I saw teh ", field.text)
+        field.backspace("teh ".length)
+        assertNull(field.write("teh"), "once")
+
+        val inPart = Field("I saw ")
+        inPart.correct("teh", "the")
+        inPart.type("cat")
+        inPart.behind("the")
+        inPart.backspace(2)
+        inPart.type("eh")
+        assertEquals("the", inPart.recent.wordEnded("teh", 6)?.inserted, "two of its letters deleted, two typed")
+    }
+
+    @Test
+    fun `typed over the selected word it is taken back too`() {
+        val field = Field("I saw ")
+        field.correct("teh", "the")
+        field.type("cat")
+        field.select("the")
+        assertEquals("the", field.write("teh", ending = ""))
+        assertEquals("I saw teh cat", field.text)
+    }
+
+    @Test
+    fun `another word typed in its place takes nothing back`() {
+        val field = Field("I saw ")
+        field.correct("teh", "the")
+        field.backspace("the ".length)
+        assertNull(field.write("ten"))
+        field.backspace("ten ".length)
+        assertNull(field.write("teh"), "that slip is judged like any other")
+    }
+
+    @Test
+    fun `a word that is being deleted is not offered as typed`() {
+        val field = Field("I saw ")
+        field.correct("teh", "the")
+        field.backspace(2)
+        field.type("e")
+        assertNull(field.offered())
+    }
+
+    @Test
+    fun `whoever deletes more than the word starts afresh`() {
+        val field = Field("I saw ")
+        field.correct("teh", "the")
+        field.backspace("w the ".length)
+        field.type("w ")
+        assertNull(field.write("teh"))
+
+        val whole = Field()
+        whole.correct("Teh", "The")
+        whole.type("cat sat")
+        whole.backspace("The cat sat".length)
+        assertNull(whole.write("Teh"), "the whole text deleted, where nothing stands before the word")
+
+        val selected = Field()
+        selected.correct("Teh", "The")
+        selected.type("cat sat")
+        selected.select("The cat sat")
+        assertNull(selected.write("Teh"), "all of it typed over")
+    }
+
+    @Test
+    fun `the first word of a text can be typed again as well`() {
+        val field = Field()
+        field.correct("Teh", "The", ending = ". ")
+        field.backspace("The. ".length)
+        assertEquals("", field.text)
+        assertEquals("The", field.write("teh"), "whatever its case")
+    }
+
+    @Test
+    fun `where only the case was changed the case has to be the typed one`() {
+        val field = Field("on ")
+        field.correct("monday", "Monday")
+        field.backspace("Monday ".length)
+        assertNull(field.write("Monday"))
+
+        val again = Field("on ")
+        again.correct("monday", "Monday")
+        again.backspace("Monday ".length)
+        assertEquals("Monday", again.write("monday"))
+    }
+
+    @Test
+    fun `what the app emptied is another text`() {
+        val sent = Field()
+        sent.correct("Teh", "The")
+        sent.text = ""
+        sent.at(0)
+        assertNull(sent.write("Teh"))
+        assertTrue(sent.recent.isEmpty)
+
+        val deletedThenSent = Field()
+        deletedThenSent.correct("Teh", "The")
+        deletedThenSent.backspace("The ".length)
+        deletedThenSent.recent.emptied()
+        assertEquals("The", deletedThenSent.write("Teh"), "the report of a field the user emptied")
+        deletedThenSent.correct("cta", "cat")
+        deletedThenSent.text = ""
+        deletedThenSent.recent.emptied()
+        assertTrue(deletedThenSent.recent.isEmpty)
+    }
+
+    @Test
+    fun `what is deleted further up moves the words after it`() {
+        val field = Field("I really saw ")
+        field.correct("teh", "the")
+        field.type("cat")
+        field.behind("really ")
+        field.backspace("really ".length)
+        field.behind("the")
+        assertEquals("teh", field.offered())
+        field.backspace("the".length)
+        assertEquals("the", field.write("teh", ending = ""))
+        assertEquals("I saw teh cat", field.text)
     }
 }

@@ -983,11 +983,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         }
         autoSpace.setInactive()
         phantomSpace.setInactive()
-        return if (content.selection.isSelectionMode) {
+        val isDeleted = if (content.selection.isSelectionMode) {
             commitText("")
         } else runBlocking {
             deleteAroundCursor(unit, OperationScope.BEFORE_CURSOR, n = 1)
         }
+        // Told from here, because the swipe over Backspace deletes without a key of its own.
+        if (isDeleted) keyboardManager.onTextDeleted(from = content.selection.end, to = activeContent.selection.start)
+        return isDeleted
     }
 
     /**
