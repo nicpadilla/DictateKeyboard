@@ -14,7 +14,10 @@ import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
@@ -36,6 +39,7 @@ class ListedSlipsTest {
     // ── The sum ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     private val keys = SlipOdds.Keys(EvalKeyboard.layout)
+    private val limit = ListedSlips.limit(AutoCorrectStrength.BALANCED)
 
     /** A list whose words stand at the places given. */
     private fun slips(places: Map<String, Int>, pairs: String = "", totals: String = ""): ListedSlips {
@@ -61,7 +65,7 @@ class ListedSlipsTest {
         val expected = kotlin.math.ln(0.00395) + kotlin.math.ln(50.0 / 1000) - kotlin.math.ln(chance(20_000) / 2)
         assertEquals(expected, job.nats, 0.01)
         // And the next word: `job the` 5 times in 100, `hob the` half of what `the` has anywhere.
-        val after = slips.afterNextWord("hob", leads, listOf("good"), "the")
+        val after = slips.afterNextWord("hob", leads, listOf("good"), "the", limit)
         assertEquals("job", after?.word)
         assertEquals(expected + kotlin.math.ln(5.0 / 100) - kotlin.math.ln(chance(0) / 2), after!!.nats, 0.01)
     }
@@ -70,9 +74,44 @@ class ListedSlipsTest {
     fun `the reading that leads most is taken, and none under the limit`() {
         val slips = slips(hob)
         fun lead(word: String, nats: Double) = ListedSlips.Lead(word, nats)
-        assertEquals("hot", slips.afterNextWord("hob", listOf(lead("job", 4.5), lead("hot", 5.0)), emptyList(), null)?.word)
-        assertNull(slips.afterNextWord("hob", listOf(lead("job", ListedSlips.AFTER_NEXT_WORD)), emptyList(), null))
-        assertNull(slips.afterNextWord("hob", emptyList(), emptyList(), "the"))
+        val leads = listOf(lead("job", 4.5), lead("hot", 5.0))
+        assertEquals("hot", slips.afterNextWord("hob", leads, emptyList(), null, limit)?.word)
+        assertNull(slips.afterNextWord("hob", listOf(lead("job", limit)), emptyList(), null, limit))
+        assertNull(slips.afterNextWord("hob", emptyList(), emptyList(), "the", limit))
+        assertEquals("hot", slips.atSpace(leads, limit)?.word)
+        assertNull(slips.atSpace(listOf(lead("job", limit)), limit))
+        assertNull(slips.atSpace(emptyList(), limit))
+    }
+
+    @Test
+    fun `a stricter strength asks for more`() {
+        val limits = AutoCorrectStrength.entries.map(ListedSlips::limit)
+        assertEquals(limits.sortedDescending(), limits, "cautious, balanced, aggressive")
+        assertEquals(3, limits.toSet().size)
+    }
+
+    @Test
+    fun `the strip shows both words among its first three and keeps its first place`() {
+        fun strip(vararg words: String) = words.map { WordSuggestionCandidate(it) }
+        val fix = WordSuggestionCandidate("the", isEligibleForAutoCommit = true)
+        fun order(vararg words: String) = withSlipAtSpace(strip(*words), "thr", fix).map { it.text.toString() }
+        assertEquals(listOf("through", "the", "thr", "three", "threw"), order("through", "three", "threw"))
+        assertEquals(listOf("through", "the", "thr", "three"), order("through", "three", "the", "thr"))
+        assertEquals(listOf("thr", "the", "through"), order("thr", "through", "the"))
+        assertEquals(listOf("the", "thr", "through"), order("the", "through"))
+        assertEquals(listOf("thr", "the"), order())
+        // The word found is there once, and as the one Space takes.
+        val marked = withSlipAtSpace(strip("the", "through"), "thr", fix).filter { it.isEligibleForAutoCommit }
+        assertEquals(listOf("the"), marked.map { it.text.toString() })
+    }
+
+    @Test
+    fun `what stands behind the cursor is another word, or the rest of this one`() {
+        assertEquals("ball", wordBehind(" ball over"))
+        assertEquals("don't", wordBehind("  don't"))
+        for (none in listOf("", " ", ", ball", "\nball", " \nball", " 5")) assertNull(wordBehind(none), "<$none>")
+        assertTrue(goesOnBehind("ow") && goesOnBehind("'s") && goesOnBehind("5"))
+        assertFalse(goesOnBehind("") || goesOnBehind(" ow") || goesOnBehind(".") || goesOnBehind("\n"))
     }
 
     @Test
@@ -147,18 +186,198 @@ class ListedSlipsTest {
         on: LatinLanguageProvider = provider,
     ): WordRevision? {
         val next = text.substringAfterLast(' ')
-        val typed = text.substringBeforeLast(' ').trimEnd().takeLastWhile { it.isLetter() }
+        type(text.substringBeforeLast(' ').trimEnd().takeLastWhile { it.isLetter() }, *towards, taps = taps)
+        TouchTrace.wordEnded()
+        return runBlocking { on.revisionBefore(subtype, composing(text, next)) }
+    }
+
+    private fun type(word: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) {
         TouchTrace.forget()
-        for ((i, ch) in typed.withIndex()) {
+        for ((i, ch) in word.withIndex()) {
             val (x, y) = EvalKeyboard.centres.getValue(ch.lowercaseChar())
             val (mx, my) = towards.firstOrNull { it.first == i }?.let { EvalKeyboard.centres.getValue(it.second) } ?: (x to y)
             if (taps) TouchTrace.pendingTap(x + (mx - x) * NEARLY, y + (my - y) * NEARLY)
             TouchTrace.commit(ch.toString())
         }
-        TouchTrace.wordEnded()
-        val range = EditorRange(text.length - next.length, text.length)
-        val content = EditorContent(text, 0, EditorRange.cursor(text.length), range, range)
-        return runBlocking { on.revisionBefore(subtype, content) }
+    }
+
+    private fun composing(text: String, word: String, behind: String = ""): EditorContent {
+        val range = EditorRange(text.length - word.length, text.length)
+        return EditorContent(text + behind, 0, EditorRange.cursor(text.length), range, range)
+    }
+
+    /** The strip for the last word of [text] once it is typed, before [behind], what stands behind the cursor. */
+    private fun strip(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        taps: Boolean = true,
+        behind: String = "",
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+    ): List<SuggestionCandidate> {
+        val word = text.takeLastWhile { it.isLetter() }
+        type(word, *towards, taps = taps)
+        return runBlocking { on.suggest(subtype, composing(text, word, behind), on.maxCandidates, true, true) }
+    }
+
+    /** What Space, or [mark], writes in place of the last word of [text], or null where the word stays. */
+    private fun atSpace(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        mark: Char? = null,
+        taps: Boolean = true,
+        behind: String = "",
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+    ): String? = strip(text, *towards, taps = taps, behind = behind, subtype = subtype, on = on)
+        .firstOrNull { it.isEligibleForAutoCommit }
+        ?.takeIf { mayTakeAtMark(it, text.takeLastWhile { c -> c.isLetter() }, mark) }?.text?.toString()
+
+    @Test
+    fun `Space puts right a slip that spells another word`() {
+        for ((text, meant) in listOf(
+            "I saw tge" to "the", "thank tou" to "you", "salt amd" to "and", "I want ti" to "to",
+            "It was good amd" to "and",
+        )) {
+            assertEquals(meant, atSpace(text, taps = false), text)
+        }
+        // At the start of a sentence, and with two letters missed, where the taps say so.
+        assertEquals("The", atSpace("Thr", 2 to 'e'))
+        assertEquals("The", atSpace("I came. Thr", 2 to 'e'))
+        assertEquals("you", atSpace("I hope toy", 0 to 'y', 2 to 'u'))
+        assertNull(atSpace("I hope toy"), "the same keys, both hit squarely")
+        // Clear only once the next word is typed.
+        assertNull(atSpace("Congrats on the new jog"))
+    }
+
+    @Test
+    fun `Space leaves right words, near misses among them`() {
+        for (text in listOf(
+            "Let's go hiking on", "I put it in", "We are not", "He had", "turn the hob",
+            "The grass was white with rime", "I put a tin", "We will organise", "They were bot", "He is an ad",
+        )) {
+            assertNull(atSpace(text), text)
+        }
+        assertNull(atSpace("Let's go hiking on", 0 to 'i'), "`in` a hair's breadth away")
+        assertNull(atSpace("Wait a sec", 2 to 'x'))
+        assertNull(atSpace("Oh shit", 2 to 'u'))
+        assertEquals("Tim", atSpace("I saw tim", 1 to 'o'), "a name keeps its letters")
+        assertNull(atSpace("I love ur", 1 to 'e'), "a spelling of chat")
+        // Words mixed up with one another wait for the next word.
+        assertNull(atSpace("Yesterday I got a letter form"))
+    }
+
+    @Test
+    fun `Space asks what the next word asks`() {
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        fun thr(text: String, subtype: Subtype = Subtype.DEFAULT) = atSpace(text, 2 to 'e', subtype = subtype, on = on)
+        assertEquals("the", thr("I just thr"))
+        for (text in listOf(
+            "I just Thr", "I just THR", "I just @thr", "I just and/thr", "I just co-thr", "I run `just thr",
+        )) {
+            assertNull(thr(text), text)
+        }
+        assertNull(atSpace("wir gehen morgen amd", taps = false, on = on), "after words that are no English")
+        assertNull(atSpace("Our gas hob is new. It is a good hob", 0 to 'j'), "meant earlier in the field")
+        assertEquals("job", atSpace("It is a good hob", 0 to 'j'))
+        assertNull(thr("I just thr", Subtype.DEFAULT.copy(primaryLocale = FlorisLocale.from("de", "DE"))))
+        own.addressField = true
+        assertNull(thr("I just thr"))
+        own.addressField = false
+        own.learned.promote("thr", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(thr("I just thr"))
+    }
+
+    @Test
+    fun `only a word typed just now is looked at`() {
+        assertEquals("you", atSpace("thank tou"))
+        TouchTrace.forget()
+        fun marked() = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("thank tou", "tou"), provider.maxCandidates, true, true)
+        }.any { it.isEligibleForAutoCommit }
+        assertFalse(marked(), "pasted, dictated or written earlier")
+        type("tou")
+        assertTrue(marked())
+    }
+
+    @Test
+    fun `a word behind the cursor counts as the next one, and letters right behind it as the word's own`() {
+        assertNull(atSpace("I just thr", 2 to 'e', behind = "ow it"), "the cursor inside `throw`")
+        assertEquals("the", atSpace("I just thr", 2 to 'e', behind = " ball"))
+        // Not clear by the words before alone, nor to be taken where the word behind speaks for the typed one.
+        assertNull(atSpace("I got a letter form"))
+        assertEquals("from", atSpace("I got a letter form", behind = " my mother"))
+        assertNull(atSpace("I got a letter form", behind = "\nmy mother"), "another line")
+    }
+
+    @Test
+    fun `where the word may go on or a mark belongs to it, it stays`() {
+        assertEquals("you", atSpace("thank tou", mark = '.'), "no next word comes after a full stop")
+        assertEquals("you", atSpace("thank tou", mark = ','))
+        assertNull(atSpace("thank tou", mark = '\''))
+        assertNull(atSpace("thank tou", mark = '-'))
+        // Initials and abbreviations keep their full stop.
+        assertEquals("a", atSpace("it was s", 0 to 'a'))
+        assertNull(atSpace("it was s", 0 to 'a', mark = '.'))
+        assertTrue(ListedSlips.staysAtFullStop("mt") && ListedSlips.staysAtFullStop("s"))
+        assertFalse(ListedSlips.staysAtFullStop("tou"))
+    }
+
+    @Test
+    fun `the strip waits with its mark, and shows the typed word too`() {
+        val strip = strip("I just thr", 2 to 'e')
+        val fix = strip.single { it.isEligibleForAutoCommit }
+        assertEquals("the", fix.text.toString())
+        assertTrue(fix.mayStillGrow && fix.onlyAtWordEnd)
+        assertTrue(strip.take(3).any { it.text.toString() == "thr" } && fix in strip.take(3), "$strip")
+        // The first place is what it is without the taps that make a slip of the word.
+        TouchTrace.forget()
+        val untouched = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("I just thr", "thr"), provider.maxCandidates, true, true)
+        }
+        assertEquals(untouched.first().text.toString(), strip.first().text.toString())
+    }
+
+    @Test
+    fun `alone on its line a word needs to lead by more for Enter`() {
+        fun waits(text: String, vararg towards: Pair<Int, Char>) =
+            strip(text, *towards).single { it.isEligibleForAutoCommit }.notAtLineBreak
+        assertTrue(waits("Hob", 0 to 'j'), "`Job` by a little")
+        assertFalse(waits("Wjat", 1 to 'h'), "`What` by far")
+        assertFalse(waits("a jog", 2 to 'b'), "and with a word before it as anywhere")
+    }
+
+    @Test
+    fun `without auto-correction the other word is only offered`() {
+        val was = prefs.suggestion.autoCorrect.get()
+        runBlocking { prefs.suggestion.autoCorrect.set(false) }
+        try {
+            val strip = strip("I just thr", 2 to 'e')
+            assertTrue(strip.none { it.isEligibleForAutoCommit })
+            assertTrue(strip.take(3).any { it.text.toString() == "the" }, "$strip")
+        } finally {
+            runBlocking { prefs.suggestion.autoCorrect.set(was) }
+        }
+    }
+
+    @Test
+    fun `the strength decides how much Space asks`() {
+        val was = prefs.correction.autoCorrectStrength.get()
+        // At Cautious, Balanced and Aggressive.
+        fun atEach(text: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) =
+            AutoCorrectStrength.entries.map { strength ->
+                runBlocking { prefs.correction.autoCorrectStrength.set(strength) }
+                atSpace(text, *towards, taps = taps)
+            }
+        try {
+            assertEquals(listOf("you", "you", "you"), atEach("thank tou", 0 to 'y'))
+            assertEquals(listOf(null, "job", "job"), atEach("a jog", 2 to 'b'))
+            assertEquals(listOf(null, null, "the"), atEach("I just thr", taps = false))
+        } finally {
+            runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+        }
     }
 
     @Test

@@ -10,11 +10,15 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+
 /**
  * Whether a word of the English list was a slip of another one: `thr` in "I just thr", `hone` in "just got hone from".
  *
- * One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings]) or, once the
- * next word is there, mixed up with ([MixUps]):
+ * Asked twice: at Space, where most slips are plain already, and of what Space left once more when the next word is
+ * finished. One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings])
+ * or, once the next word is there, mixed up with ([MixUps]):
  *
  *     how likely the slip + ln P(word | the two words before) + ln P(next word | the word before, word)
  *
@@ -58,18 +62,22 @@ internal class ListedSlips(
 
     /**
      * The reading that leads [typed] most once [next] is finished, of the [leads] it had after [before], or null when
-     * none leads by more than [AFTER_NEXT_WORD]. [next] is null where it is no word, a number or a symbol: then what was
+     * none leads by more than [limit]. [next] is null where it is no word, a number or a symbol: then what was
      * known before it stands.
      */
-    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?): Lead? {
+    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?, limit: Double): Lead? {
         fun nextAfter(word: String): Double = if (next == null) 0.0 else chance.after((before + word).takeLast(2))(next)
         // A next word says a dozen nats at the most, so most readings need not be looked up.
-        val near = leads.filter { it.nats > AFTER_NEXT_WORD - MOST_A_NEXT_WORD_SAYS }
+        val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
         if (near.isEmpty()) return null
         val asTyped = nextAfter(typed)
-        return near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }
-            .maxByOrNull { it.nats }?.takeIf { it.nats > AFTER_NEXT_WORD }
+        return atSpace(near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }, limit)
     }
+
+    /**
+     * The reading that leads the typed word most, of the [leads] it had, or null when none leads by more than [limit].
+     */
+    fun atSpace(leads: List<Lead>, limit: Double): Lead? = leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
 
     /**
      * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier in
@@ -100,17 +108,36 @@ internal class ListedSlips(
 
     companion object {
         /**
-         * What a change must lead by once the next word is finished. At 4 nats the slips people make are put right 200
-         * times for every right word of theirs changed; at 3 it is 8 more in 10,000 words put right and up to 5 more
-         * changed, no gain where a wrong change annoys five times as much as a slip left.
+         * What a change must lead by, at Space and once the next word is finished. At 4 nats the slips people make are
+         * put right 200 times for every right word of theirs changed; at 3 it is 8 more in 10,000 words put right and
+         * up to 5 more changed, no gain where a wrong change annoys five times as much as a slip left. Of 100 slips
+         * Space and the next word together put 45 right at 4, 47 at 3 and 38 at 5.5.
          */
-        const val AFTER_NEXT_WORD = 4.0
+        fun limit(strength: AutoCorrectStrength): Double = when (strength) {
+            AutoCorrectStrength.CAUTIOUS -> 5.5
+            AutoCorrectStrength.BALANCED -> 4.0
+            AutoCorrectStrength.AGGRESSIVE -> 3.0
+        }
 
         /**
          * What the lead must be higher by where the list knows none of the last three words, and a share of it where it
          * knows some ([unknownShare]).
          */
         const val UNKNOWN_BEFORE = 3.6
+
+        /**
+         * What the other word must lead by for Enter to write it in place of a word alone on its line, where nothing
+         * else speaks for it: an entry of a list is often a name or a brand.
+         */
+        const val ALONE_ON_ITS_LINE = 6.0
+
+        /**
+         * Whether [word] stays before a full stop: an initial or another single letter, or an abbreviation that ends
+         * with one.
+         */
+        fun staysAtFullStop(word: String): Boolean = word.length == 1 || word in STAY_AT_FULL_STOP
+
+        private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit")
 
         private const val MOST_A_NEXT_WORD_SAYS = 12.0
 
@@ -128,6 +155,38 @@ internal class ListedSlips(
 internal fun standsAlone(before: CharSequence): Boolean = before.lastOrNull().let {
     it == null || it.isWhitespace() || it == '"' || it.category == CharCategory.START_PUNCTUATION ||
         it.category == CharCategory.INITIAL_QUOTE_PUNCTUATION
+}
+
+/** Whether the word before the cursor goes on in [after], the text behind it: the cursor stands inside a word. */
+internal fun goesOnBehind(after: CharSequence): Boolean =
+    after.firstOrNull()?.let { DictFold.isWordChar(it) || it.isDigit() || it == '\'' || it == '’' } == true
+
+/** The word that follows the cursor on its line, with nothing but spaces between, in [after], the text behind it. */
+internal fun wordBehind(after: CharSequence): String? =
+    after.dropWhile { it == ' ' }.takeWhile { DictFold.isWordChar(it) || it == '\'' }.toString().ifEmpty { null }
+
+/**
+ * [strip] with [fix], what Space writes in place of the word [typed], and [typed] itself among its first three, the
+ * ones every strip shows: what is about to happen can be seen there, and keeping the word is one tap away. The first
+ * place stays as it is. While a word is typed it changes with every letter as it is, and most words that read like a
+ * slip are only half typed.
+ */
+internal fun withSlipAtSpace(
+    strip: List<SuggestionCandidate>,
+    typed: String,
+    fix: SuggestionCandidate,
+): List<SuggestionCandidate> {
+    fun isTyped(candidate: SuggestionCandidate) = candidate.text.toString() == typed
+    fun isFix(candidate: SuggestionCandidate) = candidate.text.toString() == fix.text.toString()
+    val asTyped = strip.firstOrNull(::isTyped)
+        ?: WordSuggestionCandidate(text = typed, confidence = 1.0, sourceProvider = fix.sourceProvider)
+    val first = strip.firstOrNull()
+    val front = when {
+        first == null || isTyped(first) -> listOf(asTyped, fix)
+        isFix(first) -> listOf(fix, asTyped)
+        else -> listOf(first, fix, asTyped)
+    }
+    return front + strip.filterNot { it === first || isTyped(it) || isFix(it) }
 }
 
 /** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */

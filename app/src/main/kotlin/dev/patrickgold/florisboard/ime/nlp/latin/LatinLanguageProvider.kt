@@ -630,6 +630,13 @@ class LatinLanguageProvider internal constructor(
                 word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
 
         /**
+         * Whether the word after [before] has no other word in front of it on its line. The bullet, number or box of a
+         * list item is none (`- milk`, `2. milk`, `[ ] milk`).
+         */
+        internal fun isAloneOnItsLine(before: CharSequence): Boolean =
+            before.takeLastWhile { it != '\n' }.none { it.isLetter() }
+
+        /**
          * Whether the word after [before] begins a sentence, as Android's auto-capitalisation reads it
          * (`TextUtils.getCapsMode`): at the start of the field or of a line, or after `.`, `!` or `?` and a space.
          * Opening quotes and brackets right before the word are passed over, and so are closing ones right after
@@ -1211,8 +1218,8 @@ class LatinLanguageProvider internal constructor(
      * [context], add to the English corrector's context score, beside the corpus tables; null where none do, as always
      * unless [CorrectionReaders.Tuning.learnedPairsInCorrection] is turned on. Only while word learning is on, as for
      * the learned words, and never for a word the user typed and kept before ([typedLearnedScore] above 0): that one is
-     * not replaced because of a learned pair. The slips that spell another word ([RealWords], [ListedSlips]), the
-     * apostrophe restoration and the spell checker keep the corpus alone, and so does a completion Space would take
+     * not replaced because of a learned pair. The slips that spell another word ([ListedSlips]), the apostrophe
+     * restoration and the spell checker keep the corpus alone, and so does a completion Space would take
      * ([CorrectionReaders.decide]).
      */
     private suspend fun learnedPairsFor(
@@ -1331,42 +1338,6 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
-     * project, phase 6); none for any other.
-     */
-    private fun realWordPartnersOf(folded: String, index: LowerIndex): List<String> =
-        if (index.canonical[folded] != folded) {
-            emptyList()
-        } else {
-            val lowerCase: (String) -> Boolean = { index.canonical[it] == it }
-            RealWords.partners(folded, index.freq, lowerCase, index.alphabet, KeyProximityInfo::normSqDistance, tuning)
-        }
-
-    /**
-     * The word the strip offers first for [word], an English word of the list typed in lower case (keyboards project,
-     * phase 6): one slip from it and favoured by the words before by [CorrectionReaders.Tuning.realWordStrip] or more
-     * over [word] and over each word the strip offers already, [offered] ([RealWords.leadAtSpace]) — or null. Never
-     * taken at Space, and never for fewer letters than [CorrectionReaders.Tuning.realWordStripMinLength].
-     */
-    private suspend fun realWordLeadFor(
-        subtype: Subtype,
-        content: EditorContent,
-        word: String,
-        index: LowerIndex,
-        offered: List<String>,
-    ): String? {
-        if (word.length < tuning.realWordStripMinLength || word.any { it.isUpperCase() }) return null
-        val partners = realWordPartnersOf(index.fold(word), index)
-        if (partners.isEmpty()) return null
-        val context = previousWordsOf(content, index, 2, stopAtLineBreak = true)
-        if (context.isEmpty()) return null
-        val rivals = offered.map { index.fold(it) }
-        val lead = RealWords.leadAtSpace(index.fold(word), partners, contextScoreFor(subtype, context), tuning, rivals)
-            ?: return null
-        return index.canonical[lead.word] ?: lead.word
-    }
-
-    /**
      * The word before the composing one, revised once the composing one is finished, when the two words before it, where
      * its taps landed and the word after it together say that it was a slip which spelled another word ([ListedSlips]):
      * `hone` in "I just got hone and". English only, and only a word followed by nothing but spaces and the composing
@@ -1395,35 +1366,70 @@ class LatinLanguageProvider internal constructor(
             if (!apostrophesDecide) return null
             apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
         } else {
-            listedSlipRevisionOf(subtype, index, typed, textBefore, next)
+            listedSlipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next)
+                ?.let { spelledLike(typed, index.canonical[it.word] ?: it.word) }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
     }
 
     /**
-     * What [typed], a word of the list after [textBefore], was a slip of now that [next] follows it ([ListedSlips]), as
-     * it is to be written, or null. Asked at every letter of [next]; what is known before it is worked out once.
+     * What [typed], a word of the list after [textBefore], was a slip of ([ListedSlips]), and how far that leads it, or
+     * null where it is not enough to change the word. [taps] are where its taps landed. [next] is the next word, asked
+     * about at every letter of it, or null where nothing follows yet.
      */
-    private suspend fun listedSlipRevisionOf(
+    private suspend fun listedSlipOf(
         subtype: Subtype,
         index: LowerIndex,
         typed: String,
+        taps: FloatArray?,
         textBefore: String,
-        next: String,
-    ): String? {
+        next: String?,
+    ): ListedSlips.Lead? {
         if (!mayBeListedSlip(subtype, index, typed, textBefore)) return null
         val folded = index.fold(typed)
         val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
         val slips = listedSlipsOver(subtype, index)
-        val leads = (leadsOf(slips, folded, TouchTrace.finishedPointsFor(typed), before) + slips.mixUps(folded, before))
-            .filter { isCapitalOf(it.word, typed, textBefore) }
-        val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
-        val lead = slips.afterNextWord(folded, leads, before, nextWord) ?: return null
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
+        fun List<ListedSlips.Lead>.asTyped() = filter { isCapitalOf(it.word, typed, textBefore) }
+        val lead = if (next == null) {
+            slips.atSpace(slips.leads(folded, taps, before).asTyped(), limit)
+        } else {
+            val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before)
+            val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
+            slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
+        } ?: return null
         // Asked only for a change about to be made, a few in a hundred words.
-        val limit = ListedSlips.AFTER_NEXT_WORD + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore)
-        if (lead.nats <= limit || isMeantHere(slips, index, folded, lead.word, textBefore)) return null
-        return spelledLike(typed, index.canonical[lead.word] ?: lead.word)
+        if (lead.nats <= limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore)) return null
+        return lead.takeUnless { isMeantHere(slips, index, folded, it.word, textBefore) }
+    }
+
+    /**
+     * What Space writes in place of a word that is one as typed ([slipAtSpace]), and how clearly it leads that word.
+     */
+    private class SlipAtSpace(val text: String, val nats: Double)
+
+    /**
+     * What Space writes in place of [word], a word of the list typed between [before] and [after], the text behind the
+     * cursor: the word it was a slip of by where its taps landed and by the words before it ([ListedSlips]). Null where
+     * [word] stays, as the plain words of the pairs do ([ApostrophePairs.PAIRS]), which need the next word.
+     *
+     * Only a word typed letter by letter just now: a pasted, dictated or older one is not looked at because the cursor
+     * stands behind it. Nor one whose letters go on behind the cursor. Where a word follows there on the same line, one
+     * is being put into finished text, and the word is judged at once as it would be with the next one typed.
+     */
+    private suspend fun slipAtSpace(
+        subtype: Subtype,
+        index: LowerIndex,
+        word: String,
+        before: String,
+        after: String,
+    ): SlipAtSpace? {
+        if (!TouchTrace.wasFullyTyped(word) || goesOnBehind(after)) return null
+        if (index.fold(word) in ApostrophePairs.PAIRS) return null
+        val taps = TouchTrace.pointsFor(word)
+        val slip = listedSlipOf(subtype, index, word, taps, before, wordBehind(after)) ?: return null
+        return SlipAtSpace(spelledLike(word, index.canonical[slip.word] ?: slip.word), slip.nats)
     }
 
     /**
@@ -3512,36 +3518,11 @@ class LatinLanguageProvider internal constructor(
             )
         }
 
-        // v3 (phase 6): a word of the list one slip from a word the words before expect far more — `hone` after "I just
-        // got" — has that word lead the strip, never marked for Space: changed there, from the words before alone, it
-        // damaged too much ([RealWords]). Once the next word is finished, it may be revised ([revisionBefore]). Only
-        // where Space keeps the typed word: where it takes another (`whats` → `what's`), that choice stands, and the
-        // strip stays as it was, the typed word first. And only over the words the strip offers already, which while
-        // the word is typed are most often what it is becoming (`yo` of `you`).
-        if (isKnown && index.lang == "en" && !untouchable && !nameInSentence &&
-            out.values.none { it.isEligibleForAutoCommit }
-        ) {
-            val offered = out.values.take(maxCandidateCount).map { it.text.toString() }
-            realWordLeadFor(subtype, content, word, index, offered)?.let { lead ->
-                val key = lead.lowercase()
-                val first = out.remove(key) ?: WordSuggestionCandidate(
-                    text = lead,
-                    confidence = (index.freq[index.fold(lead)] ?: 0) / 255.0,
-                    isEligibleForAutoCommit = false,
-                    sourceProvider = this,
-                )
-                val rest = LinkedHashMap(out)
-                out.clear()
-                out[key] = first
-                out.putAll(rest)
-            }
-        }
-
         // v3 (apostrophe pairs): a plain word of a pair (`were`, `its`) has its contraction lead the strip where the words
         // before favour it ([apostropheLeadsStrip]), and stand behind the word typed where they do not — the restoration
         // above offers `it's` first after any word, for being the commoner spelling. Never marked for Space: from the
         // words before alone, changing the word would cost too many meant as typed, so the change waits for the next
-        // word ([revisionBefore]). Only where Space keeps the typed word, as for phase 6's partners above.
+        // word ([revisionBefore]). Only where Space keeps the typed word.
         if (index.lang == "en" && !untouchable && out.values.none { it.isEligibleForAutoCommit }) {
             apostropheLeadsStrip(subtype, index, word, before)?.let { leads ->
                 val canonical = ApostrophePairs.PAIRS.getValue(index.fold(word)).let { index.canonical[it] ?: it }
@@ -3576,7 +3557,28 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        val candidates = out.values.take(maxCandidateCount)
+        // A word of the list that was most likely a slip of another one, `thr` for `the`, is known, so nothing above
+        // looked at it. Space takes the other one here ([slipAtSpace]). The word ends only with the space, and half of
+        // a longer word (`tou` of `touch`) reads like a slip as often as not, so the strip does not mark it before the
+        // typing pauses, and keeps its first place as it is ([withSlipAtSpace]).
+        var strip: List<SuggestionCandidate> = out.values.toList()
+        if (index.lang == "en" && !untouchable && strip.none { it.isEligibleForAutoCommit }) {
+            slipAtSpace(subtype, index, word, before, content.textAfterSelection)?.let { slip ->
+                val fix = WordSuggestionCandidate(
+                    text = slip.text,
+                    confidence = (index.freq[index.fold(slip.text)] ?: 0) / 255.0,
+                    isEligibleForAutoCommit = autoCorrectOn,
+                    sourceProvider = this,
+                    onlyAtWordEnd = true,
+                    notAtFullStop = ListedSlips.staysAtFullStop(index.fold(word)),
+                    notAtLineBreak = slip.nats < ListedSlips.ALONE_ON_ITS_LINE && isAloneOnItsLine(before),
+                    mayStillGrow = true,
+                )
+                strip = withSlipAtSpace(strip, word, fix)
+            }
+        }
+
+        val candidates = strip.take(maxCandidateCount)
         // v3 (phase 4a, rules 1 and 5): over every path above, so that none can forget it. A token written on purpose
         // is taken over by nothing at Space, and a name in mid-sentence by nothing but a change of case or a word
         // that is no name's spelling ([mayReplaceName]).

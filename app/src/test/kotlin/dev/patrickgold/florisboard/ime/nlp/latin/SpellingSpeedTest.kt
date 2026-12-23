@@ -154,29 +154,29 @@ class SpellingSpeedTest {
     @Test
     fun `real-word typos cost Space little`() {
         val on = LatinLanguageProvider(ShippedHost(prefs))
-        // No typed word is common enough to have partners: the strip stops at once.
-        val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
-            tuning = CorrectionReaders.Tuning(realWordTypedMinFreq = Int.MAX_VALUE)
-        }
         val atSpace = known.map { (prefix, word) -> composing(prefix + word, word) }
         val withNext = known.zip(next).map { (pair, word) -> composing(pair.first + pair.second + " " + word, word) }
-        suspend fun suggest(p: LatinLanguageProvider, c: EditorContent) {
-            p.suggest(Subtype.DEFAULT, c, p.maxCandidates, true, true)
+        // A word nobody typed letter by letter is not asked about: suggest() stops there at once.
+        suspend fun suggest(typed: Boolean, c: EditorContent) {
+            TouchTrace.reset()
+            if (typed) for (letter in c.composingText) TouchTrace.commit(letter.toString())
+            on.suggest(Subtype.DEFAULT, c, on.maxCandidates, true, true)
         }
         repeat(5) {
-            medianMicros(atSpace, 5) { suggest(on, it) }
-            medianMicros(atSpace, 5) { suggest(off, it) }
+            medianMicros(atSpace, 5) { suggest(typed = true, it) }
+            medianMicros(atSpace, 5) { suggest(typed = false, it) }
             medianMicros(withNext, 5) { on.revisionBefore(Subtype.DEFAULT, it) }
         }
         println()
         println("=== keyboards phase 6 · real-word typos at Space, median of 9 ===")
         fun line(what: String, micros: Double) =
             println(String.format(Locale.ROOT, "%-46s %8.1f us per call", what, micros))
-        val suggestOn = medianMicros(atSpace, 40) { suggest(on, it) }
-        val suggestOff = medianMicros(atSpace, 40) { suggest(off, it) }
-        line("suggest(), with the strip's lead:", suggestOn)
-        line("suggest(), without it:", suggestOff)
-        line("the lead:", suggestOn - suggestOff)
+        val suggestOn = medianMicros(atSpace, 40) { suggest(typed = true, it) }
+        val suggestOff = medianMicros(atSpace, 40) { suggest(typed = false, it) }
+        TouchTrace.reset()
+        line("suggest(), a word typed just now:", suggestOn)
+        line("suggest(), any other:", suggestOff)
+        line("whether it was a slip:", suggestOn - suggestOff)
         val reviseOn = medianMicros(withNext, 40) { on.revisionBefore(Subtype.DEFAULT, it) }
         line("revisionBefore():", reviseOn)
     }
