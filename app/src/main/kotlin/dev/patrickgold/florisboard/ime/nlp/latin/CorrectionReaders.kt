@@ -126,9 +126,9 @@ internal object CorrectionReaders {
         if (range < 0) return emptyList()
         val out = ArrayList<Pair<String, Int>>()
         for (i in (range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()) {
-            val word = words[i]
-            if (word.length - folded.length !in 1..maxExtra) continue
-            if (word.substring(folded.length).all { it.isLetter() }) out.add(word to freqs[i])
+            val length = words.lengthOf(i)
+            if (length - folded.length !in 1..maxExtra) continue
+            if ((folded.length until length).all { words.charAt(i, it).isLetter() }) out.add(words.wordAt(i) to freqs[i])
         }
         return out
     }
@@ -165,11 +165,11 @@ internal object CorrectionReaders {
         val scored = HashMap<String, Double>()
         val bestAt = IntArray(COMPLETIONS_PER_READING)
         for (reading in TouchBeamDecoder.decodePrefixes(points, typed, prefixIndex, layout)) {
-            if (folded.length == taps && words[reading.lo].startsWith(folded)) continue
+            if (folded.length == taps && words.startsWith(reading.lo, folded)) continue
             mostFrequent(prefixIndex, reading.lo, reading.hi, longerThan = taps, into = bestAt)
             for (i in bestAt) {
                 if (i < 0) continue
-                val word = words[i]
+                val word = words.wordAt(i)
                 val score = TouchScoring.score(freqs[i], reading.cost, contextScore(word))
                 if (score > (scored[word] ?: Double.NEGATIVE_INFINITY)) scored[word] = score
             }
@@ -216,7 +216,7 @@ internal object CorrectionReaders {
             val edit = spatialLogLikelihood(folded, variant, sqDistance)
             for (i in bestAt) {
                 if (i < 0) continue
-                val word = words[i]
+                val word = words.wordAt(i)
                 val score = TouchScoring.lmPrior(freqs[i]) + edit + contextScore(word)
                 if (score > (scored[word] ?: Double.NEGATIVE_INFINITY)) scored[word] = score
             }
@@ -276,7 +276,7 @@ internal object CorrectionReaders {
         val freqs = index.freqs
         into.fill(-1)
         for (i in lo until hi) {
-            if (words[i].length <= longerThan) continue
+            if (words.lengthOf(i) <= longerThan) continue
             var slot = -1
             for (k in into.indices) {
                 if (into[k] < 0 || freqs[i] > freqs[into[k]]) {
@@ -387,7 +387,7 @@ internal object CorrectionReaders {
         checkCancelled: () -> Unit = {},
     ): Set<String> {
         val out = HashSet<String>()
-        if (index.words.isNotEmpty()) {
+        if (!index.words.isEmpty()) {
             Distance2Walk(folded, alphabet, index, out, checkCancelled).walk(0, 0, index.words.size, 0, 2)
         }
         return out
@@ -1073,7 +1073,7 @@ internal object CorrectionReaders {
         if (range < 0) return false
         val words = prefixIndex.words
         return ((range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()).any { i ->
-            words[i].substring(folded.length + 1) in CONTRACTION_ENDINGS
+            words.wordAt(i).substring(folded.length + 1) in CONTRACTION_ENDINGS
         }
     }
 
