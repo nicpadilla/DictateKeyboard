@@ -76,7 +76,7 @@ internal object CorrectionOdds {
 
     // How much likelier than everything else together a correction must be before Space takes it.
     private const val CAUTIOUS_BAR = 1.3
-    private const val BALANCED_BAR = 0.3
+    private const val BALANCED_BAR = 0.4
     private const val AGGRESSIVE_BAR = -0.2
 
     // End of what fit.py writes.
