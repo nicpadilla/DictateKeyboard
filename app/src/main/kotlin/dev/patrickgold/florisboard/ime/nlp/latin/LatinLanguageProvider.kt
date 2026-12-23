@@ -369,6 +369,8 @@ class LatinLanguageProvider internal constructor(
         private const val UNLISTED_SLIP_MIN_LENGTH = 3
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
+        // And those a name does take ([nameEndingOf]).
+        private val NAME_ENDINGS = listOf("'s", "'ll", "'d", "'ve", "'re")
         // The words people contract with any of these, and the pronouns of chat, which take the same endings, and the fewest
         // letters of any other word that does ([isUnlistedContraction]).
         private val CONTRACTED_STEMS = setOf(
@@ -1314,7 +1316,7 @@ class LatinLanguageProvider internal constructor(
                 points = TouchTrace.pointsFor(word),
                 layout = layout,
                 isRareForm = isRareFormMeant(word, before, index),
-                isMeant = isFormMeant(word, index) || isFormOfOwn(word, index, own),
+                isMeant = isFormMeant(word, before, index) || isFormOfOwn(word, index, own),
                 isKnown = isKnownSpelling(word, before, index),
                 isPossessive = isUnlistedPossessive(word, index),
                 isMadeOfWords = isMadeOfWords(word, index),
@@ -3148,19 +3150,22 @@ class LatinLanguageProvider internal constructor(
         // ([takesCapitalsOf]). A Backspace takes such a capital back for the session only. Whoever always writes the
         // word another way (`nasa`, or `Nasa`) says so by storing it that way in the personal dictionary. In English,
         // the strip alone offers them where they do not belong ([mayTakeCapitals]), and for a word typed with a big
-        // first letter that is as good a spelling: `Dupont`, `Isis`.
+        // first letter that is as good a spelling: `Dupont`, `Isis`. A name takes them before an ending as well (`dan's`),
+        // which the list has for one name in seven only.
         if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
-            val listed = index.canonical[lower]
+            val ending = if (index.lang == "en" && lower !in index.canonical) nameEndingOf(lower, index) else ""
+            val stem = lower.removeSuffix(ending)
+            val listed = index.canonical[stem]
             val own = if (index.lang == "en" && listed != null && hasCapital(listed)) {
-                userVocabularyFor(subtype)?.spellingOf(word)
+                userVocabularyFor(subtype)?.spellingOf(word.dropLast(ending.length))
             } else null
-            val canonical = own ?: listed
+            val canonical = (own ?: listed)?.plus(ending)
             if (canonical != null && takesCapitalsOf(word, canonical) &&
-                !isLowercaseWordInAnotherLanguage(lower, subtype)
+                !isLowercaseWordInAnotherLanguage(stem, subtype)
             ) {
                 val asGood = wantCapitalized && own == null &&
-                    englishLeftAsTyped.withBigLetter(lower.removeSuffix("'s"), nameInSentence)
+                    englishLeftAsTyped.withBigLetter(stem.removeSuffix("'s"), nameInSentence)
                 val belong = index.lang != "en" || !asGood && mayTakeCapitals(canonical, before) && !inCodeSpan(before)
                 // Keep the typed spelling tappable and left-most so the capitalisation can be bypassed
                 // (issue #150). It shares its case-folded key with the capitalised form, so it goes in under
@@ -3170,7 +3175,7 @@ class LatinLanguageProvider internal constructor(
                 )
                 out[lower] = WordSuggestionCandidate(
                     text = canonical,
-                    confidence = (index.freq[lower] ?: 0) / 255.0,
+                    confidence = (index.freq[stem] ?: 0) / 255.0,
                     // Not when a restoration above already claimed the slot. This rule carries no
                     // frequency threshold of its own — the dictionary's capitalisation *is* the evidence,
                     // which is the right weight for a German noun and the wrong one for a name that
@@ -3188,6 +3193,8 @@ class LatinLanguageProvider internal constructor(
                         candidate.isEligibleForAutoCommit && !(key == lower && candidate.text.toString() == canonical)
                     },
                     sourceProvider = this,
+                    // An apostrophe typed next may be that of a contraction with a slip in it: `doj't` is no "DOJ't".
+                    onlyAtWordEnd = index.lang == "en" && isNearContractionStem(lower, index),
                 )
             }
         }
@@ -3979,7 +3986,7 @@ class LatinLanguageProvider internal constructor(
      * ([isUnlistedPossessive]): `tat's` is no tattoo.
      */
     private fun staysAsTyped(word: String, before: CharSequence, index: LowerIndex): Boolean =
-        isFormMeant(word, index) || isKnownSpelling(word, before, index) ||
+        isFormMeant(word, before, index) || isKnownSpelling(word, before, index) ||
             index.lang == "en" && isRareFormMeant(word.removeSuffix("'s").removeSuffix("’s"), before, index)
 
     /** Whether Hunspell accepts [word], and thumbs do not hit it by mistake more often than people mean it (`wold`). */
@@ -3987,13 +3994,32 @@ class LatinLanguageProvider internal constructor(
         isRareForm(word, before) && !englishLeftAsTyped.amongOddWords(index.fold(word))
 
     /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
-    private fun isFormMeant(word: String, index: LowerIndex): Boolean {
+    private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
         if (index.lang != "en") return false
-        val noun = word.removeSuffix("'s").removeSuffix("’s")
-        val folded = index.fold(noun)
-        return isUnlistedPlural(word, index) || noun.length < word.length && isListedName(folded, index) ||
+        val folded = index.fold(word)
+        // The possessive of a plural, and that of a name nobody listed.
+        if (folded.endsWith("s'") && index.freq.containsKey(folded.dropLast(1))) return true
+        if (folded.endsWith("'s") && hasCapitalInSentence(word, before)) return true
+        return isUnlistedPlural(word, index) || nameEndingOf(folded, index).isNotEmpty() ||
             isUnlistedContraction(folded, index)
     }
+
+    /**
+     * What [folded], a word the list lacks, adds to a name it has: the `'s` of `dan's`, the `'ll` of `dan'll`, or
+     * nothing. Nor is it a name where one slip makes a contraction of it: in small letters `gere's` is "here's".
+     */
+    private fun nameEndingOf(folded: String, index: LowerIndex): String {
+        val ending = NAME_ENDINGS.firstOrNull { folded.endsWith(it) } ?: return ""
+        val isName = isListedName(folded.removeSuffix(ending), index) &&
+            EditDistance.edits1(folded, index.alphabet).none { it in index.freq && isContraction(it) }
+        return if (isName) ending else ""
+    }
+
+    /** Whether [folded] is one slip from what a contraction the list holds has before its apostrophe: `doj`, `sje`. */
+    private fun isNearContractionStem(folded: String, index: LowerIndex): Boolean =
+        EditDistance.edits1(folded, index.alphabet).any {
+            it in CONTRACTED_STEMS || it in CONTRACTION_S_STEMS || Contractions.hasStem(it)
+        }
 
     /** Of [staysAsTyped], a spelling people are known to write: of chat, or of one of the tables' words. */
     private fun isKnownSpelling(word: String, before: CharSequence, index: LowerIndex): Boolean {
@@ -4035,8 +4061,8 @@ class LatinLanguageProvider internal constructor(
         val ending = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) } ?: return false
         val stem = folded.removeSuffix(ending)
         if (stem in CONTRACTED_STEMS || stem in CHAT_PRONOUNS) return true
-        val listed = index.canonical[stem]?.takeIf { stem.length >= CONTRACTED_FROM } ?: return false
-        return hasCapital(listed) || EditDistance.edits1(stem, index.alphabet).none { meant ->
+        if (stem.length < CONTRACTED_FROM || stem !in index.canonical) return false
+        return EditDistance.edits1(stem, index.alphabet).none { meant ->
             meant in CONTRACTED_STEMS || index.freq.containsKey(meant + ending)
         }
     }

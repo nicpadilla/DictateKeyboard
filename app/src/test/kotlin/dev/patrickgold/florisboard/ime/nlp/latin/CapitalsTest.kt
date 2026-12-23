@@ -15,12 +15,15 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -84,6 +87,31 @@ class CapitalsTest {
         }
         assertEquals("Berlin", atSpace("", "Berlin"))
         assertEquals("Table", atSpace("", "Table"))
+    }
+
+    @Test
+    fun `a name gets them before an ending as well, but where that is a contraction with a slip in it`() {
+        for ((typed, written) in listOf(
+            "dan's" to "Dan's", "nasa's" to "NASA's", "mccarthy's" to "McCarthy's", "chatgpt's" to "ChatGPT's",
+            "dan'll" to "Dan'll", "Dan's" to "Dan's",
+            "sje's" to "she's", "qe're" to "we're", "doj't" to "don't", "dob't" to "don't",
+        )) {
+            assertEquals(written, atSpace("I think ", typed, on = asShipped))
+        }
+        assertEquals("nasa's", atSpace("Ask @", "nasa's", on = asShipped))
+        // "Gere's" is somebody's where the capital was typed.
+        assertEquals("Gere's", atSpace("I think ", "Gere's", on = asShipped))
+        assertNotEquals("Gere's", atSpace("I think ", "gere's", on = asShipped))
+    }
+
+    @Test
+    fun `an apostrophe takes the capital of a name, but where a contraction may have been meant`() {
+        fun atApostrophe(typed: String) = candidates("I think ", typed, on = asShipped)
+            .firstOrNull { it.isEligibleForAutoCommit && mayTakeAtMark(it, typed, '\'') }?.text?.toString()
+        assertEquals("London", atApostrophe("london"))
+        assertEquals("NASA", atApostrophe("nasa"))
+        for (typed in listOf("doj", "dob", "qe", "dan")) assertNull(atApostrophe(typed), typed)
+        assertEquals("DOJ", atSpace("I think ", "doj", on = asShipped))
     }
 
     @Test

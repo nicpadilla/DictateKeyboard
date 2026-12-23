@@ -330,6 +330,8 @@ class ProtectionRulesTest {
         assertNull(taken("I met ", "Kiran's"))
         assertNull(taken("That's ", "Landon's"))
         assertNull(taken("Her ", "fingertip's"), "nor is that of any other noun changed: the apostrophe was typed on purpose")
+        assertNull(taken("They hurt the ", "business'"), "nor that of a plural")
+        assertNull(taken("in the San ", "Ti's"), "with that capital it is no `it's`")
     }
 
     @Test

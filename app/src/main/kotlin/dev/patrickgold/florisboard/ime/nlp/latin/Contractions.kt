@@ -36,6 +36,11 @@ internal object Contractions {
      */
     fun isUnclear(typed: String): Boolean = typed == "dint"
 
+    private val stems: Set<String> = byLetters.values.mapTo(HashSet()) { it.substringBefore('\'') }
+
+    /** Whether one of them has [letters] before its apostrophe: `don` of `don't`. */
+    fun hasStem(letters: String): Boolean = letters in stems
+
     /** The contraction written with [letters] and an apostrophe, or null. */
     fun of(letters: String): String? = byLetters[letters]
 
