@@ -1273,7 +1273,8 @@ class LatinLanguageProvider internal constructor(
                 points = TouchTrace.pointsFor(word),
                 layout = layout,
                 isRareForm = isRareForm(word, before),
-                isInflected = isUnlistedPlural(word, index) || isFormOfKnown(word, index, own),
+                isInflected = isUnlistedPlural(word, index) || isFormOfOwn(word, index, own),
+                isPossessive = isUnlistedPossessive(word, index),
                 isName = isName,
                 hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                 unknownBefore = unknownBefore(subtype, index, before.toString()),
@@ -3256,6 +3257,7 @@ class LatinLanguageProvider internal constructor(
                                 !untouchable && !addsApostrophe(word, reading.text)))
                     },
                     isNamesSpelling = { mayReplace(written(it), it.own != null) },
+                    isContractionInS = { it.text.endsWith("'s") && isContraction(it.text) },
                 )
                 val outcome = decisionOn(
                     subtype, index, word, before, context, ctx, tapKeys, ownWords, nameInSentence, rules,
@@ -3600,14 +3602,26 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether [word] is the possessive of a word the English list holds (`neighbour's`), as few of them are listed, or
-     * another form of one of the user's [own] (`the Kowalczyks`, `configmap`) or of any that is written with capitals
-     * inside (`AirPod`).
+     * Whether [word] is the possessive of a word the English list holds (`neighbour's`), as few of them are listed
+     * themselves. A plural takes no `'s`: `weeks's` is a slip.
      */
-    private fun isFormOfKnown(word: String, index: LowerIndex, own: OwnWords): Boolean {
+    private fun isUnlistedPossessive(word: String, index: LowerIndex): Boolean {
         val folded = index.fold(word)
         val noun = folded.removeSuffix("'s")
-        return noun != folded && index.freq.containsKey(noun) || own.holdFormOf(folded) ||
+        if (noun == folded || !index.freq.containsKey(noun)) return false
+        val singular = noun.removeSuffix("s")
+        val isPlural = singular != noun && !singular.endsWith('s') && index.canonical[noun] == noun &&
+            index.freq.containsKey("$singular's")
+        return !isPlural
+    }
+
+    /**
+     * Whether [word] is another form of one of the user's [own] (`the Kowalczyks`, `configmap`) or of a word that is
+     * written with capitals inside (`AirPod`).
+     */
+    private fun isFormOfOwn(word: String, index: LowerIndex, own: OwnWords): Boolean {
+        val folded = index.fold(word)
+        return own.holdFormOf(folded) ||
             OwnWords.isMixedCase(word) && OwnWords.formsOf(folded).any { index.freq.containsKey(it) }
     }
 

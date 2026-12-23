@@ -84,8 +84,8 @@ class Reading(unittest.TestCase):
 """
     ROW = {
         "id": "ite~1", "set": "ite", "meant": "The",
-        "word": {"letters": 3, "look": 0, "rare": False, "name": True, "context": True, "unknown_before": 0,
-                 "times_before": 0},
+        "word": {"letters": 3, "apostrophe": False, "look": 0, "rare": False, "name": True, "context": True,
+                 "unknown_before": 0, "times_before": 0},
         "readings": [{"text": "the", "freq": 255, "context": 0, "rival": True, "barred": False,
                       "loses_s": False, "small_for_name": False, "rare": False,
                       "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]}],

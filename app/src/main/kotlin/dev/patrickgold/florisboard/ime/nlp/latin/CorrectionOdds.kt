@@ -92,6 +92,7 @@ internal object CorrectionOdds {
     /**
      * Two or three letters. Set by hand, as the sentences the rest is fitted to hold few of the abbreviations people
      * write to each other: among the unlisted words of messages that are right, such short ones are four times as many.
+     * With an apostrophe among them they are no abbreviation, but most often "I'm" (`u'm`).
      */
     private const val AS_TYPED_TWO_LETTERS = 2.5
     private const val AS_TYPED_THREE_LETTERS = 1.6
@@ -157,7 +158,7 @@ internal object CorrectionOdds {
         var sum = AS_TYPED + AS_TYPED_LENGTH * fours(n) + AS_TYPED_LETTERS * letters.meanLog(typed.folded) +
             AS_TYPED_AMONG_UNKNOWN * typed.unknownBefore
         if (n == 2) sum += AS_TYPED_TWO_LETTERS
-        if (n == 3) sum += AS_TYPED_THREE_LETTERS
+        if (n == 3 && '\'' !in typed.folded) sum += AS_TYPED_THREE_LETTERS
         if (typed.isName) sum += AS_TYPED_NAME
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM

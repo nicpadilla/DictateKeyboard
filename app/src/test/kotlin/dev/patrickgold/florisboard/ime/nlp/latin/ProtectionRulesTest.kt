@@ -307,6 +307,21 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a slip in a contraction is put right though a noun stands before its s`() {
+        val slips = mapOf(
+            "tat's" to "that's", "wat's" to "what's", "thee's" to "there's", "jt's" to "it's", "hw's" to "he's",
+        )
+        for ((typed, meant) in slips) assertEquals(meant, taken("I think ", typed), typed)
+        assertEquals("let's", taken("And now ", "le's"))
+        assertEquals("I'm", taken("I think ", "u'm"))
+        // Few possessives are listed, and one is as good as the next.
+        for (word in listOf("neighbour's", "colour's", "cat's", "queue's")) {
+            assertNull(taken("I think the ", word), word)
+        }
+        assertEquals("week's", taken("I read last ", "weeks's"), "a plural takes no such ending")
+    }
+
+    @Test
     fun `a word with a curly apostrophe is the word with the straight one`() {
         for (word in listOf("we’ll", "we’re", "don’t", "dog’s", "o’clock")) {
             assertNull(taken("", word), word)

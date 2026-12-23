@@ -20,8 +20,10 @@ internal class UnlistedWord(
     val layout: KeyProximityInfo.Layout? = null,
     /** Hunspell accepts it although the list leaves it out. */
     val isRareForm: Boolean = false,
-    /** The plural or the possessive of a word the list holds, which is never changed. */
+    /** The plural of a word the list holds or a form of one of the user's own, which is never changed. */
     val isInflected: Boolean = false,
+    /** The possessive of a word the list holds: only ever a slip of a contraction ([Rules.isContractionInS]). */
+    val isPossessive: Boolean = false,
     /** Capitalised in mid-sentence, and so most likely a name. */
     val isName: Boolean = false,
     /** There are words before it that the context tables know. */
@@ -46,6 +48,11 @@ internal class Rules(
      * Whether a reading is one that a capitalised word in mid-sentence is most likely to be: written with a capital.
      */
     val isNamesSpelling: (Reading) -> Boolean = { true },
+    /**
+     * Whether a reading is a contraction with `'s`. A noun beside one hardly ever stands in the possessive (`tat's`,
+     * `le's`), where any other two nouns are as good as each other (`neighbour's`, `neighbor's`).
+     */
+    val isContractionInS: (Reading) -> Boolean = { false },
 )
 
 /** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
@@ -105,7 +112,8 @@ internal class Reading(
         isSmallForName = typed.isName && !rules.isNamesSpelling(this)
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
-        isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded))
+        isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
+            !typed.isInflected && (!typed.isPossessive || rules.isContractionInS(this))
         isRival = isPossible && rules.mayBecome(this)
     }
 
@@ -168,11 +176,7 @@ internal object CorrectionDecision {
          * contraction still without its end stay, and are slips all the same.
          */
         val slipOdds: Double
-            get() = if (typed.isInflected) {
-                Double.NEGATIVE_INFINITY
-            } else {
-                -CorrectionOdds.confidence(asTyped, readings.filter { it.isPossible }.map { it.odds })
-            }
+            get() = -CorrectionOdds.confidence(asTyped, readings.filter { it.isPossible }.map { it.odds })
     }
 
     /**
@@ -199,7 +203,7 @@ internal object CorrectionDecision {
         }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
-        val stays = typed.isInflected || CorrectionReaders.beginsContraction(folded, words.index)
+        val stays = CorrectionReaders.beginsContraction(folded, words.index)
         return Outcome(typed, readings, asTyped, if (stays) null else leadOf(typed, readings, asTyped))
     }
 

@@ -122,6 +122,7 @@ class CorrectionEvidenceDump {
     private fun word(outcome: CorrectionDecision.Outcome, letters: LetterModel) = buildJsonObject {
         val typed = outcome.typed
         put("letters", typed.folded.length)
+        put("apostrophe", '\'' in typed.folded)
         put("look", letters.meanLog(typed.folded))
         put("rare", typed.isRareForm)
         put("name", typed.isName)

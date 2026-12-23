@@ -70,7 +70,7 @@ def as_typed(word, fixed):
         "AS_TYPED": 1,
         "AS_TYPED_LENGTH": min(n, fixed["LONGEST"]) / 4,
         "AS_TYPED_TWO_LETTERS": n == 2,
-        "AS_TYPED_THREE_LETTERS": n == 3,
+        "AS_TYPED_THREE_LETTERS": n == 3 and not word["apostrophe"],
         "AS_TYPED_RARE_FORM": word["rare"],
         "AS_TYPED_LONG_RARE_FORM": word["rare"] and n >= fixed["LONG_RARE_FORM"],
         "AS_TYPED_NO_CONTEXT": not word["context"],

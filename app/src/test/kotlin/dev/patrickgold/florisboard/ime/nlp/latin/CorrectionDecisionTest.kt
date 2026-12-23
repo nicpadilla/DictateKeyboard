@@ -292,6 +292,23 @@ class CorrectionDecisionTest {
         assertEquals(1, decide("dknt", words).readings.first().slips.mistakes)
     }
 
+    @Test
+    fun `a noun's possessive is only ever a slip of a contraction`() {
+        val words = dictionary("that's" to 250, "hat's" to 180, "tat" to 170)
+        fun decide(isPossessive: Boolean) = CorrectionDecision.decide(
+            typed = UnlistedWord("tat's", "tat's", isPossessive = isPossessive),
+            words = words,
+            sqDistance = ::keySq,
+            contextScore = { 0.0 },
+            rules = Rules(isContractionInS = { it.text == "that's" }),
+        )
+        assertEquals(setOf("that's", "hat's", "tat"), decide(isPossessive = false).rivals())
+        assertEquals(setOf("that's"), decide(isPossessive = true).rivals())
+        assertEquals("that's", decide(isPossessive = true).taken())
+    }
+
+    private fun CorrectionDecision.Outcome.rivals() = readings.filter { it.isRival }.map { it.text }.toSet()
+
     // ── Two words typed as one ─────────────────────────────────────────────────────────────────────────
 
     @Test
