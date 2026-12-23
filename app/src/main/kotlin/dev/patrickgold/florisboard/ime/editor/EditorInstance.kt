@@ -71,6 +71,13 @@ import org.florisboard.lib.android.showShortToastSync
 private const val CORRECTION_SPAN_FLAGS = 0
 
 /**
+ * How many characters more than an edit away from the word being typed replaces are read from the editor with it, so
+ * that the read-back after the edit sees text that must not have changed, and what a revision needs besides: the space
+ * or mark that ended the next word, with a space written after a mark (keyboards phase 6).
+ */
+internal const val READ_BACK_SLACK = 8
+
+/**
  * Whether an app's `TYPE_TEXT_FLAG_NO_SUGGESTIONS` may be disregarded for a field of this [variation]
  * (issue #296).
  *
@@ -643,6 +650,29 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     fun textBeforeCursorFromEditor(n: Int): String? {
         if (n < 1 || activeInfo.isRawInputEditor) return null
         return currentInputConnection()?.getTextBeforeCursor(n, 0)?.toString()
+    }
+
+    /**
+     * Replaces [word], [behindCursor] of whose characters stand in front of the cursor and the rest after it, with
+     * [text], and leaves the cursor behind it. True when the editor held the word there and then reads as changed
+     * ([replaceBeforeCursorChecked]).
+     */
+    fun replaceWordAtCursorChecked(word: String, behindCursor: Int, text: String): Boolean {
+        val aheadOfCursor = word.length - behindCursor
+        val before = textBeforeCursorFromEditor(behindCursor + READ_BACK_SLACK) ?: return false
+        val after = currentInputConnection()?.getTextAfterCursor(aheadOfCursor + READ_BACK_SLACK, 0)?.toString() ?: return false
+        if (!before.endsWith(word.take(behindCursor)) || !after.startsWith(word.drop(behindCursor))) return false
+        return replaceBeforeCursorChecked(before, behindCursor, text, after, aheadOfCursor)
+    }
+
+    /**
+     * Replaces the selected [word] with [text], and leaves the cursor behind it. True when the editor had exactly that
+     * selected and then reads [text] in front of the cursor.
+     */
+    fun replaceSelectedChecked(word: String, text: String): Boolean {
+        if (activeInfo.isRawInputEditor) return false
+        if (currentInputConnection()?.getSelectedText(0)?.toString() != word) return false
+        return commitTextRaw(text) && textBeforeCursorFromEditor(text.length) == text
     }
 
     /** Whether the field holds no text at all, asked of the editor itself; false where it cannot be asked. */

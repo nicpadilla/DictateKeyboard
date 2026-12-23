@@ -937,8 +937,9 @@ class NlpManager(context: Context) {
                     val content = editorInstance.activeContent
                     chooseStripCandidates(
                         words = buildList {
-                            // Right after a silent correction the word as typed comes first, so one tap takes the
-                            // correction back (keyboards phase 4b) — and only once, should a suggestion be that word.
+                            // Right after a silent correction, and whenever the cursor comes back to one, the word as
+                            // typed comes first, so one tap takes the correction back (keyboards phase 4b) — and only
+                            // once, should a suggestion be that word.
                             val restore = keyboardManager.restoreCandidate()
                             if (restore != null) add(restore)
                             internalSuggestionsGuard.withLock {
@@ -1000,7 +1001,10 @@ class NlpManager(context: Context) {
             }
             return
         }
-        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection
+        // A double tap on a word the keyboard changed asks for the typed one back more often than for the actions,
+        // which stay one tap away behind the arrow.
+        val offersTypedWord = list1?.firstOrNull() is RestoreSuggestionCandidate
+        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection && !offersTypedWord
         // Only write when the expanded state actually changes. This runs on every keystroke (via
         // assembleCandidates); the state usually stays the same while typing a word, so the guard avoids
         // two redundant pref writes per character that would otherwise bounce the Smartbar flows into a
