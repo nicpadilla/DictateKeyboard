@@ -65,4 +65,28 @@ class AutoCommitContextTest {
         )
         assertEquals(strip, strip.markedWhere { false })
     }
+
+    @Test
+    fun `a word right before a mark of code or an address stays`() {
+        val fix = WordSuggestionCandidate("print", isEligibleForAutoCommit = true, sourceProvider = Provider(false))
+        for (mark in "@#$%&_=+\\|<([{/^~") assertFalse(mayTakeAtMark(fix, "pritn", mark), "$mark")
+        for (mark in ".,;:!?-*\"\u201D)]}>\u2026\n") assertTrue(mayTakeAtMark(fix, "pritn", mark), "$mark")
+        assertTrue(mayTakeAtMark(fix, "pritn", null))
+        // The character a shape-based language writes is no correction.
+        val character = WordSuggestionCandidate("我", isEligibleForAutoCommit = true, sourceProvider = Provider(true))
+        assertTrue(mayTakeAtMark(character, "q", '('))
+    }
+
+    @Test
+    fun `a small letter or a digit right behind a stop holds a name together`() {
+        for (next in listOf("s", "7", "ß", "é")) {
+            assertTrue(holdsNameTogether(".", next), next)
+            assertTrue(holdsNameTogether(":", next), next)
+        }
+        // The next sentence, its space forgotten.
+        assertFalse(holdsNameTogether(".", "H"))
+        assertFalse(holdsNameTogether(".", ""))
+        // Where the word had really ended.
+        for (boundary in listOf("", " ", ",", "?", "!", "-", ". ", "\n")) assertFalse(holdsNameTogether(boundary, "s"), boundary)
+    }
 }

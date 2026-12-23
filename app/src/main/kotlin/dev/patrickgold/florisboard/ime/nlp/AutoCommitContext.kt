@@ -21,23 +21,44 @@ internal fun autoCommitContextMatches(source: EditorContent, current: EditorCont
 internal const val AUTO_COMMIT_WAIT_MS = 200L
 
 /**
+ * The marks that, written straight behind a word, make it part of something larger that is spelled exactly: a call
+ * (`pritn(`), a path (`usr/`), an address, an assignment, a tag. Prose puts none of them there: together they follow
+ * four words in ten thousand of real SMS, and none in Tatoeba's sentences. `*`, `-`, quotes and closing brackets do
+ * follow words in prose (`*sighs*`) and are not among them.
+ */
+private const val CODE_AND_ADDRESS_MARKS = "@#$%&_=+\\|<([{/^~"
+
+/**
  * Whether [candidate] may replace [typed] where [endingChar] ends it, null being Space (keyboards phase 4a, rule 7).
  *
  * At an apostrophe the word often goes on (`sayin'`, `nothin'`, `didn't`), so nothing that only adds letters to
  * the typed ones is taken there, whatever put it forward: the table, any of the corrector's rules or the user's own
  * words. At a hyphen only what fits a finished word waits ([SuggestionCandidate.onlyAtWordEnd]), so a misspelt
  * first half is still fixed (`wel-known`). At a full stop two words typed as one are not taken (phase 7,
- * [SuggestionCandidate.notAtFullStop]): the stop may hold an address together (`bestbuy.com`). Every other mark ends
- * the word.
+ * [SuggestionCandidate.notAtFullStop]): the stop may hold an address together (`bestbuy.com`). At a mark of code or of
+ * an address ([CODE_AND_ADDRESS_MARKS]) nothing is taken, except the character a shape-based language writes. Every
+ * other mark ends the word.
  */
-internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean =
-    when (endingChar) {
+internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean {
+    if (endingChar != null && endingChar in CODE_AND_ADDRESS_MARKS) {
+        return candidate.sourceProvider?.forcesSuggestionOn == true
+    }
+    return when (endingChar) {
         '\'', '’' -> !candidate.onlyAtWordEnd &&
             !(candidate.text.length > typed.length && candidate.text.startsWith(typed, ignoreCase = true))
         '-' -> !candidate.onlyAtWordEnd
         '.' -> !candidate.notAtFullStop
         else -> true
     }
+}
+
+/**
+ * Whether [next], typed straight behind the mark [boundary], shows that the mark ended no word but holds a name
+ * together: `anna.schmidt`, `xing.com`, `utils.py`, `note:this`. A small letter or a digit does; a capital more likely
+ * begins the next sentence, its space forgotten.
+ */
+internal fun holdsNameTogether(boundary: String, next: String): Boolean =
+    (boundary == "." || boundary == ":") && next.firstOrNull()?.let { it.isLowerCase() || it.isDigit() } == true
 
 /**
  * These candidates as mere offers: none is marked for Space to take, so the strip shows none in bold either. The words

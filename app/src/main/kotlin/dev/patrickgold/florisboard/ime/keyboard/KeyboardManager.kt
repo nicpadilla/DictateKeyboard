@@ -65,6 +65,7 @@ import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
@@ -1425,14 +1426,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun takeBack(correction: AutoCorrection): Boolean {
         lastWordCorrection = null
         val boundary = boundaryAfter(correction) ?: return false
-        // Read from the editor and written so that the cached content keeps up (keyboards phase 6): taking back a
-        // correction of the same length (`teh` for `the`) moves no cursor, and the cache would keep the correction.
-        val written = correction.inserted + boundary
-        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK) ?: return false
-        if (!before.endsWith(written)) return false
-        if (!editorInstance.replaceBeforeCursorChecked(before, written.length, correction.replaced + boundary)) {
-            return false
-        }
+        if (!writeTypedWord(correction, boundary)) return false
         // The restored word is the user's own spelling again; nothing about the taps that produced it
         // still describes what is in the editor (issue #242).
         TouchTrace.reset()
@@ -1441,6 +1435,34 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingUndo.hold(correction)?.let(::confirmUndo)
         learning.chainBroken()
         return true
+    }
+
+    /**
+     * Writes the word [correction] replaced over the corrected one and the [boundary] behind it; true when the editor
+     * then reads so. Read from the editor and written so that the cached content keeps up (keyboards phase 6): putting
+     * back a word of the same length (`teh` for `the`) moves no cursor, and the cache would keep the correction.
+     */
+    private fun writeTypedWord(correction: AutoCorrection, boundary: String): Boolean {
+        val written = correction.inserted + boundary
+        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK) ?: return false
+        if (!before.endsWith(written)) return false
+        return editorInstance.replaceBeforeCursorChecked(before, written.length, correction.replaced + boundary)
+    }
+
+    /**
+     * Puts back the word the full stop or colon just before [next] corrected, when [next] shows that it ended no word
+     * ([holdsNameTogether]): `Anna.` becomes `anna.` again as the `s` of `anna.schmidt` is typed. Before that letter is
+     * written, and only while [correction], made at the last key, stands right before the cursor.
+     *
+     * No undo of the user's: nobody said the correction was wrong for the word where it ends one, so nothing is
+     * remembered or learned from it, and the backspace after it deletes.
+     */
+    private fun putBackInsideName(correction: AutoCorrection?, next: String) {
+        if (correction == null || correction.change == SilentChange.CONVERSION) return
+        val boundary = boundaryAfter(correction) ?: return
+        if (!holdsNameTogether(boundary, next) || !writeTypedWord(correction, boundary)) return
+        lastWordCorrection = null
+        learning.chainBroken()
     }
 
     /** Counts a correction that was taken back and whose restored word then stood (keyboards phase 4b). */
@@ -2457,6 +2479,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingUndo.onKey(data.code)?.let(::confirmUndo)
         // Both undos last exactly one keystroke: anything but a plain backspace lets them go, and the
         // expansion and the correction re-arm themselves further down (issues #283, #295).
+        val correctionAtLastKey = pendingAutoCorrection
         if (data.code != KeyCode.DELETE) {
             pendingExpansion = null
             pendingAutoCorrection = null
@@ -2653,6 +2676,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                             val codePoint = UCharacter.codePointAt(text, 0)
                             when {
                                 UCharacter.isUAlphabetic(codePoint) -> {
+                                    putBackInsideName(correctionAtLastKey, text)
                                     TouchTrace.commit(text)
                                     editorInstance.commitChar(text)
                                 }
@@ -2680,6 +2704,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                 // coordinate means nothing in the letter geometry the decoder reasons
                                 // about (issues #242, #311, #318).
                                 UCharacter.isDigit(codePoint) -> {
+                                    putBackInsideName(correctionAtLastKey, text)
                                     TouchTrace.markPendingExact()
                                     TouchTrace.commit(text)
                                     editorInstance.commitChar(text)
