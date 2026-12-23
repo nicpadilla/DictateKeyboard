@@ -86,8 +86,9 @@ object DictFold {
      * Without that, a word learned before the change is filed under a key nothing asks for any more.
      *
      * 1: Polish starts folding its accents (issue #451).
+     * 2: English reads the curly apostrophe as the straight one.
      */
-    const val REVISION = 1
+    const val REVISION = 2
 
     /**
      * Whether [lang] folds to something other than its lowercase form. Callers use this to skip folded
@@ -98,11 +99,13 @@ object DictFold {
 
     /**
      * The dictionary key for [word] in [lang]. Both the stored words and the typed word go through this,
-     * so the two always meet.
+     * so the two always meet. The English list writes every apostrophe straight, and `don’t` is the same word: it is
+     * what the long press on the apostrophe key gives, and what apps put into text of their own accord.
      */
     fun foldKey(lang: String, word: String): String = when {
         lang in ARABIC_SCRIPT -> foldArabic(word)
         lang in ACCENT_FOLDED -> foldAccents(word)
+        lang == "en" -> word.lowercase().replace('’', '\'')
         else -> word.lowercase()
     }
 

@@ -58,6 +58,9 @@ object TouchBeamDecoder {
      */
     class PrefixIndex(val words: Array<String>, val freqs: IntArray = IntArray(0)) {
 
+        /** How well letters follow each other in these words. Counted when first asked for: only English asks. */
+        internal val letters: LetterModel by lazy { LetterModel(words.asIterable()) }
+
         /**
          * Narrows `[lo, hi)` — all words sharing a prefix of length [depth] — to those whose character at
          * [depth] equals [ch]. Returns the packed range `(lo shl 32) or hi`, or -1 when nothing matches.
@@ -76,6 +79,15 @@ object TouchBeamDecoder {
 
         /** The packed range of every word starting with [prefix], or -1 when none does. */
         fun rangeOf(prefix: String): Long = extend(0, words.size, 0, prefix, 0)
+
+        /**
+         * Whether a word goes on with another letter where [prefix] ends. The possessive and the contractions of
+         * [prefix] itself do not count: an apostrophe sorts before every letter, so the last word tells.
+         */
+        fun anyLongerThan(prefix: String): Boolean {
+            val range = rangeOf(prefix)
+            return range >= 0 && keyAt((range and 0xFFFFFFFFL).toInt() - 1, prefix.length) > '\''.code
+        }
 
         /**
          * Narrows `[lo, hi)` — words sharing a prefix of length [depth] — by the characters of [s] from

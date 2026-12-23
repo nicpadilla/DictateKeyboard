@@ -20,13 +20,14 @@ import kotlin.math.pow
  *
  * Every finger misses the centre of a key in its own way, and in much the same way each time. On Google's TSI tap
  * data (16 people), a mean offset per person and group of keys takes away about a quarter of the scatter of their taps.
- * The touch decoder ([TouchBeamDecoder]) and the spelling-error model ([SpellingErrors]) measure each tap against where
+ * The touch decoder ([TouchBeamDecoder]) and the evidence of a slip ([SlipEvidence]) measure each tap against where
  * a tap on a key is expected: its centre, or, once enough of this user's taps have been learned, its centre moved by
  * the mean offset of its group ([applyTo]). A slip then reads as the key the finger habitually aims at that way. That
  * is the idea of Gboard's personalised touch model, in its simplest form.
  *
- *  - **Groups:** each row of letters split into thirds, left, middle and right: nine on QWERTY. A key's own mean,
- *    shrunk towards its group's, is [CorrectionReaders.Tuning.tapOffsetKeyPrior]'s to try.
+ *  - **Groups:** each row of letters split into thirds, left, middle and right: nine on QWERTY. So a rare key
+ *    is moved with its neighbours, long before its own taps would show anything. A key's own mean, shrunk towards its
+ *    group's, is [CorrectionReaders.Tuning.tapOffsetKeyPrior]'s to try; so far it has gained nothing.
  *  - **Learned from words the user kept:** a word that stood as typed and was not undone, restored or deleted before
  *    the next word ended (`LearningTracker`). Each tap is measured from the centre of the key it produced, which in a
  *    word kept as typed is the key that was meant.

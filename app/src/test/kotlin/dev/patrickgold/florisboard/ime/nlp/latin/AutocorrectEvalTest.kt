@@ -60,13 +60,13 @@ class AutocorrectEvalTest {
         const val SEED = 20260830L
 
         /**
-         * The share of the must-fix slips phase 3's decision fixes at the default with no words before (keyboards
-         * project, phase 3): 32.0 % when it was set, against 43.4 % for the rules before, which wrote three times
-         * as many wrong words. 29.3 % since the English words are read in lower case (#476, [EvalKeyboard.readDict]):
-         * until then the 6,000 names of the list were missing from this sample, as slips and as rival readings
-         * alike. Below the measured value, as the other floors here are.
+         * The share of the must-fix slips the English decision fixes at the default with no words before, and of those
+         * that hit one wrong key in the middle. Below the measured values, 40.1 and 39.9, as the other floors here are.
+         * The words are drawn evenly from the list, and the decision goes by how often a word is written: of the slips
+         * people make, most in common words, it fixes far more.
          */
-        const val PHASE3_FIXED_FLOOR = 28.0
+        const val DECISION_FIXED_FLOOR = 37.0
+        const val DECISION_CLEAN_ONE_FLOOR = 37.0
     }
 
     // The keyboard, the dictionaries and the ways a finger goes wrong all live in [EvalKeyboard], so
@@ -125,7 +125,7 @@ class AutocorrectEvalTest {
         // questions: "clean 1" is what #295 reports, "noisy" is what #242 measured, and reporting them
         // as one average is how the first was lost inside the second.
         val mustFix = ArrayList<Triple<String, Decision, String>>()
-        // What was typed and where the fingers landed, beside each entry of [mustFix], for the phase 3 rows.
+        // What was typed and where the fingers landed, beside each entry of [mustFix], for the decision's rows.
         val fixInputs = ArrayList<Pair<String, FloatArray>>()
         var noOpinion = 0
         for (word in corpus) {
@@ -198,8 +198,8 @@ class AutocorrectEvalTest {
             },
         )
 
-        val phase3 = Phase3(en)
-        phase3.rows(mustFix, fixInputs, keepSample)
+        val decision = English(en)
+        decision.rows(mustFix, fixInputs, keepSample)
 
         reportedCases(index, en)
 
@@ -209,9 +209,9 @@ class AutocorrectEvalTest {
         // the default earns its loosening by fixing the slips the old rule could not see.
         //
         // The floors are ratchets. One is moved only on purpose, with the reason written beside it: a phase
-        // that trades fixes for fewer wrong words lowers a fix floor openly rather than by drift, as phase 3
-        // did below, where its own floor sits under what the rules before fixed, for a third of their wrong
-        // words.
+        // that trades fixes for fewer wrong words lowers a fix floor openly rather than by drift, as the English
+        // decision did below, where its own floor sits under what the rules before fixed, for a third of their
+        // wrong words.
         fun harm(strength: AutoCorrectStrength) = mustKeep.count { (word, d) ->
             d != null && d.word != word && d.freq >= MIN_FREQ && AutoCommitGate.allows(d.cost, d.taps, strength)
         } * 100.0 / mustKeep.size
@@ -228,32 +228,28 @@ class AutocorrectEvalTest {
         // two results for one sample: the German sample is drawn from the German words the English list lacks,
         // so a new list redraws it, and the English frequencies it is judged against changed too. The gate
         // itself did not move. 1.73 % once the names of the list are in the sample (#476, [EvalKeyboard.readDict]).
-        // English no longer decides by this rule but by phase 3's, below.
+        // English no longer decides by this rule but by its own decision, below.
         assertTrue(harm(AutoCorrectStrength.BALANCED) < 2.0, "the default must not rewrite correct words")
-        // Phase 3's decision (keyboards project), which is what English decides by: at the default it must rewrite
-        // no more correctly typed words than the whole decision it replaced did, and write no more wrong words in
-        // place of slips. It fixes fewer of these slips than the rules before: the confidence it asks for leaves
-        // the slips it reads only weakly in the strip, two keys missed above all. Every lower threshold that takes
-        // them adds wrong and broken words at the margin about once in three, here as on the development
-        // replay. These words have no words before them, so the floors are for fixes without context.
-        val gate = phase3.gate(AutoCorrectStrength.BALANCED)
-        val phase3Broken = phase3.broken(keepSample, gate)
-        val brokenBefore = phase3.brokenBefore(keepSample, AutoCorrectStrength.BALANCED)
-        assertTrue(
-            phase3Broken <= brokenBefore,
-            "phase 3 breaks $phase3Broken correct words, the rules before $brokenBefore",
-        )
-        val phase3Wrong = phase3.wrong(mustFix, fixInputs, gate)
-        val wrongBefore = phase3.wrongBefore(mustFix, fixInputs, AutoCorrectStrength.BALANCED)
-        assertTrue(phase3Wrong <= wrongBefore, "phase 3 writes $phase3Wrong wrong words, the rules before $wrongBefore")
-        val phase3Fixed = phase3.fixed(mustFix, fixInputs, gate) * 100.0 / mustFix.size
-        assertTrue(phase3Fixed > PHASE3_FIXED_FLOOR, "phase 3 fixes %.1f %% with no words before".format(phase3Fixed))
+        // What English decides by: at the default it must rewrite no more correctly typed words than the rules it
+        // replaced did, and write no more wrong words in place of slips. It fixes fewer of these slips than they did:
+        // the confidence it asks for leaves the slips it reads only weakly in the strip, two keys missed above all.
+        // These words have no words before them, so the floors are for fixes without context.
+        val balanced = AutoCorrectStrength.BALANCED
+        val broken = decision.broken(keepSample, balanced)
+        val brokenBefore = decision.brokenBefore(keepSample, balanced)
+        assertTrue(broken <= brokenBefore, "English breaks $broken correct words, the rules before $brokenBefore")
+        val wrong = decision.wrong(mustFix, fixInputs, balanced)
+        val wrongBefore = decision.wrongBefore(mustFix, fixInputs, balanced)
+        assertTrue(wrong <= wrongBefore, "English writes $wrong wrong words, the rules before $wrongBefore")
+        val fixed = decision.fixed(mustFix, fixInputs, balanced) * 100.0 / mustFix.size
+        assertTrue(fixed > DECISION_FIXED_FLOOR, "English fixes %.1f %% with no words before".format(fixed))
         val cleanOne = mustFix.indices.filter { mustFix[it].third == "clean 1" }
-        val phase3CleanOne =
-            phase3.fixed(cleanOne.map { mustFix[it] }, cleanOne.map { fixInputs[it] }, gate) * 100.0 / cleanOne.size
+        val cleanOneFixed =
+            decision.fixed(cleanOne.map { mustFix[it] }, cleanOne.map { fixInputs[it] }, balanced) * 100.0 /
+                cleanOne.size
         assertTrue(
-            phase3CleanOne > 40.0,
-            "phase 3 must fix ordinary whole-key slips too (%.1f %%)".format(phase3CleanOne),
+            cleanOneFixed > DECISION_CLEAN_ONE_FLOOR,
+            "English must fix ordinary whole-key slips too (%.1f %%)".format(cleanOneFixed),
         )
         // 3.65 % with the names of the list in the sample, as above for the default.
         assertTrue(harm(AutoCorrectStrength.AGGRESSIVE) < 4.0, "even aggressive has a ceiling")
@@ -265,18 +261,15 @@ class AutocorrectEvalTest {
     }
 
     /**
-     * The silent swap as phase 3 decides it (keyboards project): [CorrectionReaders.decide] weighs the beam's
-     * reading against the typing slips it cannot see, the words cut short and keeping the word as typed, and
-     * takes the lead only past the confidence the strength asks for ([CorrectionReaders.Tuning.threshold]).
-     * Single words, so no words before; the development replay measures the rest.
+     * The silent swap as English decides it ([CorrectionDecision]): the beam's readings, the typing slips it cannot
+     * see, the words cut short and the word as typed all weighed against each other, and the lead taken only past the
+     * confidence the strength asks for. Single words, so no words before; the development replay measures the rest.
      */
-    private class Phase3(
-        private val en: Map<String, Int>,
-        private val tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning(),
-    ) {
+    private class English(private val en: Map<String, Int>) {
         private val words = en.keys.sorted().toTypedArray()
         private val index = TouchBeamDecoder.PrefixIndex(words, IntArray(words.size) { en.getValue(words[it]) })
         private val alphabet = en.keys.flatMapTo(HashSet()) { it.asIterable() }
+        private val dictionary = CorrectionDecision.Words(en, alphabet, index)
 
         private fun keySq(a: Char, b: Char): Float? {
             val (ax, ay) = EvalKeyboard.centres[a] ?: return null
@@ -284,42 +277,14 @@ class AutocorrectEvalTest {
             return (ax - bx) * (ax - bx) + (ay - by) * (ay - by)
         }
 
-        /** The confidence [strength] asks for when there are no words before, as for every word here. */
-        fun gate(strength: AutoCorrectStrength) = tuning.threshold(strength, hasContext = false)
-
-        /** The word Space would take for [typed], or null. [gate] is the confidence the lead has to clear. */
-        fun taken(typed: String, taps: FloatArray, gate: Double): String? {
-            val touch = CorrectionReaders.byTouch(
-                taps, typed, typed, en, alphabet, index, EvalKeyboard.layout, CorrectionReaders.MAX_CORRECTIONS,
-            ) { 0.0 }
-            val reading = CorrectionReaders.byString(typed, en, alphabet, index, ::keySq, { 0.0 }, touch == null)
-            val decision = CorrectionReaders.decide(
-                word = typed,
-                folded = typed,
-                freq = en,
-                alphabet = alphabet,
-                prefixIndex = index,
-                touch = touch,
-                stringTop = reading.words.firstOrNull(),
-                distance1Empty = reading.distance1Empty,
-                hadCandidatesBefore = index.rangeOf(typed) >= 0,
-                mayUseSpelling = typed.length >= 4,
-                mayComplete = typed.length >= 3,
-                sqDistance = ::keySq,
-                contextScore = { 0.0 },
-                hasContext = false,
-                tuning = tuning,
-                // As the keyboard passes them, for the words two edits away (keyboards project, phase 5).
-                points = taps,
-                layout = EvalKeyboard.layout,
-            ) ?: return null
-            return decision.lead.takeIf {
-                decision.confidence >= gate && (en[it] ?: 0) >= MIN_FREQ
-            }
-        }
+        /** The word Space would take for [typed] at [strength], or null. */
+        fun taken(typed: String, taps: FloatArray, strength: AutoCorrectStrength): String? =
+            CorrectionDecision.decide(
+                UnlistedWord(typed, typed, taps, EvalKeyboard.layout), dictionary, ::keySq, contextScore = { 0.0 },
+            ).decision?.takeIf { it.isTakenAt(strength) }?.lead
 
         /**
-         * The word the rules phase 3 replaced would take, as the reference row: the beam's reading within the
+         * The word the rules before it would take, as the reference row: the beam's reading within the
          * per-tap budget, else v2's clear spelling fix (the string reader's first typing slip, at least 200
          * frequent and 8 ahead of the other slips), else the classic rule. With no context the readers rank
          * exactly as they did, so this is that decision, not an estimate of it.
@@ -348,18 +313,25 @@ class AutocorrectEvalTest {
             return (clearFix ?: merged.firstOrNull())?.takeIf { allowed && (en[it] ?: 0) >= MIN_FREQ }
         }
 
-        fun broken(keep: List<String>, gate: Double) = keep.count { taken(it, EvalKeyboard.tapsFor(it), gate) != null }
+        fun broken(keep: List<String>, strength: AutoCorrectStrength) =
+            keep.count { taken(it, EvalKeyboard.tapsFor(it), strength) != null }
 
         fun brokenBefore(keep: List<String>, strength: AutoCorrectStrength) =
             keep.count { takenBefore(it, EvalKeyboard.tapsFor(it), strength) != null }
 
-        fun fixed(fix: List<Triple<String, Decision, String>>, inputs: List<Pair<String, FloatArray>>, gate: Double) =
-            fix.indices.count { taken(inputs[it].first, inputs[it].second, gate) == fix[it].first }
+        fun fixed(
+            fix: List<Triple<String, Decision, String>>,
+            inputs: List<Pair<String, FloatArray>>,
+            strength: AutoCorrectStrength,
+        ) = fix.indices.count { taken(inputs[it].first, inputs[it].second, strength) == fix[it].first }
 
-        fun wrong(fix: List<Triple<String, Decision, String>>, inputs: List<Pair<String, FloatArray>>, gate: Double) =
-            fix.indices.count { i ->
-                taken(inputs[i].first, inputs[i].second, gate).let { it != null && it != fix[i].first }
-            }
+        fun wrong(
+            fix: List<Triple<String, Decision, String>>,
+            inputs: List<Pair<String, FloatArray>>,
+            strength: AutoCorrectStrength,
+        ) = fix.indices.count { i ->
+            taken(inputs[i].first, inputs[i].second, strength).let { it != null && it != fix[i].first }
+        }
 
         fun wrongBefore(
             fix: List<Triple<String, Decision, String>>,
@@ -370,8 +342,8 @@ class AutocorrectEvalTest {
         }
 
         /**
-         * The same three columns as the sweep above, for the whole decision: the rules phase 3 replaced, and
-         * phase 3's at each level. The SHIPPED rows above measure only the per-tap rule on the beam's reading.
+         * The same three columns as the sweep above, for the whole decision: the rules before it, and
+         * its own at each level. The SHIPPED rows above measure only the per-tap rule on the beam's reading.
          */
         fun rows(
             fix: List<Triple<String, Decision, String>>,
@@ -397,11 +369,8 @@ class AutocorrectEvalTest {
             val balanced = AutoCorrectStrength.BALANCED
             row("BEFORE · BALANCED", { t, p -> takenBefore(t, p, balanced) }, brokenBefore(keep, balanced))
             for (strength in AutoCorrectStrength.entries) {
-                val gate = gate(strength)
-                row("PHASE 3 · $strength", { t, p -> taken(t, p, gate) }, broken(keep, gate))
+                row("ENGLISH · $strength", { t, p -> taken(t, p, strength) }, broken(keep, strength))
             }
-            val open = Double.NEGATIVE_INFINITY
-            row("PHASE 3 · BALANCED, no gate", { t, p -> taken(t, p, open) }, broken(keep, open))
             println()
         }
     }

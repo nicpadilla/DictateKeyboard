@@ -14,10 +14,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * When a touch-decoded correction may replace what was typed **without being asked** (issues #242, #295).
  *
  * In every language but English this decides the silent swap, with the strength's budget per tap. English
- * decides by how far a correction leads every other reading of the word ([CorrectionReaders.decide], keyboards
- * project, phase 3), and the strength sets how far that must be. It asks this gate only two things: whether
- * the taps support their own reading, at the default strength whatever the setting, and whether one of the
- * user's own words may be swapped in, at the strength set.
+ * decides by how much likelier a correction is than everything else the word may be ([CorrectionDecision]), and
+ * the strength sets how much that must be.
  *
  * The strip always offers every candidate; this decides only the silent swap, which is the one thing a
  * keyboard does that the user did not ask for and may not notice. Three populations pull against each
@@ -100,11 +98,11 @@ object AutoCommitGate {
     }
 
     /**
-     * Whether the English [word] is a swear word or a slur that Space never writes when only the search two edits away
-     * put it forward (keyboards project, phase 5): it stays in the strip, one tap away. Two errors leave much room,
-     * and a keyboard that writes one of these unasked is remembered for it. Dictate's word lists mark no word as
-     * offensive (the providers' `allowPossiblyOffensive` is always true and read by none), so the strongest such
-     * words the English list holds are listed here, with their common forms.
+     * Whether the English [word] is a swear word or a slur that Space never writes in place of another word: it stays
+     * in the strip, one tap away. A keyboard that writes one of these unasked is remembered for it, however close the
+     * typed letters came. Dictate's word lists mark no word as offensive (the providers' `allowPossiblyOffensive` is
+     * always true and read by none), so the strongest such words the English list holds are listed here, with their
+     * common forms.
      */
     fun isTaboo(word: String): Boolean = word.lowercase() in TABOO
 
@@ -117,46 +115,44 @@ object AutoCommitGate {
         "spic", "spics", "tits", "twat", "twats", "wank", "wanker", "wankers", "whore", "whores",
     )
 
-    /** Which rule put an English correction forward for the silent swap (keyboards project, phase 3). */
+    /** What kind of slip an English correction puts right, which says where it may be taken. */
     enum class Path {
-        /** The taps' own reading, within the per-tap budget. */
+        /** Every slip in it is a tap that landed beside its key. */
         TOUCH,
-        /** One typing slip from the typed word, the commonest such word in context. */
+        /** One letter swapped, left out, typed twice or typed for another. */
         SPELLING,
-        /**
-         * The taps' reading of a dropped or doubled letter, or the string's where there are no taps, when
-         * nothing in the dictionary starts with the typed word: the rule before phase 3.
-         */
-        CLASSIC,
         /** The word the typed letters begin, cut short at Space. */
         COMPLETION,
-        /**
-         * A word two edits away, read by the spelling-error model ([SpellingErrors]) where no closer reading would
-         * be taken (keyboards project, phase 5).
-         */
+        /** A word more than one slip away, which an apostrophe or a hyphen may yet show was meant as typed. */
         TWO_EDITS,
         /**
          * Two words typed as one, the space left out or typed as a letter beside the space bar
-         * ([CorrectionReaders.splits]), where no reading of one word would be taken (keyboards project, phase 7).
-         * [Decision.lead] holds both, a space between them.
+         * ([CorrectionReaders.splits]). [Decision.lead] holds both, a space between them.
          */
-        SPLIT,
+        SPLIT;
+
+        /** Whether it is only taken where the word has ended for good, not at an apostrophe or a hyphen. */
+        val waitsForTheEnd: Boolean get() = this == COMPLETION || this == TWO_EDITS || this == SPLIT
     }
 
     /**
-     * What the corrector put forward for [word]: [lead], the rule that chose it, its [score] on
-     * [TouchScoring]'s scale, the best other reading's [rival] score, and [confidence], the margin in the same
-     * nats by which it leads every other reading of the word, keeping the word as typed included. [hasContext]
-     * says whether there were words before it to weigh, which decides the threshold
-     * ([CorrectionReaders.Tuning.threshold]).
+     * What English's corrector puts forward for [word]: [lead], the kind of slip it puts right, and [confidence], how
+     * much likelier it is than everything else the word may be, in nats ([CorrectionOdds.confidence]).
      */
     class Decision(
         val word: String,
         val lead: String,
         val path: Path,
-        val score: Double,
-        val rival: Double,
         val confidence: Double,
+        /** Whether there were words before it to weigh. */
         val hasContext: Boolean,
-    )
+        /** Whether Space must not write [lead], however sure it is: it is taboo. */
+        val isBarred: Boolean = false,
+        /** Whether [lead] is a word few people ever write. */
+        val isRare: Boolean = false,
+    ) {
+        /** Whether Space takes it at [strength]. A stricter strength takes part of what a looser one takes. */
+        fun isTakenAt(strength: AutoCorrectStrength): Boolean =
+            !isBarred && confidence >= CorrectionOdds.bar(strength) + if (isRare) CorrectionOdds.RARE_BAR else 0.0
+    }
 }

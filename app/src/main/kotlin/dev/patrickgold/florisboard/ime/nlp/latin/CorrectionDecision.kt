@@ -1,0 +1,331 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+/** An English word the list does not hold, with everything but its letters that says whether it was meant. */
+internal class UnlistedWord(
+    val word: String,
+    /** [word] as the list's keys are written. */
+    val folded: String,
+    /** Where its taps landed ([TouchTrace.pointsFor]), and the keys they are measured against. */
+    val points: FloatArray? = null,
+    val layout: KeyProximityInfo.Layout? = null,
+    /** Hunspell accepts it although the list leaves it out. */
+    val isRareForm: Boolean = false,
+    /** The plural of a word the list holds or a form of one of the user's own, which is never changed. */
+    val isInflected: Boolean = false,
+    /** The possessive of a word the list holds: only ever a slip of a contraction ([Rules.isContractionInS]). */
+    val isPossessive: Boolean = false,
+    /** Everyday words set together with capitals, as code names things: `getValue`. */
+    val isMadeOfWords: Boolean = false,
+    /** Capitalised in mid-sentence, and so most likely a name. */
+    val isName: Boolean = false,
+    /** There are words before it that the context tables know. */
+    val hasContext: Boolean = false,
+    /** The share of unknown words among those before it ([dev.patrickgold.florisboard.ime.nlp.latin.unknownShare]). */
+    val unknownBefore: Double = 0.0,
+    /**
+     * How often the user is known to have written it so: once where it stands in the text before the cursor or was
+     * remembered from another, twice where it was remembered twice or put back after a correction ([WordLearningGate]).
+     */
+    val timesBefore: Int = 0,
+)
+
+/** What the capitals and the kind of the typed word have to say about what it may become. */
+internal class Rules(
+    /**
+     * Whether a reading may take the typed word's place at all. What it may not become is no rival either, so that it
+     * cannot stand in the right word's way.
+     */
+    val mayBecome: (Reading) -> Boolean = { true },
+    /**
+     * Whether a reading is one that a capitalised word in mid-sentence is most likely to be: written with a capital.
+     */
+    val isNamesSpelling: (Reading) -> Boolean = { true },
+    /**
+     * Whether a reading is a contraction with `'s`. A noun beside one hardly ever stands in the possessive (`tat's`,
+     * `le's`), where any other two nouns are as good as each other (`neighbour's`, `neighbor's`).
+     */
+    val isContractionInS: (Reading) -> Boolean = { false },
+)
+
+/** The space between two words that came out as a letter, where the tap can say whether it was meant for one. */
+internal class MissedSpace(
+    /** Where the tap landed between the two ([KeyProximityInfo.Layout.heightAboveSpaceBar]). */
+    val height: Double,
+    /** How far below what two words left without a space are asked for the tables expect these two side by side. */
+    val unpaired: Double,
+)
+
+/** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
+internal class Reading(
+    /** A word of the list or one of the user's own, folded, or two of the list with a space between. */
+    val text: String,
+    /** Its frequency, and what the words before say about it; of two words, the first one's. */
+    val freq: Int,
+    val context: Double,
+    val slips: Slips = Slips(),
+    /** Set where this is two words typed as one, and what is known of the space between them. */
+    val split: CorrectionReaders.Split? = null,
+    val missedSpace: MissedSpace? = null,
+    /** Set where this is one of the user's own words, and whether the list holds it too. */
+    val own: OwnWords.Entry? = null,
+    private val isListed: Boolean = true,
+) {
+    /** Whether the typed word is this one with an `s` at its end, a second one aside: `thiss` is no plural. */
+    var losesItsS: Boolean = false
+        private set
+
+    /** Whether a name in mid-sentence would lose its capital to it, but for the typed one: `office` for `Offixe`. */
+    var isSmallForName: Boolean = false
+        private set
+
+    /** What [CorrectionOdds.reading] makes of it. */
+    var odds: Double = 0.0
+        private set
+
+    private val isOnlyTheirs: Boolean get() = own != null && !isListed
+
+    /** Set where it is written as the user writes it: the list lacks it, or has it without its capitals (`iPhone`). */
+    val asUserWrites: OwnWords.Entry? get() = own?.takeIf { isOnlyTheirs || it.isMixedCase }
+
+    /** Whether the typed word may be a slip of this one at all. */
+    var isPossible: Boolean = false
+        private set
+
+    /** Whether it may take the typed word's place, as far as the rules that protect a word go. */
+    var isRival: Boolean = false
+        private set
+
+    /**
+     * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence
+     * says so, and the typed word stays: the next best is one the evidence speaks against. A word only the user has is
+     * wanted, whatever it is, once it is more than a slip made twice.
+     */
+    val isBarred: Boolean
+        get() = if (isOnlyTheirs) own?.isProven != true else AutoCommitGate.isTaboo(text)
+
+    /** Whether it is so rare that Space has to be surer of it than of others ([CorrectionOdds.RARE_BAR]). */
+    val isRare: Boolean
+        get() = split == null && !isOnlyTheirs && freq < CorrectionOdds.RARE_BELOW
+
+    /** Weighs it as what [typed] may have been meant to be. */
+    fun weighFor(typed: UnlistedWord, rules: Rules) {
+        losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
+        isSmallForName = typed.isName && !rules.isNamesSpelling(this)
+        odds = CorrectionOdds.reading(this, typed)
+        // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
+        isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
+            !typed.isInflected && (!typed.isPossessive || rules.isContractionInS(this)) &&
+            (own == null || !OwnWords.areOtherNames(typed.word, own.spelled))
+        isRival = isPossible && rules.mayBecome(this)
+    }
+
+    /**
+     * Whether so many slips may have led to [typed]: two of any kind, and more only where the taps bear out every one
+     * of them, on half of the letters at most. Three keys missed by a little make `ronirrow` of "tomorrow"; three
+     * letters wrong in a word of four leave nothing to tell which it was.
+     */
+    private fun isWithinReach(typed: UnlistedWord): Boolean = slips.edits <= 2 ||
+        typed.points != null && slips.edits == slips.misHit && 2 * slips.edits <= typed.folded.length
+}
+
+/**
+ * Decides what becomes of an English word the list does not hold: every word it may stand for is found, and weighed by
+ * [CorrectionOdds] against the others and against leaving it as it was typed.
+ *
+ * The readings come from the taps ([TouchBeamDecoder]), from the letters one and two edits away, from the words the
+ * letters begin, and from the user's own ([OwnWords]). How one was found does not matter afterwards: [SlipEvidence]
+ * says what would have had to go wrong, and that is what it is weighed by.
+ *
+ * Pure but for the callbacks, so that the tests and the tool that fits the weights run what the keyboard runs.
+ */
+internal object CorrectionDecision {
+
+    /**
+     * How many readings are weighed, the likeliest by a rough count. Part of the scale: the confidence compares the
+     * best with the sum of the rest.
+     */
+    const val WEIGHED = 16
+
+    /** Shorter words have more words two edits away than two slips ever explain. */
+    const val TWO_EDITS_FROM = 5
+
+    /** How strongly frequency counts in the rough choice, beside the slips' own cost ([Slips.cost]) and the context. */
+    private const val ROUGH_FREQUENCY = 1.2
+
+    /** The words the readings are looked for in: the list, and the user's own. */
+    class Words(
+        val freq: Map<String, Int>,
+        val alphabet: Set<Char>,
+        val index: TouchBeamDecoder.PrefixIndex,
+        /** How well letters follow each other in the language. */
+        val letters: LetterModel = index.letters,
+        val own: OwnWords = OwnWords.NONE,
+    )
+
+    /**
+     * What was found: all [readings], likeliest first, for the strip; what speaks for the word [asTyped]; and what
+     * Space may do, null where nothing may take the word's place.
+     */
+    class Outcome(
+        val typed: UnlistedWord,
+        val readings: List<Reading>,
+        val asTyped: Double,
+        val decision: AutoCommitGate.Decision?,
+    ) {
+        /**
+         * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
+         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence, a
+         * contraction still without its end and a slip at the start, where nothing before it helps to tell, all stay,
+         * and are slips all the same.
+         */
+        val slipOdds: Double
+            get() = -CorrectionOdds.confidence(
+                asTyped - CorrectionOdds.caution(typed), readings.filter { it.isPossible }.map { it.odds },
+            )
+    }
+
+    /**
+     * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])
+     * @param splitContext for two words typed as one, what the first says about the second, asked only when it is
+     * needed; null where the word is not to be split
+     */
+    fun decide(
+        typed: UnlistedWord,
+        words: Words,
+        sqDistance: (Char, Char) -> Float?,
+        contextScore: (String) -> Double,
+        rules: Rules = Rules(),
+        splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
+        tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning(),
+        checkCancelled: () -> Unit = {},
+    ): Outcome {
+        val folded = typed.folded
+        var readings = readingsOf(typed, words, sqDistance, contextScore, rules, checkCancelled)
+        // Not while the letters begin a word, most often one cut short: `butto` is no "but to".
+        if (splitContext != null && words.index.rangeOf(folded) < 0) {
+            readings = (readings + splitsOf(typed, words, contextScore, rules, splitContext, tuning))
+                .sortedByDescending { it.odds }
+        }
+        val asTyped = CorrectionOdds.asTyped(typed, words.letters)
+        // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
+        val stays = CorrectionReaders.beginsContraction(folded, words.index)
+        return Outcome(typed, readings, asTyped, if (stays) null else leadOf(typed, readings, asTyped))
+    }
+
+    /** The words [typed] may stand for, the [WEIGHED] likeliest, weighed and in their order. */
+    private fun readingsOf(
+        typed: UnlistedWord,
+        words: Words,
+        sqDistance: (Char, Char) -> Float?,
+        contextScore: (String) -> Double,
+        rules: Rules,
+        checkCancelled: () -> Unit,
+    ): List<Reading> {
+        val folded = typed.folded
+        val evidence = SlipEvidence(folded, typed.points, typed.layout, sqDistance)
+        val found = HashMap<String, Reading>()
+        fun offer(word: String) {
+            if (word == folded || word in found) return
+            val listed = words.freq[word]
+            val own = words.own[word]
+            val freq = maxOf(listed ?: own?.freq ?: return, own?.freq ?: 0)
+            val slips = evidence.of(word) ?: return
+            found[word] = Reading(word, freq, contextScore(word), slips, own = own, isListed = listed != null)
+        }
+        if (typed.points != null && typed.layout != null) {
+            TouchBeamDecoder
+                .decode(typed.points, typed.word, words.index, typed.layout, CorrectionReaders.BEAM_CANDIDATES)
+                .forEach { offer(it.word) }
+        }
+        val oneEditAway = EditDistance.edits1(folded, words.alphabet)
+        oneEditAway.forEach(::offer)
+        // People leave the apostrophe out on purpose, so that a slip in `dont` is their only one: `dknt`, `cabt`. The
+        // search two edits away finds this too, but not for words so short.
+        if (folded.length < TWO_EDITS_FROM) {
+            oneEditAway.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
+        }
+        CorrectionReaders.cutShort(folded, words.index, CorrectionReaders.CUT_SHORT_MAX).forEach { offer(it.first) }
+        // While the letters still begin a word, most often one typed right so far, the widest search would run at every
+        // key press and find nothing. Where nothing at all was found, it is all there is to offer.
+        if (folded.length <= CorrectionReaders.MAX_DISTANCE2_LEN &&
+            (found.isEmpty() || folded.length >= TWO_EDITS_FROM && words.index.rangeOf(folded) < 0)
+        ) {
+            checkCancelled()
+            CorrectionReaders.distance2(folded, words.alphabet, words.index, checkCancelled).forEach(::offer)
+        }
+        words.own.near(folded).forEach { offer(it.key) }
+        return found.values.sortedByDescending(::roughOrder).take(WEIGHED)
+            .onEach { it.weighFor(typed, rules) }
+            .sortedByDescending { it.odds }
+    }
+
+    private fun roughOrder(reading: Reading): Double =
+        ROUGH_FREQUENCY * TouchScoring.lmPrior(reading.freq) + reading.context - reading.slips.cost
+
+    /**
+     * The ways to read [typed] as two words typed as one. The tables have to expect the two side by side, but for a
+     * space that came out as a letter while its tap is there to say so.
+     */
+    private fun splitsOf(
+        typed: UnlistedWord,
+        words: Words,
+        contextScore: (String) -> Double,
+        rules: Rules,
+        splitContext: () -> ((first: String) -> (second: String) -> Double)?,
+        tuning: CorrectionReaders.Tuning,
+    ): List<Reading> {
+        val besideSpace = typed.layout?.besideSpaceBar.orEmpty()
+        val splits = CorrectionReaders.splits(typed.folded, words.freq, besideSpace, tuning.splitMinFreq)
+        if (splits.isEmpty()) return emptyList()
+        // Asked for only now: the caller may refuse the word here, and the tables cost something to reach.
+        val pairs = splitContext() ?: return emptyList()
+        return splits.mapNotNull { split ->
+            val at = 2 * split.first.length + 1
+            val tap = if (split.spaceTypedAs == null) null else typed.points?.getOrNull(at)
+            // Picked from the popup, the letter was meant.
+            if (tap?.isNaN() == true) return@mapNotNull null
+            val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
+            val pair = pairs(split.first)(split.second)
+            if (height == null && pair < tuning.splitMinPair) return@mapNotNull null
+            val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
+            val first = split.first
+            Reading(split.text, words.freq[first] ?: 0, contextScore(first), split = split, missedSpace = missed)
+                .apply { weighFor(typed, rules) }
+        }
+    }
+
+    /** The likeliest of [readings] that may take the word's place, and how much likelier it is than everything else. */
+    private fun leadOf(typed: UnlistedWord, readings: List<Reading>, asTyped: Double): AutoCommitGate.Decision? {
+        val rivals = readings.filter { it.isRival }
+        val lead = rivals.maxByOrNull { it.odds } ?: return null
+        val others = rivals.mapNotNullTo(arrayListOf(asTyped)) { reading -> reading.odds.takeIf { reading !== lead } }
+        return AutoCommitGate.Decision(
+            word = typed.word,
+            lead = lead.text,
+            path = pathOf(lead, typed.folded),
+            confidence = CorrectionOdds.confidence(lead.odds, others),
+            hasContext = typed.hasContext,
+            isBarred = lead.isBarred,
+            isRare = lead.isRare,
+        )
+    }
+
+    private fun pathOf(lead: Reading, folded: String): AutoCommitGate.Path = when {
+        lead.split != null -> AutoCommitGate.Path.SPLIT
+        // One letter left out at the end is a slip like any other, but for a word so short that it may go on.
+        lead.text.startsWith(folded) && (lead.slips.edits > 1 || folded.length < 4) -> AutoCommitGate.Path.COMPLETION
+        lead.slips.edits == lead.slips.misHit -> AutoCommitGate.Path.TOUCH
+        lead.slips.edits > 1 -> AutoCommitGate.Path.TWO_EDITS
+        else -> AutoCommitGate.Path.SPELLING
+    }
+}

@@ -19,6 +19,8 @@ import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,6 +40,13 @@ class ProtectionRulesTest {
     private val provider by lazy { LatinLanguageProvider(ShippedHost(prefs)) }
 
     private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+
+    // Without a keyboard no key would be beside another, and most slips would look like none.
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() = KeyProximityInfo.reset()
 
     /** What the strip offers after [prefix] for [word], typed without taps. */
     private fun suggestions(
@@ -137,13 +146,14 @@ class ProtectionRulesTest {
     }
 
     @Test
-    fun `the misspelling table leaves a name in mid-sentence alone`() {
+    fun `the misspelling table leaves a name in mid-sentence to the corrector`() {
         assertEquals("because", taken("I left ", "becuase"))
         assertEquals("Because", taken("", "Becuase"), "at a sentence start a capital is the sentence's")
         assertEquals("Because", taken("Note: ", "Becuase"), "and a sentence may start after a colon")
         assertEquals("Because", taken("She said. \"", "Becuase"), "or after a quote")
         assertEquals("Because", taken("Great news 🎉 ", "Becuase"), "or after an emoji")
-        assertNull(taken("I asked ", "Becuase"))
+        assertEquals("Because", taken("I asked ", "Becuase"), "nobody is called anything like it")
+        assertNull(taken("I asked ", "Simeone"), "one letter from `someone`, and a name all the same")
     }
 
     @Test
@@ -180,13 +190,13 @@ class ProtectionRulesTest {
     @Test
     fun `a corrected I contraction keeps the pronoun's capital`() {
         // A near-key slip of `i'll`: the corrector leads with the dictionary's lower-case `i'll`.
-        assertEquals("I'll", taken("Okay sure, ", "u'll"))
-        assertTrue(suggestions("Okay sure, ", "u'll").none { it.text.toString() == "i'll" }, "nor in the strip")
+        assertEquals("I'll", taken("Okay sure, ", "i'lk"))
+        assertTrue(suggestions("Okay sure, ", "i'lk").none { it.text.toString() == "i'll" }, "nor in the strip")
         // Only while auto-capitalisation is on, as for the table's `im`. Set back: the other tests read it.
         val was = prefs.correction.autoCapitalization.get()
         runBlocking { prefs.correction.autoCapitalization.set(false) }
         try {
-            assertEquals("i'll", taken("Okay sure, ", "u'll"))
+            assertEquals("i'll", taken("Okay sure, ", "i'lk"))
         } finally {
             runBlocking { prefs.correction.autoCapitalization.set(was) }
         }
@@ -208,6 +218,7 @@ class ProtectionRulesTest {
     fun `no possessive out of a word that is one as typed`() {
         assertNull(taken("Treats like ", "apples"))
         assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")
+        assertEquals("governments", taken("The new ", "goverments"), "nor is one with a slip in it a possessive")
         // A contraction is restored as before, even where its bare form is listed.
         assertEquals("that's", taken("I think ", "thats"))
         assertEquals("what's", taken("So ", "whats"))
@@ -293,6 +304,31 @@ class ProtectionRulesTest {
         for (word in listOf("idk", "smh", "btw", "omw", "tbh", "aws", "hdr", "nba")) {
             assertNull(taken("So ", word), word)
         }
+    }
+
+    @Test
+    fun `a slip in a contraction is put right though a noun stands before its s`() {
+        val slips = mapOf(
+            "tat's" to "that's", "wat's" to "what's", "thee's" to "there's", "jt's" to "it's", "hw's" to "he's",
+        )
+        for ((typed, meant) in slips) assertEquals(meant, taken("I think ", typed), typed)
+        assertEquals("let's", taken("And now ", "le's"))
+        assertEquals("I'm", taken("I think ", "u'm"))
+        // Few possessives are listed, and one is as good as the next.
+        for (word in listOf("neighbour's", "colour's", "cat's", "queue's")) {
+            assertNull(taken("I think the ", word), word)
+        }
+        assertEquals("week's", taken("I read last ", "weeks's"), "a plural takes no such ending")
+    }
+
+    @Test
+    fun `a word with a curly apostrophe is the word with the straight one`() {
+        for (word in listOf("we’ll", "we’re", "don’t", "dog’s", "o’clock")) {
+            assertNull(taken("", word), word)
+            assertNull(taken("I waited and ", word), word)
+        }
+        assertEquals("don’t", taken("I ", "dom’t"), "a slip is corrected, and the apostrophe stays the one typed")
+        assertEquals("don't", taken("We’re sure we ", "dont"), "a curly one further back asks for none here")
     }
 
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────

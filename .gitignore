@@ -89,6 +89,9 @@ private/
 # glide dictionary build artifacts
 tools/glide-dict/dist/
 
+# what the weights of the English autocorrect are fitted to: downloaded, and not ours to publish
+tools/autocorrect/dist/
+
 # Demo recording for the README/store listings — kept locally, too large to version
 /img/dictate_demo.mp4
 

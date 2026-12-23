@@ -37,6 +37,13 @@ class DictFoldTest {
     }
 
     @Test
+    fun `english reads a curly apostrophe as the straight one its list is written with`() {
+        assertEquals("don't", DictFold.foldKey("en", "Don’t"))
+        assertEquals("rock'n'roll", DictFold.foldKey("en", "Rock’n’Roll"))
+        assertEquals("qu’elle", DictFold.foldKey("fr", "Qu’elle"), "French elisions keep theirs apart")
+    }
+
+    @Test
     fun `only french, afrikaans, polish and arabic script languages fold non-trivially`() {
         for (lang in listOf("ar", "fa", "ur", "ckb")) {
             assertTrue(DictFold.hasNonTrivialFold(lang), lang)

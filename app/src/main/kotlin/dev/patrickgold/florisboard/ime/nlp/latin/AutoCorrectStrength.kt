@@ -15,10 +15,10 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  *
  * Every level offers the same suggestions in the strip; they differ only in when one is swapped in
  * silently, and a stricter level swaps in only part of what a looser one does. The evidence depends on the
- * language. In English it is how far the correction leads every other reading of the word, its frequency,
- * the words before it and the taps weighed together ([CorrectionReaders.Tuning.threshold], keyboards project,
- * phase 3). In every other language, and for the user's own words in English, it is how close the fingers
- * landed to the correction's keys ([AutoCommitGate.allows]). See both for the measured trade-offs.
+ * language. In English it is how much likelier the correction is than everything else the word may be, its
+ * frequency, the words before it and the taps weighed together ([CorrectionOdds.bar]). In every other language it
+ * is how close the fingers landed to the correction's keys ([AutoCommitGate.allows]). See both for the measured
+ * trade-offs.
  */
 enum class AutoCorrectStrength {
     /** Only a correction that is plainly the word meant. */
