@@ -2,8 +2,8 @@
 # by spaces, spelt as the keyboard is to write them. generate_added_words.py takes from here what the word list lacks; what
 # it has already does no harm here.
 #
-# [known]    known well enough that Space may put them right by itself (`chatgtp`)
-# [offered]  completed, swiped and offered for a slip, but never put in the place of something typed
+# [known]    completed, swiped, and a slip in them put right at Space like one in any other word (`chatgtp`)
+# [offered]  the same, but Space has to be much surer: words one letter from others of their kind
 # [out]      never added, whatever the counts say
 
 [known]
@@ -16,10 +16,6 @@ doomscrolling birria oatmilk vlogs superfoods photoshoots stablecoin stablecoins
 DVDs CEOs URLs GPUs APIs LLMs NFTs
 # People and places
 Zelensky Zelenskyy Mamdani Starmer Sunak Hegseth Haaland Shohei Eilish Shakira Verstappen Ozzy Jayden
-
-[offered]
-# Known, but one letter from others of their kind
-ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram Labubus Alcaraz
 # Slang and chat
 rizz rizzed rizzler delulu goated yeet yeeted simping brainrot crashout unalive unalived agentic situationship
 situationships girlboss gatekeep doomscroll enshittification cottagecore jomo mukbang stimming neurotypical allistic
@@ -128,6 +124,9 @@ Avdiivka Pokrovsk Kursk Lviv Dnipro Kryvyi Mykolaiv Chernihiv Bucha Transnistria
 Younis Jabalia Jenin Neom Manama Esfahan Natanz Fordow Tulum Cozumel Guayaquil Arequipa Bentonville Destin Lahaina
 Altadena Uvalde Dalston Walthamstow Balham Stockwell Bermondsey Altrincham Didsbury Chorlton Partick Govan Coogee
 Cronulla Footscray Tauranga Whangarei Rotorua Wanaka
+
+[offered]
+ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram Labubus Alcaraz
 
 [out]
 # A piece of a word that lost an accent or a joined letter, code, or one site's own

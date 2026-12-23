@@ -23,8 +23,11 @@ since nobody has to be told that it is a word. No swear word (OffensiveWords.kt)
 Capitals are decided as generate_capitals.py does, or as the hand list spells the word. A word both ways, or of which
 nobody knows, stays out: a wrong capital is worse than no completion.
 
-Values are the list's own scale: the median value of the listed words that are as frequent. A word nobody read is worth at
-most OFFERED_MOST, below what the keyboard asks of a word it writes at Space by itself; [known] in the hand list lifts that.
+Values are the list's own scale: the median value of the listed words that are as frequent, and never less than ORDINARY.
+Below that the keyboard has to be much surer of a word before it puts a slip in it right at Space (CorrectionOdds.RARE_BELOW),
+which is meant for words more people meet in a list than in a text. These are words of today, most of them counted in texts
+older than they are. Of simulated slips in them 73 in 100 are put right with it and 34 without; of 10,018 names one letter
+from one of them, 7 more are taken for it. Only [offered] in the hand list stays below.
 """
 import argparse, bisect, collections, math, os, statistics, sys
 
@@ -43,8 +46,7 @@ NEWS_VIEWS = 1_500_000
 # Above these a word of another language is a name in English too.
 GIVEN_LEAST, SURNAME_LEAST = 100, 5000
 
-LEAST, OFFERED_MOST, KNOWN_LEAST = 128, 149, 150
-HAND_VALUE, NEWS_VALUE = 140, 135  # where no source says how frequent a word is
+ORDINARY, OFFERED = 150, 149
 
 
 def read_by_hand(path: str = BY_HAND) -> dict:
@@ -88,7 +90,7 @@ class Scale:
 
     def value(self, share: float) -> int:
         at = bisect.bisect_right(self.steps, self._step(share)) - 1
-        return max(self.values[max(at, 0)], LEAST)
+        return self.values[max(at, 0)]
 
 
 def used_enough(e: Evidence) -> bool:
@@ -118,7 +120,7 @@ def choose(listed: Listed, sources, by_hand: dict, reviewed: dict, news: dict, s
         return len(word) > 1 and word not in listed.words and word not in done and word not in NEVER_WRITTEN
 
     def worth(e: Evidence) -> int:
-        return scale.value(e.english) if e.english else 0
+        return max(scale.value(e.english), ORDINARY) if e.english else ORDINARY
 
     for section in ("known", "offered"):
         for spelling in by_hand[section]:
@@ -132,8 +134,7 @@ def choose(listed: Listed, sources, by_hand: dict, reviewed: dict, news: dict, s
             if reviewed.get(word, "always") != "always" or not (worth_leaving(e) or rarely_hit(e)):
                 refused["by hand, but phones hit it by mistake"].append(word)
                 continue
-            value = max(worth(e), KNOWN_LEAST) if section == "known" else min(max(worth(e), HAND_VALUE), OFFERED_MOST)
-            rows[spelling] = value, "known, by hand" if section == "known" else "by hand"
+            rows[spelling] = worth(e) if section == "known" else OFFERED, "by hand"
 
     def always(word: str, e: Evidence) -> bool:
         return (reviewed.get(word) or verdict(word, e, listed, sources.fixes.get(word, ""))[0]) == "always"
@@ -151,7 +152,7 @@ def choose(listed: Listed, sources, by_hand: dict, reviewed: dict, news: dict, s
         done.add(word)
         spelling = spelt(word, e)
         if spelling:
-            rows[spelling] = min(worth(e), OFFERED_MOST), "in use"
+            rows[spelling] = worth(e), "in use"
         else:
             refused["written with a capital and without"].append(word)
     for spelling, views in sorted(news.items(), key=lambda kv: (-kv[1], kv[0])):
@@ -163,7 +164,7 @@ def choose(listed: Listed, sources, by_hand: dict, reviewed: dict, news: dict, s
         if spelt(word, e) == word:
             refused["in the news, and a word people write small"].append(word)
         elif always(word, e) or rarely_hit(e) and not e.misspelling and not listed.rubbish(word, e):
-            rows[spelling] = min(max(worth(e), NEWS_VALUE), OFFERED_MOST), "in the news"
+            rows[spelling] = worth(e), "in the news"
         else:
             refused["in the news, but no safe word"].append(word)
     return [(w, *rows[w]) for w in sorted(rows, key=lambda w: (-rows[w][0], w.lower(), w))], refused

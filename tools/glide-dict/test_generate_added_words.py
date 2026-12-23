@@ -9,8 +9,8 @@ import os, tempfile, unittest
 
 import add_words
 from app_words import CHAT_SPELLINGS, NEVER_WRITTEN
-from generate_added_words import (HAND_VALUE, KNOWN_LEAST, NEWS_VALUE, NEWS_VIEWS, OFFERED_MOST, USED_LEAST, WEB_PAGES, Scale,
-                                  choose, read_by_hand, used_enough, usual_spelling)
+from generate_added_words import (NEWS_VIEWS, OFFERED, ORDINARY, USED_LEAST, WEB_PAGES, Scale, choose, read_by_hand,
+                                  used_enough, usual_spelling)
 from generate_capitals import Witness
 from generate_left_as_typed import Listed
 from word_evidence import Evidence, words_of_title
@@ -43,7 +43,7 @@ def added(sources: Sources, listed=None, reviewed=None, news=None, **by_hand) ->
 class Choosing(unittest.TestCase):
 
     def test_a_word_in_use_that_a_dictionary_knows(self):
-        self.assertEqual({"biosecurity": 145}, added(Sources({"biosecurity": Evidence(kinds=WORD, **OFTEN)}, ["biosecurity"])))
+        self.assertEqual({"biosecurity": ORDINARY}, added(Sources({"biosecurity": Evidence(kinds=WORD, **OFTEN)}, ["biosecurity"])))
         self.assertEqual({}, added(Sources({"mostbet": Evidence(**OFTEN)}, ["mostbet"])), "no dictionary has it")
 
     def test_how_much_use_is_enough(self):
@@ -62,9 +62,8 @@ class Choosing(unittest.TestCase):
 
     def test_by_hand_and_the_values(self):
         sources = Sources({"tiktok": Evidence(**{"written": 1e-4}), "yeet": Evidence(tweets=1e-7)})
-        self.assertEqual({"TikTok": OFFERED_MOST, "yeet": HAND_VALUE, "rizz": HAND_VALUE},
-                         added(sources, offered=["TikTok", "yeet", "rizz"]))
-        self.assertEqual({"TikTok": 200, "Labubu": KNOWN_LEAST}, added(sources, known=["TikTok", "Labubu"]))
+        self.assertEqual({"TikTok": 200, "yeet": ORDINARY, "rizz": ORDINARY}, added(sources, known=["TikTok", "yeet", "rizz"]))
+        self.assertEqual({"TikTok": OFFERED, "Priya": OFFERED}, added(sources, offered=["TikTok", "Priya"]))
 
     def test_never_listed_words_swear_words_and_what_was_read_out(self):
         sources = Sources({w: Evidence(kinds=WORD, **OFTEN) for w in ("biosecurity", "tion", "cock", "idgaf")},
@@ -74,7 +73,7 @@ class Choosing(unittest.TestCase):
     def test_names_in_the_news(self):
         news = {"Mamdani": NEWS_VIEWS, "Yamal": NEWS_VIEWS - 1, "Teh": 9 * NEWS_VIEWS}
         sources = Sources({"teh": Evidence(misspelling=True), "backrooms": Evidence(kinds=WORD)}, ["backrooms"])
-        self.assertEqual({"Mamdani": NEWS_VALUE}, added(sources, news={**news, "Backrooms": NEWS_VIEWS}))
+        self.assertEqual({"Mamdani": ORDINARY}, added(sources, news={**news, "Backrooms": NEWS_VIEWS}))
 
 
 class Spelling(unittest.TestCase):
@@ -94,7 +93,7 @@ class Values(unittest.TestCase):
     def test_the_median_of_the_words_as_frequent(self):
         self.assertEqual(170, SCALE.value(1.1e-5))
         self.assertEqual(145, SCALE.value(9e-6), "the step below")
-        self.assertEqual(128, SCALE.value(1e-12), "the list's lowest")
+        self.assertEqual(120, SCALE.value(1e-12), "the lowest step")
         self.assertEqual(220, SCALE.value(0.5))
 
     def test_more_frequent_is_never_worth_less(self):
@@ -144,10 +143,10 @@ class Finished(unittest.TestCase):
         self.assertEqual(set(), set(self.lower) & {w.lower() for w in self.by_hand["out"]})
         self.assertEqual(len(self.added), len(self.lower), "one spelling a word")
 
-    def test_only_what_was_read_by_hand_may_be_written_at_space(self):
-        known = set(self.by_hand["known"])
+    def test_space_asks_more_only_of_those_kept_back_by_hand(self):
+        offered = set(self.by_hand["offered"])
         for word, value in self.added.items():
-            self.assertTrue(128 <= value <= OFFERED_MOST or word in known and value >= KNOWN_LEAST, (word, value))
+            self.assertEqual(word in offered, value < ORDINARY, (word, value))
 
 
 if __name__ == "__main__":

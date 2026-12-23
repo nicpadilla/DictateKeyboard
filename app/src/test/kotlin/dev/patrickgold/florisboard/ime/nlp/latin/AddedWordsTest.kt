@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /**
  * The words `tools/glide-dict/generate_added_words.py` puts into the English list, on the shipped keyboard: they
- * complete, can be swiped and are offered for a slip, and only the best known are written at Space for one.
+ * complete, can be swiped, and a slip in one is put right as it is in any other word.
  */
 class AddedWordsTest {
 
@@ -72,6 +72,8 @@ class AddedWordsTest {
     fun `a slip in one is put right by itself only where nothing else is likely`() {
         assertEquals("ChatGPT", atSpace("I asked ", "chatgtp"))
         assertEquals("situationship", atSpace("I read about ", "situatoinship"))
+        assertEquals("doomscrolling", atSpace("I was ", "doomscrollimg"))
+        assertEquals("biosecurity", atSpace("I read about ", "biosecurty"))
         // It may as well be somebody else's name.
         val strip = candidates("I read about ", "Mamdnai")
         assertTrue(strip.any { it.text.toString() == "Mamdani" }, "${strip.map { it.text }}")
