@@ -612,27 +612,46 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `Space puts back the apostrophe of the four words hardly anybody means`() {
+    fun `Space puts back the apostrophe of the three words hardly anybody means`() {
         assertEquals("can't", typedAtSpace("I ", "cant"))
         assertEquals("won't", typedAtSpace("It ", "wont"))
         assertEquals("Let's", typedAtSpace("", "Lets"))
-        assertEquals("I'll", typedAtSpace("I think ", "ill"))
-        assertEquals("I'll", typedAtSpace("If you don't come down, ", "Ill"), "the pronoun's capital")
+        assertEquals("let's", typedAtSpace("Hey ", "lets"))
         for ((before, word) in listOf(
-            "He was very " to "ill", "My sister is " to "ill", "Cats are " to "wont", "As is his " to "wont",
-            "The gutter needs a " to "cant", "She never " to "lets",
+            "Cats are " to "wont", "As is his " to "wont", "The gutter needs a " to "cant",
         )) {
             assertNull(typedAtSpace(before, word), before + word)
         }
-        // The other six wait for the next word, which they cannot do without.
+        // Somebody lets somebody do something: only where a sentence starts is it plain before the next word.
+        for (before in listOf(
+            "She never ", "my dad ", "my brother ", "someone ", "the guy ", "it is slow but ", "and it ", "The app, ",
+        )) {
+            assertNull(typedAtSpace(before, "lets"), before)
+        }
+        // The other seven wait for the next word, which they cannot do without.
         for ((before, word) in listOf(
-            "Hey, " to "its", "Hello, " to "were", "Hi Sam, " to "your", "Hi Dad, " to "well",
+            "Hey, " to "its", "Hello, " to "were", "Hi Sam, " to "your", "Hi Dad, " to "well", "I think " to "ill",
+            "I was so " to "ill", "she was so " to "ill", "old and " to "ill", "sick and " to "ill", "He was very " to "ill",
         )) {
             assertNull(typedAtSpace(before, word), before + word)
         }
-        // "She is old and ill." ends no sentence with "I'll".
-        assertTrue(typedStrip("I think ", "ill").single { it.isEligibleForAutoCommit }.notAtFullStop)
+        assertEquals("I'll", revised("I think ill go", "go"))
+        assertEquals("let's", revised("ok so lets go", "go"))
+        assertNull(revision("my dad lets me", "me"))
+        assertTrue(typedStrip("", "Lets").single { it.isEligibleForAutoCommit }.notAtFullStop)
         assertFalse(typedStrip("I ", "cant").single { it.isEligibleForAutoCommit }.notAtFullStop)
+    }
+
+    @Test
+    fun `a field for addresses gets no apostrophe`() {
+        val shipped = ShippedHost(prefs)
+        val on = ready(shipped)
+        assertEquals("can't", typedAtSpace("I ", "cant", on))
+        shipped.addressField = true
+        for ((before, word) in listOf("I " to "cant", "" to "lets", "it " to "wont")) {
+            assertNull(typedAtSpace(before, word, on), before + word)
+        }
+        assertNull(revision("Hello, were going", "going", on = on))
     }
 
     /** The strip once [word] is typed letter by letter after [prefix]. */

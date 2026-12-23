@@ -1343,9 +1343,9 @@ class LatinLanguageProvider internal constructor(
     /**
      * The word before the composing one, revised once the composing one is finished, when the two words before it, where
      * its taps landed and the word after it together say that it was a slip which spelled another word ([ListedSlips]):
-     * `hone` in "I just got hone and". English only, and only a word followed by nothing but spaces and the composing
-     * word. Whether both words were typed here and still stand as typed, the keyboard knows and asks
-     * (`RevisionTracker`).
+     * `hone` in "I just got hone and". English only, never in a field for addresses, and only a word followed by nothing
+     * but spaces and the composing word. Whether both words were typed here and still stand as typed, the keyboard knows
+     * and asks (`RevisionTracker`).
      *
      * v3 (apostrophe pairs): the ten plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
      * alone ([apostropheRevisionOf]), into their contraction or not at all, and left as typed until their tables are read:
@@ -1355,7 +1355,7 @@ class LatinLanguageProvider internal constructor(
         val next = content.composingText
         if (next.isEmpty()) return null
         val index = lowerIndexFor(subtype)
-        if (index.lang != "en") return null
+        if (index.lang != "en" || host.isAddressField()) return null
         val textBeforeCursor = content.textBeforeSelection
         if (!textBeforeCursor.endsWith(next)) return null
         val untilNext = textBeforeCursor.dropLast(next.length)
@@ -1436,12 +1436,13 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * What [word], typed between [before] and [after], the text behind the cursor, was more likely than itself: what it
-     * was a slip of by where its taps landed and by the words before it ([slipOf]), or, for four plain words of the
+     * was a slip of by where its taps landed and by the words before it ([slipOf]), or, for three plain words of the
      * pairs, its contraction ([apostropheAtSpace]). Null where [word] is the likeliest.
      *
      * Only a word typed letter by letter just now: a pasted, dictated or older one is not looked at because the cursor
      * stands behind it. Nor one whose letters go on behind the cursor. Where a word follows there on the same line, one
-     * is being put into finished text, and the word is judged at once as it would be with the next one typed.
+     * is being put into finished text, and the word is judged at once as it would be with the next one typed. Nothing
+     * in a field for addresses, where `cant` may be a name.
      */
     private suspend fun slipAtSpace(
         subtype: Subtype,
@@ -1450,7 +1451,7 @@ class LatinLanguageProvider internal constructor(
         before: String,
         after: String,
     ): SlipAtSpace? {
-        if (!TouchTrace.wasFullyTyped(word) || goesOnBehind(after)) return null
+        if (!TouchTrace.wasFullyTyped(word) || goesOnBehind(after) || host.isAddressField()) return null
         val next = wordBehind(after)
         if (index.fold(word) in ApostrophePairs.PAIRS) {
             val contraction = if (next == null) {
@@ -1488,7 +1489,7 @@ class LatinLanguageProvider internal constructor(
      * Whether [word], typed after [before], may be taken for a slip of another word at all, written in small letters
      * but for a first capital ([isCapitalOf]): a word the list writes so too, or one it lacks that is no rarer word
      * either and no name. Never one the user or another of their languages holds, a spelling of chat or a swear word, a
-     * part of a longer token (`log-on`), and nothing in code or in a field for addresses.
+     * part of a longer token (`log-on`), and nothing in code.
      */
     private suspend fun mayBeSlip(subtype: Subtype, index: LowerIndex, word: String, before: String): Boolean {
         val folded = index.fold(word)
@@ -1501,7 +1502,7 @@ class LatinLanguageProvider internal constructor(
             if (!Contractions.isNear(folded) || word.first().isUpperCase() && !startsSentence(before)) return false
             if (isRareForm(word, before) || isUnlistedPlural(word, index)) return false
         }
-        if (inCodeSpan(before) || host.isAddressField()) return false
+        if (inCodeSpan(before)) return false
         return !isInUserDictionary(word, subtype) && (learnedSnapshotFor(subtype)?.scoreOfKey(folded) ?: 0.0) <= 0.0 &&
             !isLowercaseWordInAnotherLanguage(folded, subtype)
     }
@@ -1646,14 +1647,14 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * The contraction Space writes in place of [word], one of the four plain words that are hardly ever meant as such
-     * ([ApostrophePairs.AT_SPACE]), where the words before it alone say so clearly enough: "I cant", also at the end of
-     * a message, where no next word comes. Or null.
+     * The contraction Space writes in place of [word], one of the three plain words that are hardly ever meant as such
+     * ([ApostrophePairs.limitAtSpace]), where the words before it alone say so clearly enough: "I cant", also at the
+     * end of a message, where no next word comes. Or null.
      */
     private suspend fun apostropheAtSpace(subtype: Subtype, index: LowerIndex, word: String, before: String): String? {
         val plain = index.fold(word)
-        val limit = ApostrophePairs.AT_SPACE[plain] ?: return null
         val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
+        val limit = ApostrophePairs.limitAtSpace(plain, context) ?: return null
         val tables = englishApostrophes ?: return null
         val contraction = ApostrophePairs.PAIRS.getValue(plain)
         if (ApostrophePairs.isGuarded(contraction, context)) return null
@@ -3593,9 +3594,10 @@ class LatinLanguageProvider internal constructor(
 
         // v3 (apostrophe pairs): a plain word of a pair (`were`, `its`) has its contraction lead the strip where the words
         // before favour it ([apostropheLeadsStrip]), and stand behind the word typed where they do not — the restoration
-        // above offers `it's` first after any word, for being the commoner spelling. Never marked for Space: from the
+        // above offers `it's` first after any word, for being the commoner spelling. Not marked for Space here: from the
         // words before alone, changing the word would cost too many meant as typed, so the change waits for the next
-        // word ([revisionBefore]). Only where Space keeps the typed word.
+        // word ([revisionBefore]), but for the three the block below settles ([apostropheAtSpace]). Only where Space
+        // keeps the typed word.
         if (index.lang == "en" && !untouchable && out.values.none { it.isEligibleForAutoCommit }) {
             apostropheLeadsStrip(subtype, index, word, before)?.let { leads ->
                 val canonical = ApostrophePairs.PAIRS.getValue(index.fold(word)).let { index.canonical[it] ?: it }

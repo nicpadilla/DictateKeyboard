@@ -36,7 +36,7 @@ import kotlin.math.ln1p
  * The contraction's lead is its score less the plain word's ([leads]). Measured offline (reports/
  * apostrophe-offline-check.md, whose script `benchmark/lm/apostrophe_check.py` this ports, its arithmetic included):
  *  - **at Space**, from the words before alone, keeping the false alarms on held-out web text within each pair's
- *    budget cost most of `were`, so there the lead only ranks the strip, but for four pairs ([AT_SPACE]);
+ *    budget cost most of `were`, so there the lead only ranks the strip, but for three pairs ([AT_SPACE]);
  *  - **once the next word is typed**, as the word before is revised, each pair's two limits ([Limits],
  *    [CorrectionReaders.Tuning.apostropheThreshold]), tuned where the revision acts, put back 99 of 112 development
  *    apostrophes and changed none of the 109 words meant as typed.
@@ -51,13 +51,20 @@ internal object ApostrophePairs {
     )
 
     /**
-     * The four plain words Space already puts right, and what the contraction must lead by there ([Leads.atSpace]).
-     * Nobody writes `cant`, `wont` or `lets` in earnest, and after "I'm", "very" or "is" `ill` is far from its limit:
-     * in 3.3 million words of everyday sentences this put back 97 in 100 or more of each, and changed 12 of the 268
-     * that were meant as typed. The other six are common words. As contractions they need a word after them, so nothing
-     * is lost by waiting for it.
+     * The plain words Space already puts right, and what the contraction must lead by there ([Leads.atSpace]). Nobody
+     * writes `cant` or `wont` in earnest, and at the end of a message no next word comes to tell. `lets` only where a
+     * sentence starts: elsewhere somebody may let somebody do something ("my dad lets me", "but lets you choose"). The
+     * other seven are common words, `ill` among them ("I was so ill", "old and ill"). As contractions they need a word
+     * after them, so little is lost by waiting for it.
      */
-    val AT_SPACE: Map<String, Double> = mapOf("cant" to 0.0, "wont" to 0.0, "lets" to 1.0, "ill" to 4.0)
+    private val AT_SPACE: Map<String, Double> = mapOf("cant" to 0.0, "wont" to 0.0, "lets" to 1.0)
+
+    /**
+     * What the contraction of [plain] must lead by for Space to write it with the words of [context] before it, or null
+     * where the next word is waited for ([AT_SPACE]).
+     */
+    fun limitAtSpace(plain: String, context: Context): Double? =
+        AT_SPACE[plain].takeIf { plain != "lets" || context.l1 == SENTENCE_START || context.l1 == AFTER_GREETING }
 
     /**
      * What a pair's contraction must lead by, once the next word is typed, to be put in the plain word's place
