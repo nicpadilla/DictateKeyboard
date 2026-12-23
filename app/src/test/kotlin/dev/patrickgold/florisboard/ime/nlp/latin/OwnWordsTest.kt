@@ -104,6 +104,8 @@ class OwnWordsTest {
         }
         assertFalse("pods" in OwnWords.formsOf("podss"), "a second s is a slip")
         assertFalse("kowalczyk" in OwnWords.formsOf("kowalczykd"), "and so is a d but after an e")
+        assertTrue("inboxes" in OwnWords.formsOf("inbox"))
+        assertFalse("coroutines" in OwnWords.formsOf("coroutin"), "its e is no part of the ending")
     }
 
     @Test
@@ -187,6 +189,7 @@ class OwnWordsTest {
         assertEquals("configmaps", plurals.taken("these are the ", "confgmaps"))
         assertEquals("userId", singles.taken("this is one ", "usrId"))
         assertEquals("married", singles.taken("they got ", "maried"))
+        assertEquals("Lambrechts", keyboardWith("Lambrechts").taken("I met ", "lambrecht"), "a name lacks its capital")
     }
 
     @Test

@@ -3621,7 +3621,7 @@ class LatinLanguageProvider internal constructor(
      */
     private fun isFormOfOwn(word: String, index: LowerIndex, own: OwnWords): Boolean {
         val folded = index.fold(word)
-        return own.holdFormOf(folded) ||
+        return own.holdFormOf(word, folded) ||
             OwnWords.isMixedCase(word) && OwnWords.formsOf(folded).any { index.freq.containsKey(it) }
     }
 

@@ -66,13 +66,20 @@ internal class OwnWords(entries: Collection<Entry>) {
     }
 
     /**
-     * Whether [typed], folded, is another form of one of them: `configmap` beside `configmaps`, `dockerized` beside
-     * `dockerize`. Who writes the one means the other when typing it, and it is a slip of nothing. Of a word with a
-     * capital only what a noun can have counts: with a Marie in the contacts, `maried` is still a slip.
+     * Whether [word], whose key is [key], is another form of one of them: `configmap` beside `configmaps`,
+     * `dockerized` beside `dockerize`. Who writes the one means the other when typing it, and it is a slip of nothing.
+     *
+     * Of a word with a capital only what a noun can have counts, and a shorter form only with a capital too: with a
+     * Marie and a Lambrechts in the contacts, `maried` and `lambrecht` are still slips.
      */
-    fun holdFormOf(typed: String): Boolean =
-        formsOf(typed, NOUN_ENDINGS).any { byKey[it]?.isProven == true } ||
-            formsOf(typed).any { form -> byKey[form]?.let { it.isProven && it.spelled == it.key } == true }
+    fun holdFormOf(word: String, key: String): Boolean {
+        val isCapitalised = word.any { it.isUpperCase() }
+        return formsOf(key).any { form ->
+            val own = byKey[form]?.takeIf { it.isProven } ?: return@any false
+            own.spelled == own.key ||
+                (isCapitalised || form.length < key.length) && form in formsOf(key, NOUN_ENDINGS)
+        }
+    }
 
     /** Whether one of them goes on where [typed], folded, ends. */
     fun anyLongerThan(typed: String): Boolean = all.any { it.key.length > typed.length && it.key.startsWith(typed) }
@@ -159,10 +166,15 @@ internal class OwnWords(entries: Collection<Entry>) {
 
         private val NOUN_ENDINGS = listOf("", "s", "es", "'s")
         private val ENDINGS = NOUN_ENDINGS + listOf("d", "ed")
+        private val SIBILANTS = listOf("s", "x", "z", "ch", "sh", "o")
 
-        /** Whether [ending] can follow [stem]: a word in s takes no other, and only one in e a bare d. */
+        /**
+         * Whether [ending] can follow [stem]: a word in s takes no other, one takes `es` for its sound alone, and only
+         * one in e takes a bare d.
+         */
         private fun canTake(stem: String, ending: String): Boolean = stem.length >= MIN_LENGTH && when (ending) {
             "s" -> !stem.endsWith('s')
+            "es" -> SIBILANTS.any { stem.endsWith(it) }
             "d" -> stem.endsWith('e')
             else -> true
         }
