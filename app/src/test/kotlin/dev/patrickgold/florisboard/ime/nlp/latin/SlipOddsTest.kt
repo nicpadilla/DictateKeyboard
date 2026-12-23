@@ -20,7 +20,34 @@ import kotlin.test.assertTrue
 
 /** What a slip from one word to another costs ([SlipOdds]), by its kind and by where the finger landed. */
 class SlipOddsTest {
-    private val keys = SlipOdds.Keys(EvalKeyboard.layout)
+    /**
+     * The letters of a keyboard whose keys lie [pitch] apart across and [row] down, in visible key widths: a phone held
+     * upright, unless told.
+     */
+    private class Board(pitch: Float = 39.1f / 35.1f, row: Float = 56.9f / 35.1f) {
+        private val centres = EvalKeyboard.centres
+            .mapValues { (_, at) -> at.first * pitch to at.second / EvalKeyboard.ROW_HEIGHT * row }
+
+        val layout = KeyProximityInfo.Layout(
+            centres.keys.map { it.code }.toIntArray(),
+            centres.values.map { it.first }.toFloatArray(), centres.values.map { it.second }.toFloatArray(),
+        )
+        val keys = SlipOdds.Keys(layout)
+
+        /** Taps for [typed] on its keys, but those at [towards] the given share of the way to another key. */
+        fun taps(typed: String, vararg towards: Triple<Int, Char, Float>): FloatArray {
+            val taps = typed.flatMap { centres.getValue(it).toList() }.toFloatArray()
+            for ((i, letter, share) in towards) {
+                val (x, y) = centres.getValue(letter)
+                taps[2 * i] += (x - taps[2 * i]) * share
+                taps[2 * i + 1] += (y - taps[2 * i + 1]) * share
+            }
+            return taps
+        }
+    }
+
+    private val phone = Board()
+    private val keys = phone.keys
 
     private class Listed(vararg listed: String) : SlipOdds.Words {
         private val words = listed.toSet()
@@ -32,16 +59,7 @@ class SlipOddsTest {
     private fun readings(typed: String, vararg listed: String, taps: FloatArray? = null, keys: SlipOdds.Keys? = this.keys) =
         SlipOdds.readings(typed, taps, keys, Listed(*listed)).associate { it.word to it.slip }
 
-    /** Taps for [typed] on its keys, but those at [towards] the given share of the way to another key. */
-    private fun taps(typed: String, vararg towards: Triple<Int, Char, Float>): FloatArray {
-        val taps = EvalKeyboard.tapsFor(typed)
-        for ((i, letter, share) in towards) {
-            val (x, y) = EvalKeyboard.centres.getValue(letter)
-            taps[2 * i] += (x - taps[2 * i]) * share
-            taps[2 * i + 1] += (y - taps[2 * i + 1]) * share
-        }
-        return taps
-    }
+    private fun taps(typed: String, vararg towards: Triple<Int, Char, Float>) = phone.taps(typed, *towards)
 
     @Test
     fun `every kind of slip costs what it is rarer by`() {
@@ -89,8 +107,8 @@ class SlipOddsTest {
     @Test
     fun `the border lies where this user's taps say`() {
         // A thumb that lands a fifth of a key to the left: a tap a third of the way from n to m was aimed at m.
-        val (xs, ys) = EvalKeyboard.layout.let { l -> List(l.size) { l.centreX(it) } to List(l.size) { l.centreY(it) } }
-        val aimed = SlipOdds.Keys(EvalKeyboard.layout.aimedAt(xs.map { it - 0.2f }.toFloatArray(), ys.toFloatArray()))
+        val (xs, ys) = phone.layout.let { l -> List(l.size) { l.centreX(it) } to List(l.size) { l.centreY(it) } }
+        val aimed = SlipOdds.Keys(phone.layout.aimedAt(xs.map { it - 0.22f }.toFloatArray(), ys.toFloatArray()))
         val taps = taps("hone", Triple(2, 'm', 0.3f))
         assertEquals(0.0, readings("hone", "home", taps = taps, keys = aimed).getValue("home"), 0.05)
         assertTrue(readings("hone", "home", taps = taps).getValue("home") < -2.5)
@@ -99,18 +117,28 @@ class SlipOddsTest {
     @Test
     fun `distances are measured from key to key, whatever the layout's unit`() {
         // The app's unit is the visible key, a tenth less than the way from one key to the next.
-        val scaled = EvalKeyboard.layout.let { l ->
-            KeyProximityInfo.Layout(
-                IntArray(l.size) { l.codeAt(it) },
-                FloatArray(l.size) { l.centreX(it) * 1.1f }, FloatArray(l.size) { l.centreY(it) * 1.1f },
-            )
+        val scaled = Board(1f, 1.455f)
+        fun odds(on: Board) =
+            readings("hone", "home", taps = on.taps("hone", Triple(2, 'm', 0.4f)), keys = on.keys).getValue("home")
+        assertEquals(odds(phone), odds(scaled), 0.01)
+    }
+
+    @Test
+    fun `held sideways, a key hit in its middle is no more in doubt`() {
+        // Keys of 89 by 48 dp, 85 of them visible.
+        val sideways = Board(89f / 85, 48f / 85)
+        for ((typed, meant) in listOf("hot" to "bot", "kind" to "mind", "size" to "sixe", "fan" to "can", "gate" to "bate")) {
+            fun odds(share: Float): Double {
+                val at = typed.indices.first { typed[it] != meant[it] }
+                val taps = sideways.taps(typed, Triple(at, meant[at], share))
+                return readings(typed, meant, taps = taps, keys = sideways.keys).getValue(meant)
+            }
+            assertTrue(odds(0f) < -7.0, "$typed > $meant: ${odds(0f)}")
+            assertEquals(0.0, odds(0.5f), 0.01, "on the border")
         }
-        val taps = taps("hone", Triple(2, 'm', 0.4f))
-        assertEquals(
-            readings("hone", "home", taps = taps).getValue("home"),
-            readings("hone", "home", taps = taps.map { it * 1.1f }.toFloatArray(), keys = SlipOdds.Keys(scaled)).getValue("home"),
-            0.01,
-        )
+        // And the same keys are neighbours, two rows apart is none.
+        for (letter in 'a'..'z') assertEquals(keys.near(letter).toSet(), sideways.keys.near(letter).toSet(), "$letter")
+        assertEquals(ln(0.0007), readings("hone", "hoke", keys = sideways.keys).getValue("hoke"), 1e-9, "another row")
     }
 
     @Test
@@ -125,8 +153,9 @@ class SlipOddsTest {
         val toU = Triple(2, 'u', 0.45f)
         val both = readings("toy", "you", taps = taps("toy", toY, toU))["you"]
         assertNotNull(both)
+        val at = taps("toy", toY, toU)
         assertEquals(
-            SlipOdds.tapOdds(4.45f, 0f, 't', 'y', keys) + SlipOdds.tapOdds(5.45f, 0f, 'y', 'u', keys), both, 1e-3,
+            SlipOdds.tapOdds(at[0], at[1], 't', 'y', keys) + SlipOdds.tapOdds(at[4], at[5], 'y', 'u', keys), both, 1e-3,
             "each at its own odds",
         )
         assertNull(readings("toy", "you", taps = taps("toy", toY))["you"], "one of the keys hit squarely")

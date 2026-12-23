@@ -52,9 +52,23 @@ internal object SlipOdds {
      * The letter keys of [layout], each expected where this user's taps on it land ([TapOffsets.applyTo]), and measured
      * in key pitches, from the middle of one key to the middle of the next: the layout's own unit is the visible key,
      * a tenth less, and would make every tap look that much farther off.
+     *
+     * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are more than twice as wide and
+     * their rows no farther apart, and a finger scatters no more for it: there the rows say how large a key is
+     * ([ROW_PITCH]). Measured in the wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
      */
     class Keys(private val layout: KeyProximityInfo.Layout) {
-        private val sqPitch = TapOffsets.keysOfLayout(layout).pitchX.let { (it * it).toDouble() }
+        private val sqPitch: Double
+
+        /** What the distance between two rows is multiplied by, so that the same keys are neighbours however it is held. */
+        private val rowStretch: Float
+
+        init {
+            val keys = TapOffsets.keysOfLayout(layout)
+            val pitch = minOf(keys.pitchX, keys.pitchY / ROW_PITCH)
+            sqPitch = (pitch * pitch).toDouble()
+            rowStretch = keys.pitchX / pitch
+        }
 
         private val letters: List<Char> = (0 until layout.size)
             .filter { Character.isLetter(layout.codeAt(it)) }.map { layout.codeAt(it).toChar().lowercaseChar() }
@@ -69,7 +83,10 @@ internal object SlipOdds {
         private fun sqBetween(a: Char, b: Char): Float {
             val i = layout.indexOf(a)
             val j = layout.indexOf(b)
-            return if (i < 0 || j < 0) Float.MAX_VALUE else layout.sqDistanceBetween(i, j)
+            if (i < 0 || j < 0) return Float.MAX_VALUE
+            val across = layout.centreX(i) - layout.centreX(j)
+            val down = (layout.centreY(i) - layout.centreY(j)) * rowStretch
+            return across * across + down * down
         }
 
         /** Squared distance in key pitches from ([x], [y]) to where taps on [letter] are expected. */
@@ -226,6 +243,9 @@ internal object SlipOdds {
     private const val SCATTER = 0.25
     private const val STRAYS = 0.03
     private const val STRAY_SQ = 2.5 * 2.5
+
+    /** How far apart two rows of letters are on a phone held upright, in key pitches. The people above had 1.5. */
+    private const val ROW_PITCH = 1.45f
 
     /** Keeps a tap nowhere near either key from saying anything about them. */
     private const val FARTHEST = 1e-6
