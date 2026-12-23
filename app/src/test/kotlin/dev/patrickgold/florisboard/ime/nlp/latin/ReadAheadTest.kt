@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
@@ -58,10 +59,8 @@ class ReadAheadTest {
         var userDictionaryFailing = false
 
         /** What was downloaded, counted up by whoever adds to it. */
-        val downloaded: MutableSet<String> = Collections.synchronizedSet(HashSet())
+        val downloaded: MutableSet<String> = Collections.synchronizedSet(hashSetOf("fr"))
         override val installedVersion = MutableStateFlow(0)
-
-        override fun bundledDictLangs(): Set<String> = setOf("en", "fr")
 
         override fun isDownloaded(lang: String): Boolean = lang in downloaded
 
@@ -69,8 +68,12 @@ class ReadAheadTest {
             log.add("$lang words")
             gate.await()
             if (failing) throw OutOfMemoryError("not now")
-            if (lang == "pt") return """{"casa":200,"carro":190}"""
-            return if (lang == "fr") FRENCH_WORDS else shipped.dictText(lang)
+            return when (lang) {
+                "fr" -> FRENCH_WORDS
+                "pt" -> """{"casa":200,"carro":190}"""
+                "en" -> """{"the":255,"hime":240}"""
+                else -> shipped.dictText(lang)
+            }
         }
 
         override fun tableText(lang: String, kind: String): String? {
@@ -87,9 +90,10 @@ class ReadAheadTest {
             return shipped.assetText(path)
         }
 
-        override fun assetBytes(path: String): ByteArray {
+        override fun openAsset(path: String): InputStream {
             log.add(path.substringAfterLast('/'))
-            return shipped.assetBytes(path)
+            if (failing) throw OutOfMemoryError("not now")
+            return shipped.openAsset(path)
         }
 
         override fun userDictionary(): LatinLanguageProvider.UserWords = object : LatinLanguageProvider.UserWords {
@@ -198,8 +202,7 @@ class ReadAheadTest {
         val tables = host.reads().filter { it.startsWith("en") && "learned" !in it }
         assertEquals(
             listOf(
-                "en words", "en_corrections.txt", "en_rare_forms.txt", "en bigrams", "en trigrams",
-                "en_history_totals.txt", "en_capitals.txt", "en_apostrophe_windows.txt", "en_apostrophe_ngrams.txt",
+                "en_words.bin", "en_fixes.bin", "en_context.bin", "en_capitals.txt", "en_apostrophes.bin",
             ),
             tables,
         )
@@ -218,8 +221,8 @@ class ReadAheadTest {
             }
         }
         val reads = host.reads()
-        assertTrue("en words" in reads)
-        assertFalse("en bigrams" in reads, "but not their context, which nothing asks for")
+        assertTrue("en_words.bin" in reads)
+        assertFalse("en_context.bin" in reads, "but not their context, which nothing asks for")
     }
 
     @Test
@@ -230,7 +233,7 @@ class ReadAheadTest {
         assertEquals(emptyList(), host.reads())
         // The answer itself is Android's `SuggestionsInfo`, a stub on the JVM.
         runCatching { runBlocking { provider.spell(english, "hpme", emptyList(), emptyList(), 5, true, true) } }
-        assertEquals(listOf("en words", "user's dictionary"), host.reads())
+        assertEquals(listOf("en_words.bin", "user's dictionary"), host.reads())
         assertFalse(provider.apostropheTablesStarted)
     }
 
@@ -239,7 +242,7 @@ class ReadAheadTest {
         val host = RecordingHost()
         val provider = LatinLanguageProvider(host)
         runBlocking { provider.warm(english, forTyping = false) }
-        assertEquals(listOf("en words"), host.reads())
+        assertEquals(listOf("en_words.bin"), host.reads())
         assertFalse(provider.isWarm(english), "that is not all typing needs")
     }
 
@@ -274,6 +277,46 @@ class ReadAheadTest {
         host.reads()
         runBlocking { provider.warm(french, forTyping = true) }
         assertEquals(emptyList(), host.reads(), "what is there is not read again")
+    }
+
+    @Test
+    fun `a list that ships and could not be read is read by the next warm as well`() {
+        val host = RecordingHost().apply { failing = true }
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            provider.warm(english, forTyping = true)
+            provider.readApostropheTables().join()
+        }
+        assertTrue(provider.isWarm(english))
+        host.failing = false
+        host.reads()
+        assertFalse("home" in provider.type("I want to go hpme", english))
+        assertEquals(emptyList(), host.reads().filter { it.endsWith(".bin") }, "not by every key press")
+        runBlocking { provider.warm(english, forTyping = true) }
+        assertTrue("home" in provider.type("I want to go hpme", english))
+    }
+
+    @Test
+    fun `a downloaded English list takes the place of the one that ships, and of nothing else`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        runBlocking {
+            provider.create()
+            provider.warm(english, forTyping = true)
+        }
+        assertEquals("home", provider.type("I want to go hpme", english).first { it != "hpme" })
+        host.reads()
+        host.downloaded.add("en")
+        host.installedVersion.value++
+        val reads = host.awaitReads("en words").toMutableList()
+        while (!provider.isWarm(english)) Thread.sleep(1)
+        reads.addAll(host.reads())
+        assertFalse("en bigrams" in reads || "en trigrams" in reads, "the totals that ship fit nothing else")
+        assertEquals("hime", provider.type("I want to go hpme", english).first { it != "hpme" })
+        assertTrue("thief" in provider.type("I saw the theif", english), "and the misspellings are the same")
+        host.downloaded.remove("en")
+        host.installedVersion.value++
+        while ("home" !in provider.type("I want to go hpme", english)) Thread.sleep(1)
     }
 
     @Test

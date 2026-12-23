@@ -62,6 +62,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.florisboard.lib.android.readText
 import org.florisboard.lib.kotlin.guardedByLock
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ln
 
@@ -87,7 +88,7 @@ class LatinLanguageProvider internal constructor(
          * typing ([keyboardSubtypes]) and [preload]'s downloads ([ensureDownloaded]), so that a test can reach both.
          *
          * Anything new the suggestion path reads — a bundled table, say — belongs in this interface instead,
-         * [assetText] or [assetBytes] for an asset. Read through here inside a `runCatching`, it fails on the JVM as
+         * [assetText] or [openAsset] for an asset. Read through here inside a `runCatching`, it fails on the JVM as
          * empty data rather than as the error it is.
          */
         val appContext: Context
@@ -104,17 +105,13 @@ class LatinLanguageProvider internal constructor(
          */
         fun ensureDownloaded(lang: String, dictBundled: Boolean) = Unit
 
-        /** The text of the bundled asset at [path], such as `ime/dict/en.json`. Throws when there is none. */
+        /** The text of the bundled asset at [path], such as `ime/dict/en_capitals.txt`. Throws when there is none. */
         fun assetText(path: String): String
 
-        /**
-         * The bytes of the bundled asset at [path], for a table read byte by byte rather than as text: the apostrophe
-         * pairs' n-grams ([BackoffModel]), 8.9 MB, which as a string would take twice that while it is read.
-         * Throws when there is none.
-         */
-        fun assetBytes(path: String): ByteArray = assetText(path).toByteArray(Charsets.UTF_8)
+        /** The bundled asset at [path], to be read from front to back ([PackedTables]). Throws when there is none. */
+        fun openAsset(path: String): InputStream
 
-        /** The languages whose word list ships as a bundled `ime/dict/<lang>.json`, or null if unlisted. */
+        /** The languages whose word list ships in the APK ([PackedTables.languagesOf]), or null if unlisted. */
         fun bundledDictLangs(): Set<String>?
 
         /** Changes whenever a word list or a context table was downloaded or deleted, whichever language's it was. */
@@ -123,12 +120,12 @@ class LatinLanguageProvider internal constructor(
         /** Whether a downloaded word list for [lang] is installed. */
         fun isDownloaded(lang: String): Boolean
 
-        /** Raw JSON for [lang]: a downloaded word list takes precedence over the bundled asset. */
+        /** Raw JSON of the word list downloaded for [lang]. Throws when there is none. */
         fun dictText(lang: String): String
 
         /**
-         * The raw text of one context table ([kind] is `bigrams` or `trigrams`), or null when the language has
-         * none. A downloaded file takes precedence over a bundled asset, as in [dictText].
+         * The raw text of one context table downloaded for [lang] ([kind] is `bigrams` or `trigrams`), or null when it
+         * has none. Never asked for English, whose tables ship in the APK ([PackedContext]).
          */
         fun tableText(lang: String, kind: String): String?
 
@@ -213,7 +210,7 @@ class LatinLanguageProvider internal constructor(
 
         override fun assetText(path: String): String = appContext.assets.readText(path)
 
-        override fun assetBytes(path: String): ByteArray = appContext.assets.open(path).use { it.readBytes() }
+        override fun openAsset(path: String): InputStream = appContext.assets.open(path)
 
         // Fully lazy so nothing is touched during construction (cf. issue #193).
         private val subtypeManager by lazy { appContext.subtypeManager().value }
@@ -223,33 +220,19 @@ class LatinLanguageProvider internal constructor(
         override fun ensureDownloaded(lang: String, dictBundled: Boolean) =
             GlideDictionaryManager.ensureDownloaded(appContext, lang, dictBundled)
 
-        override fun bundledDictLangs(): Set<String>? = appContext.assets.list("ime/dict")
-            ?.mapNotNull { name -> name.takeIf { it.endsWith(".json") }?.removeSuffix(".json") }
-            ?.toSet()
+        override fun bundledDictLangs(): Set<String>? =
+            appContext.assets.list(PackedTables.DIRECTORY)?.let { PackedTables.languagesOf(it.asList()) }
 
         override fun isDownloaded(lang: String): Boolean = GlideDictionaryManager.isInstalled(appContext, lang)
 
-        override fun dictText(lang: String): String {
-            val downloaded = GlideDictionaryManager.dictFile(appContext, lang)
-            return if (downloaded.isFile && downloaded.length() > 0) {
-                downloaded.readText()
-            } else {
-                assetText("ime/dict/$lang.json")
-            }
-        }
+        override fun dictText(lang: String): String = GlideDictionaryManager.dictFile(appContext, lang).readText()
 
         override fun tableText(lang: String, kind: String): String? {
             val downloaded = when (kind) {
                 "bigrams" -> GlideDictionaryManager.bigramFile(appContext, lang)
                 else -> GlideDictionaryManager.trigramFile(appContext, lang)
             }
-            return runCatching {
-                if (downloaded.isFile && downloaded.length() > 0) {
-                    downloaded.readText()
-                } else {
-                    assetText("ime/dict/${lang}_$kind.txt")
-                }
-            }.getOrNull()
+            return runCatching { downloaded.readText() }.getOrNull()
         }
 
         override fun userDictionary(): UserWords = DictionaryUserWords(DictionaryManager.default())
@@ -363,10 +346,6 @@ class LatinLanguageProvider internal constructor(
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
-        // v3: the bundled table of common English misspellings, see [englishCorrections].
-        private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
-        // v3 (phase 5): the words Hunspell en_US or en_GB accepts that the list leaves out, see [englishRareForms].
-        private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
         // v3 (phase 5, rule 8): the fewest letters a rare form has for Space to change it only with a wider lead.
         // Phase 7 splits none, of any length.
         private const val RARE_WORD_LEAD_MIN_LENGTH = 7
@@ -743,14 +722,8 @@ class LatinLanguageProvider internal constructor(
             setOf("sie", "ihnen", "ihr", "ihre", "ihrem", "ihren", "ihrer", "ihres", "morgen")
 
 
-        // v3 (phase 3): the bundled English tables behind [capitalByContext] and [contextScore].
+        // v3 (phase 3): the bundled English table behind [capitalByContext].
         private const val ENGLISH_CAPITALS = "ime/dict/en_capitals.txt"
-        private const val ENGLISH_HISTORY_TOTALS = "ime/dict/en_history_totals.txt"
-
-        // v3 (apostrophe pairs): the bundled tables behind [ApostrophePairs], written by
-        // tools/glide-dict/generate_apostrophes.py.
-        private const val ENGLISH_APOSTROPHE_WINDOWS = "ime/dict/en_apostrophe_windows.txt"
-        private const val ENGLISH_APOSTROPHE_NGRAMS = "ime/dict/en_apostrophe_ngrams.txt"
 
         /**
          * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip. Strip
@@ -887,9 +860,12 @@ class LatinLanguageProvider internal constructor(
     @Volatile
     private var glideUserWords: Pair<String, Map<String, Int>>? = null
 
-    // Word→frequency dictionaries cached per language (issue #127, glide typing phase 2). Each bundled
-    // ime/dict/<lang>.json maps a word to a frequency in [128,255]; languages without a bundled file fall
-    // back to English.
+    /** What ships in the APK: the word lists of the languages in [bundledDictLangs], and the tables for English. */
+    private val packs = PackedTables(host::openAsset)
+
+    // Word→frequency dictionaries cached per language (issue #127, glide typing phase 2). Each downloaded
+    // <lang>.json maps a word to a frequency in [128,255]. What is kept by language here and below is for these lists
+    // alone: one that ships is found in [packedWordsFor] with all of it.
     private val wordDataByLang = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
     private val wordDataSerializer = MapSerializer(String.serializer(), Int.serializer())
 
@@ -900,7 +876,7 @@ class LatinLanguageProvider internal constructor(
     // Fold keys aligned with rankedWordsByLang, for languages whose lookup spelling differs (issue #265).
     private val rankedFoldKeysByLang = guardedByLock { mutableMapOf<String, List<String>>() }
 
-    // Languages that ship a bundled ime/dict/<lang>.json (currently just English), listed once.
+    // Languages whose word list ships in the APK, listed once.
     private val bundledDictLangs: Set<String> by lazy {
         runCatching { host.bundledDictLangs() }.getOrNull().orEmpty().ifEmpty { setOf(FALLBACK_LANG) }
     }
@@ -909,6 +885,9 @@ class LatinLanguageProvider internal constructor(
     // frequency lookups don't hit the filesystem. Cleared on preload so a newly downloaded dictionary is
     // picked up on the next subtype activation.
     private val resolvedDictLang = ConcurrentHashMap<String, String>()
+
+    /** Whether a language's word list is a downloaded one, kept and cleared as [resolvedDictLang] is. */
+    private val listIsDownloaded = ConcurrentHashMap<String, Boolean>()
 
     /** Whether a dictionary (downloaded or bundled) exists for [lang]. */
     private fun hasDict(lang: String): Boolean =
@@ -952,6 +931,12 @@ class LatinLanguageProvider internal constructor(
         host.ensureDownloaded(lang, dictBundled = lang in bundledDictLangs)
     }
 
+    /** The word list that ships for [lang], or null where there is none, or a downloaded one is used in its place. */
+    private suspend fun packedWordsFor(lang: String): PackedWords? {
+        if (lang !in bundledDictLangs || listIsDownloaded.getOrPut(lang) { host.isDownloaded(lang) }) return null
+        return packs.words(lang)
+    }
+
     /** Loads (and caches) the word→frequency map for [subtype]'s resolved dictionary language. */
     private suspend fun wordDataFor(subtype: Subtype): Map<String, Int> =
         dictLangFor(subtype)?.let { wordDataForLang(it) }.orEmpty()
@@ -960,13 +945,12 @@ class LatinLanguageProvider internal constructor(
      * Loads (and caches) the word→frequency map for a specific dictionary [lang], or an empty map if it
      * cannot be read.
      *
-     * The runCatching is load-bearing since issue #265: [Host.dictText] falls through to an asset that only
-     * exists for bundled languages and throws otherwise, and it was the English fallback that used to keep
-     * that from ever happening. It now can — a dictionary deleted between the resolve and the read, for
-     * instance — and an empty map is the honest answer.
+     * The runCatching is load-bearing since issue #265: [Host.dictText] throws where nothing was downloaded, and it
+     * was the English fallback that used to keep that from ever happening. It now can — a dictionary deleted between
+     * the resolve and the read, or one that ships and could not be read — and an empty map is the honest answer.
      */
     private suspend fun wordDataForLang(lang: String): Map<String, Int> =
-        wordDataByLang.withLock { cache ->
+        packedWordsFor(lang)?.byWord ?: wordDataByLang.withLock { cache ->
             cache[lang] ?: run {
                 val loaded = runCatching {
                     Json.decodeFromString(wordDataSerializer, host.dictText(lang))
@@ -977,40 +961,28 @@ class LatinLanguageProvider internal constructor(
         }
 
     /**
-     * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or more, as
-     * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
-     * changes one of [RARE_WORD_LEAD_MIN_LENGTH] letters or more only when a correction leads by
-     * [CorrectionReaders.Tuning.rareWordLead] more, and (phase 7) reads none of them as two words typed as one. Read
-     * once, beside the English word list, and kept as a sorted array: a third of the memory a set would take.
+     * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or
+     * more, as Hunspell spells them (from tools/glide-dict/generate_rare_forms.py); null when they could not be read.
+     * Space changes one of [RARE_WORD_LEAD_MIN_LENGTH] letters or more only when a correction leads by
+     * [CorrectionReaders.Tuning.rareWordLead] more, and (phase 7) reads none of them as two words typed as one.
      */
-    private val englishRareForms: Array<String> by lazy {
-        runCatching { host.assetText(ENGLISH_RARE_FORMS) }.getOrDefault("")
-            .lineSequence().filter { it.isNotEmpty() && !it.startsWith("#") }.toList().toTypedArray()
-    }
+    private val englishRareForms: PackedStrings? get() = packs.fixes?.rareForms
 
     /** Whether [word], after [before], is one of [englishRareForms]: as typed, or in lower case at a sentence start. */
     private fun isRareForm(word: String, before: CharSequence): Boolean {
-        val forms = englishRareForms
-        if (forms.binarySearch(word) >= 0) return true
+        val forms = englishRareForms ?: return false
+        if (forms.placeOf(word) >= 0) return true
         val lower = word.lowercase()
-        return lower != word && word.drop(1) == lower.drop(1) && startsSentence(before) &&
-            forms.binarySearch(lower) >= 0
+        return lower != word && word.drop(1) == lower.drop(1) && startsSentence(before) && forms.placeOf(lower) >= 0
     }
 
     /**
-     * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings
-     * ([ENGLISH_CORRECTIONS]), with the misspellings it answers only in lower case (phase 4a). Read once —
-     * [warm] reads it beside the English word list, off the main thread — and kept, because the table ships in
-     * the APK and cannot change while the keyboard runs. A table that cannot be read leaves the hand-picked entries
+     * v3: [EnglishTypingCorrections]' own entries over the bundled table of common English misspellings, with the
+     * misspellings it answers only in lower case (phase 4a). A table that cannot be read leaves the hand-picked entries
      * on their own, which is all there was before.
      */
-    private val englishCorrections: EnglishTypingCorrections.Table by lazy {
-        val text = runCatching { host.assetText(ENGLISH_CORRECTIONS) }.getOrDefault("")
-        EnglishTypingCorrections.Table(
-            EnglishTypingCorrections.withTable(EnglishTypingCorrections.parseTable(text)),
-            EnglishTypingCorrections.lowerCaseOnly(text),
-        )
-    }
+    private val englishCorrections: EnglishTypingCorrections.Table
+        get() = packs.fixes?.corrections ?: EnglishTypingCorrections.HAND_PICKED
 
     /**
      * v3 (phase 3): the bundled table behind [capitalByContext], read once beside the misspelling table. A
@@ -1022,16 +994,14 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3 (phase 3): how often the whole corpus follows each history of the English context tables with a word,
-     * for [contextScore]. Read in [warm] with the misspelling table, not inside the first keystroke that
-     * needs it; empty when it cannot be read, which leaves English without context rather than with a wrong one.
+     * for [contextScore]; empty when it cannot be read, which leaves English without context rather than with a wrong
+     * one.
      */
-    private val englishHistoryTotals: NgramIndex by lazy {
-        runCatching { NgramIndex.parse(host.assetText(ENGLISH_HISTORY_TOTALS)) }.getOrDefault(NgramIndex.EMPTY)
-    }
+    private val englishHistoryTotals: NgramIndex get() = packs.context?.totals ?: NgramIndex.EMPTY
 
     /**
      * v3 (apostrophe pairs): the window table and the conversational n-grams [ApostrophePairs] weighs a plain word's
-     * two forms by, about 9 MB once read, or null until they are. Read in a job of their own ([readApostropheTables]),
+     * two forms by, 4 MB once read, or null until they are. Read in a job of their own ([readApostropheTables]),
      * which [warm] starts last and never waits for. Until the tables are in — and where they cannot be read, until a
      * later [warm] reads them — the pairs are skipped, never waited for, and the ten words keep the rules there were
      * before them: phase 6's revision, and Space's restoration of `can't` and `won't`.
@@ -1050,12 +1020,7 @@ class LatinLanguageProvider internal constructor(
      */
     internal fun readApostropheTables(): Job = synchronized(apostropheTablesLock) {
         apostropheTablesRead ?: ioScope.launch {
-            val tables = runCatching {
-                ApostrophePairs.Tables(
-                    NgramIndex.parse(host.assetText(ENGLISH_APOSTROPHE_WINDOWS)),
-                    BackoffModel.parse(host.assetBytes(ENGLISH_APOSTROPHE_NGRAMS)),
-                )
-            }.getOrNull()?.takeIf { it.isUsable }
+            val tables = packs.apostrophes?.takeIf { it.isUsable }
             englishApostrophes = tables
             // A reading that failed, short of memory at start-up say, is tried again by the next [warm].
             if (tables == null) synchronized(apostropheTablesLock) { apostropheTablesRead = null }
@@ -1069,8 +1034,9 @@ class LatinLanguageProvider internal constructor(
     private val apostrophesDecide: Boolean get() = tuning.apostrophePairs && englishApostrophes != null
 
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
-    // downloaded <lang>_bigrams.txt / <lang>_trigrams.txt or the bundled English bigram asset. A
-    // language without a file gets [NgramIndex.EMPTY] and context simply doesn't apply.
+    // downloaded <lang>_bigrams.txt / <lang>_trigrams.txt. A language without a file gets [NgramIndex.EMPTY] and
+    // context simply doesn't apply. English has none here: its two and [englishHistoryTotals] were counted from the
+    // same text and only make sense together, so they ship as one ([PackedContext]) and no file takes their place.
     //
     // The bigram table re-ranks corrections by the previous word AND feeds prediction; the trigram
     // table (issue #334) fed prediction only — see [nextWordPredictions] — until the corrector learned to
@@ -1111,7 +1077,8 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
-    private suspend fun bigramsFor(subtype: Subtype): NgramIndex = bigramDataFor(subtype).index
+    private suspend fun bigramsFor(subtype: Subtype): NgramIndex =
+        if (dictLangFor(subtype) == "en") packs.context?.pairs ?: NgramIndex.EMPTY else bigramDataFor(subtype).index
 
     /**
      * How often each apostrophe form and its apostrophe-less spelling appear in [subtype]'s corpus.
@@ -1129,6 +1096,7 @@ class LatinLanguageProvider internal constructor(
 
     private suspend fun trigramsFor(subtype: Subtype): NgramIndex {
         val lang = dictLangFor(subtype) ?: return NgramIndex.EMPTY
+        if (lang == "en") return packs.context?.triples ?: NgramIndex.EMPTY
         return trigramsByLang.withLock { cache ->
             cache[lang] ?: loadTable(lang, "trigrams").also { cache[lang] = it }
         }
@@ -1545,6 +1513,7 @@ class LatinLanguageProvider internal constructor(
     /** Frequency-sorted (descending) word list for [subtype]'s dictionary language, cached per language. */
     private suspend fun rankedWordsFor(subtype: Subtype): List<String> {
         val lang = dictLangFor(subtype) ?: return emptyList()
+        packedWordsFor(lang)?.let { return it.ranked }
         val data = wordDataFor(subtype)
         if (data.isEmpty()) return emptyList()
         return rankedWordsByLang.withLock { cache ->
@@ -1583,6 +1552,7 @@ class LatinLanguageProvider internal constructor(
      */
     private suspend fun prefixOrderFor(subtype: Subtype, ranked: List<String>, rankedKeys: List<String>?): PrefixOrder? {
         val lang = dictLangFor(subtype) ?: return null
+        packedWordsFor(lang)?.takeIf { it.ranked === ranked }?.let { return it.prefixOrder }
         return prefixOrderByLang.withLock { cache ->
             cache[lang]?.takeIf { it.first === ranked }?.second
                 ?: ListPrefixOrder(ranked, rankedKeys).also { cache[lang] = ranked to it }
@@ -1621,6 +1591,7 @@ class LatinLanguageProvider internal constructor(
 
     private suspend fun prefixIndexFor(subtype: Subtype): TouchBeamDecoder.PrefixIndex? {
         val lang = dictLangFor(subtype) ?: return null
+        packedWordsFor(lang)?.let { return it.prefixIndex }
         val index = lowerIndexFor(subtype)
         if (index.freq.isEmpty()) return null
         return prefixIndexByLang.withLock { cache ->
@@ -1643,6 +1614,7 @@ class LatinLanguageProvider internal constructor(
         ioScope.launch {
             host.installedVersion.dropWhile { it == installedBefore }.collectLatest {
                 resolvedDictLang.clear()
+                listIsDownloaded.clear()
                 warmed.clear()
                 // Also the raw word data: since #265 a failed read caches an empty map under that
                 // language, and without dropping it the dictionary that just finished downloading would
@@ -1664,6 +1636,7 @@ class LatinLanguageProvider internal constructor(
         dictLangFor(subtype)?.let { lowerIndexForLang(it) } ?: LowerIndex.EMPTY
 
     private suspend fun lowerIndexForLang(lang: String): LowerIndex {
+        packedWordsFor(lang)?.let { return it.index }
         val data = wordDataForLang(lang)
         if (data.isEmpty()) return LowerIndex.EMPTY
         return lowerIndexByLang.withLock { cache ->
@@ -2240,6 +2213,7 @@ class LatinLanguageProvider internal constructor(
      */
     override suspend fun preload(subtype: Subtype) = withContext(Dispatchers.IO) {
         resolvedDictLang.clear()
+        listIsDownloaded.clear()
         maybeDownloadDict(subtype)
     }
 
@@ -2262,6 +2236,7 @@ class LatinLanguageProvider internal constructor(
         try {
             withContext(Dispatchers.IO) {
                 // A list that could not be read before, short of memory say, was kept as an empty one: another try.
+                packs.retryFailed()
                 wordDataByLang.withLock { lists -> lists.values.removeAll { it.isEmpty() } }
                 if (forTyping) {
                     launch { warmOwnWords(subtype) }
@@ -2292,11 +2267,9 @@ class LatinLanguageProvider internal constructor(
                 val ranked = rankedWordsFor(subtype)
                 prefixOrderFor(subtype, ranked, rankedFoldKeysFor(subtype, ranked))
             },
-            { if (english) englishCorrections.fixes.size },
-            { if (english) englishRareForms.size },
+            { if (english) packs.fixes },
             { bigramsFor(subtype) },
             { trigramsFor(subtype) },
-            { if (english) englishHistoryTotals.size },
             { if (english && prefs.correction.autoCapitalization.get()) englishCapitals.size },
             // In a job of their own, not waited for: the pairs are skipped until these are in ([englishApostrophes]).
             { if (english && tuning.apostrophePairs) readApostropheTables() },

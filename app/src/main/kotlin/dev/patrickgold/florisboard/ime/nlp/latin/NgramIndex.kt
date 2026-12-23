@@ -20,7 +20,8 @@ interface NgramCounts {
 }
 
 /**
- * A word-context table: `"w1 w2" -> count` or `"w1 w2 w3" -> count`. [parse] reads one from its text.
+ * A word-context table: `"w1 w2" -> count` or `"w1 w2 w3" -> count`. English ships packed ([PackedContext]); every
+ * other language's is read from the text it is downloaded as ([parse]).
  */
 abstract class NgramIndex : NgramCounts {
     /**

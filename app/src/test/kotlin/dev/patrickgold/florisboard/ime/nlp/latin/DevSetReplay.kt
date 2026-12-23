@@ -47,6 +47,7 @@ import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -846,20 +847,16 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
     override fun assetText(path: String): String = assetFile(path).readText()
 
-    override fun assetBytes(path: String): ByteArray = assetFile(path).readBytes()
+    override fun openAsset(path: String): InputStream = assetFile(path).inputStream()
 
     override fun bundledDictLangs(): Set<String> =
-        assetFile("ime/dict").listFiles().orEmpty()
-            .filter { it.name.endsWith(".json") }
-            .map { it.name.removeSuffix(".json") }
-            .toSet()
+        PackedTables.languagesOf(assetFile(PackedTables.DIRECTORY).list().orEmpty().asList())
 
     override fun isDownloaded(lang: String): Boolean = false
 
-    override fun dictText(lang: String): String = assetText("ime/dict/$lang.json")
+    override fun dictText(lang: String): String = error("no word list was downloaded for $lang")
 
-    override fun tableText(lang: String, kind: String): String? =
-        runCatching { assetText("ime/dict/${lang}_$kind.txt") }.getOrNull()
+    override fun tableText(lang: String, kind: String): String? = null
 
     /**
      * What the keyboard has learned, in memory (keyboards project, phase 8): nothing, unless the learning replay types

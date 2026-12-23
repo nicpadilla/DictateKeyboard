@@ -19,6 +19,8 @@ import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
@@ -26,7 +28,6 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -133,74 +134,30 @@ class ApostrophePairsTest {
 
     // ── The n-gram model ─────────────────────────────────────────────────────────────────────────────────────────
 
-    private val arpa = """
-        # a header, passed over
-        \data\
-        ngram 1=5
-        ngram 2=3
-        ngram 3=1
-
-        \1-grams:
-        -99	<s>	-0.5
-        -1.2	<unk>	-0.25
-        -0.8	b	-0.3
-        -0.7	a	-0.04955616
-        -1.5	c
-
-        \2-grams:
-        -0.4	a b	-0.2
-        -0.6	b c	-0.1
-        -0.9	<s> a
-
-        \3-grams:
-        -0.15	a b c
-
-        \end\
-    """.trimIndent()
+    /** As ARPA lists them: five words, "a b", "b c" and "<s> a", and "a b c"; each with its value and its weight. */
+    private val small = PackInput.read(
+        PackWriter('T').strings("<s>", "<unk>", "a", "b", "c")
+            .shorts(Short.MIN_VALUE.toInt(), -1200, -700, -800, -1500).shorts(-500, -250, -50, -300, 0)
+            .rows(listOf(2), emptyList(), listOf(3), listOf(4), emptyList())
+            .shorts(-900, -400, -600).shorts(0, -200, -100)
+            .rows(emptyList(), listOf(4), emptyList()).shorts(-150)
+            .open(),
+        'T', ::BackoffModel,
+    )
 
     @Test
     fun `the model backs off as ARPA defines`() {
-        val model = BackoffModel.parse(arpa.toByteArray())
-        assertEquals(5, model.size)
-        assertEquals(3, model.pairs)
-        assertEquals(1, model.triples)
-        val (a, b, c) = listOf("a", "b", "c").map(model::idOf)
-        val s = model.idOf("<s>")
-        assertEquals(listOf(0, 1, 2, 3, 4), listOf(s, model.idOf("<unk>"), a, b, c), "places by the words' bytes")
-        assertEquals(-1, model.idOf("d"))
-        assertEquals(-0.15, model.lp10(c, a, b), "the 3-gram")
-        assertEquals(0.0 + -0.6, model.lp10(c, b, b), "no (b b) history, so no weight, then the 2-gram")
-        assertEquals(-0.2 + (-0.3 + -0.7), model.lp10(a, a, b), "the history's weight, the word before's, the 1-gram")
-        assertEquals(-0.4, model.lp10(b, -1, a), "the 2-gram")
-        assertEquals(-0.9, model.lp10(a, -1, s), "the 2-gram after a sentence start")
-        assertEquals(-0.3 + -0.7, model.lp10(a, -1, b), "the 1-gram, with the word before's weight")
-        assertEquals(-1.2, model.lp10(model.idOf("<unk>"), -1, -1))
-    }
-
-    @Test
-    fun `a value reads back as the double its text is`() {
-        val model = BackoffModel.parse(arpa.toByteArray())
-        // The 1-gram's weight, through a back-off: (a c) is no 2-gram.
-        assertEquals("-0.04955616".toDouble() + "-1.5".toDouble(), model.lp10(model.idOf("c"), -1, model.idOf("a")))
-        assertEquals("-99".toDouble(), model.lp10(model.idOf("<s>"), -1, -1))
-    }
-
-    @Test
-    fun `a model it cannot read whole is not read`() {
-        assertFailsWith<IllegalArgumentException> { BackoffModel.parse("\\1-grams:\n-1e-05\ta\n".toByteArray()) }
-        assertFailsWith<IllegalArgumentException> { BackoffModel.parse("\\1-grams:\n-0.1234567891\ta\n".toByteArray()) }
-        assertTrue(BackoffModel.parse("nothing here".toByteArray()).isEmpty)
-    }
-
-    @Test
-    fun `n-grams out of order are sorted, and words not in the vocabulary left out`() {
-        val unsorted = "\\1-grams:\n-1\tz\n-2\ty\n\\2-grams:\n-0.5\tz y\n-0.25\ty z\n-0.75\ty x\n"
-        val model = BackoffModel.parse(unsorted.toByteArray())
-        val (y, z) = listOf("y", "z").map(model::idOf)
-        assertEquals(listOf(0, 1), listOf(y, z), "places by the words' order")
-        assertEquals(2, model.pairs, "`y x` names a word the model does not know")
-        assertEquals(-0.5, model.lp10(y, -1, z))
-        assertEquals(-0.25, model.lp10(z, -1, y))
+        assertEquals(listOf(5, 3, 1), listOf(small.size, small.pairs, small.triples))
+        val (s, unknown, a, b, c) = listOf("<s>", "<unk>", "a", "b", "c").map(small::idOf)
+        assertEquals(-1, small.idOf("d"))
+        assertEquals(-0.15, small.lp10(c, a, b), "the 3-gram")
+        assertEquals(-0.6, small.lp10(c, b, b), "no (b b) history, so no weight, then the 2-gram")
+        assertEquals(-0.2 + (-0.3 + -0.7), small.lp10(a, a, b), "the history's weight, the word before's, the 1-gram")
+        assertEquals(-0.4, small.lp10(b, -1, a), "the 2-gram")
+        assertEquals(-0.9, small.lp10(a, -1, s), "the 2-gram after a sentence start")
+        assertEquals(-0.3 + -0.7, small.lp10(a, -1, b), "the 1-gram, with the word before's weight")
+        assertEquals(-1.2, small.lp10(unknown, -1, -1))
+        assertEquals(-99.0, small.lp10(s, -1, -1), "never")
     }
 
     // ── The leads, against the offline check's ──────────────────────────────────────────────────────────────────
@@ -291,10 +248,7 @@ class ApostrophePairsTest {
     )
 
     private val tables by lazy {
-        ApostrophePairs.Tables(
-            NgramIndex.parse(ShippedHost.assetFile("ime/dict/en_apostrophe_windows.txt").readText()),
-            BackoffModel.parse(ShippedHost.assetFile("ime/dict/en_apostrophe_ngrams.txt").readBytes()),
-        )
+        PackedTables { path -> ShippedHost.assetFile(path).inputStream() }.apostrophes!!
     }
 
     @Test
@@ -556,15 +510,18 @@ class ApostrophePairsTest {
         val shipped = ShippedHost(prefs)
         var failing = true
         val flaky = object : LatinLanguageProvider.Host by shipped {
-            override fun assetBytes(path: String): ByteArray =
-                if (failing) throw java.io.IOException("not now") else shipped.assetBytes(path)
+            override fun openAsset(path: String): InputStream =
+                if (failing && "apostrophes" in path) throw IOException("not now") else shipped.openAsset(path)
         }
         val provider = LatinLanguageProvider(flaky)
         runBlocking { provider.readApostropheTables().join() }
         assertNull(revision("Hello, were going", "going", on = provider), "nothing read")
         assertFalse(provider.apostropheTablesStarted, "and nothing kept of the failed reading")
         failing = false
-        runBlocking { provider.readApostropheTables().join() }
+        runBlocking {
+            provider.warm(Subtype.DEFAULT, forTyping = true)
+            provider.readApostropheTables().join()
+        }
         assertEquals("we're", revised("Hello, were going", "going", on = provider), "read at the next try")
     }
 

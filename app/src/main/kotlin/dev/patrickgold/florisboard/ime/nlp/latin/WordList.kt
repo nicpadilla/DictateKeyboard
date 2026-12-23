@@ -58,4 +58,37 @@ class PackedWordList(private val letters: ByteArray, private val starts: IntArra
     override fun lengthOf(i: Int): Int = starts[i + 1] - starts[i]
     override fun charAt(i: Int, at: Int): Char = (letters[starts[i] + at].toInt() and 0xFF).toChar()
     override fun wordAt(i: Int): String = String(letters, starts[i], lengthOf(i), Charsets.ISO_8859_1)
+
+    /** The place of [word], or -1. */
+    fun placeOf(word: String): Int = packedPlaceOf(letters, starts, word, 0, word.length)
+}
+
+/**
+ * The place of `word[from until to]` among sorted strings that lie one after the other in [letters], one byte a letter,
+ * string i in `letters[starts[i] until starts[i + 1]]`; or -1. A letter no byte can hold equals none of theirs.
+ */
+internal fun packedPlaceOf(letters: ByteArray, starts: IntArray, word: String, from: Int, to: Int): Int {
+    val length = to - from
+    var lo = 0
+    var hi = starts.size - 2
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        val start = starts[mid]
+        val lengthThere = starts[mid + 1] - start
+        val shared = minOf(length, lengthThere)
+        var at = 0
+        var difference = 0
+        while (at < shared) {
+            difference = (letters[start + at].toInt() and 0xFF) - word[from + at].code
+            if (difference != 0) break
+            at++
+        }
+        if (difference == 0) difference = lengthThere - length
+        when {
+            difference < 0 -> lo = mid + 1
+            difference > 0 -> hi = mid - 1
+            else -> return mid
+        }
+    }
+    return -1
 }

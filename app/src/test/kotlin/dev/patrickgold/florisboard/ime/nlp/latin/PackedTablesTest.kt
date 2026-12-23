@@ -1,0 +1,296 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * The packs that ship against the text tables they were made of, entry by entry and in both directions: the keyboard
+ * reads only the packs, so a table that is changed without them changes nothing on the phone. And how a pack is read,
+ * and refused.
+ */
+class PackedTablesTest {
+    private fun packFile(name: String) = ShippedHost.assetFile("${PackedTables.DIRECTORY}/$name")
+
+    private val shipped = PackedTables { path -> ShippedHost.assetFile(path).inputStream() }
+
+    private val disagree = "the packs and the text tables disagree: run python3 tools/glide-dict/pack_tables.py"
+
+    /** For two that are too large to print. */
+    private fun <T> assertSameEntries(expected: Collection<T>, actual: Collection<T>, what: String) {
+        assertEquals(expected.size, actual.size, "$what: how many. If they changed, $disagree")
+        val there = actual.iterator()
+        for ((i, entry) in expected.withIndex()) assertEquals(entry, there.next(), "$what, entry $i: $disagree")
+    }
+
+    // ── The word lists ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun checkWords(lang: String) {
+        val list = SourceTables.words(lang)
+        val packed = assertNotNull(runBlocking { shipped.words(lang) })
+        val index = LowerIndex.of(lang, list)
+        assertTrue(!DictFold.hasNonTrivialFold(lang), "a pack is searched by the words in small letters")
+
+        val ranked = list.entries.sortedByDescending { it.value }.map { it.key }
+        assertSameEntries(ranked, packed.ranked, "$lang words by frequency")
+        assertSameEntries(list.toList(), packed.byWord.toList(), "$lang words as listed")
+        for ((word, frequency) in list) {
+            assertEquals(frequency, packed.byWord[word], "$word: $disagree")
+            val key = word.lowercase()
+            assertEquals(index.freq[key], packed.index.freq[key], key)
+            assertEquals(index.canonical[key], packed.index.canonical[key], key)
+            assertEquals(index.placeOf(key), packed.index.placeOf(key), key)
+            if (word != key) assertNull(packed.byWord[key], "$key is not how it is written")
+        }
+        for (key in listOf("", "a a", "zzyzxqk", "\u0131", "\u4e16", "tuesda", "tuesdayy")) {
+            assertEquals(index.freq[key], packed.index.freq[key], key)
+            assertEquals(key in index.canonical, key in packed.index.canonical, key)
+            assertEquals(-1, packed.index.placeOf(key), key)
+        }
+        assertEquals(index.freq.size, packed.index.freq.size)
+        assertEquals(index.freq.keys, packed.index.freq.keys, "walked, too")
+        assertEquals(index.canonical.values.toSet(), packed.index.canonical.values.toSet())
+        assertEquals(index.variants, packed.index.variants)
+        assertEquals(index.knowsCase, packed.index.knowsCase)
+        assertEquals(index.alphabet.toList(), packed.index.alphabet.toList(), "the order edits are made in, too")
+
+        val sorted = index.freq.keys.toTypedArray().apply { sort() }
+        assertSameEntries(sorted.asList(), sorted.indices.map { packed.prefixIndex.words.wordAt(it) }, "$lang keys")
+        assertContentEquals(IntArray(sorted.size) { index.freq.getValue(sorted[it]) }, packed.prefixIndex.freqs)
+
+        val order = ListPrefixOrder(ranked, keys = null)
+        val rng = Random(20_261_222)
+        repeat(2_000) {
+            val word = ranked[rng.nextInt(ranked.size)].let { word -> word.take(1 + rng.nextInt(word.length)) }
+            val prefix = when (it % 4) {
+                0 -> word
+                1 -> word.uppercase()
+                2 -> word.dropLast(1) + "qx\u0131\u017f\u00b5\u4e16".random(rng)
+                else -> word.replaceFirstChar { first -> first.uppercaseChar() }
+            }
+            val limit = if (it % 2 == 0) 1024 else 3
+            assertEquals(
+                order.ranksStartingWith(prefix, limit)?.toList(),
+                packed.prefixOrder.ranksStartingWith(prefix, limit)?.toList(),
+                "'$prefix', $limit at most",
+            )
+        }
+    }
+
+    @Test
+    fun `the English words are those of the list`() = checkWords("en")
+
+    @Test
+    fun `the German words are those of the list`() = checkWords("de")
+
+    // ── What follows a word ──────────────────────────────────────────────────────────────────────────────────────
+
+    private fun checkCounts(name: String, packed: NgramIndex) {
+        val counts = SourceTables.counts(name)
+        val parsed = NgramIndex.parse(EvalKeyboard.dictFile(name).readText())
+        assertEquals(counts.size, packed.size, "$name: $disagree")
+        val histories = LinkedHashSet<String>()
+        for ((key, count) in counts) {
+            assertEquals(count.toLong(), packed.countOf(key), "$name, $key: $disagree")
+            assertEquals(parsed.spellingOf(key), packed.spellingOf(key), key)
+            if (' ' in key) histories.add(key.substringBeforeLast(' '))
+        }
+        for (history in histories) {
+            assertEquals(parsed.topContinuations(history, 32), packed.topContinuations(history, 32), history)
+        }
+        val first = counts.keys.first { ' ' in it }
+        val absent = listOf("zzyzxqk", "zzyzxqk the", "the zzyzxqk", "$first ", " $first", "$first zzyzxqk", "\u4e16 a")
+        for (key in absent + "" + " ") {
+            assertEquals(parsed.countOf(key), packed.countOf(key), "'$key'")
+            assertEquals(parsed.spellingOf(key), packed.spellingOf(key), "'$key'")
+            assertEquals(parsed.topContinuations(key, 3), packed.topContinuations(key, 3), "'$key'")
+        }
+        assertEquals(emptyList(), packed.topContinuations(histories.first(), 0))
+    }
+
+    @Test
+    fun `the pairs, the triples and the totals are those counted`() {
+        val context = assertNotNull(shipped.context)
+        checkCounts("en_bigrams.txt", context.pairs)
+        checkCounts("en_trigrams.txt", context.triples)
+        checkCounts("en_history_totals.txt", context.totals)
+    }
+
+    // ── Misspellings and rare forms ──────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the misspellings and the rare forms are those listed`() {
+        val fixes = assertNotNull(shipped.fixes)
+        val text = EvalKeyboard.dictFile("en_corrections.txt").readText()
+        val table = SourceTables.corrections(text)
+        for ((typed, fix) in table + EnglishTypingCorrections.HAND_PICKED.fixes) {
+            assertEquals(fix, fixes.corrections.fixes[typed], "$typed: $disagree")
+        }
+        assertEquals((table + EnglishTypingCorrections.HAND_PICKED.fixes).size, fixes.corrections.fixes.size, disagree)
+        assertEquals(SourceTables.lowerCaseOnly(text), fixes.corrections.lowerCaseOnly, disagree)
+        assertTrue("carmel" in fixes.corrections.lowerCaseOnly && "teh" !in fixes.corrections.lowerCaseOnly)
+
+        val rare = SourceTables.rareForms()
+        assertEquals(rare.size, fixes.rareForms.size, "rare forms: $disagree")
+        assertEquals(rare.toSet(), List(rare.size) { fixes.rareForms.stringAt(it) }.toSet())
+        for (form in rare) assertTrue(fixes.rareForms.placeOf(form) >= 0, "$form: $disagree")
+        assertEquals(-1, fixes.rareForms.placeOf("the"))
+    }
+
+    // ── The apostrophe pairs ─────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `the windows and the conversational n-grams are those of the files`() {
+        val tables = assertNotNull(shipped.apostrophes)
+        val windows = SourceTables.counts("en_apostrophe_windows.txt")
+        assertEquals(windows.size, tables.windows.size, disagree)
+        for ((key, count) in windows) assertEquals(count.toLong(), tables.windows.countOf(key), "$key: $disagree")
+        val absent = listOf("L the zzyzxqk", "S the were", "X the were", "S zzyzxqk were going", "L going were x")
+        for (key in absent + "" + "L" + "L the") assertEquals(0L, tables.windows.countOf(key), key)
+
+        val source = SourceTables.ngrams()
+        val model = tables.ngrams
+        assertEquals(source.values.map { it.size }, listOf(model.size, model.pairs, model.triples), disagree)
+        for ((words, value) in source.values.flatMap { it.entries }) {
+            val ids = words.split(' ').map(model::idOf)
+            val (h1, h2) = listOf(3, 2).map { back -> ids.getOrElse(ids.size - back) { -1 } }
+            assertEquals(value, model.lp10(ids.last(), h1, h2), "$words: $disagree")
+        }
+        assertEquals(-99.0, model.lp10(model.idOf("<s>"), -1, -1), "never")
+
+        // What it does not hold is put together from what it does, the back-off weights included.
+        val words = source.values[0].keys.toList()
+        val pairs = source.values[1].keys.toList()
+        val rng = Random(20_261_222)
+        repeat(20_000) {
+            val (one, two) = if (it % 2 == 0) pairs.random(rng).split(' ') else List(2) { words.random(rng) }
+            val three = if (it % 3 == 0) words.random(rng) else pairs.random(rng).substringAfter(' ')
+            val ids = listOf(one, two, three).map(model::idOf)
+            assertEquals(source.lp10(three, one, two), model.lp10(ids[2], ids[0], ids[1]), "$one $two $three")
+            assertEquals(source.lp10(three, two), model.lp10(ids[2], -1, ids[1]), "$two $three")
+        }
+    }
+
+    // ── Reading a pack ───────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `strings are found by their letters, whatever those take in the file`() {
+        // By the bytes of their UTF-8.
+        val sorted = listOf("a", "ab", "caf\u00e9", "camera\u2019s", "z", "\u00fc", "\u4e16")
+        val strings = PackInput.read(PackWriter('T').strings(*sorted.toTypedArray()).open(), 'T') { it.strings() }
+        assertEquals(sorted, List(strings.size) { strings.stringAt(it) })
+        assertEquals(sorted.indices.toList(), sorted.map { strings.placeOf(it) })
+        assertEquals(sorted.indices.toList(), sorted.map { strings.placeOf("x $it y", 2, 2 + it.length) }, "in a text")
+        for (absent in listOf("", "b", "caf", "caf\u00e8", "camera's", "camera\u2019", "\u4e17")) {
+            assertEquals(-1, strings.placeOf(absent), absent)
+        }
+    }
+
+    @Test
+    fun `numbers go up to what their bytes hold, over as many reads as the file takes`() {
+        val many = IntArray(70_000) { it * 31_337 }
+        val row = (0 until 65_536 step 2).toList()
+        val pack = PackWriter('T').ints(*many).rows(emptyList(), row, listOf(65_535)).shorts(-32_768, 32_767).bytes(255)
+        // A stream gives what it has, which is seldom what was asked for.
+        val dripping = object : java.io.FilterInputStream(pack.open()) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, 1_000))
+        }
+        PackInput.read(dripping, 'T') { input ->
+            assertContentEquals(many, input.ints(many.size))
+            val rows = input.rows(3)
+            assertEquals(row.size + 1, rows.size)
+            assertEquals(listOf(-1, 0, row.size - 1, -1), listOf(1, 0, 65_534, 65_535).map { rows.placeOf(1, it) })
+            assertEquals(row.size, rows.placeOf(2, 65_535))
+            assertEquals(listOf(-1, -1, -1), listOf(rows.placeOf(0, 0), rows.placeOf(-1, 0), rows.placeOf(1, -1)))
+            assertContentEquals(shortArrayOf(-32_768, 32_767), input.shorts(2))
+            assertContentEquals(byteArrayOf(-1), input.bytes(1))
+        }
+    }
+
+    @Test
+    fun `a file that is not what it should be is refused`() {
+        val whole = packFile("en_fixes.bin").readBytes()
+        fun read(bytes: ByteArray, kind: Char = 'F') = PackInput.read(ByteArrayInputStream(bytes), kind, ::PackedFixes)
+        read(whole)
+        assertFailsWith<IOException>("cut off") { read(whole.copyOf(whole.size - 1)) }
+        assertFailsWith<IOException>("empty") { read(ByteArray(0)) }
+        assertFailsWith<IOException>("with something behind it") { read(whole + 0) }
+        assertFailsWith<IOException>("another kind") { read(packFile("en_context.bin").readBytes()) }
+        assertFailsWith<IOException>("no pack at all") { read("teh\tthe\n".toByteArray()) }
+        val negative = whole.copyOf().also { it[8] = -1 }
+        assertFailsWith<IOException>("a count below nothing") { read(negative) }
+    }
+
+    @Test
+    fun `a pack is read once, and one that failed again only when asked to`() {
+        val opened = ArrayList<String>()
+        var failing = true
+        val packs = PackedTables { path ->
+            opened.add(path.substringAfterLast('/'))
+            if (failing) throw OutOfMemoryError("not now")
+            ShippedHost.assetFile(path).inputStream()
+        }
+        repeat(3) {
+            assertNull(packs.fixes)
+            assertNull(runBlocking { packs.words("de") })
+        }
+        assertEquals(listOf("en_fixes.bin", "de_words.bin"), opened, "not at every key press")
+        failing = false
+        assertNull(packs.fixes)
+        packs.retryFailed()
+        val fixes = assertNotNull(packs.fixes)
+        val words = assertNotNull(runBlocking { packs.words("de") })
+        packs.retryFailed()
+        assertSame(fixes, packs.fixes)
+        assertSame(words, runBlocking { packs.words("de") })
+        assertEquals(listOf("en_fixes.bin", "de_words.bin", "en_fixes.bin", "de_words.bin"), opened)
+    }
+
+    @Test
+    fun `a letter that waits for the word list gives up when the next one takes its place`() {
+        val opened = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        val packs = PackedTables { path ->
+            opened.countDown()
+            gate.await()
+            ShippedHost.assetFile(path).inputStream()
+        }
+        val scope = CoroutineScope(Dispatchers.Default)
+        val reading = scope.async { packs.words("en") }
+        opened.await()
+        runBlocking {
+            val letters = List(64) { scope.launch { packs.words("en") } }
+            // More of them than there are threads: were each to hold one, this would never get its own.
+            scope.launch { yield() }.join()
+            letters.forEach { it.cancel() }
+            letters.forEach { it.join() }
+            gate.countDown()
+            assertNotNull(reading.await())
+        }
+    }
+}
