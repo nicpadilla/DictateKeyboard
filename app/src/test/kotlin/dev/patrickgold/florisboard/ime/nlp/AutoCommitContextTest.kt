@@ -3,6 +3,7 @@ package dev.patrickgold.florisboard.ime.nlp
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -35,5 +36,33 @@ class AutoCommitContextTest {
         val source = composing("teh")
         assertFalse(autoCommitContextMatches(source, source.copy(localSelection = EditorRange(0, 3))))
         assertFalse(autoCommitContextMatches(EditorContent.Unspecified, EditorContent.Unspecified))
+    }
+
+    private class Provider(override val forcesSuggestionOn: Boolean) : SuggestionProvider by FallbackNlpProvider
+
+    @Test
+    fun `a field that lets nothing be changed unasked keeps the offers and loses the mark`() {
+        val typed = WordSuggestionCandidate("teh")
+        val fix = WordSuggestionCandidate("the", isEligibleForAutoCommit = true, sourceProvider = Provider(false))
+        val strip = listOf(typed, fix, WordSuggestionCandidate("ten"))
+        assertEquals(strip, strip.markedWhere { true })
+        val offers = strip.markedWhere { false }
+        assertEquals(strip.map { it.text }, offers.map { it.text })
+        assertTrue(offers.none { it.isEligibleForAutoCommit })
+    }
+
+    @Test
+    fun `the field is asked only when there is something to refuse`() {
+        val strip = listOf(WordSuggestionCandidate("the"), WordSuggestionCandidate("ten"))
+        assertEquals(strip, strip.markedWhere { error("nothing is marked") })
+    }
+
+    @Test
+    fun `a shape-based language goes on writing its characters`() {
+        val strip = listOf(
+            WordSuggestionCandidate("我", isEligibleForAutoCommit = true, sourceProvider = Provider(true)),
+            WordSuggestionCandidate("找"),
+        )
+        assertEquals(strip, strip.markedWhere { false })
     }
 }

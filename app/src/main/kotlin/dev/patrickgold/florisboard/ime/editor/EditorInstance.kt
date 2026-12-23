@@ -435,10 +435,16 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return super.setSelection(selection)
     }
 
+    /**
+     * Whether this field is one where the keyboard may write or take a space around a mark: text, and neither an
+     * address, a password nor code, where `utils.py` must not become `utils. py`.
+     */
+    private fun maySpaceMarks(): Boolean =
+        !activeInfo.isRawInputEditor && activeState.keyVariation == KeyVariation.NORMAL && !activeInfo.takesExactText
+
     private fun shouldInsertAutoSpaceBefore(text: String): Boolean {
         if (!prefs.correction.autoSpacePunctuation.get() || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
 
         val punctuationRule = nlpManager.getActivePunctuationRule()
         val textBefore = activeContent.getTextBeforeCursor(1)
@@ -452,8 +458,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      */
     private fun shouldInsertAutoSpaceAfter(text: String, spaceGoes: Boolean): Boolean {
         if (!prefs.correction.autoSpacePunctuation.get() || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
 
         val punctuationRule = nlpManager.getActivePunctuationRule()
         val content = activeContent
@@ -496,8 +501,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     private fun shouldTightenSpaceBeforePunctuation(text: String, spaceConfirmedCorrection: Boolean): Boolean {
         val switchedOn = prefs.correction.tightenPunctuationSpacing.get()
         if ((!switchedOn && !spaceConfirmedCorrection) || text.isEmpty()) return false
-        if (activeInfo.isRawInputEditor) return false
-        if (activeState.keyVariation != KeyVariation.NORMAL) return false
+        if (!maySpaceMarks()) return false
         val punctuationRule = nlpManager.getActivePunctuationRule()
         return shouldTightenSpaceBefore(
             char = text,

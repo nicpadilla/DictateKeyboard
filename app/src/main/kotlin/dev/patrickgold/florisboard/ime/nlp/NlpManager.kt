@@ -405,17 +405,22 @@ class NlpManager(context: Context) {
         autoCommitRequest = request
         suggestJob?.cancel()
         suggestJob = scope.launch {
+            // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
+            // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
+            val mayChange = {
+                requestEditorInfo.mayChangeUnasked(content.textBeforeSelection.removeSuffix(content.composingText))
+            }
             // A correction the user took back is not shown as one either (keyboards phase 4b).
             val candidates = undoneCorrections.withoutUndoneAutoCommit(
                 computeSuggestions(subtype, content),
                 undoLangOf(subtype),
                 content.composingText,
                 withStored = prefs.wordLearningIsOn,
-            )
+            ).markedWhere(mayChange)
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
             // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
             if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
-                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)
+                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf { mayChange() }
             }
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
             internalSuggestionsGuard.withLock {

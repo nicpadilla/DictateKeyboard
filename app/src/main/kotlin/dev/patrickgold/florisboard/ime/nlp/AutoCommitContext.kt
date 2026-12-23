@@ -40,6 +40,25 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
     }
 
 /**
+ * These candidates as mere offers: none is marked for Space to take, so the strip shows none in bold either. The words
+ * and their order stay.
+ */
+internal fun List<SuggestionCandidate>.withoutAutoCommit(): List<SuggestionCandidate> = map {
+    if (it.isEligibleForAutoCommit && it is WordSuggestionCandidate) it.copy(isEligibleForAutoCommit = false) else it
+}
+
+/**
+ * These candidates with nothing marked for Space where the field does not let the keyboard change a word unasked
+ * ([mayChangeUnasked], asked only when something is marked). A shape-based language keeps its mark: there Space writes
+ * the character picked, which is the only way to type it.
+ */
+internal fun List<SuggestionCandidate>.markedWhere(mayChangeUnasked: () -> Boolean): List<SuggestionCandidate> {
+    val marked = firstOrNull { it.isEligibleForAutoCommit } ?: return this
+    if (marked.sourceProvider?.forcesSuggestionOn == true || mayChangeUnasked()) return this
+    return withoutAutoCommit()
+}
+
+/**
  * Whether Space may ask for the suggestion of the word it ends itself, when the newest request is for an earlier
  * state of the field (keyboards phase 4b).
  *

@@ -285,7 +285,9 @@ abstract class AbstractEditorInstance(context: Context) {
                 InputAttributes.CapsMode.fromFlags(
                     TextUtils.getCapsMode(
                         text, localSelection.start,
-                        capitalizationInputFlags(activeInfo.inputAttributes, activeInfo.imeOptions.action),
+                        capitalizationInputFlags(
+                            activeInfo.inputAttributes, activeInfo.imeOptions.action, activeInfo.packageName,
+                        ),
                     )
                 )
             }

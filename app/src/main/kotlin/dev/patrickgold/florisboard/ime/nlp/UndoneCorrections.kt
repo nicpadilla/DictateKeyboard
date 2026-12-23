@@ -116,9 +116,7 @@ internal class UndoneCorrections {
     ): List<SuggestionCandidate> {
         val autoCommit = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return candidates
         if (!contains(lang, typed, autoCommit.text.toString(), withStored)) return candidates
-        return candidates.map {
-            if (it.isEligibleForAutoCommit && it is WordSuggestionCandidate) it.copy(isEligibleForAutoCommit = false) else it
-        }
+        return candidates.withoutAutoCommit()
     }
 
     companion object {

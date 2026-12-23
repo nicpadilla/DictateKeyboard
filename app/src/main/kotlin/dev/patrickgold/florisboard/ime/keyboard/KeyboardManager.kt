@@ -1862,6 +1862,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val before = content.textBeforeSelection.removeSuffix(word)
         if (before.endsWith('@') || before.endsWith('#')) return null
         val capitalized = nlpManager.standaloneCapitalization(word) ?: return null
+        // A silent change like any other: not in a field that asked for none, and not in code, where `i` is a name.
+        if (!editorInstance.activeInfo.mayChangeUnasked(before)) return null
         return word to capitalized
     }
 
@@ -1926,7 +1928,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 // says a sentence is already finished, and the character that finishes one.
                 val terminators = nlpManager.getActivePunctuationRule().symbolsTerminatingSentence
                 val text = editorInstance.run { activeContent.getTextBeforeCursor(2) }
-                if (DoubleSpace.triggersOn(text, terminators)) {
+                if (DoubleSpace.triggersOn(text, terminators) &&
+                    // Two spaces in code are two spaces.
+                    editorInstance.activeInfo.mayChangeUnasked(editorInstance.activeContent.textBeforeSelection)
+                ) {
                     editorInstance.deleteBackwards(OperationUnit.CHARACTERS)
                     editorInstance.commitText(
                         DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators),
