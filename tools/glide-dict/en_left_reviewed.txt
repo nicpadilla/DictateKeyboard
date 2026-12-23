@@ -67,6 +67,18 @@ vor	odd	German; in English a slip of `for`
 pitty	never	a pit bull, and far more often "pity"
 hander	never	only in `left-hander`; else a slip of `handler`
 #
+# Too rare to be counted, one slip from a word, and hardly ever hit by mistake.
+argv	always	programming, typed outside code as well; `argh` is a key away
+htmx	always	a web library, one letter from `HTML`
+rotj	always	"Return of the Jedi", as `anh` is "A New Hope"
+ttk	always	gaming, "time to kill"
+fkd	always	chat, coarse; not turned into another word
+#
+# Two words, for all that tweets often hold them as one: nobody minds them put right.
+goodmorning	never	"good morning"
+goodafternoon	never	"good afternoon"
+goodevening	never	"good evening"
+#
 # English of other countries.
 feck	always	Irish; today's keyboard makes a swear word of it
 fecking	always	as `feck`

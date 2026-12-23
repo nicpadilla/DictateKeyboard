@@ -32,7 +32,7 @@ Then whole misspellings go (prune_keys): names and brands, which Hunspell takes 
 cut short of a word other than their fix (`gir`, on its way to `girl` rather than `git`), which are for
 completion to finish rather than for this table to replace, what people write on purpose (`gettin`, `gud`,
 `homogenous`: whatever en_left_as_typed.txt always leaves as typed), what would become a swear word, and the few in
-LEFT_OUT. The few in READ_BY_HAND come in, which the sources give several corrections for and a reader only one.
+LEFT_OUT. The few in READ_BY_HAND come in: a reader sees only one correction where the sources give several, or none.
 
 A misspelling that is a name's spelling as well (`carmel`, `cleary`) is marked `lower`, and the keyboard answers it only
 when typed in lower case: `carmel` becomes `caramel`, while `Carmel` and `Cleary` stay, at the start of a sentence too. It
@@ -410,9 +410,11 @@ LEFT_OUT = {word: reason for reason, words in {
     "a possessive that lost its apostrophe": "anothers everythings lifes",
 }.items() for word in words.split()}
 
-# Misspellings put in by hand. codespell names a second correction for these (`allot`, `obit`), which would leave them to
-# the search. That one asks the words around, and after a verb seldom seen before `a` (`she talks alot`) it let `alot` stand.
-READ_BY_HAND = {"abit": "a bit", "alot": "a lot"}
+# Misspellings put in by hand, which only one thing can be meant by. codespell names a second correction for the first two
+# (`allot`, `obit`) and has none of the greetings, which would leave them to the search. That one asks the words around, and
+# after a verb seldom seen before `a` (`she talks alot`) it let `alot` stand.
+READ_BY_HAND = {"abit": "a bit", "alot": "a lot", "goodafternoon": "good afternoon", "goodevening": "good evening",
+                "goodmorning": "good morning"}
 
 
 def read_by_hand(spelled: dict, meant=frozenset()) -> dict:

@@ -188,7 +188,6 @@ class SpaceErrorsTest {
         assertEquals("forthe", suggestions("Thanks again ", "forthe").first().text.toString(), "the typed word first")
         assertEquals("this is", taken("Look over here, ", "thisbis"), "the space typed as a `b`")
         assertEquals("have to", taken("Tomorrow we ", "havevto"))
-        assertEquals("a lot", taken("Thanks ", "alot"))
         // At a sentence start the capital stays with the first word, and the pronoun keeps its own.
         assertEquals("This is", taken("", "Thisis"))
         assertEquals("I think", taken("Yes ", "ithink"))
@@ -216,11 +215,13 @@ class SpaceErrorsTest {
     }
 
     @Test
-    fun `a lot written as one word is put right after any word`() {
+    fun `a lot and a greeting written as one word are put right after any word`() {
         for (before in listOf("I like it ", "she talks ", "it hurts ", "")) {
             assertEquals("a lot", taken(before, "alot")?.lowercase(), before)
             assertEquals("a bit", taken(before, "abit")?.lowercase(), before)
         }
+        assertEquals("good evening", taken("He said ", "goodevening"))
+        assertEquals("Good morning", taken("", "Goodmorning"))
     }
 
     @Test

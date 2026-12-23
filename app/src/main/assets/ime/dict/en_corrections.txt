@@ -24386,6 +24386,9 @@ gometrically	geometrically
 gometries	geometries
 gometry	geometry
 gonig	going
+goodafternoon	good afternoon
+goodevening	good evening
+goodmorning	good morning
 goole	Google
 gormay	gourmet
 gorry	gory
