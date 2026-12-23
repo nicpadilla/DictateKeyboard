@@ -13,12 +13,12 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 /**
  * Spellings the English word list lacks that people mean: slang (`tryna`), a dropped g (`chillin`), names (`Davido`),
  * foreign words, jargon and brands. Nothing changes one at Space, no missed space is read into it, and the spell checker
- * does not underline it. It is never offered either, so a table this large (some 130,000 spellings, chosen by
+ * does not underline it. It is never offered either, so a table this large (some 135,000 spellings, chosen by
  * tools/glide-dict/generate_left_as_typed.py) cannot put a wrong word in anybody's message.
  *
  * Two classes. Most are left [always]. Some are slips in plain English more often than they are meant (`habe` for
- * `have`, `jus` for `just`): those are left only [amongOddWords], in a German sentence or a message full of slang
- * ([isAmongOddWords]).
+ * `have`, `jus` for `just`, `neve` for `never`): those are left only [amongOddWords], in a German sentence or a message
+ * full of slang ([isAmongOddWords]), and with a capital in mid-sentence, where `Neve` is somebody.
  *
  * Kept as the bytes of the file, a word a line and sorted, and searched in halves by the line ends: as strings in a set
  * it would take ten times the megabyte it does.
@@ -35,7 +35,7 @@ internal class LeftAsTyped private constructor(
     /** Whether [folded], a word in lower case, is left as typed wherever it stands. */
     fun always(folded: String): Boolean = holds(folded, first, mark)
 
-    /** Whether [folded] is left as typed only where the text before is no plain English. */
+    /** Whether [folded] is left as typed only where the text before is no plain English, or as a name. */
     fun amongOddWords(folded: String): Boolean = holds(folded, odd, lines.size)
 
     /** Whether [word] is one of the lines from [start] up to [end], each of which ends in [LINE_END]. */

@@ -164,6 +164,14 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a name that is a slip of an ordinary word elsewhere stays where its capital is its own`() {
+        for (name in listOf("Neve", "Cristian", "Cornel", "Fynn", "Vanesa", "Seren", "Remi")) {
+            assertNull(taken("I had lunch with ", name), name)
+        }
+        assertEquals("never", taken("I ", "neve"))
+    }
+
+    @Test
     fun `no rule turns a name in mid-sentence into another word`() {
         // The corrector read `Whistlers` as `Whistles`, the apostrophe rule `Fergusons` as `Ferguson's`.
         assertNull(taken("He drank six shots at ", "Whistlers"))

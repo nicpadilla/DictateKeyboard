@@ -2567,8 +2567,7 @@ class LatinLanguageProvider internal constructor(
         // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
         val before = content.textBeforeSelection.removeSuffix(word)
         val untouchable = isProtectedToken(word, before)
-        val nameInSentence =
-            index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
+        val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
         // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
         // strip either way; this only ever decides `isEligibleForAutoCommit` (issue #381). It used to gate
         // the fixes themselves, so switching autocorrect off — which the setting describes as "fix typos
@@ -3585,6 +3584,10 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    /** Whether [word], after [before], has a capital that is its own and not a sentence's. */
+    private fun hasCapitalInSentence(word: String, before: CharSequence): Boolean =
+        word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
+
     /**
      * Whether [fix] may take the place of [word], a capitalised word in mid-sentence and so most likely a name
      * (keyboards project, phase 4a, rules 2 and 5): when no name is spelt like it. That is a contraction (`Didnt` →
@@ -3645,8 +3648,8 @@ class LatinLanguageProvider internal constructor(
      *  - a spelling of chat ([ChatSpellings]);
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
      *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world");
-     *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]): `habe`
-     *    after "ich", `jus` after "u" and "tryna";
+     *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]), as `habe`
+     *    after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name (`Neve`);
      *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`).
      *
      * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
@@ -3659,7 +3662,9 @@ class LatinLanguageProvider internal constructor(
         val folded = index.fold(noun)
         val isNamesPossessive = noun.length < word.length && index.canonical[folded]?.let { hasCapital(it) } == true
         if (isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded)) return true
-        if (englishLeftAsTyped.amongOddWords(folded)) return isAmongItsLike(noun, before, index)
+        if (englishLeftAsTyped.amongOddWords(folded)) {
+            return hasCapitalInSentence(word, before) || isAmongItsLike(noun, before, index)
+        }
         return isRareForm(noun, before) || isUnlistedContraction(folded, index)
     }
 
@@ -3675,8 +3680,8 @@ class LatinLanguageProvider internal constructor(
             folded in ChatSpellings -> Oddity.CHAT
             !englishLeftAsTyped.always(folded) && !englishLeftAsTyped.amongOddWords(folded) -> Oddity.NONE
             // A name, unless the capital is only the sentence's: "Ich habe".
-            word.text.first().isUpperCase() && !isProtectedToken(word.text, "") &&
-                !startsSentence(before.subSequence(0, word.start), orMaybe = true) -> Oddity.NONE
+            hasCapitalInSentence(word.text, before.subSequence(0, word.start)) &&
+                !isProtectedToken(word.text, "") -> Oddity.NONE
             else -> Oddity.UNLISTED
         }
     }
