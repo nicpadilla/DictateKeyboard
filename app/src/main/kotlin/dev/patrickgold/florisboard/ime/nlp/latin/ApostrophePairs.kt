@@ -18,9 +18,9 @@ import kotlin.math.ln1p
 
 /**
  * Missing apostrophes that leave a real word (keyboards project, apostrophe pairs): `were` in "Hello, were going to the
- * store", where `we're` was meant. The word is right as a word, so neither the corrector nor phase 6's slips
- * ([RealWords]) look at it, and the word list cannot settle it: `were` is far commoner than `we're`. Ten pairs, a plain
- * word and its contraction ([PAIRS]), and only ever an apostrophe added.
+ * store", where `we're` was meant. The word is right as a word, so neither the corrector nor the slips that spell
+ * another word ([ListedSlips]) look at it, and the word list cannot settle it: `were` is far commoner than `we're`. Ten
+ * pairs, a plain word and its contraction ([PAIRS]), and only ever an apostrophe added.
  *
  * Settled as checkers with few false alarms settle confusable words (Word 2007, LanguageTool): from counts of the words
  * around the word, with a threshold per pair. Two kinds of count, added:
@@ -36,8 +36,8 @@ import kotlin.math.ln1p
  * The contraction's lead is its score less the plain word's ([leads]). Measured offline (reports/
  * apostrophe-offline-check.md, whose script `benchmark/lm/apostrophe_check.py` this ports, its arithmetic included):
  *  - **at Space**, from the words before alone, keeping the false alarms on held-out web text within each pair's
- *    budget cost most of `were`, so there the lead only ranks the strip;
- *  - **once the next word is typed**, phase 6's revision, each pair's two limits ([Limits],
+ *    budget cost most of `were`, so there the lead only ranks the strip, but for three pairs ([AT_SPACE]);
+ *  - **once the next word is typed**, as the word before is revised, each pair's two limits ([Limits],
  *    [CorrectionReaders.Tuning.apostropheThreshold]), tuned where the revision acts, put back 99 of 112 development
  *    apostrophes and changed none of the 109 words meant as typed.
  *
@@ -49,6 +49,22 @@ internal object ApostrophePairs {
         "were" to "we're", "its" to "it's", "your" to "you're", "well" to "we'll", "lets" to "let's",
         "cant" to "can't", "wont" to "won't", "ill" to "i'll", "hell" to "he'll", "wed" to "we'd",
     )
+
+    /**
+     * The plain words Space already puts right, and what the contraction must lead by there ([Leads.atSpace]). Nobody
+     * writes `cant` or `wont` in earnest, and at the end of a message no next word comes to tell. `lets` only where a
+     * sentence starts: elsewhere somebody may let somebody do something ("my dad lets me", "but lets you choose"). The
+     * other seven are common words, `ill` among them ("I was so ill", "old and ill"). As contractions they need a word
+     * after them, so little is lost by waiting for it.
+     */
+    private val AT_SPACE: Map<String, Double> = mapOf("cant" to 0.0, "wont" to 0.0, "lets" to 1.0)
+
+    /**
+     * What the contraction of [plain] must lead by for Space to write it with the words of [context] before it, or null
+     * where the next word is waited for ([AT_SPACE]).
+     */
+    fun limitAtSpace(plain: String, context: Context): Double? =
+        AT_SPACE[plain].takeIf { plain != "lets" || context.l1 == SENTENCE_START || context.l1 == AFTER_GREETING }
 
     /**
      * What a pair's contraction must lead by, once the next word is typed, to be put in the plain word's place
@@ -170,12 +186,12 @@ internal object ApostrophePairs {
 
     /**
      * Whether [token] was typed as the keyboard treats a typed word: in lower case, or capitalised at a sentence start
-     * ([sentenceStart]), where the capital is the keyboard's own; or `I'll`.
+     * ([sentenceStart]), where the capital is the keyboard's own; or `I'll` and `Ill`, whose capital is the pronoun's.
      */
     private fun isEligible(token: Token, sentenceStart: Boolean): Boolean {
         val core = token.core
         if (core == core.lowercase()) return true
-        if (token.word == "i'll" && core == "I'll") return true
+        if (core == "I'll" || core == "Ill") return true
         val rest = core.substring(1)
         return sentenceStart && core[0].isUpperCase() && rest == rest.lowercase()
     }

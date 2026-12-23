@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.nlp.latin.ApostrophePairs
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.MixUps
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -31,9 +32,9 @@ import java.util.concurrent.ConcurrentHashMap
  *  - **this session's:** taken back where learning is allowed, for as long as the keyboard runs;
  *  - **stored:** what the store holds from earlier sessions ([replaceStored]), which counts only while learning
  *    is on, the rule the learned words follow. A change of case alone (`i`→`I`, `may`→`May`) is never stored:
- *    one stray backspace must not switch a capital off for good. Nor is an apostrophe the pairs put back
- *    (`were`→`we're`, keyboards project, apostrophe pairs): one stray restore must not switch off for good a fix as
- *    common as these ten. Nor are accents put on (`ze`→`że`): which word is meant is a matter of the sentence.
+ *    one stray backspace must not switch a capital off for good. Nor is a change that turns on the sentence and not
+ *    on the word ([turnsOnSentence], [isAccentsOnly]): who meant `were` and not `we're` here, or `ze` and not `że`,
+ *    may well mean the other in the next message.
  *
  * A pair is matched without regard to case, because `Monzo` taken back at the start of a sentence is the same
  * refusal as `monzo` in the middle of one. Except where the change *was* the case: folded, taking back `may`→`May`
@@ -49,8 +50,7 @@ internal class UndoneCorrections {
     /**
      * Remembers that changing [typed] into [corrected] was taken back in [lang]: for the session where learning is
      * allowed ([learningAllowed]), otherwise for this field only. True when the pair should also be stored, which
-     * a change of case alone never is, nor an apostrophe pair's change ([isApostrophePair]) or one of accents alone
-     * ([isAccentsOnly]).
+     * a change of case alone never is, nor one that turns on the sentence ([turnsOnSentence], [isAccentsOnly]).
      */
     fun note(lang: String, typed: String, corrected: String, learningAllowed: Boolean): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
@@ -59,7 +59,7 @@ internal class UndoneCorrections {
             return false
         }
         session.add(key)
-        return !typed.equals(corrected, ignoreCase = true) && !isApostrophePair(lang, typed, corrected) &&
+        return !typed.equals(corrected, ignoreCase = true) && !turnsOnSentence(lang, typed, corrected) &&
             !isAccentsOnly(lang, typed, corrected)
     }
 
@@ -75,6 +75,19 @@ internal class UndoneCorrections {
     fun contains(lang: String, typed: String, corrected: String, withStored: Boolean): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
         return key in session || key in field || (withStored && key in stored)
+    }
+
+    /**
+     * Whether any change of [typed] into another word was taken back in [lang], wherever [contains] looks. A change is
+     * only noted where the word put back then stood, so the word was meant, and becomes no third one either, at Space or
+     * once the next word is typed: `thr`, kept from `the`, is not to be `three` because its taps landed elsewhere the
+     * next time. Asked for English, where the taps have that much to say.
+     */
+    fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
+        val word = typed.lowercase()
+        val prefix = "$lang\u0000$word\u0000"
+        fun Set<String>.hold() = any { it.startsWith(prefix) && !it.endsWith("\u0000$word", ignoreCase = true) }
+        return session.hold() || field.hold() || (withStored && stored.hold())
     }
 
     /**
@@ -123,11 +136,20 @@ internal class UndoneCorrections {
 
     companion object {
         /**
-         * Whether changing [typed] into [corrected] in [lang] put back one of the apostrophe pairs' apostrophes:
-         * English `were`→`we're` and the other nine ([ApostrophePairs.PAIRS]), in any case and with either apostrophe.
+         * Whether [typed] and [corrected] are two English words the sentence decides between, so that one refusal says
+         * nothing about the next: a mix-up (`then`→`than`, [MixUps]) or an apostrophe pair ([ApostrophePairs.PAIRS]), in
+         * any case and with either apostrophe. Not `cant`, `wont` and `lets`, which hardly anybody writes for what they
+         * are as words: who takes `can't` back writes `cant`, and is not to say so again every day. Picking `can't` from
+         * the strip lifts it ([forget]).
          */
-        internal fun isApostrophePair(lang: String, typed: String, corrected: String): Boolean =
-            lang == "en" && ApostrophePairs.PAIRS[typed.lowercase()] == corrected.lowercase().replace('’', '\'')
+        internal fun turnsOnSentence(lang: String, typed: String, corrected: String): Boolean {
+            val word = typed.lowercase()
+            val change = corrected.lowercase().replace('’', '\'')
+            return lang == "en" && (MixUps.isMixUp(word, change) ||
+                word !in WRITTEN_WITHOUT_APOSTROPHE && ApostrophePairs.PAIRS[word] == change)
+        }
+
+        private val WRITTEN_WITHOUT_APOSTROPHE = setOf("cant", "wont", "lets")
 
         /**
          * Whether changing [typed] into [corrected] only put accents on, in a language whose dictionary is read without

@@ -1,0 +1,240 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+
+/**
+ * Whether a word of the English list was a slip of another one: `thr` in "I just thr", `hone` in "just got hone from".
+ *
+ * Asked twice: at Space, where most slips are plain already, and of what Space left once more when the next word is
+ * finished. One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings])
+ * or, once the next word is there, mixed up with ([MixUps]):
+ *
+ *     how likely the slip + ln P(word | the two words before) + ln P(next word | the word before, word)
+ *
+ * each less the same of the word as typed ([WordChance]). Nothing else is asked: no least frequency for either word, no
+ * least agreement of one side, no rule for first letters or endings. Each of those was tried beside the sum, and gave up
+ * as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well already
+ * count against the change in the sum.
+ *
+ * Of a hundred changes in what people really type about 97 are right, and in text without slips it changes one word in
+ * 17,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
+ * more: whether the words before are English at all ([unknownShare]) and whether this user means the word ([isMeant]).
+ *
+ * A word the list lacks can be asked about too, at the price of a word seen once in nine million. That is how a
+ * contraction with a slip in it is found (`dknt`), which the corrector for such words does not see through.
+ *
+ * Pure over the list, the tables and the keys it is given, so that the tests and the replay run what the keyboard runs.
+ */
+internal class ListedSlips(
+    private val words: SlipOdds.Words,
+    private val placeOf: (String) -> Int,
+    private val chance: WordChance,
+    private val keys: SlipOdds.Keys?,
+) {
+    /** A word the typed one was more likely, or less, than itself: how far it leads the typed word, in nats. */
+    class Lead(val word: String, val nats: Double)
+
+    /**
+     * How far each reading of [typed] leads it by the slip and by [before], the words before it. The same for every
+     * letter of the next word, which only [afterNextWord] weighs. Readings that cannot lead by more than [over] may be
+     * missing.
+     */
+    fun leads(
+        typed: String,
+        taps: FloatArray?,
+        before: List<String>,
+        over: Double = Double.NEGATIVE_INFINITY,
+    ): List<Lead> {
+        // Even a word that is certain here leads by no more than the typed one lacks, less what the slip costs.
+        val slipOver = over + chance.after(before)(typed)
+        return leads(typed, before, SlipOdds.readings(typed, taps, keys, words, slipOver))
+    }
+
+    /** The same for the words [typed] is mixed up with ([MixUps]): for [afterNextWord] alone, never at Space. */
+    fun mixUps(typed: String, before: List<String>): List<Lead> =
+        leads(typed, before, MixUps.meantBy(typed, before).map { SlipOdds.Reading(it, MixUps.COST) })
+
+    private fun leads(typed: String, before: List<String>, readings: List<SlipOdds.Reading>): List<Lead> {
+        if (readings.isEmpty()) return emptyList()
+        val here = chance.after(before)
+        val asTyped = here(typed)
+        return readings.map { Lead(it.word, it.slip + here(it.word) - asTyped) }
+    }
+
+    /** How far [word] leads [typed] after [before] if no slip was made and [typed] is only its beginning. */
+    fun leadOfLonger(typed: String, word: String, before: List<String>): Double {
+        val here = chance.after(before)
+        return here(word) - here(typed)
+    }
+
+    /**
+     * The reading that leads [typed] most once [next] is finished, of the [leads] it had after [before], or null when
+     * none leads by more than [limit]. [next] is null where it is no word, a number or a symbol: then what was
+     * known before it stands.
+     */
+    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?, limit: Double): Lead? {
+        fun nextAfter(word: String): Double = if (next == null) 0.0 else chance.after((before + word).takeLast(2))(next)
+        // A next word says a dozen nats at the most, so most readings need not be looked up.
+        val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
+        if (near.isEmpty()) return null
+        val asTyped = nextAfter(typed)
+        return most(near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }, limit)
+    }
+
+    /**
+     * The reading that leads [typed] most at Space, of the [leads] it had, or null when none leads by more than [limit].
+     * A single letter is read as another one there, and never as a word: "size f" and "part f" would end in `of`.
+     */
+    fun atSpace(typed: String, leads: List<Lead>, limit: Double): Lead? =
+        most(if (typed.length > 1) leads else leads.filter { it.word.length == 1 }, limit)
+
+    private fun most(leads: List<Lead>, limit: Double): Lead? = leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
+
+    /**
+     * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier in
+     * this field ([earlier], the words before each place it stands at), or [LEARNED_TIMES] times or more in what the
+     * keyboard learned ([learned], each word it followed and how often).
+     *
+     * Having written it is not enough. People repeat their slips: of the rarer words that stood in the same person's text
+     * before, those that the words around them spoke against there were the same slip every time, 607 of 607, and those
+     * nothing spoke against were meant in 784 of 830. So a place counts only where the same sum, without the taps nobody
+     * kept, does not speak for [change] ([SPOKEN_AGAINST]).
+     *
+     * Never for one of the commonest words: that `if` was meant a line above says nothing about this one.
+     */
+    fun isMeant(typed: String, change: String, earlier: Sequence<List<String>>, learned: Map<String, Int>): Boolean {
+        if (placeOf(typed) in 0 until COMMONEST) return false
+        val slip = when {
+            MixUps.isMixUp(typed, change) -> MixUps.COST
+            else -> SlipOdds.readings(typed, taps = null, keys, words).firstOrNull { it.word == change }?.slip
+                ?: SlipOdds.SEVERAL_WITHOUT_TAPS
+        }
+        fun isMeantAfter(before: List<String>): Boolean {
+            val here = chance.after(before)
+            return slip + here(change) - here(typed) < SPOKEN_AGAINST
+        }
+        return earlier.any(::isMeantAfter) ||
+            learned.entries.sumOf { (previous, times) -> if (isMeantAfter(listOf(previous))) times else 0 } >= LEARNED_TIMES
+    }
+
+    companion object {
+        /**
+         * What a change must lead by, at Space and once the next word is finished. At 4 nats the slips people make are
+         * put right 200 times for every right word of theirs changed; at 3 it is 8 more in 10,000 words put right and
+         * up to 5 more changed, no gain where a wrong change annoys five times as much as a slip left. Of 100 slips
+         * Space and the next word together put 45 right at 4, 47 at 3 and 38 at 5.5.
+         */
+        fun limit(strength: AutoCorrectStrength): Double = when (strength) {
+            AutoCorrectStrength.CAUTIOUS -> 5.5
+            AutoCorrectStrength.BALANCED -> 4.0
+            AutoCorrectStrength.AGGRESSIVE -> 3.0
+        }
+
+        /**
+         * What the lead must be higher by where the list knows none of the last three words, and a share of it where it
+         * knows some ([unknownShare]).
+         */
+        const val UNKNOWN_BEFORE = 3.6
+
+        /**
+         * What the other word must lead by for Enter to write it in place of a word alone on its line, where nothing
+         * else speaks for it: an entry of a list is often a name or a brand.
+         */
+        const val ALONE_ON_ITS_LINE = 6.0
+
+        /**
+         * Whether [word] stays before a full stop: an initial or another single letter, an abbreviation that ends with
+         * one, and two plain words of the apostrophe pairs, whose contraction ends no sentence ("She is old and ill.").
+         */
+        fun staysAtFullStop(word: String): Boolean = word.length == 1 || word in STAY_AT_FULL_STOP
+
+        /** Whether [word], after [before], is what is counted there, an age or a graphics card: "55 yo", "a 1050 ti". */
+        fun isAfterItsNumber(word: String, before: CharSequence): Boolean =
+            word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
+
+        private val COUNTED = setOf("yo", "ti")
+
+        private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets")
+
+        private const val MOST_A_NEXT_WORD_SAYS = 12.0
+
+        /** The lead of the other word from which on a place speaks for a slip there. */
+        private const val SPOKEN_AGAINST = 1.0
+        private const val LEARNED_TIMES = 3
+        private const val COMMONEST = 3000
+    }
+}
+
+/**
+ * Whether the word after [before] begins its token, at a space or behind an opening quote or bracket: the second half of
+ * `log-on` and what follows a slash are no words of their own.
+ */
+internal fun standsAlone(before: CharSequence): Boolean = before.lastOrNull().let {
+    it == null || it.isWhitespace() || it == '"' || it.category == CharCategory.START_PUNCTUATION ||
+        it.category == CharCategory.INITIAL_QUOTE_PUNCTUATION
+}
+
+/** Whether the word before the cursor goes on in [after], the text behind it: the cursor stands inside a word. */
+internal fun goesOnBehind(after: CharSequence): Boolean =
+    after.firstOrNull()?.let { DictFold.isWordChar(it) || it.isDigit() || it == '\'' || it == '’' } == true
+
+/** The word that follows the cursor on its line, with nothing but spaces between, in [after], the text behind it. */
+internal fun wordBehind(after: CharSequence): String? =
+    after.dropWhile { it == ' ' }.takeWhile { DictFold.isWordChar(it) || it == '\'' }.toString().ifEmpty { null }
+
+/**
+ * [strip] with [fix], what Space writes in place of the word [typed], and [typed] itself among its first three, the
+ * ones every strip shows: what is about to happen can be seen there, and keeping the word is one tap away. The first
+ * place stays as it is. While a word is typed it changes with every letter as it is, and most words that read like a
+ * slip are only half typed.
+ */
+internal fun withSlipAtSpace(
+    strip: List<SuggestionCandidate>,
+    typed: String,
+    fix: SuggestionCandidate,
+): List<SuggestionCandidate> {
+    fun isTyped(candidate: SuggestionCandidate) = candidate.text.toString() == typed
+    fun isFix(candidate: SuggestionCandidate) = candidate.text.toString() == fix.text.toString()
+    val asTyped = strip.firstOrNull(::isTyped)
+        ?: WordSuggestionCandidate(text = typed, confidence = 1.0, sourceProvider = fix.sourceProvider)
+    val first = strip.firstOrNull()
+    val front = when {
+        first == null || isTyped(first) -> listOf(asTyped, fix)
+        isFix(first) -> listOf(fix, asTyped)
+        else -> listOf(first, fix, asTyped)
+    }
+    return front + strip.filterNot { it === first || isTyped(it) || isFix(it) }
+}
+
+/**
+ * [strip] with [offer], a word Space does not take, in the third place where it is not among the first three already.
+ */
+internal fun withOffer(strip: List<SuggestionCandidate>, offer: SuggestionCandidate): List<SuggestionCandidate> {
+    val place = strip.indexOfFirst { it.text.toString() == offer.text.toString() }
+    if (place in 0..2) return strip
+    return strip.take(2) + offer + strip.drop(2).filterNot { it.text.toString() == offer.text.toString() }
+}
+
+/** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */
+internal fun earlierPlaces(word: String, text: String): Sequence<String> {
+    fun inWord(c: Char?) = c != null && (DictFold.isWordChar(c) || c.isDigit() || c == '\'' || c == '’')
+    return generateSequence(text.indexOf(word, maxOf(0, text.length - FIELD_ASKED), ignoreCase = true)) {
+        text.indexOf(word, it + 1, ignoreCase = true)
+    }.takeWhile { it >= 0 }
+        .filter { !inWord(text.getOrNull(it - 1)) && !inWord(text.getOrNull(it + word.length)) }
+        .map { text.substring(0, it) }
+}
+
+/** How far back in the field a word counts as written before. */
+private const val FIELD_ASKED = 1000

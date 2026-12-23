@@ -60,6 +60,13 @@ class UndoneCorrectionsTest {
         assertFalse(undone.note("en", "Ill", "I'll", learningAllowed = true), "with the pronoun's capital")
         assertFalse(undone.note("en", "its", "it’s", learningAllowed = true), "with a curly apostrophe")
         assertFalse(undone.note("en", "were", "we're", learningAllowed = false), "nor where nothing may be learned")
+        // Hardly anybody means `cant` as a word: who takes `can't` back writes it so, and will again tomorrow.
+        assertTrue(undone.note("en", "cant", "can't", learningAllowed = true))
+        assertTrue(undone.note("en", "Wont", "Won’t", learningAllowed = true))
+        assertTrue(undone.note("en", "lets", "let's", learningAllowed = true))
+        // A mix-up is a matter of the sentence as well.
+        assertFalse(undone.note("en", "form", "from", learningAllowed = true))
+        assertTrue(undone.contains("en", "form", "from", withStored = false), "but held for the session")
         // Every other undo is stored as before: another apostrophe, another word for a pair's word, another language.
         assertTrue(undone.note("en", "dont", "don't", learningAllowed = true))
         assertTrue(undone.note("en", "were", "where", learningAllowed = true))
@@ -158,6 +165,27 @@ class UndoneCorrectionsTest {
         for ((typed, corrected) in listOf("yurt" to "hurt", "i" to "I", "wend" to "end", "Strava" to "Strata")) {
             assertFalse(undone.contains("en", typed, corrected, withStored = true), "$typed→$corrected")
         }
+    }
+
+    @Test
+    fun `a word is known to be meant once any change of it was taken back`() {
+        val undone = UndoneCorrections()
+        undone.note("en", "thr", "the", learningAllowed = true)
+        assertTrue(undone.tookBack("en", "Thr", withStored = false), "in any case")
+        assertFalse(undone.tookBack("en", "the", withStored = false), "not the word it was changed into")
+        assertFalse(undone.tookBack("en", "th", withStored = false), "nor one it begins with")
+        assertFalse(undone.tookBack("de", "thr", withStored = false), "nor in another language")
+        // A capital refused says nothing about another word.
+        undone.note("en", "may", "May", learningAllowed = true)
+        assertFalse(undone.tookBack("en", "may", withStored = false))
+        // The field's and the store's count where they count for a pair.
+        undone.note("en", "hone", "home", learningAllowed = false)
+        assertTrue(undone.tookBack("en", "hone", withStored = false))
+        undone.endField()
+        assertFalse(undone.tookBack("en", "hone", withStored = false))
+        undone.replaceStored(listOf(Triple("en", "Strava", "Strata")))
+        assertTrue(undone.tookBack("en", "strava", withStored = true))
+        assertFalse(undone.tookBack("en", "strava", withStored = false))
     }
 
     private fun strip(autoCommit: String, vararg others: String): List<SuggestionCandidate> =

@@ -319,7 +319,7 @@ internal class DevSetReplay(
         rowPitchPx = page.rowPitchPx
         worstMisfitPx = page.worstMisfitPx
         KeyProximityInfo.update(page.keys)
-        TouchTrace.reset()
+        TouchTrace.forget()
     }
 
     private class LettersPage(
@@ -341,7 +341,7 @@ internal class DevSetReplay(
     }
 
     override fun close() {
-        TouchTrace.reset()
+        TouchTrace.forget()
         KeyProximityInfo.reset()
     }
 
@@ -542,6 +542,10 @@ internal class DevSetReplay(
         /** Every revision made in this stretch, as `typed→revised`. */
         val revisions = ArrayList<String>()
 
+        init {
+            TouchTrace.forget()
+        }
+
         /**
          * Types [typed], which holds no space, as [type] describes, then presses Space; returns what the field holds
          * then and the decisions that put it there.
@@ -586,7 +590,8 @@ internal class DevSetReplay(
                                 earlier.add("$word→$it")
                                 text = text.dropLast(word.length) + it
                             }
-                            TouchTrace.reset()
+                            // The word's taps stay with it for the revision, where it has ended.
+                            if (ch in RevisionTracker.WORD_GOES_ON) TouchTrace.reset() else TouchTrace.wordEnded()
                         }
                     }
                 }
@@ -613,7 +618,7 @@ internal class DevSetReplay(
             val stripFirst = lastStripFirst
             finished(word, fullyTyped, taken, endingChar = null)
             learn(word, fullyTyped, taken, endingChar = null)
-            TouchTrace.reset()
+            TouchTrace.wordEnded()
             val written = taken ?: capital ?: word
             text = text.dropLast(word.length) + written + " "
             revise()?.let { revised = it }

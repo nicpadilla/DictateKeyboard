@@ -23,6 +23,10 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * hardware keyboard, a glide commit, text arriving from dictation — simply yields null and the caller falls
  * back to the classic edit-distance path. That is far more robust than trying to hook every such site.
  *
+ * **The word finished last is kept too** ([wordEnded], [finishedPointsFor]), under the same rule, because the next word
+ * can still show it to be a slip ([ListedSlips]), and where its taps landed is half of that question. It is one word,
+ * held in memory until the next one ends or the field changes.
+ *
  * Written from the UI thread (touch handling), read from a background coroutine (suggestion generation),
  * hence the synchronization.
  */
@@ -55,6 +59,11 @@ object TouchTrace {
      * tap threw the record away entirely.
      */
     private var coordsValid = true
+
+    /** The word finished last with where each of its taps landed; never changed once made. */
+    private class Finished(val word: String, val points: FloatArray)
+
+    private var finished: Finished? = null
 
     /** A character key was pressed at the given raw touch position (pixels). */
     @Synchronized
@@ -111,12 +120,34 @@ object TouchTrace {
         if (chars.isNotEmpty()) chars.setLength(chars.length - 1)
     }
 
-    /** Forget everything — the composing word ended or the editor state changed underneath us. */
+    /** Forget the composing word: it was replaced, or the editor state changed underneath us. */
     @Synchronized
     fun reset() {
         chars.setLength(0)
         hasPending = false
         coordsValid = true
+    }
+
+    /**
+     * The composing word is finished: its taps are put aside for [finishedPointsFor], in place of those of the word
+     * before it, and the next one starts afresh. Not at an apostrophe or a hyphen, where the word goes on: what was
+     * typed before "don" in "don't" is still the word before. An end with nothing typed before it, a second space,
+     * finishes no word and leaves the last one as it was.
+     */
+    @Synchronized
+    fun wordEnded() {
+        if (chars.isNotEmpty()) {
+            val word = chars.toString()
+            finished = pointsFor(word)?.let { Finished(word, it) }
+        }
+        reset()
+    }
+
+    /** The keyboard works on another field, where neither the composing word nor the one before it stands. */
+    @Synchronized
+    fun forget() {
+        finished = null
+        reset()
     }
 
     /**
@@ -157,4 +188,13 @@ object TouchTrace {
         }
         return out
     }
+
+    /**
+     * [pointsFor] of the word finished last ([wordEnded]), or null where that was another word or one not typed tap by
+     * tap. Two words spelled alike each have their own taps, the later one these. Whether [word] still stands where it
+     * was finished is not known here; the keyboard asks that of the text before it changes anything.
+     */
+    @Synchronized
+    fun finishedPointsFor(word: String): FloatArray? =
+        finished?.takeIf { it.word.equals(word, ignoreCase = true) }?.points?.copyOf()
 }

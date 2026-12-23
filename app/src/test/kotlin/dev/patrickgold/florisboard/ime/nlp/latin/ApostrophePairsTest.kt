@@ -79,6 +79,7 @@ class ApostrophePairsTest {
         assertTrue(context("He said \"", "Were", " going")!!.eligible, "after an opening quote, as the offline check")
         assertTrue(context("I said ", "were", " going")!!.eligible, "a word in lower case anywhere")
         assertFalse(context("I told ", "Hell", " said")!!.eligible, "a name in mid-sentence")
+        assertTrue(context("If so, ", "Ill", " be")!!.eligible, "the pronoun's capital anywhere")
         assertFalse(context("", "WERE", " going")!!.eligible, "capitals")
         assertFalse(context("Ask Mr. ", "Cant", " about")!!.eligible, "a name after a title")
         assertTrue(context("Latency was 200 ms. ", "Its", " fine")!!.eligible, "\"ms.\" ends a sentence")
@@ -473,17 +474,17 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `phase 6 revises none of the ten plain words, only the pairs do`() {
-        // `ill` meant as typed in the development cases, which phase 6 read as a slip of `all`: two vowels far apart.
+    fun `only the pairs revise the ten plain words`() {
+        // `ill` meant as typed in the development cases: weighed like any other word, it is a slip of `all`.
         val meant = listOf(
             "She looked tired and ill by" to "by", "I always feel ill at" to "at", "The whole team got ill from" to "from",
             "Kids who are ill should" to "should",
         )
         for ((text, next) in meant) assertNull(revision(text, next), text)
-        // With the pairs off, phase 6 weighs them as it did before them.
+        // With the pairs off they are left as typed, and not weighed like the others.
         val off = ready { it.copy(apostrophePairs = false) }
-        assertEquals(List(meant.size) { "all" }, meant.map { (text, next) -> revised(text, next, on = off) })
-        // A word of no pair is still phase 6's.
+        for ((text, next) in meant) assertNull(revision(text, next, on = off), text)
+        // A word of no pair is weighed as a slip of any other word.
         assertEquals("home", revised("I just got hone from", "from"))
     }
 
@@ -495,20 +496,21 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `until the tables are read the pairs are skipped, and phase 6 and Space act as before them`() {
+    fun `until the tables are read the ten words are left as typed, and Space acts as before the pairs`() {
         // Nothing has started the reading: no `preload` ran.
         val unread = LatinLanguageProvider(ShippedHost(prefs))
         assertFalse(unread.apostropheTablesStarted)
         assertNull(revision("Hello, were going", "going", on = unread), "the pairs are not waited for")
         assertNotEquals("we're", strip("Hello, ", "were", on = unread).first().text.toString())
-        assertEquals("all", revised("Kids who are ill should", "should", on = unread), "phase 6, as before")
+        assertNull(revision("Kids who are ill should", "should", on = unread), "nor weighed like any other word")
         assertEquals("can't", taken("Hey there, ", "cant", on = unread), "Space's restoration, as before")
         assertFalse(unread.apostropheTablesStarted, "and none of that starts the reading")
         // Once they are read, the pairs decide the ten words.
         runBlocking { unread.readApostropheTables().join() }
         assertEquals("we're", revised("Hello, were going", "going", on = unread))
         assertNull(revision("Kids who are ill should", "should", on = unread))
-        assertNull(taken("Hey there, ", "cant", on = unread))
+        assertEquals("can't", typedAtSpace("Hey there, ", "cant", on = unread))
+        assertNull(typedAtSpace("As is his ", "wont", on = unread))
     }
 
     @Test
@@ -610,7 +612,64 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `Space leaves can't and won't to the revision, or restores them as before`() {
+    fun `Space puts back the apostrophe of the three words hardly anybody means`() {
+        assertEquals("can't", typedAtSpace("I ", "cant"))
+        assertEquals("won't", typedAtSpace("It ", "wont"))
+        assertEquals("Let's", typedAtSpace("", "Lets"))
+        assertEquals("let's", typedAtSpace("Hey ", "lets"))
+        for ((before, word) in listOf(
+            "Cats are " to "wont", "As is his " to "wont", "The gutter needs a " to "cant",
+        )) {
+            assertNull(typedAtSpace(before, word), before + word)
+        }
+        // Somebody lets somebody do something: only where a sentence starts is it plain before the next word.
+        for (before in listOf(
+            "She never ", "my dad ", "my brother ", "someone ", "the guy ", "it is slow but ", "and it ", "The app, ",
+        )) {
+            assertNull(typedAtSpace(before, "lets"), before)
+        }
+        // The other seven wait for the next word, which they cannot do without.
+        for ((before, word) in listOf(
+            "Hey, " to "its", "Hello, " to "were", "Hi Sam, " to "your", "Hi Dad, " to "well", "I think " to "ill",
+            "I was so " to "ill", "she was so " to "ill", "old and " to "ill", "sick and " to "ill", "He was very " to "ill",
+        )) {
+            assertNull(typedAtSpace(before, word), before + word)
+        }
+        assertEquals("I'll", revised("I think ill go", "go"))
+        assertEquals("let's", revised("ok so lets go", "go"))
+        assertNull(revision("my dad lets me", "me"))
+        assertTrue(typedStrip("", "Lets").single { it.isEligibleForAutoCommit }.notAtFullStop)
+        assertFalse(typedStrip("I ", "cant").single { it.isEligibleForAutoCommit }.notAtFullStop)
+    }
+
+    @Test
+    fun `a field for addresses gets no apostrophe`() {
+        val shipped = ShippedHost(prefs)
+        val on = ready(shipped)
+        assertEquals("can't", typedAtSpace("I ", "cant", on))
+        shipped.addressField = true
+        for ((before, word) in listOf("I " to "cant", "" to "lets", "it " to "wont")) {
+            assertNull(typedAtSpace(before, word, on), before + word)
+        }
+        assertNull(revision("Hello, were going", "going", on = on))
+    }
+
+    /** The strip once [word] is typed letter by letter after [prefix]. */
+    private fun typedStrip(
+        prefix: String,
+        word: String,
+        on: LatinLanguageProvider = provider,
+    ): List<SuggestionCandidate> {
+        TouchTrace.forget()
+        for (letter in word) TouchTrace.commit(letter.toString())
+        return strip(prefix, word, on).also { TouchTrace.forget() }
+    }
+
+    private fun typedAtSpace(prefix: String, word: String, on: LatinLanguageProvider = provider): String? =
+        typedStrip(prefix, word, on).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    @Test
+    fun `Space leaves can't and won't to the pairs once their tables are read`() {
         assertNull(taken("Hey there, ", "cant"))
         assertNull(taken("Cats are ", "wont"), "\"cats are wont to nap\"")
         assertEquals("can't", first("Hey there, ", "cant"), "offered first instead")
@@ -618,8 +677,5 @@ class ApostrophePairsTest {
         assertNull(revision("Cats are wont to", "to"))
         // The other restorations stay as they were.
         assertEquals("don't", taken("I ", "dont"))
-        val atSpace = ready { it.copy(apostropheCantWontAtSpace = true) }
-        assertEquals("can't", taken("Hey there, ", "cant", on = atSpace))
-        assertEquals("won't", taken("Cats are ", "wont", on = atSpace))
     }
 }

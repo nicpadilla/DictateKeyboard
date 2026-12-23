@@ -27,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -313,6 +314,14 @@ class ProtectionRulesTest {
             "Say " to "wot", "So " to "gd", "Hey " to "pple", "Oh " to "wth",
         )) {
             assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `nothing is changed in a code span`() {
+        for (word in listOf("befpre", "teh", "dont", "adn", "dknt", "monday", "paris")) {
+            assertNull(taken("then run `", word), word)
+            assertNotNull(taken("then run `make` ", word), "$word, behind it")
         }
     }
 
