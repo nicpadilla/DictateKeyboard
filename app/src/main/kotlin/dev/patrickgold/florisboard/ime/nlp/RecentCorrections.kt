@@ -10,8 +10,8 @@ import dev.patrickgold.florisboard.ime.editor.wordTailLength
  * plain Android one keeps those: a browser, Compose and Flutter drop them. Held in memory only, and let go of with the
  * field.
  *
- * Nothing here is told about what the user types elsewhere in the text, or what the app does to it. So a change proves
- * itself by the text around the cursor before it is offered or taken back ([find]).
+ * Told of what the keyboard writes and deletes, but not of all of it, and of nothing the app does to the text. So a
+ * change proves itself by the text around the cursor before it is offered or taken back ([find]).
  *
  * A changed word can also be taken back by hand, as everybody does who knows of no other way: deleted, and typed again
  * as before. Whoever does that has said what was meant ([deleted], [wordEnded]).
@@ -61,9 +61,9 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     /**
      * [correction] was just written behind [textBefore], with nothing after the cursor when [atEndOfText]: what is
-     * known of the same place, or of one further on in a text that ends here, was deleted since. A change without a
-     * known place cannot be told from another of the same word and is not kept. [others] are the readings the change
-     * was chosen over.
+     * known of the same place, or of one further on in a text that ends here, was deleted since. What stands after it
+     * keeps its place until [moved] says otherwise. A change without a known place cannot be told from another of the
+     * same word and is not kept. [others] are the readings the change was chosen over.
      */
     fun noted(
         correction: AutoCorrection,
@@ -81,12 +81,19 @@ internal class RecentCorrections(private val limit: Int = 20) {
         isEmptiedByUser = false
     }
 
-    /** The keyboard changed the text in front of [editEnd] by [delta] characters: the words after it moved along. */
+    /**
+     * The keyboard changed the text in front of [editEnd] by [delta] characters: the words after it moved along. A
+     * reopened word does not move for what is written at its start, since that is the word typed again.
+     */
     fun moved(editEnd: Int, delta: Int) {
-        if (delta == 0) return
+        if (delta == 0 || isEmpty) return
         entries = entries.map { entry ->
             val start = RevisionTracker.shifted(entry.correction.start, editEnd, delta)
-            if (start == entry.correction.start) entry else entry.copy(correction = entry.correction.copy(start = start))
+            if (start == entry.correction.start || entry.isReopenedAt(editEnd)) {
+                entry
+            } else {
+                entry.copy(correction = entry.correction.copy(start = start))
+            }
         }
     }
 

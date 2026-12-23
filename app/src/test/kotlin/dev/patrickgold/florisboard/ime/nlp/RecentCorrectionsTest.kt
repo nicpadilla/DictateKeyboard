@@ -23,6 +23,14 @@ class RecentCorrectionsTest {
             at(cursor + typed.length)
         }
 
+        /** Typed on the keys, which the keyboard knows of. */
+        private fun typeKeys(typed: String) {
+            for (key in typed) {
+                type(key.toString())
+                recent.moved(cursor - 1, 1)
+            }
+        }
+
         fun at(position: Int) {
             cursor = position
             selectionEnd = position
@@ -44,7 +52,7 @@ class RecentCorrectionsTest {
 
         /** [typed] ends at the cursor and becomes [corrected]. */
         fun correct(typed: String, corrected: String, ending: String = " ", isPlaceKnown: Boolean = true) {
-            type(typed)
+            typeKeys(typed)
             val before = text.take(cursor - typed.length)
             val change = if (typed.equals(corrected, ignoreCase = true)) SilentChange.CAPITAL else SilentChange.CORRECTION
             recent.noted(
@@ -52,9 +60,10 @@ class RecentCorrectionsTest {
                 textBefore = before,
                 atEndOfText = cursor == text.length,
             )
+            recent.moved(cursor, corrected.length - typed.length)
             text = before + corrected + text.drop(cursor)
             at(before.length + corrected.length)
-            type(ending)
+            typeKeys(ending)
         }
 
         /** The word before the last one is revised once the last one has ended, as in "a while lot ". */
@@ -62,10 +71,10 @@ class RecentCorrectionsTest {
             val start = text.lastIndexOf(typed)
             text = text.replaceRange(start, start + typed.length, revised)
             at(cursor + revised.length - typed.length)
-            recent.moved(start + typed.length, revised.length - typed.length)
             recent.noted(
                 AutoCorrection(revised, typed, SilentChange.CORRECTION, start), text.take(start), atEndOfText = false,
             )
+            recent.moved(start + typed.length, revised.length - typed.length)
         }
 
         /** Backspace, [times] times: a letter each, or what is selected. */
@@ -85,11 +94,11 @@ class RecentCorrectionsTest {
             recent.writing(isFieldEmpty = text.isEmpty())
             if (selectionEnd > cursor) recent.deleted(selectionEnd, cursor, leavesEmpty = false)
             val start = cursor
-            type(word)
+            typeKeys(word)
             val isTypedAgain = recent.isTypedAgain(word, start)
             val takenBack = recent.wordEnded(word, start)?.inserted
             assertEquals(takenBack != null, isTypedAgain, "the strip says beforehand what Space will do")
-            type(ending)
+            typeKeys(ending)
             return takenBack
         }
 
@@ -438,6 +447,40 @@ class RecentCorrectionsTest {
         field.backspace("the".length)
         assertEquals("the", field.write("teh", ending = ""))
         assertEquals("I saw teh cat", field.text)
+    }
+
+    @Test
+    fun `a word replaced further up leaves the next one where it is`() {
+        for (other in listOf("dog", "elephant", "ox")) {
+            val field = Field("I saw the cat ")
+            field.correct("adn", "and")
+            field.type("left")
+            field.behind("cat")
+            field.backspace("cat".length)
+            field.write(other, ending = "")
+            field.behind("and")
+            assertEquals("adn", field.offered(), other)
+        }
+    }
+
+    @Test
+    fun `a word corrected further up leaves the next one where it is`() {
+        for ((typed, corrected) in listOf("jsut" to "just", "occured" to "occurred", "tthhe" to "the")) {
+            val field = Field("I ")
+            field.type("saw ")
+            field.correct("adn", "and")
+            field.type("left")
+            field.at(2)
+            field.correct(typed, corrected)
+            field.behind("and")
+            assertEquals("adn", field.offered(), corrected)
+        }
+        val field = Field("a ")
+        field.type("whhhle ")
+        field.correct("lto", "lot")
+        field.revise("whhhle", "while")
+        field.behind("lot")
+        assertEquals("lto", field.offered(), "the word behind a revision that made the text shorter")
     }
 
     @Test

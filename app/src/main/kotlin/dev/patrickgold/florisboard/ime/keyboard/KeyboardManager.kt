@@ -55,6 +55,7 @@ import dev.patrickgold.florisboard.ime.editor.READ_BACK_SLACK
 import dev.patrickgold.florisboard.ime.editor.WATCH_MS
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
+import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
 import dev.patrickgold.florisboard.ime.input.InputEventDispatcher
 import dev.patrickgold.florisboard.ime.input.InputKeyEventReceiver
@@ -788,6 +789,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 atEndOfText = content.textAfterSelection.isEmpty(),
                 others = nlpManager.otherReadingsAtWordEnd(),
             )
+            // A word corrected in the middle of the text moves what was changed further on.
+            shiftCorrectionsAfter(correction.start, replaced.length, inserted.length - replaced.length)
         }
     }
 
@@ -946,13 +949,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // The editor reports this edit too, after the mark's own, when it moved the cursor.
         if (edit.revised.length != edit.typed.length) editorInstance.autoSpace.expectOneMoreUpdate()
         revisions.revisionWritten(edit, revision.start)
-        // The capital Space may have written behind it moved with it.
-        shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
         recentCorrections.noted(
             revisionAsCorrection(edit, revision.start),
             textBefore = textBefore.dropLast(edit.deleteBefore),
             atEndOfText = false, // the word after it stands behind it
         )
+        // The capital Space may have written behind it moved with it.
+        shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
     }
 
     /** A revision in the terms of the word it changed, once there is no difference any more to a word just typed. */
@@ -1084,9 +1087,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             is MathSuggestionCandidate -> editorInstance.commitText(candidate.completion)
             // A tapped word replaces the whole word the cursor stands in; the correction a space applies
             // does not, because a space typed inside a word is splitting it.
-            else -> editorInstance.commitCompletion(
-                candidate, wholeWord = byUser, correctionOf = correctionOf, promiseSpace = promiseSpace,
-            )
+            else -> {
+                val content = editorInstance.activeContent
+                editorInstance.commitCompletion(
+                    candidate, wholeWord = byUser, correctionOf = correctionOf, promiseSpace = promiseSpace,
+                )
+                if (byUser) {
+                    val tail = if (content.currentWordText.isEmpty()) 0 else wordTailLength(content.textAfterSelection)
+                    noteMovedAlong(content.selection.end + tail)
+                }
+            }
         }
     }
 
@@ -1135,8 +1145,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * The tap on the first of [restoreCandidates]: takes back the change whose typed word it shows. Only that very one: a strip that
-     * has not caught up with the text must not put back some other word.
+     * The tap on the first of [restoreCandidates]: takes back the change whose typed word it shows. Only that very
+     * one: a strip that has not caught up with the text must not put back some other word.
      *
      * The last correction goes exactly as at a backspace right after it, and is counted the same way (keyboards phase
      * 4b), a revision and an earlier change as a clear statement ([takeBackRevision], [takeBackRecent]).
@@ -1704,10 +1714,21 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         recentCorrections.deleted(from, to, leavesEmpty = editorInstance.activeContent.text.isEmpty())
     }
 
-    /** A letter is about to be typed over the selected text, which deletes that. */
-    private fun noteTypedOverSelection() {
+    /**
+     * Runs [write], which types at the cursor or over the selection. What was selected is deleted by it, and the changed
+     * words behind it move along with the text.
+     */
+    private inline fun typing(write: () -> Unit) {
         val selection = editorInstance.activeContent.selection
         if (selection.isSelectionMode) recentCorrections.deleted(selection.end, selection.start, leavesEmpty = false)
+        write()
+        noteMovedAlong(selection.start)
+    }
+
+    /** The text from [end] on, where the last edit ended before it was made, begins at the cursor now. */
+    private fun noteMovedAlong(end: Int) {
+        val cursor = cursorOf(editorInstance.activeContent)
+        if (cursor >= 0) recentCorrections.moved(end, cursor - end)
     }
 
     /**
@@ -2189,7 +2210,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // TODO: this is whether we commit space after selecting candidate. Should be determined by SuggestionProvider
         if (!subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace &&
                 candidate != null) { /* Do nothing */ } else {
-            editorInstance.commitText(KeyCode.SPACE.toChar().toString())
+            typing { editorInstance.commitText(KeyCode.SPACE.toChar().toString()) }
         }
         // The word before the one this Space ended, revised now that the space stands (keyboards phase 6).
         applyPendingRevision()
@@ -2923,14 +2944,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     }
                     else -> when (data.type) {
                         KeyType.CHARACTER, KeyType.NUMERIC ->{
-                            noteTypedOverSelection()
                             val text = data.asString(isForDisplay = false)
                             val codePoint = UCharacter.codePointAt(text, 0)
                             when {
                                 UCharacter.isUAlphabetic(codePoint) -> {
                                     putBackInsideName(correctionAtLastKey, text)
                                     TouchTrace.commit(text)
-                                    editorInstance.commitChar(text)
+                                    typing { editorInstance.commitChar(text) }
                                 }
                                 // A digit does not end the word it is written into. Unicode's word rules
                                 // keep `top1` in one piece (UAX#29 WB9/WB10) and so does the composing
@@ -2959,7 +2979,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                     putBackInsideName(correctionAtLastKey, text)
                                     TouchTrace.markPendingExact()
                                     TouchTrace.commit(text)
-                                    editorInstance.commitChar(text)
+                                    typing { editorInstance.commitChar(text) }
                                 }
                                 // A punctuation mark ends the word too, so it can expand a snippet
                                 // trigger (issue #283) — and then it has already written itself.
@@ -2978,7 +2998,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                         // whole run was typed and not dictated (issues #242, #318).
                                         TouchTrace.markPendingExact()
                                         TouchTrace.commit(text)
-                                        editorInstance.commitChar(text)
+                                        typing { editorInstance.commitChar(text) }
                                     } else if (!expandSnippet(text)) {
                                         // Read before endOfWord lets the correction go (issue #428);
                                         // which marks may take the space is the editor's call.
@@ -2987,7 +3007,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                         // Punctuation ends the word: correct it or learn it, then drop
                                         // the tap evidence (issues #242, #318).
                                         val corrected = endOfWord(text.singleOrNull()) != null
-                                        editorInstance.commitChar(text, spaceConfirmedCorrection)
+                                        typing { editorInstance.commitChar(text, spaceConfirmedCorrection) }
                                         if (corrected) noteSpaceAfterMark()
                                         // …and the word before it may be revised now (keyboards phase 6).
                                         applyPendingRevision()
