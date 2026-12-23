@@ -1554,8 +1554,8 @@ class LatinLanguageProvider internal constructor(
      * written now that [next] follows it after [between], where the words around it favour the contraction by more than
      * its pair's limit ([CorrectionReaders.Tuning.apostropheThreshold]): the one for a next word counted beside either
      * form, or the higher one where the next word is a number, a symbol or a word never counted there, and the words
-     * before speak almost alone ("If your 2 kids"). Or null. Never after an article or a possessive ([ApostrophePairs.isGuarded]).
-     * Asked at every key press of [next]: a few lookups.
+     * before speak almost alone ("If your 2 kids"). Or null. Never after an article or a possessive
+     * ([ApostrophePairs.isGuarded]). Asked at every key press of [next]: a few lookups.
      */
     private suspend fun apostropheRevisionOf(
         subtype: Subtype,

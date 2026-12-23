@@ -19,8 +19,8 @@ import kotlin.math.ln1p
 /**
  * Missing apostrophes that leave a real word (keyboards project, apostrophe pairs): `were` in "Hello, were going to the
  * store", where `we're` was meant. The word is right as a word, so neither the corrector nor the slips that spell
- * another word ([RealWords], [ListedSlips]) look at it, and the word list cannot settle it: `were` is far commoner than `we're`. Ten pairs, a plain
- * word and its contraction ([PAIRS]), and only ever an apostrophe added.
+ * another word ([RealWords], [ListedSlips]) look at it, and the word list cannot settle it: `were` is far commoner than
+ * `we're`. Ten pairs, a plain word and its contraction ([PAIRS]), and only ever an apostrophe added.
  *
  * Settled as checkers with few false alarms settle confusable words (Word 2007, LanguageTool): from counts of the words
  * around the word, with a threshold per pair. Two kinds of count, added:
