@@ -2251,7 +2251,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 val text = editorInstance.run { activeContent.getTextBeforeCursor(2) }
                 if (DoubleSpace.triggersOn(text, terminators) &&
                     // Two spaces in code are two spaces.
-                    editorInstance.activeInfo.mayChangeUnasked(editorInstance.activeContent.textBeforeSelection)
+                    editorInstance.activeInfo.mayActOnDoubleSpace(editorInstance.activeContent.textBeforeSelection)
                 ) {
                     editorInstance.deleteBackwards(OperationUnit.CHARACTERS)
                     typeText(DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators))

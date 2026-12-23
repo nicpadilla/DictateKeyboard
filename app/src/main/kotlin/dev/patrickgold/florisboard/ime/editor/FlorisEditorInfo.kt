@@ -42,6 +42,10 @@ class FlorisEditorInfo private constructor(val base: EditorInfo) {
     fun mayChangeUnasked(textBefore: CharSequence): Boolean =
         mayChangeUnasked(inputAttributes, packageName, hintText, textBefore)
 
+    /** Whether two taps of Space write here what they are set to (see the function of the same name). */
+    fun mayActOnDoubleSpace(textBefore: CharSequence): Boolean =
+        mayActOnDoubleSpace(inputAttributes, packageName, textBefore)
+
     /** Whether the field is for code or other exact text (see the function of the same name). */
     val takesExactText: Boolean
         get() = takesExactText(inputAttributes, packageName)

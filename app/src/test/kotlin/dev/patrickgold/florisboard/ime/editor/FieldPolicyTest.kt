@@ -166,6 +166,27 @@ class FieldPolicyTest {
     }
 
     @Test
+    fun `two spaces do what the user has set, except where text is spelled exactly`() {
+        fun acts(type: Int, app: String = "org.example", before: String = "I saw it ") =
+            mayActOnDoubleSpace(InputAttributes.wrap(type), app, before)
+        for (type in listOf(
+            TEXT, TEXT or MULTI_LINE, TEXT or NAME, TEXT or ADDRESS or MULTI_LINE, TEXT or AUTO_COMPLETE, TEXT or URI,
+            TEXT or WEB or MULTI_LINE or AUTO_CORRECT, TEXT or InputType.TYPE_TEXT_VARIATION_FILTER,
+        )) {
+            assertTrue(acts(type), "$type")
+        }
+        assertTrue(acts(TEXT, before = "https://x.com/a/status/1?s=46&t=AbC look at this "))
+        for (type in listOf(
+            InputType.TYPE_NULL, TEXT or EMAIL, TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, TEXT or WEB or MULTI_LINE,
+        )) {
+            assertFalse(acts(type), "$type")
+        }
+        assertFalse(acts(TEXT or MULTI_LINE, app = "com.termux"))
+        assertFalse(acts(TEXT or MULTI_LINE, before = "for (int i = 0; i < n; i++) {\n    x "))
+    }
+
+    @Test
     fun `no space is written or taken in exact text`() {
         fun exact(type: Int, app: String = "org.example") = takesExactText(InputAttributes.wrap(type), app)
         assertTrue(exact(TEXT or WEB or MULTI_LINE))

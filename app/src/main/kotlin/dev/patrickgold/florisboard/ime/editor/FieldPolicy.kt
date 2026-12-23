@@ -205,6 +205,28 @@ internal fun isInsideAddress(textBefore: CharSequence): Boolean {
     return textBefore.startsWith("www.", start, ignoreCase = true)
 }
 
+/**
+ * Whether two taps of Space may write what the user has set them to, with [textBefore] in front of the cursor. The user
+ * chose that, so it is no change unasked, and a name or an address of a house takes it like any text. Only what is
+ * spelled exactly does not: an e-mail address, a password, a terminal, code. An address bar holds a search by then.
+ */
+internal fun mayActOnDoubleSpace(
+    attributes: InputAttributes,
+    packageName: String?,
+    textBefore: CharSequence,
+): Boolean {
+    if (attributes.type != InputAttributes.Type.TEXT || takesExactText(attributes, packageName)) return false
+    return when (attributes.variation) {
+        InputAttributes.Variation.EMAIL_ADDRESS,
+        InputAttributes.Variation.WEB_EMAIL_ADDRESS,
+        InputAttributes.Variation.PASSWORD,
+        InputAttributes.Variation.VISIBLE_PASSWORD,
+        InputAttributes.Variation.WEB_PASSWORD,
+        -> false
+        else -> !looksLikeCode(textBefore)
+    }
+}
+
 /** Whether a field's [hint] says that a name the keyboard cannot know goes there ([IDENTIFIER_HINT]). */
 private fun namesIdentifier(hint: CharSequence?): Boolean =
     hint != null && hint.length <= FIELD_NAME_MAX_LENGTH && IDENTIFIER_HINT.containsMatchIn(hint)
