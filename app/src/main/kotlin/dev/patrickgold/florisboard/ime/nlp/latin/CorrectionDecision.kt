@@ -298,7 +298,8 @@ internal object CorrectionDecision {
             val pair = pairs(split.first)(split.second)
             if (height == null && pair < tuning.splitMinPair) return@mapNotNull null
             val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
-            Reading(split.text, words.freq[split.first] ?: 0, contextScore(split.first), split = split, missedSpace = missed)
+            val first = split.first
+            Reading(split.text, words.freq[first] ?: 0, contextScore(first), split = split, missedSpace = missed)
                 .apply { weighFor(typed, rules) }
         }
     }

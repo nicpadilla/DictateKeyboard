@@ -245,7 +245,8 @@ class AutocorrectEvalTest {
         assertTrue(fixed > DECISION_FIXED_FLOOR, "English fixes %.1f %% with no words before".format(fixed))
         val cleanOne = mustFix.indices.filter { mustFix[it].third == "clean 1" }
         val cleanOneFixed =
-            decision.fixed(cleanOne.map { mustFix[it] }, cleanOne.map { fixInputs[it] }, balanced) * 100.0 / cleanOne.size
+            decision.fixed(cleanOne.map { mustFix[it] }, cleanOne.map { fixInputs[it] }, balanced) * 100.0 /
+                cleanOne.size
         assertTrue(
             cleanOneFixed > DECISION_CLEAN_ONE_FLOOR,
             "English must fix ordinary whole-key slips too (%.1f %%)".format(cleanOneFixed),

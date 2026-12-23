@@ -101,7 +101,8 @@ class SlipEvidenceTest {
         val close = centres("wprk").apply { this[2 * 1] = 8.45f }
         assertTrue(slips("wprk", "work", close)!!.tapsAgree)
         assertFalse(hitWell("wprk", "work")!!.tapsAgree, "a whole key off")
-        assertFalse(slips("wpk", "work", centres("wpk").apply { this[2 * 1] = 8.45f })!!.tapsAgree, "a letter is missing too")
+        val short = slips("wpk", "work", centres("wpk").apply { this[2 * 1] = 8.45f })!!
+        assertFalse(short.tapsAgree, "a letter is missing too")
     }
 
     @Test

@@ -38,7 +38,8 @@ class Fit(unittest.TestCase):
             priors = [rng.uniform(0, 4) for _ in range(3)]
             odds = [made_with["AS_TYPED"]] + [made_with["FREQUENCY"] * p for p in priors]
             meant = rng.choices(range(4), [math.exp(o) for o in odds])[0]
-            cases.append(case([model.option({"AS_TYPED": 1})] + [model.option({"FREQUENCY": p}) for p in priors], meant))
+            options = [model.option({"AS_TYPED": 1})] + [model.option({"FREQUENCY": p}) for p in priors]
+            cases.append(case(options, meant))
         found = dict(zip(model.names, fit.fit(model, cases)))
         self.assertAlmostEqual(2.0, found["AS_TYPED"], delta=0.2)
         self.assertAlmostEqual(1.5, found["FREQUENCY"], delta=0.1)
@@ -59,7 +60,8 @@ class Fit(unittest.TestCase):
         choices = []
         for name, middle in (("ite", 2.0), ("ite-right", -1.0)):
             for _ in range(2000):
-                choice = Choice(model, case([model.option({}), model.option({})], int(name == "ite"), name), model.values)
+                options = [model.option({}), model.option({})]
+                choice = Choice(model, case(options, int(name == "ite"), name), model.values)
                 choice.sure = rng.gauss(middle, 1.5)
                 choices.append(choice)
         found = bars(choices, {"ite": 2000, "ite-right": 2000})

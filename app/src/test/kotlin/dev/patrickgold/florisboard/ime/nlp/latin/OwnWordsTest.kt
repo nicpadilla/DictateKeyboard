@@ -46,7 +46,9 @@ class OwnWordsTest {
 
     @Test
     fun `only words are taken in`() {
-        val own = ownWords(added = listOf("Kowalczyk", "O'Shea-Smith", "Anna Maria", "me@example.org", "node.js", "top10", "Li"))
+        val own = ownWords(
+            added = listOf("Kowalczyk", "O'Shea-Smith", "Anna Maria", "me@example.org", "node.js", "top10", "Li"),
+        )
         assertEquals("Kowalczyk", own["kowalczyk"]?.spelled)
         assertEquals("O'Shea-Smith", own["o'shea-smith"]?.spelled)
         for (key in listOf("anna maria", "me@example.org", "node.js", "top10", "li")) assertNull(own[key], key)
@@ -54,7 +56,9 @@ class OwnWordsTest {
 
     @Test
     fun `how often a word was written is its frequency`() {
-        val own = ownWords(added = listOf("Added", "Both"), learned = mapOf("twice" to 2.0, "often" to 40.0, "Both" to 40.0))
+        val own = ownWords(
+            added = listOf("Added", "Both"), learned = mapOf("twice" to 2.0, "often" to 40.0, "Both" to 40.0),
+        )
         assertEquals(OwnWords.ADDED_FREQ, own["added"]?.freq)
         assertTrue(own["twice"]!!.freq < own["often"]!!.freq)
         assertEquals(own["often"]?.freq, own["both"]?.freq)
@@ -92,7 +96,9 @@ class OwnWordsTest {
         assertTrue(OwnWords.hasCapitalsOf("OpenAI", "OpebAO"), "one of the capitals slipped too")
         assertFalse(OwnWords.hasCapitalsOf("GitHub", "OpenAI"))
         assertFalse(OwnWords.hasCapitalsOf("Iphone", "iPhoen"), "nobody writes that one with a capital inside")
-        for (typed in listOf("iPh0en", "MRAM", "iOs", "phoen")) assertFalse(OwnWords.hasCapitalsOf("iPhone", typed), typed)
+        for (typed in listOf("iPh0en", "MRAM", "iOs", "phoen")) {
+            assertFalse(OwnWords.hasCapitalsOf("iPhone", typed), typed)
+        }
         assertTrue(OwnWords.hasCapitalsOf("LLMs", "LLMa"), "an abbreviation whose small s slipped")
         for (typed in listOf("KLMs", "LLM", "LLMA", "llma")) assertFalse(OwnWords.hasCapitalsOf("LLMs", typed), typed)
     }
@@ -152,7 +158,8 @@ class OwnWordsTest {
         assertEquals("Kowalczyk", names.taken("", "Kowalcyzk"))
         assertEquals("Mckenzie", names.taken("and then ", "Mckebzie"))
         assertEquals("Kovář", names.taken("I met ", "Kovar"), "the accents are on no key")
-        assertTrue(names.strip("I met ", "Kowalcyzk").first { it.isEligibleForAutoCommit }.isLearned, "marked as theirs")
+        val name = names.strip("I met ", "Kowalcyzk").first { it.isEligibleForAutoCommit }
+        assertTrue(name.isLearned, "marked as theirs")
     }
 
     @Test
@@ -215,7 +222,9 @@ class OwnWordsTest {
         val code = keyboardWith(learned = listOf("getValue", "useStats", "isInvalid", "endData", "toJson"))
         for (before in listOf("", "I met ")) {
             for (name in listOf("MacAllister", "McGregor")) assertNull(names.taken(before, name), name)
-            for (word in listOf("setValue", "useState", "isValid", "endDate")) assertNull(code.taken(before, word), word)
+            for (word in listOf("setValue", "useState", "isValid", "endDate")) {
+                assertNull(code.taken(before, word), word)
+            }
         }
         assertEquals("McAllister", names.taken("I met ", "McAlkister"))
         assertEquals("getValue", code.taken("we call ", "getVslue"))

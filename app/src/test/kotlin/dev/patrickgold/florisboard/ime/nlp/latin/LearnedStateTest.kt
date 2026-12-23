@@ -76,7 +76,8 @@ class LearnedStateTest {
         }
         val offered = predicted.map { it.text.toString() }
         assertTrue("shirt" in offered, "offered after `blue`: $offered")
-        val learned = strip(provider, "He wore a blue ", "shrt").map { it.text.toString() to it.isEligibleForAutoCommit }
+        val learned = strip(provider, "He wore a blue ", "shrt")
+            .map { it.text.toString() to it.isEligibleForAutoCommit }
         assertEquals(alone, learned)
     }
 

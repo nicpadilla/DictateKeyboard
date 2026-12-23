@@ -1127,8 +1127,8 @@ class DevSetReplayTest {
      *  - **nothing learned;**
      *  - **today's learning only:** a history typed first, learning as the keyboard does in a field that allows it
      *    ([DevSetReplay.learning]): words and pairs as before this phase, and the taps, learned but not used;
-     *  - **plus tap offsets:** the same with where the taps land ([TapOffsets]) used, while the history is typed too, as
-     *    a build with them would;
+     *  - **plus tap offsets:** the same with where the taps land ([TapOffsets]) used, while the history is typed too,
+     *    as a build with them would;
      *  - **as shipped**, asked for by name only (`shipped`): the same with the offsets used as the tuning ships them.
      *
      * The history is `replay.history` (default `history`): the person's `<history>.jsonl`, each sentence typed into a

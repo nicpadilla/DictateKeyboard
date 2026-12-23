@@ -178,8 +178,8 @@ def read(path, model):
             odds = [model.odds(o, model.values) for o in options]
             lead = max(range(1, len(odds)), key=odds.__getitem__)
             if abs(confidence(odds, lead) - row["decision"]["confidence"]) > 1e-4:
-                sys.exit(f"{row['id']}: the keyboard was {row['decision']['confidence']:.4f} sure, this script would be "
-                         f"{confidence(odds, lead):.4f}. CorrectionOdds.kt has changed since the evidence was written "
+                sys.exit(f"{row['id']}: the keyboard was {row['decision']['confidence']:.4f} sure, this script would "
+                         f"be {confidence(odds, lead):.4f}. CorrectionOdds.kt has changed since the evidence was written "
                          f"down, or its sums have and as_typed() or reading() have not.")
             meant = row["meant"].lower().replace("’", "'")
             texts = [None] + [r["text"] for r in rivals]

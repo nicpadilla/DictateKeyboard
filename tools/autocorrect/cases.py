@@ -105,7 +105,7 @@ class Finger:
         return x + self.dx + self.rng.gauss(0, far * OFF_X), y + self.dy + self.rng.gauss(0, far * OFF_Y)
 
     def hitting(self, key, aimed):
-        """A tap that types [key] though [aimed] was meant; in the middle of [key] when no finger goes that far astray."""
+        """A tap that types [key] though [aimed] was meant; in the middle of [key] when no finger goes that far."""
         if key == aimed or key in AROUND[aimed]:
             for _ in range(400):
                 x, y = self.at(aimed)
@@ -389,7 +389,8 @@ class Cases:
                 return
             # The word asked for here, or a neighbour where one was left out or typed twice before.
             at = min(near, key=lambda j: abs(j - place) + 2 * distance(typed.lower(), asked[j].lower()))
-            if typed == word and len(word) > 1 and word.isalpha() and word.isascii() and word.lower() not in self.listed:
+            unlisted = word.isalpha() and word.isascii() and word.lower() not in self.listed
+            if typed == word and len(word) > 1 and unlisted:
                 at = self.take_down(before, word, asked, at)
             place = at + 1
             before += word + " "

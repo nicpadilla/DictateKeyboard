@@ -154,7 +154,8 @@ internal class OwnWords(entries: Collection<Entry>) {
          * people, and no finger slips from the one to the other.
          */
         fun areOtherNames(one: String, other: String): Boolean =
-            MAC.containsMatchIn(one) && MC.containsMatchIn(other) || MC.containsMatchIn(one) && MAC.containsMatchIn(other)
+            MAC.containsMatchIn(one) && MC.containsMatchIn(other) ||
+                MC.containsMatchIn(one) && MAC.containsMatchIn(other)
 
         private val MAC = Regex("^Mac(?=\\p{Lu})")
         private val MC = Regex("^Mc(?=\\p{Lu})")
