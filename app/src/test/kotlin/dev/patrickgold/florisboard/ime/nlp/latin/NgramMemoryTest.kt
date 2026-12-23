@@ -130,7 +130,7 @@ class NgramMemoryTest {
 
     /**
      * What a keyboard holds that is set to English: all four packs, with everything that is built of them. Read as text
-     * they took 45 MB, which is what this is there to keep from coming back.
+     * they took some 40 MB, which is what this is there to keep from coming back.
      */
     @Test
     fun `the packed English tables`() {

@@ -24,9 +24,9 @@ import java.util.concurrent.ConcurrentHashMap
  * The word lists and English tables that ship in the APK, each a file of arrays packed beforehand by
  * `tools/glide-dict/pack_tables.py` and searched here as it lies there.
  *
- * As text these tables were parsed on the phone into maps and lists: 45 MB of memory for English, and seconds on a slow
- * phone before the first slip could be corrected. Reading a pack is copying it, an eleventh of the memory's traffic and
- * a quarter of its size. A downloaded list is still read as text ([LatinLanguageProvider]).
+ * As text these tables were parsed on the phone into maps and lists: some 40 MB of memory for English, and seconds on a
+ * slow phone before the first slip could be corrected. Reading a pack is copying it, and it takes a quarter of that
+ * memory. A downloaded list is still read as text ([LatinLanguageProvider]).
  *
  * Each pack is read once, by whoever asks for it first. One that could not be read answers null, so that its part of
  * the keyboard does without, and is tried again only after [retryFailed]: a phone short of memory at one moment gets
@@ -309,7 +309,11 @@ internal class PackedWords(lang: String, input: PackInput) {
     private val spelledOut = input.words()
 
     /** The places of the words that are [spelledOut], in the same order. */
-    private val spelledOutAt = case.indices.filter { case[it] == SPELLED_OUT }.toIntArray()
+    private val spelledOutAt = IntArray(spelledOut.size).also { places ->
+        // A plain loop and no `filter`, which would make an object of each of the 70,000 places.
+        var found = 0
+        for (place in case.indices) if (case[place] == SPELLED_OUT) places[found++] = place
+    }
 
     /** The letters of the list, in the order [LowerIndex.of] meets them: the order of a hash set hangs on it. */
     private val alphabet: Set<Char> = HashSet<Char>().apply {
@@ -489,7 +493,8 @@ internal class PackedFixes(input: PackInput) {
             },
         ),
         lowerCaseOnly = object : AbstractSet<String>() {
-            private val places = onlyInLowerCase.indices.filter { onlyInLowerCase[it] != 0.toByte() }
+            /** Only for whoever walks them; no key press does. */
+            private val places by lazy { onlyInLowerCase.indices.filter { onlyInLowerCase[it] != 0.toByte() } }
 
             override val size: Int get() = places.size
 

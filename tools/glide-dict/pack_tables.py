@@ -8,8 +8,9 @@ No arguments and nothing but the standard library. Run it after every change to 
 what it writes: the app reads only the packs, and PackedTablesTest fails while they and the text tables disagree.
 
 The text tables are what the generators write and what is reviewed; they do not ship. Read on the phone they had to be
-parsed into maps and lists: 45 MB of memory for English, and on a slow phone several seconds in which no slip was
-corrected. The packs are the arrays that PackedTables.kt searches, as they lie in memory, so reading one is copying it.
+parsed into maps and lists: some 40 MB of memory for English, and on a slow phone several seconds in which no slip
+was corrected. The packs are the arrays that PackedTables.kt searches, as they lie in memory, so reading one is
+copying it.
 
     en_words.bin, de_words.bin   en.json, de.json
     en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt
