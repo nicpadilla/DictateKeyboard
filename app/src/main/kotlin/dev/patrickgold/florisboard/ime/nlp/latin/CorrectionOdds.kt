@@ -31,53 +31,53 @@ internal object CorrectionOdds {
     // tools/autocorrect/fit.py writes everything from here to the end mark.
 
     // Leaving the word as typed.
-    private const val AS_TYPED = 10.32
+    private const val AS_TYPED = 10.38
     /** For every four letters: the longer a string, the less likely it is a word nobody listed. */
-    private const val AS_TYPED_LENGTH = -3.29
+    private const val AS_TYPED_LENGTH = -3.45
     /** A rare form Hunspell accepts and the list leaves out, and more from [LONG_RARE_FORM] letters on. */
-    private const val AS_TYPED_RARE_FORM = 2.01
-    private const val AS_TYPED_LONG_RARE_FORM = 1.22
+    private const val AS_TYPED_RARE_FORM = 2.11
+    private const val AS_TYPED_LONG_RARE_FORM = 1.35
     /** With no words before to say what was meant. */
-    private const val AS_TYPED_NO_CONTEXT = 2.18
+    private const val AS_TYPED_NO_CONTEXT = 2.31
     /** For how well its letters follow each other ([LetterModel]), a negative number. */
-    private const val AS_TYPED_LETTERS = 1.41
+    private const val AS_TYPED_LETTERS = 1.43
     /** For the share of unknown words among those before ([unknownShare]). */
-    private const val AS_TYPED_AMONG_UNKNOWN = 2.29
+    private const val AS_TYPED_AMONG_UNKNOWN = 2.15
 
     // A word it may stand for.
     /** For its frequency, on the scale of [TouchScoring.lmPrior], and more where there is nothing else to go by. */
-    private const val FREQUENCY = 1.68
-    private const val FREQUENCY_NO_CONTEXT = 0.55
+    private const val FREQUENCY = 1.67
+    private const val FREQUENCY_NO_CONTEXT = 0.57
     /** For what the two words before say ([CorrectionReaders.Tuning.context]). */
-    private const val CONTEXT = 0.73
+    private const val CONTEXT = 0.75
     /** The typed word is this one with an `s`: most often a plural. */
-    private const val LOSES_ITS_S = -3.53
-    private const val TAPS_AGREE = 1.23
-    private const val MIS_HIT = 1.4
-    private const val TAP_COST = -0.91
-    private const val MISSPELT = -2.69
-    private const val FAR_OFF = -4.2
-    private const val LEFT_SINGLE = -0.06
-    private const val LEFT_OUT = -0.56
+    private const val LOSES_ITS_S = -4.27
+    private const val TAPS_AGREE = 1.22
+    private const val MIS_HIT = 1.51
+    private const val TAP_COST = -0.96
+    private const val MISSPELT = -2.75
+    private const val FAR_OFF = -4.23
+    private const val LEFT_SINGLE = -0.17
+    private const val LEFT_OUT = -0.59
     /** An apostrophe or an accent left out: alone, as people do on purpose, or on top of a slip. */
-    private const val UNMARKED = 1.67
-    private const val UNMARKED_TOO = -1.0
-    private const val TYPED_TWICE = -1.18
-    private const val STRAY_BESIDE = -2.53
-    private const val STRAY = -3.37
-    private const val SWAPPED = -0.22
-    private const val AT_START = -0.92
+    private const val UNMARKED = 2.2
+    private const val UNMARKED_TOO = -1.43
+    private const val TYPED_TWICE = -1.28
+    private const val STRAY_BESIDE = -2.58
+    private const val STRAY = -3.42
+    private const val SWAPPED = -0.2
+    private const val AT_START = -0.96
     /** For every slip after the first, and less so for every four letters: a long word has room for two. */
-    private const val FURTHER_SLIP = -4.84
-    private const val FURTHER_SLIP_LENGTH = 1.72
+    private const val FURTHER_SLIP = -4.69
+    private const val FURTHER_SLIP_LENGTH = 1.59
     /** Two words typed as one, and where the space came out as a letter. */
-    private const val TWO_WORDS = -3.42
+    private const val TWO_WORDS = -3.57
     private const val SPACE_AS_LETTER = 0.68
 
     // How much likelier than everything else together a correction must be before Space takes it.
     private const val CAUTIOUS_BAR = 1.3
     private const val BALANCED_BAR = 0.3
-    private const val AGGRESSIVE_BAR = -0.3
+    private const val AGGRESSIVE_BAR = -0.2
 
     // End of what fit.py writes.
 

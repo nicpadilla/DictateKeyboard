@@ -46,9 +46,10 @@ RIGHT = {
 # Of 1,000 words typed on a phone about 60 have a slip, 40 of them such that no word of the list came out, and about 13
 # are right although the list lacks them. Only their ratio matters, and only for the bars.
 SLIPS_PER_1000, RIGHT_PER_1000 = 40, 13
-# A right word changed is about five times as bad as a slip left alone. Balanced asks for more than that: the gain hardly
-# moves between 5 and 8, and the names, abbreviations and foreign words people write come in more kinds than are fitted.
-PRICE = {"CAUTIOUS_BAR": 25, "BALANCED_BAR": 8, "AGGRESSIVE_BAR": 2}
+# A right word changed is about five times as bad as a slip left alone. Balanced asks for a little more than that: the
+# gain hardly moves between 5 and 8, and the names, abbreviations and foreign words people write come in more kinds than
+# are fitted.
+PRICE = {"CAUTIOUS_BAR": 30, "BALANCED_BAR": 6, "AGGRESSIVE_BAR": 2}
 
 # As TouchScoring.kt has it.
 LM_SPAN = 4.0
