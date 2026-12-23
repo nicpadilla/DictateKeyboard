@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -91,13 +92,17 @@ internal class ProviderPreloader(
         val subtype = wanted.subtype
         keyboardJob = scope.launch(dispatcher) {
             val words = provider(subtype.nlpProviders.suggestion) as? SuggestionProvider
+            val wantsWords = wanted.typing || wanted.gliding
             preload(setOf(subtype.nlpProviders.suggestion, subtype.nlpProviders.spelling), subtype)
-            if (wanted.typing || wanted.gliding) {
-                attempt("read the tables") { words?.warm(subtype, forTyping = wanted.typing) }
-            }
+            if (wantsWords) attempt("read the tables") { words?.warm(subtype, forTyping = wanted.typing) }
             if (wanted.typing) launch { attempt("read what typing needs") { words?.warmOnceTyped(subtype) } }
             if (wanted.emoji) attempt("read the emoji names") { emoji.preload(subtype) }
             attempt("tidy up") { words?.tidy(subtype) }
+            if (wantsWords) for (waitMs in TRY_AGAIN_AFTER_MS) {
+                delay(waitMs)
+                if (words?.isIncomplete != true) break
+                attempt("read the tables again") { words.warm(subtype, forTyping = wanted.typing) }
+            }
         }
     }
 
@@ -127,5 +132,14 @@ internal class ProviderPreloader(
         } catch (e: Throwable) {
             flogError { "Could not $what: $e" }
         }
+    }
+
+    companion object {
+        /**
+         * When to look whether something could not be read, and to try it again: memory is short for a moment when a
+         * keyboard starts, and without another try nothing would be corrected until its process ends. Not for ever: a
+         * file may be broken for good.
+         */
+        val TRY_AGAIN_AFTER_MS = listOf(10_000L, 60_000L, 600_000L)
     }
 }

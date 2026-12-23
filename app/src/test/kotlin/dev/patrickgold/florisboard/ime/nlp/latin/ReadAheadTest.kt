@@ -354,10 +354,13 @@ class ReadAheadTest {
         val host = RecordingHost().apply { failing = true }
         val provider = LatinLanguageProvider(host)
         provider.warmAll(french)
+        assertTrue(provider.isIncomplete)
         host.failing = false
         assertFalse("hôte" in provider.type("hote", french), "not by every key press")
         until("there is nothing left to wait for") { provider.isWarm(french) }
+        assertTrue(provider.isIncomplete)
         runBlocking { provider.warm(french, forTyping = true) }
+        assertFalse(provider.isIncomplete)
         assertTrue("hôte" in provider.type("hote", french))
         host.reads()
         runBlocking { provider.warm(french, forTyping = true) }
@@ -373,11 +376,13 @@ class ReadAheadTest {
             provider.readApostropheTables().join()
         }
         assertTrue(provider.isWarm(english))
+        assertTrue(provider.isIncomplete)
         host.failing = false
         host.reads()
         assertFalse("home" in provider.type("I want to go hpme", english))
         assertEquals(emptyList(), host.reads().filter { it.endsWith(".bin") }, "not by every key press")
         runBlocking { provider.warm(english, forTyping = true) }
+        assertFalse(provider.isIncomplete)
         assertTrue("home" in provider.type("I want to go hpme", english))
     }
 

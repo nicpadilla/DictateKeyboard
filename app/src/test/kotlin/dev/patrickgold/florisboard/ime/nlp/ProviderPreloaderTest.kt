@@ -48,6 +48,7 @@ class ProviderPreloaderTest {
         private val warmMs: Long = 0,
         override val forcesSuggestionOn: Boolean = false,
         private val failingIn: String? = null,
+        private val incompleteFor: Int = 0,
         private val typedAfterMs: Long = 0,
     ) : SuggestionProvider by FallbackNlpProvider, SpellingProvider by FallbackNlpProvider {
         private suspend fun step(name: String, ms: Long) {
@@ -58,8 +59,15 @@ class ProviderPreloaderTest {
 
         override suspend fun create() = step("create", createMs)
         override suspend fun preload(subtype: Subtype) = step("preload ${subtype.primaryLocale.language}", preloadMs)
-        override suspend fun warm(subtype: Subtype, forTyping: Boolean) =
+        private var warmed = 0
+
+        /** The first [incompleteFor] times something cannot be read. */
+        override val isIncomplete get() = warmed in 1..incompleteFor
+
+        override suspend fun warm(subtype: Subtype, forTyping: Boolean) {
+            warmed++
             step("warm ${subtype.primaryLocale.language}" + if (forTyping) "" else ", its words only", warmMs)
+        }
 
         override suspend fun warmOnceTyped(subtype: Subtype) {
             if (typedAfterMs > 0) step("the rest of ${subtype.primaryLocale.language}", typedAfterMs)
@@ -225,6 +233,24 @@ class ProviderPreloaderTest {
         preloader.forKeyboard(wanted("de").copy(typing = false, gliding = true))
         advanceUntilIdle()
         assertFalse("latin the rest of de" in log, "whoever only swipes does not type")
+    }
+
+    @Test
+    fun `what could not be read is tried again, a few times and no more`() = runTest {
+        for ((incompleteFor, warmedInAll) in listOf(0 to 1, 1 to 2, 2 to 3, 9 to 4)) {
+            log.clear()
+            val preloader = preloader(SlowProvider("latin", log, incompleteFor = incompleteFor))
+            preloader.forKeyboard(wanted("en"))
+            advanceUntilIdle()
+            assertEquals(warmedInAll, log.count { it == "latin warm en" }, "incomplete for $incompleteFor")
+        }
+        log.clear()
+        val preloader = preloader(SlowProvider("latin", log, incompleteFor = 9))
+        preloader.forKeyboard(wanted("en"))
+        advanceTimeBy(1_000)
+        preloader.forKeyboard(wanted("en").copy(typing = false))
+        advanceUntilIdle()
+        assertEquals(1, log.count { it == "latin warm en" }, "nor for whoever has switched suggestions off")
     }
 
     @Test

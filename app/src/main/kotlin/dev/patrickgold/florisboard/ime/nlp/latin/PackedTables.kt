@@ -46,7 +46,8 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
             private set
 
         @Volatile
-        private var failed = false
+        var failed = false
+            private set
 
         fun get(): T? = ifRead ?: if (failed) null else synchronized(this) { ifRead ?: if (failed) null else readNow() }
 
@@ -90,9 +91,12 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
 
     val apostrophes: ApostrophePairs.Tables? get() = apostrophesPack.get()
 
-    fun retryFailed() {
-        for (pack in wordLists.values + contextPack + fixesPack + apostrophesPack) pack.retryIfFailed()
-    }
+    private val asked get() = wordLists.values + contextPack + fixesPack + apostrophesPack
+
+    /** Whether one that was asked for could not be read. */
+    val hasFailed: Boolean get() = asked.any { it.failed }
+
+    fun retryFailed() = asked.forEach { it.retryIfFailed() }
 
     companion object {
         const val DIRECTORY = "ime/dict"

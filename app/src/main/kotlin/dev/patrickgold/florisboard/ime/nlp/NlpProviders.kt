@@ -140,6 +140,9 @@ interface SuggestionProvider : NlpProvider {
      */
     fun isWarm(subtype: Subtype): Boolean = true
 
+    /** Whether something that is there could not be read, for want of memory say, so that another [warm] may. */
+    val isIncomplete: Boolean get() = false
+
     /** Housekeeping for [subtype]'s language that nobody waits for, called in the background after everything else. */
     suspend fun tidy(subtype: Subtype) {}
 

@@ -2238,6 +2238,8 @@ class LatinLanguageProvider internal constructor(
     /** The language a letter was last typed in, for [warmOnceTyped]; empty before the first. */
     private val typedIn = MutableStateFlow("")
 
+    override val isIncomplete: Boolean get() = packs.hasFailed || unreadableLists.isNotEmpty()
+
     /**
      * Two things side by side, the tables ([warmTables]) and what is the user's own: that one opens two databases and
      * asks another process for the system's dictionary, which takes a time of its own on the first start of the day.
