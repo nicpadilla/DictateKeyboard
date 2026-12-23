@@ -79,6 +79,27 @@ class AddedWordsTest {
     }
 
     @Test
+    fun `one that is a letter from a common word is not taken for it, whatever the words around it say`() {
+        fun revised(before: String, typed: String, next: String): String? {
+            val text = "$before$typed $next"
+            val composing = EditorRange(text.length - next.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            return runBlocking { provider.revisionBefore(Subtype.DEFAULT, content) }?.revised
+        }
+        runBlocking { provider.readApostropheTables().join() }
+        assertEquals("nothing", revised("There is ", "noting", "wrong"), "what these words do to a slip")
+        for ((before, typed, next) in listOf(
+            Triple("Do not ", "yeet", "the"), Triple("Have you done it ", "yeet", "or"), Triple("We were ", "talkin", "about"),
+            Triple("We are ", "movin", "to"), Triple("There is ", "nothin", "wrong"), Triple("I am ", "lovin", "it"),
+            Triple("I was ", "lookin", "at"), Triple("They were ", "playin", "with"), Triple("he was ", "runnin", "for"),
+            Triple("what are you ", "doin", "here"), Triple("I was ", "livin", "in"), Triple("We are ", "comin", "to"),
+        )) {
+            assertEquals(typed, atSpace(before, typed))
+            assertEquals(null, revised(before, typed, next), "$before$typed $next")
+        }
+    }
+
+    @Test
     fun `they can be swiped`() {
         val swiped = runBlocking { provider.getListOfWords(Subtype.DEFAULT) }.toSet()
         assertEquals(emptyList(), added.filterNot { it in swiped })

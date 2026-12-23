@@ -1348,10 +1348,10 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * The words [folded], a word the list writes in lower case, may be a slip of ([RealWords.partners], keyboards
-     * project, phase 6); none for any other.
+     * project, phase 6); none for any other, nor for slang the pair tables are too old to know (`yeet`, no slip of "yet").
      */
     private fun realWordPartnersOf(folded: String, index: LowerIndex): List<String> =
-        if (index.canonical[folded] != folded) {
+        if (index.canonical[folded] != folded || englishLeftAsTyped.always(folded)) {
             emptyList()
         } else {
             val lowerCase: (String) -> Boolean = { index.canonical[it] == it }
