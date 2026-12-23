@@ -55,7 +55,7 @@ internal object SlipOdds {
      *
      * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are more than twice as wide and
      * their rows no farther apart, and a finger scatters no more for it: there the rows say how large a key is
-     * ([ROW_PITCH]). Measured in the wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
+     * ([KeyProximityInfo.ROW_PITCH]). Measured in the wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
      */
     class Keys(private val layout: KeyProximityInfo.Layout) {
         private val sqPitch: Double
@@ -65,7 +65,7 @@ internal object SlipOdds {
 
         init {
             val keys = TapOffsets.keysOfLayout(layout)
-            val pitch = minOf(keys.pitchX, keys.pitchY / ROW_PITCH)
+            val pitch = minOf(keys.pitchX, keys.pitchY / KeyProximityInfo.ROW_PITCH)
             sqPitch = (pitch * pitch).toDouble()
             rowStretch = keys.pitchX / pitch
         }
@@ -256,9 +256,6 @@ internal object SlipOdds {
     private const val SCATTER = 0.25
     private const val STRAYS = 0.03
     private const val STRAY_SQ = 2.5 * 2.5
-
-    /** How far apart two rows of letters are on a phone held upright, in key pitches. The people above had 1.5. */
-    private const val ROW_PITCH = 1.45f
 
     /** Keeps a tap nowhere near either key from saying anything about them. */
     private const val FARTHEST = 1e-6

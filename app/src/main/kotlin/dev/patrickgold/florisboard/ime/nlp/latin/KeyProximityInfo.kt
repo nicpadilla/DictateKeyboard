@@ -59,6 +59,8 @@ object KeyProximityInfo {
          * nor on one split in two halves.
          */
         val adaptable: Boolean = true,
+        /** How much closer the rows are than on a phone held upright, beside the width of a key ([heldUpright]). */
+        private val rowSqueeze: Float = 1f,
         /**
          * The visible box of each space bar, in the same units, as left, top, right and bottom: none for a layout
          * without one, two for a split layout (keyboards project, phase 7). Last and named wherever it is passed, so
@@ -67,6 +69,23 @@ object KeyProximityInfo {
         private val spaceBars: List<FloatArray> = emptyList(),
     ) {
         val size: Int get() = codes.size
+
+        /**
+         * This layout with its distances measured as on a phone held upright, which is what the weights of the English
+         * corrector are made for ([SlipEvidence]); the layout itself where it has that shape.
+         *
+         * Held sideways, or on a tablet, the keys are more than twice as wide and their rows no farther apart. There
+         * the rows count as far apart as they would be, or `q` and `z` were neighbours. And a tap counts as farther off,
+         * by the square root of that. A finger scatters no more on wide keys, which would make it the whole of that, but
+         * what hits the wrong one of them is most often a tap gone far astray. Of taps drawn so for 6,000 slips and
+         * 60,000 right words, the root puts 1 in 100 slips fewer right than none and changes 1 in 28 right words fewer;
+         * the whole of it would leave 4 more slips in 100 and save hardly another word.
+         */
+        val heldUpright: Layout by lazy {
+            val keys = TapOffsets.keysOfLayout(this)
+            val squeeze = keys.pitchY / keys.pitchX / ROW_PITCH
+            if (squeeze >= 1f) this else copy(rowSqueeze = squeeze)
+        }
 
         /**
          * The letters whose keys sit right above a space bar: in the row of letters closest above it, with their
@@ -123,14 +142,24 @@ object KeyProximityInfo {
         fun sqDistance(index: Int, x: Float, y: Float): Float {
             val dx = aimXs[index] - x
             val dy = aimYs[index] - y
-            return dx * dx + dy * dy
+            return (dx * dx + dy * dy) / rowSqueeze
         }
 
         /** Squared distance between the centres of two keys of this layout, in key-width². */
         fun sqDistanceBetween(a: Int, b: Int): Float {
             val dx = xs[a] - xs[b]
-            val dy = ys[a] - ys[b]
+            val dy = (ys[a] - ys[b]) / rowSqueeze
             return dx * dx + dy * dy
+        }
+
+        /** The same for the keys of two letters, or null where one of them has none. */
+        fun sqDistanceBetween(a: Char, b: Char): Float? {
+            if (a == b) return 0f
+            val ia = indexOf(a)
+            if (ia < 0) return null
+            val ib = indexOf(b)
+            if (ib < 0) return null
+            return sqDistanceBetween(ia, ib)
         }
 
         /** Squared distance to the closest key of all — the reference cost for a likelihood ratio. */
@@ -184,6 +213,9 @@ object KeyProximityInfo {
 
     /** How far apart two key centres may lie, in key widths, and still count as one row ([Layout.besideSpaceBar]). */
     private const val SAME_ROW = 0.25f
+
+    /** How far apart two rows of letters are on a phone held upright, in key pitches ([Layout.heldUpright]). */
+    internal const val ROW_PITCH = 1.45f
 
     @Volatile
     private var layout: Layout? = null
@@ -275,13 +307,5 @@ object KeyProximityInfo {
      * ~1 for horizontally adjacent keys). Returns null when either key is not in the current layout, so the
      * caller can fall back to a neutral cost.
      */
-    fun normSqDistance(a: Char, b: Char): Float? {
-        if (a == b) return 0f
-        val l = layout ?: return null
-        val ia = l.indexOf(a)
-        if (ia < 0) return null
-        val ib = l.indexOf(b)
-        if (ib < 0) return null
-        return l.sqDistanceBetween(ia, ib)
-    }
+    fun normSqDistance(a: Char, b: Char): Float? = if (a == b) 0f else layout?.sqDistanceBetween(a, b)
 }

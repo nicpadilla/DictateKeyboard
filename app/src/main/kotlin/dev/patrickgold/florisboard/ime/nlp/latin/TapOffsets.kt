@@ -344,7 +344,7 @@ internal class TapOffsets {
         const val MAX_TAP_OFFSET = 1.0
 
         /** Keys whose centres lie closer than this, in key widths, sit in one row. */
-        private const val ROW_TOLERANCE = 0.5f
+        private const val ROW_TOLERANCE = 0.25f
 
         private val JSON = Json { ignoreUnknownKeys = true }
 

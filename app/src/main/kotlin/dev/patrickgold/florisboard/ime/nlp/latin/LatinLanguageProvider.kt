@@ -1238,6 +1238,17 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
+     * How far two keys lie apart, squared: in English as on a phone held upright, however this one is held
+     * ([KeyProximityInfo.Layout.heldUpright]).
+     */
+    private fun keyDistances(lang: String): (Char, Char) -> Float? =
+        if (lang == "en") {
+            { a, b -> KeyProximityInfo.snapshot()?.heldUpright?.sqDistanceBetween(a, b) }
+        } else {
+            KeyProximityInfo::normSqDistance
+        }
+
+    /**
      * For two words typed as one ([CorrectionReaders.splits], keyboards project, phase 7), what
      * [CorrectionDecision.decide] asks only once it weighs such a reading of [word], after [before]: how much the word
      * before them, the last of [context], and the first word expect the second — the triple, else the pair, as
@@ -1316,7 +1327,7 @@ class LatinLanguageProvider internal constructor(
                 ),
             ),
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
-            sqDistance = KeyProximityInfo::normSqDistance,
+            sqDistance = keyDistances(index.lang),
             contextScore = contextScore,
             rules = rules,
             splitContext = splitContextFor(subtype, index, word, before, context),
@@ -2135,7 +2146,7 @@ class LatinLanguageProvider internal constructor(
         prefixIndex = prefixIndex,
         maxCount = maxCount,
         allowDistance2 = allowDistance2,
-        sqDistance = KeyProximityInfo::normSqDistance,
+        sqDistance = keyDistances(index.lang),
         contextScore = contextScore,
     ).map { index.canonical[it] ?: it }
 
@@ -2300,7 +2311,7 @@ class LatinLanguageProvider internal constructor(
             emptyList()
         }
         val byString = CorrectionReaders.completionsByString(
-            folded, prefixIndex, index.alphabet, maxCount, KeyProximityInfo::normSqDistance, contextScore,
+            folded, prefixIndex, index.alphabet, maxCount, keyDistances(index.lang), contextScore,
         )
         return CorrectionReaders.completions(byTouch, byString).map { index.canonical[it] ?: it }
     }
@@ -3491,8 +3502,9 @@ class LatinLanguageProvider internal constructor(
                 bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
             }
             // v3 (phase 8): the keys as this key press reads them, aimed where this user's taps land, once, so that the
-            // touch reading, the completions and the decision all measure against the same aims.
-            val tapKeys = tapLayout(index.lang)
+            // touch reading, the completions and the decision all measure against the same aims, in English as on a
+            // phone held upright.
+            val tapKeys = tapLayout(index.lang)?.let { if (english) it.heldUpright else it }
             // English weighs them with the rest ([OwnWords]).
             val personalFixes = if (english) emptyList() else personalCorrectionsFor(word, subtype, index)
             // A restoration above (umlaut, spelling, apostrophe) that already claimed the slot keeps it:
