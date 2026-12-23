@@ -188,7 +188,9 @@ class TapOffsetsTest {
         val fields = KeyProximityInfo.Layout::class.java.declaredFields
             .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) && !it.name.endsWith("\$delegate") }
             .onEach { it.isAccessible = true }
-        val known = setOf("codes", "xs", "ys", "rowSqueeze", "unitPx", "landscape", "adaptable", "spaceBars")
+        val known = setOf(
+            "codes", "xs", "ys", "tapStretch", "rowStretch", "unitPx", "unitDp", "landscape", "adaptable", "spaceBars",
+        )
         assertTrue(fields.map { it.name }.containsAll(moved + known), "the fields read: ${fields.map { it.name }}")
         assertTrue(layout.besideSpaceBar.isNotEmpty(), "the layout has a space bar, and letters above it")
         assertEquals(layout.besideSpaceBar, aimed.besideSpaceBar)

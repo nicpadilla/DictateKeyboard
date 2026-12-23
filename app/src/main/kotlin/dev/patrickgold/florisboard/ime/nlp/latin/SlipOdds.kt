@@ -53,21 +53,16 @@ internal object SlipOdds {
      * in key pitches, from the middle of one key to the middle of the next: the layout's own unit is the visible key,
      * a tenth less, and would make every tap look that much farther off.
      *
-     * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are more than twice as wide and
-     * their rows no farther apart, and a finger scatters no more for it: there the rows say how large a key is
-     * ([KeyProximityInfo.ROW_PITCH]). Measured in the wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
+     * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are twice as wide and their rows
+     * no farther apart, and a finger scatters no more for it ([KeyProximityInfo.Layout.timesUpright]). Measured in the
+     * wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
      */
     class Keys(private val layout: KeyProximityInfo.Layout) {
         private val sqPitch: Double
 
-        /** What the distance between two rows is multiplied by, so that the same keys are neighbours however it is held. */
-        private val rowStretch: Float
-
         init {
-            val keys = TapOffsets.keysOfLayout(layout)
-            val pitch = minOf(keys.pitchX, keys.pitchY / KeyProximityInfo.ROW_PITCH)
+            val pitch = TapOffsets.keysOfLayout(layout).pitchX / layout.timesUpright
             sqPitch = (pitch * pitch).toDouble()
-            rowStretch = keys.pitchX / pitch
         }
 
         private val letters: List<Char> = (0 until layout.size)
@@ -80,14 +75,8 @@ internal object SlipOdds {
 
         fun isInRow(a: Char, b: Char): Boolean = sqBetween(a, b) < IN_ROW_SQ
 
-        private fun sqBetween(a: Char, b: Char): Float {
-            val i = layout.indexOf(a)
-            val j = layout.indexOf(b)
-            if (i < 0 || j < 0) return Float.MAX_VALUE
-            val across = layout.centreX(i) - layout.centreX(j)
-            val down = (layout.centreY(i) - layout.centreY(j)) * rowStretch
-            return across * across + down * down
-        }
+        // With the rows as far apart as upright, so that the same keys are neighbours however the phone is held.
+        private fun sqBetween(a: Char, b: Char): Float = layout.heldUpright.sqDistanceBetween(a, b) ?: Float.MAX_VALUE
 
         /** Squared distance in key pitches from ([x], [y]) to where taps on [letter] are expected. */
         fun sqPitches(letter: Char, x: Float, y: Float): Double =

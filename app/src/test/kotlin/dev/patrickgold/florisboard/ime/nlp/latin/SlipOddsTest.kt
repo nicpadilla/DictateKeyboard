@@ -21,16 +21,16 @@ import kotlin.test.assertTrue
 /** What a slip from one word to another costs ([SlipOdds]), by its kind and by where the finger landed. */
 class SlipOddsTest {
     /**
-     * The letters of a keyboard whose keys lie [pitch] apart across and [row] down, in visible key widths: a phone held
-     * upright, unless told.
+     * The letters of a keyboard whose keys lie [pitch] apart across and [row] down, in visible key widths, each of them
+     * [dp] wide: a phone held upright, unless told.
      */
-    private class Board(pitch: Float = 39.1f / 35.1f, row: Float = 56.9f / 35.1f) {
+    private class Board(pitch: Float = 39.1f / 35.1f, row: Float = 56.9f / 35.1f, dp: Float = 35.1f) {
         private val centres = EvalKeyboard.centres
             .mapValues { (_, at) -> at.first * pitch to at.second / EvalKeyboard.ROW_HEIGHT * row }
 
         val layout = KeyProximityInfo.Layout(
             centres.keys.map { it.code }.toIntArray(),
-            centres.values.map { it.first }.toFloatArray(), centres.values.map { it.second }.toFloatArray(),
+            centres.values.map { it.first }.toFloatArray(), centres.values.map { it.second }.toFloatArray(), unitDp = dp,
         )
         val keys = SlipOdds.Keys(layout)
 
@@ -126,7 +126,7 @@ class SlipOddsTest {
     @Test
     fun `held sideways, a key hit in its middle is no more in doubt`() {
         // Keys of 89 by 48 dp, 85 of them visible.
-        val sideways = Board(89f / 85, 48f / 85)
+        val sideways = Board(89f / 85, 48f / 85, dp = 85f)
         for ((typed, meant) in listOf("hot" to "bot", "kind" to "mind", "size" to "sixe", "fan" to "can", "gate" to "bate")) {
             fun odds(share: Float): Double {
                 val at = typed.indices.first { typed[it] != meant[it] }
@@ -136,6 +136,10 @@ class SlipOddsTest {
             assertTrue(odds(0f) < -7.0, "$typed > $meant: ${odds(0f)}")
             assertEquals(0.0, odds(0.5f), 0.01, "on the border")
         }
+        // Beside it as well: a finger is no wider there.
+        fun beside(on: Board) =
+            readings("hone", "home", taps = on.taps("hone", Triple(2, 'm', 0.3f)), keys = on.keys).getValue("home")
+        assertTrue(beside(sideways) < beside(phone) - 1.5, "${beside(sideways)} sideways, ${beside(phone)} upright")
         // And the same keys are neighbours, two rows apart is none.
         for (letter in 'a'..'z') assertEquals(keys.near(letter).toSet(), sideways.keys.near(letter).toSet(), "$letter")
         assertEquals(ln(0.0007), readings("hone", "hoke", keys = sideways.keys).getValue("hoke"), 1e-9, "another row")

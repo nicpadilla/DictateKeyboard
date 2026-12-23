@@ -10,12 +10,16 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import dev.patrickgold.florisboard.ime.text.key.KeyType
+import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
+import dev.patrickgold.florisboard.ime.text.keyboard.TextKeyData
+import dev.patrickgold.florisboard.lib.FlorisRect
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertSame
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Which slips lie between a typed word and a meant one, and what the taps say about them. */
@@ -140,40 +144,73 @@ class SlipEvidenceTest {
         assertEquals(5, evidence.of("")!!.edits)
     }
 
-    /** The letters in keys of [width] by [height], in visible key widths, as [EvalKeyboard] sets them out. */
-    private fun keysOf(width: Float, height: Float): KeyProximityInfo.Layout {
+    /** The letters in keys [width] by [height] dp, [shown] dp of the width visible, set out as in [EvalKeyboard]. */
+    private fun keysOf(width: Float, height: Float, shown: Float = width * 0.9f): KeyProximityInfo.Layout {
         val centres = EvalKeyboard.centres.entries.toList()
         return KeyProximityInfo.Layout(
             IntArray(centres.size) { centres[it].key.code },
-            FloatArray(centres.size) { centres[it].value.first * width },
-            FloatArray(centres.size) { centres[it].value.second / EvalKeyboard.ROW_HEIGHT * height },
+            FloatArray(centres.size) { centres[it].value.first * width / shown },
+            FloatArray(centres.size) { centres[it].value.second / EvalKeyboard.ROW_HEIGHT * height / shown },
+            unitDp = shown,
         )
+    }
+
+    /** [typed] on [keys] as a slip of [meant], one letter off, whose tap fell [down] of the way to the key meant. */
+    private fun read(typed: String, meant: String, keys: KeyProximityInfo.Layout, down: Float = 0f): Slips {
+        val at = typed.indices.first { typed[it] != meant[it] }
+        val taps = FloatArray(2 * typed.length) { i ->
+            val centre = if (i % 2 == 0) keys::centreX else keys::centreY
+            val hit = centre(keys.indexOf(typed[i / 2]))
+            if (i / 2 == at) hit + down * (centre(keys.indexOf(meant[at])) - hit) else hit
+        }
+        return SlipEvidence(typed, taps, keys, keys::sqDistanceBetween).of(meant)!!
     }
 
     @Test
     fun `held sideways, the same keys are neighbours, and a tap in the middle of one says that it was meant`() {
-        val upright = keysOf(39.1f / 35.1f, 56.9f / 35.1f)
-        assertSame(upright, upright.heldUpright)
-        val shown = keysOf(89f / 85, 48f / 85)
+        val upright = keysOf(39.1f, 56.9f)
+        val shown = keysOf(89f, 48f, shown = 85f)
         val sideways = shown.heldUpright
         fun near(keys: KeyProximityInfo.Layout, a: Char, b: Char) =
             keys.sqDistanceBetween(a, b)!! <= CorrectionReaders.NEAR_KEY_SQ
         for (a in 'a'..'z') for (b in 'a'..'z') assertEquals(near(upright, a, b), near(sideways, a, b), "$a and $b")
         assertTrue(near(shown, 'q', 'z'), "as wide as they are, two rows apart is near")
 
-        fun read(typed: String, meant: String, keys: KeyProximityInfo.Layout, down: Float = 0f): Slips {
-            val at = typed.indices.first { typed[it] != meant[it] }
-            val taps = FloatArray(2 * typed.length) { i ->
-                val key = keys.indexOf(typed[i / 2])
-                if (i % 2 == 0) {
-                    keys.centreX(key)
-                } else {
-                    keys.centreY(key) + if (i / 2 == at) down * (keys.centreY(keys.indexOf(meant[at])) - keys.centreY(key)) else 0f
-                }
-            }
-            return SlipEvidence(typed, taps, keys, keys::sqDistanceBetween).of(meant)!!
-        }
         assertTrue(read("hot", "bot", sideways).tapCost > 2 * read("hot", "bot", shown).tapCost, "squarely on the `h`")
         assertTrue(read("hot", "bot", sideways, down = 0.45f).tapCost < 0.5, "between the two")
+    }
+
+    @Test
+    fun `every phone held upright is measured as it is, with low keys too`() {
+        // Screens of 360, 412 and 448 dp, the keyboard as high as it comes and made lower.
+        for (width in listOf(36f, 41.2f, 44.8f)) for (height in listOf(56.9f, 45.5f, 35f)) {
+            val keys = keysOf(width, height)
+            assertSame(keys, keys.heldUpright, "$width by $height dp")
+        }
+        assertSame(EvalKeyboard.layout, EvalKeyboard.layout.heldUpright, "nor one whose size is not known")
+        // A phone held sideways, and a small tablet held upright.
+        for ((width, height) in listOf(83.5f to 42.9f, 60f to 72f)) {
+            val keys = keysOf(width, height)
+            assertTrue(keys.heldUpright.timesUpright > 1.5f, "$width by $height dp")
+            assertEquals(keys.timesUpright, keys.heldUpright.timesUpright, "asked again it is measured the same")
+        }
+    }
+
+    @Test
+    fun `the keyboard on the screen says how large its keys are`() {
+        val keys = "gh".mapIndexed { i, letter ->
+            TextKey(TextKeyData(type = KeyType.CHARACTER, code = letter.code, label = letter.toString())).also {
+                it.visibleBounds.applyFrom(FlorisRect.new(i * 267f, 0f, i * 267f + 255f, 140f))
+            }
+        }
+        try {
+            KeyProximityInfo.update(keys, landscape = true, density = 3f)
+            assertEquals(85f, KeyProximityInfo.snapshot()!!.unitDp)
+            assertEquals(89 / 39.1f, KeyProximityInfo.snapshot()!!.timesUpright, 0.01f)
+            KeyProximityInfo.update(keys, landscape = true)
+            assertEquals(1f, KeyProximityInfo.snapshot()!!.timesUpright, "no density, no size")
+        } finally {
+            KeyProximityInfo.reset()
+        }
     }
 }

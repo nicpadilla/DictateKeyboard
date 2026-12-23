@@ -59,8 +59,11 @@ object KeyProximityInfo {
          * nor on one split in two halves.
          */
         val adaptable: Boolean = true,
-        /** How much closer the rows are than on a phone held upright, beside the width of a key ([heldUpright]). */
-        private val rowSqueeze: Float = 1f,
+        /** How many dp one unit is wide, which says how large the keys are to a finger, or 0 where it is not known. */
+        val unitDp: Float = 0f,
+        // What [heldUpright] measures by: how many times as far a tap's squared distance counts, and that of two rows.
+        private val tapStretch: Float = 1f,
+        private val rowStretch: Float = 1f,
         /**
          * The visible box of each space bar, in the same units, as left, top, right and bottom: none for a layout
          * without one, two for a split layout (keyboards project, phase 7). Last and named wherever it is passed, so
@@ -71,20 +74,28 @@ object KeyProximityInfo {
         val size: Int get() = codes.size
 
         /**
+         * How many times as wide as on a phone held upright the keys are: about 2 held sideways or on a tablet, and 1 on
+         * every phone held upright, or where [unitDp] is not known. The width in dp says it, for a finger is as large on
+         * either. The shape of a key does not: the user may make an upright keyboard low as well.
+         */
+        val timesUpright: Float by lazy {
+            val pitch = TapOffsets.keysOfLayout(this).pitchX * unitDp
+            if (pitch <= WIDEST_UPRIGHT_DP) 1f else pitch / UPRIGHT_DP
+        }
+
+        /**
          * This layout with its distances measured as on a phone held upright, which is what the weights of the English
-         * corrector are made for ([SlipEvidence]); the layout itself where it has that shape.
+         * corrector are made for ([SlipEvidence]); the layout itself where it is one.
          *
-         * Held sideways, or on a tablet, the keys are more than twice as wide and their rows no farther apart. There
-         * the rows count as far apart as they would be, or `q` and `z` were neighbours. And a tap counts as farther off,
-         * by the square root of that. A finger scatters no more on wide keys, which would make it the whole of that, but
-         * what hits the wrong one of them is most often a tap gone far astray. Of taps drawn so for 6,000 slips and
-         * 60,000 right words, the root puts 1 in 100 slips fewer right than none and changes 1 in 28 right words fewer;
-         * the whole of it would leave 4 more slips in 100 and save hardly another word.
+         * Held sideways, or on a tablet, the keys are twice as wide and their rows hardly farther apart. There the rows
+         * count as far apart as they would be beside such keys, or `q` and `z` were neighbours. And a tap counts as
+         * farther off, by the square root of [timesUpright]. A finger scatters no more on wide keys, which would make it
+         * the whole of that, but what hits the wrong one of them is most often a tap gone far astray.
          */
         val heldUpright: Layout by lazy {
+            if (timesUpright == 1f) return@lazy this
             val keys = TapOffsets.keysOfLayout(this)
-            val squeeze = keys.pitchY / keys.pitchX / ROW_PITCH
-            if (squeeze >= 1f) this else copy(rowSqueeze = squeeze)
+            copy(tapStretch = timesUpright, rowStretch = maxOf(1f, UPRIGHT_ROWS * keys.pitchX / keys.pitchY))
         }
 
         /**
@@ -142,13 +153,13 @@ object KeyProximityInfo {
         fun sqDistance(index: Int, x: Float, y: Float): Float {
             val dx = aimXs[index] - x
             val dy = aimYs[index] - y
-            return (dx * dx + dy * dy) / rowSqueeze
+            return (dx * dx + dy * dy) * tapStretch
         }
 
         /** Squared distance between the centres of two keys of this layout, in key-width². */
         fun sqDistanceBetween(a: Int, b: Int): Float {
             val dx = xs[a] - xs[b]
-            val dy = (ys[a] - ys[b]) / rowSqueeze
+            val dy = (ys[a] - ys[b]) * rowStretch
             return dx * dx + dy * dy
         }
 
@@ -214,8 +225,15 @@ object KeyProximityInfo {
     /** How far apart two key centres may lie, in key widths, and still count as one row ([Layout.besideSpaceBar]). */
     private const val SAME_ROW = 0.25f
 
-    /** How far apart two rows of letters are on a phone held upright, in key pitches ([Layout.heldUpright]). */
-    internal const val ROW_PITCH = 1.45f
+    /**
+     * From the middle of one key to the middle of the next on a phone held upright, in dp: ten keys across the screen of
+     * the one the weights of the English corrector were made for, and across the widest there are ([Layout.timesUpright]).
+     */
+    private const val UPRIGHT_DP = 39.1f
+    private const val WIDEST_UPRIGHT_DP = 45f
+
+    /** How far apart its rows of letters are, in key pitches ([Layout.heldUpright]). */
+    private const val UPRIGHT_ROWS = 1.45f
 
     @Volatile
     private var layout: Layout? = null
@@ -227,9 +245,10 @@ object KeyProximityInfo {
     /**
      * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [landscape]
      * and [adaptable] say how the keyboard is shown, for the learned tap offsets (keyboards project, phase 8): which
-     * way the device is held, and whether taps on these keys may teach them.
+     * way the device is held, and whether taps on these keys may teach them. [density] is how many pixels a dp has, or 0
+     * where it is not known.
      */
-    fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true) {
+    fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true, density: Float = 0f) {
         if (keys.isEmpty()) return
         var width = 0f
         for (k in keys) {
@@ -265,7 +284,8 @@ object KeyProximityInfo {
         keyWidthPx = width
         layout = Layout(
             codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray(),
-            unitPx = width, landscape = landscape, adaptable = adaptable, spaceBars = spaceBars,
+            unitPx = width, landscape = landscape, adaptable = adaptable,
+            unitDp = if (density > 0f) width / density else 0f, spaceBars = spaceBars,
         )
     }
 

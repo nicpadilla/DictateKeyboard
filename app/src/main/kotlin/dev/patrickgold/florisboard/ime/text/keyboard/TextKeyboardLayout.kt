@@ -151,6 +151,7 @@ fun TextKeyboardLayout(
                 keys,
                 landscape = configuration.isOrientationLandscape(),
                 adaptable = windowSpec is ImeWindowSpec.Fixed && windowSpec.fixedMode != ImeWindowMode.Fixed.THUMBS,
+                density = density,
             )
             if (glideEnabled) {
                 glideTypingManager.setLayout(keys)
