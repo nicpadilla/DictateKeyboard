@@ -98,7 +98,11 @@ def reading(candidate, word):
     evidence["AT_START"] = at_start
     evidence["TAPS_AGREE"] = taps_agree
     evidence["LOSES_ITS_S"] = candidate["loses_s"]
-    return evidence, max(edits - 1, 0)
+    # An apostrophe left out on purpose is no slip, but on top of one it says less.
+    mistakes = edits - evidence["UNMARKED"]
+    if mistakes:
+        evidence["UNMARKED_TOO"] = evidence.pop("UNMARKED")
+    return evidence, max(mistakes - 1, 0)
 
 
 class Model:

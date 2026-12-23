@@ -59,7 +59,9 @@ internal object CorrectionOdds {
     private const val FAR_OFF = -4.2
     private const val LEFT_SINGLE = -0.06
     private const val LEFT_OUT = -0.56
+    /** An apostrophe or an accent left out: alone, as people do on purpose, or on top of a slip. */
     private const val UNMARKED = 1.67
+    private const val UNMARKED_TOO = -1.0
     private const val TYPED_TWICE = -1.18
     private const val STRAY_BESIDE = -2.53
     private const val STRAY = -3.37
@@ -166,12 +168,12 @@ internal object CorrectionOdds {
         if (reading.own != null && typed.isName) sum += OWN_FOR_NAME
         val slips = reading.slips
         sum += MIS_HIT * slips.misHit + TAP_COST * slips.tapCost + MISSPELT * slips.misspelt + FAR_OFF * slips.farOff +
-            LEFT_SINGLE * slips.leftSingle + LEFT_OUT * slips.leftOut + UNMARKED * slips.unmarked +
+            LEFT_SINGLE * slips.leftSingle + LEFT_OUT * slips.leftOut +
             TYPED_TWICE * slips.typedTwice + STRAY_BESIDE * slips.strayBeside + STRAY * slips.stray +
-            SWAPPED * slips.swapped
-        if (slips.edits > 1) {
+            SWAPPED * slips.swapped + (if (slips.mistakes == 0) UNMARKED else UNMARKED_TOO) * slips.unmarked
+        if (slips.mistakes > 1) {
             val each = FURTHER_SLIP + FURTHER_SLIP_LENGTH * fours(typed.folded.length)
-            sum += (slips.edits - 1) * min(each, FURTHER_SLIP_AT_LEAST)
+            sum += (slips.mistakes - 1) * min(each, FURTHER_SLIP_AT_LEAST)
         }
         if (slips.atStart) sum += AT_START
         if (slips.tapsAgree) sum += TAPS_AGREE

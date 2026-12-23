@@ -48,7 +48,11 @@ internal data class Slips(
     val cost: Double = 0.0,
 ) {
     val edits: Int
-        get() = misHit + misspelt + farOff + leftSingle + leftOut + unmarked + typedTwice + strayBeside + stray + swapped
+        get() = mistakes + unmarked
+
+    /** The [edits] nobody makes on purpose. */
+    val mistakes: Int
+        get() = misHit + misspelt + farOff + leftSingle + leftOut + typedTwice + strayBeside + stray + swapped
 }
 
 /**

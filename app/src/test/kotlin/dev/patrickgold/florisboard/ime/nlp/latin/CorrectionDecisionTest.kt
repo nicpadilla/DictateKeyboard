@@ -261,6 +261,15 @@ class CorrectionDecisionTest {
         assertNull(decide("wednesdya", words, mayBecome = { false }).decision)
     }
 
+    @Test
+    fun `a slip in a contraction without its apostrophe is one slip`() {
+        val words = dictionary("don't" to 252, "dent" to 201, "can't" to 247, "cant" to 166, "cab" to 214, "he's" to 244)
+        assertEquals("don't", decide("dknt", words, expected = emptyMap()).taken())
+        assertEquals("can't", decide("cabt", words, expected = emptyMap()).taken())
+        assertEquals("he's", decide("jes", words).readings.first().text)
+        assertEquals(1, decide("dknt", words).readings.first().slips.mistakes)
+    }
+
     // ── Two words typed as one ─────────────────────────────────────────────────────────────────────────
 
     @Test

@@ -720,6 +720,12 @@ internal object CorrectionReaders {
     /** What follows the apostrophe of an English contraction: `n't`, `'re`, `'ve`, `'ll`, `'d`, `'m`. */
     private val CONTRACTION_ENDINGS = setOf("t", "re", "ve", "ll", "d", "m")
 
+    /** [bare] with an apostrophe where a contraction has it, whether there is such a word or not: `don't` of `dont`. */
+    fun withItsApostrophe(bare: String): String? =
+        (CONTRACTION_ENDINGS.firstOrNull { bare.endsWith(it) } ?: "s".takeIf { bare.endsWith(it) })
+            ?.takeIf { bare.length > it.length }
+            ?.let { bare.dropLast(it.length) + "'" + it }
+
     /**
      * True when [cand] is one of the edits a typist makes from [typed]: a missing letter, an extra letter beside
      * its neighbour, a doubled letter, two neighbours swapped, or one letter replaced by a near key or by another

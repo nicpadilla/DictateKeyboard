@@ -211,7 +211,11 @@ internal object CorrectionDecision {
             TouchBeamDecoder.decode(typed.points, typed.word, words.index, typed.layout, CorrectionReaders.BEAM_CANDIDATES)
                 .forEach { offer(it.word) }
         }
-        EditDistance.edits1(folded, words.alphabet).forEach(::offer)
+        val oneEditAway = EditDistance.edits1(folded, words.alphabet)
+        oneEditAway.forEach(::offer)
+        // People leave the apostrophe out on purpose, so that a slip in `dont` is their only one: `dknt`, `cabt`. The
+        // search two edits away finds this too, but not for words so short.
+        if (folded.length < TWO_EDITS_FROM) oneEditAway.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
         CorrectionReaders.cutShort(folded, words.index, CorrectionReaders.CUT_SHORT_MAX).forEach { offer(it.first) }
         // While the letters still begin a word, most often one typed right so far, the widest search would run at every
         // key press and find nothing. Where nothing at all was found, it is all there is to offer.
