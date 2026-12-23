@@ -8106,3 +8106,22 @@ PLandroidx/profileinstaller/ProfileTranscoder;->readHeader(Ljava/io/InputStream;
 PLandroidx/profileinstaller/ProfileTranscoder;->readMeta(Ljava/io/InputStream;[B[B[Landroidx/profileinstaller/DexProfileData;)[Landroidx/profileinstaller/DexProfileData;
 PLandroidx/profileinstaller/ProfileTranscoder;->readProfile(Ljava/io/InputStream;[BLjava/lang/String;)[Landroidx/profileinstaller/DexProfileData;
 PLandroidx/profileinstaller/ProfileVersion;-><clinit>()V
+# What a key press runs through, and what reads the words before the first one. Whole packages rather than a recording,
+# which would miss what only some languages or settings reach; until the app has been compiled with these, it is
+# interpreted, and the first words after a start are where that is felt.
+HSPLdev/patrickgold/florisboard/ime/dictionary/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/editor/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/input/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/keyboard/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/nlp/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/smartbar/**;->**(**)**
+HSPLdev/patrickgold/florisboard/ime/text/**;->**(**)**
+HSPLorg/florisboard/lib/kotlin/GuardedByLock*;->**(**)**
+Ldev/patrickgold/florisboard/ime/dictionary/**;
+Ldev/patrickgold/florisboard/ime/editor/**;
+Ldev/patrickgold/florisboard/ime/input/**;
+Ldev/patrickgold/florisboard/ime/keyboard/**;
+Ldev/patrickgold/florisboard/ime/nlp/**;
+Ldev/patrickgold/florisboard/ime/smartbar/**;
+Ldev/patrickgold/florisboard/ime/text/**;
+Lorg/florisboard/lib/kotlin/GuardedByLock*;
