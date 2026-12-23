@@ -54,7 +54,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -148,8 +147,12 @@ class NlpManager(context: Context) {
         scope = scope,
     )
 
-    /** Set once there is a keyboard to type on ([keyboardStarted]). */
-    private val hasKeyboard = MutableStateFlow(false)
+    private val suggestionStart = SuggestionStart(
+        prefs = prefs,
+        settingsRead = appContext.preferenceStoreLoaded,
+        activeSubtype = subtypeManager.activeSubtypeFlow,
+        forcesSuggestionOn = ::providerForcesSuggestionOn,
+    )
 
     private val internalSuggestionsGuard = Mutex()
 
@@ -226,10 +229,8 @@ class NlpManager(context: Context) {
         prefs.suggestion.mathSuggestions.asFlow().collectLatestIn(scope) {
             assembleCandidates()
         }
-        combine(hasKeyboard, subtypeManager.activeSubtypeFlow) { started, subtype ->
-            subtype.takeIf { started }
-        }.collectIn(scope) { subtype ->
-            if (subtype != null) preloader.forKeyboard(subtype)
+        suggestionStart.wanted.collectIn(scope) { wanted ->
+            preloader.forKeyboard(wanted)
         }
         // The corrections taken back in earlier sessions (keyboards phase 4b): read only while learning is on, like
         // the learned words, and read again whenever the store changes.
@@ -271,15 +272,8 @@ class NlpManager(context: Context) {
     private fun getSuggestionProvider(subtype: Subtype): SuggestionProvider =
         preloader.provider(subtype.nlpProviders.suggestion) as? SuggestionProvider ?: FallbackNlpProvider
 
-    /**
-     * The keyboard's service is starting: from now on what typing needs is read ahead. Not before, because this manager
-     * is there as well where only the spell checker runs, in a process of its own while another keyboard is used, or
-     * only the settings are open; neither has a use for tables that take tens of megabytes. Called as early as the
-     * service can, which is some time before the keyboard is on the screen: that is the head start the first word gets.
-     */
-    fun keyboardStarted() {
-        hasKeyboard.value = true
-    }
+    /** The keyboard's service is starting; see [SuggestionStart.keyboardStarted]. */
+    fun keyboardStarted() = suggestionStart.keyboardStarted()
 
     /** Prepares spell checking in [subtype], which the spell checker service asks for as it learns its language. */
     fun preloadForSpelling(subtype: Subtype) = preloader.forSpelling(subtype)

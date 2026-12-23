@@ -24,6 +24,22 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
+ * What the keyboard needs read: for which language, and for which of the features that are switched on. A new one is
+ * made whenever one of them changes ([SuggestionStart.wanted]).
+ */
+internal data class Wanted(
+    val subtype: Subtype,
+    /** Words are suggested and corrected. */
+    val typing: Boolean,
+    /** Words are swiped. */
+    val gliding: Boolean,
+    /** Emoji are offered for words. */
+    val emoji: Boolean,
+    /** Other languages are typed beside this one. Which ones the provider asks for itself; a switch has to reach it. */
+    val multilingual: Boolean,
+)
+
+/**
  * The language providers, and when what they need is read.
  *
  * The providers themselves are a plain map that never changes: every key press asks for one on the main thread, so
@@ -64,17 +80,22 @@ internal class ProviderPreloader(
     }
 
     /**
-     * Reads what typing in [subtype] needs, in the order it is missed: what corrects the first word, then the emoji
-     * names, then what nobody waits for. Called from one thread at a time.
+     * Reads what is [wanted], in the order it is missed: what corrects the first word, then the emoji names, then what
+     * nobody waits for. What is switched off is not read, and what an earlier job has read costs nothing. Null, before
+     * it is known which language is typed, reads nothing. Called from one thread at a time.
      */
-    fun forKeyboard(subtype: Subtype) {
+    fun forKeyboard(wanted: Wanted?) {
         keyboardJob?.cancel()
+        if (wanted == null) return
+        val subtype = wanted.subtype
         keyboardJob = scope.launch(dispatcher) {
-            val typing = provider(subtype.nlpProviders.suggestion) as? SuggestionProvider
+            val words = provider(subtype.nlpProviders.suggestion) as? SuggestionProvider
             preload(setOf(subtype.nlpProviders.suggestion, subtype.nlpProviders.spelling), subtype)
-            attempt("read the tables") { typing?.warm(subtype, forTyping = true) }
-            attempt("read the emoji names") { emoji.preload(subtype) }
-            attempt("tidy up") { typing?.tidy(subtype) }
+            if (wanted.typing || wanted.gliding) {
+                attempt("read the tables") { words?.warm(subtype, forTyping = wanted.typing) }
+            }
+            if (wanted.emoji) attempt("read the emoji names") { emoji.preload(subtype) }
+            attempt("tidy up") { words?.tidy(subtype) }
         }
     }
 

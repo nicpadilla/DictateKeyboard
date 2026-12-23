@@ -57,7 +57,7 @@ class ProviderPreloaderTest {
         override suspend fun create() = step("create", createMs)
         override suspend fun preload(subtype: Subtype) = step("preload ${subtype.primaryLocale.language}", preloadMs)
         override suspend fun warm(subtype: Subtype, forTyping: Boolean) =
-            step("warm ${subtype.primaryLocale.language}", warmMs)
+            step("warm ${subtype.primaryLocale.language}" + if (forTyping) "" else ", its words only", warmMs)
         override suspend fun tidy(subtype: Subtype) = step("tidy ${subtype.primaryLocale.language}", 0)
         override suspend fun destroy() = Unit
     }
@@ -71,6 +71,10 @@ class ProviderPreloaderTest {
         nlpProviders = SubtypeNlpProviderMap(spelling = provider, suggestion = provider),
     )
 
+    private fun wanted(language: String, provider: String = "latin") = Wanted(
+        subtype(language, provider), typing = true, gliding = false, emoji = true, multilingual = false,
+    )
+
     /** As the app has one. The test's background scope will not do: `advanceUntilIdle` leaves its work undone. */
     private fun TestScope.processScope() = CoroutineScope(StandardTestDispatcher(testScheduler))
 
@@ -82,7 +86,7 @@ class ProviderPreloaderTest {
     fun `a provider is there at once while a language is being read`() = runTest {
         val latin = SlowProvider("latin", log, createMs = 500, warmMs = 5_000)
         val preloader = preloader(latin)
-        preloader.forKeyboard(subtype("en"))
+        preloader.forKeyboard(wanted("en"))
         advanceTimeBy(100)
         assertSame(latin, preloader.provider("latin"))
         assertSame(latin, preloader.providerForComposing("latin"))
@@ -94,7 +98,7 @@ class ProviderPreloaderTest {
     @Test
     fun `where the candidates are what is typed, composing waits for the provider's creation alone`() = runTest {
         val preloader = preloader(SlowProvider("han", log, createMs = 300, warmMs = 5_000, forcesSuggestionOn = true))
-        preloader.forKeyboard(subtype("zh", "han"))
+        preloader.forKeyboard(wanted("zh", "han"))
         preloader.providerForComposing("han")
         assertEquals(300, currentTime)
         assertEquals(listOf("han create"), log)
@@ -109,9 +113,9 @@ class ProviderPreloaderTest {
     @Test
     fun `a provider is created once, also when the language is switched while it is`() = runTest {
         val preloader = preloader(SlowProvider("latin", log, createMs = 300))
-        preloader.forKeyboard(subtype("en"))
+        preloader.forKeyboard(wanted("en"))
         advanceTimeBy(100)
-        preloader.forKeyboard(subtype("de"))
+        preloader.forKeyboard(wanted("de"))
         val spelling = launch { preloader.created("latin") }
         advanceUntilIdle()
         assertEquals(true, spelling.isCompleted)
@@ -134,9 +138,9 @@ class ProviderPreloaderTest {
         val preloader = ProviderPreloader(
             mapOf("latin" to latin), emoji, processScope(), StandardTestDispatcher(testScheduler),
         )
-        preloader.forKeyboard(subtype("en"))
+        preloader.forKeyboard(wanted("en"))
         advanceTimeBy(1_000)
-        preloader.forKeyboard(subtype("de"))
+        preloader.forKeyboard(wanted("de"))
         advanceTimeBy(9_000)
         assertEquals(listOf("de at 1200", "emoji preload de", "en at 4000"), log, "and no emoji names for English")
     }
@@ -144,11 +148,37 @@ class ProviderPreloaderTest {
     @Test
     fun `what corrects the first word is read first, and what nobody waits for last`() = runTest {
         val preloader = preloader(SlowProvider("latin", log, warmMs = 400))
-        preloader.forKeyboard(subtype("en"))
+        preloader.forKeyboard(wanted("en"))
         advanceUntilIdle()
         assertEquals(
             listOf("latin create", "latin preload en", "latin warm en", "emoji preload en", "latin tidy en"), log,
         )
+    }
+
+    @Test
+    fun `what is switched off is not read`() = runTest {
+        val preloader = preloader(SlowProvider("latin", log))
+        val nothing = wanted("en").copy(typing = false, emoji = false)
+        preloader.forKeyboard(nothing)
+        advanceUntilIdle()
+        assertEquals(listOf("latin create", "latin preload en", "latin tidy en"), log)
+
+        log.clear()
+        preloader.forKeyboard(nothing.copy(gliding = true))
+        advanceUntilIdle()
+        assertEquals(listOf("latin preload en", "latin warm en, its words only", "latin tidy en"), log)
+
+        log.clear()
+        preloader.forKeyboard(nothing.copy(typing = true, gliding = true))
+        advanceUntilIdle()
+        assertEquals(listOf("latin preload en", "latin warm en", "latin tidy en"), log)
+    }
+
+    @Test
+    fun `nothing is read before it is known what is typed`() = runTest {
+        preloader(SlowProvider("latin", log)).forKeyboard(null)
+        advanceUntilIdle()
+        assertEquals(emptyList(), log)
     }
 
     @Test
@@ -166,7 +196,7 @@ class ProviderPreloaderTest {
         for (failing in listOf("create", "preload en", "warm en")) {
             log.clear()
             val preloader = preloader(SlowProvider("latin", log, failingIn = failing))
-            preloader.forKeyboard(subtype("en"))
+            preloader.forKeyboard(wanted("en"))
             advanceUntilIdle()
             preloader.created("latin")
             assertEquals(listOf("emoji preload en", "latin tidy en"), log.takeLast(2), "after a failed $failing")
@@ -176,7 +206,7 @@ class ProviderPreloaderTest {
     @Test
     fun `an unknown provider is no reason to stop`() = runTest {
         val preloader = preloader(SlowProvider("latin", log))
-        preloader.forKeyboard(subtype("en", "gone"))
+        preloader.forKeyboard(wanted("en", "gone"))
         preloader.created("gone")
         runCurrent()
         assertEquals(listOf("emoji preload en"), log)
