@@ -81,6 +81,15 @@ object TouchBeamDecoder {
         fun rangeOf(prefix: String): Long = extend(0, words.size, 0, prefix, 0)
 
         /**
+         * Whether a word goes on with another letter where [prefix] ends. The possessive and the contractions of
+         * [prefix] itself do not count: an apostrophe sorts before every letter, so the last word tells.
+         */
+        fun anyLongerThan(prefix: String): Boolean {
+            val range = rangeOf(prefix)
+            return range >= 0 && keyAt((range and 0xFFFFFFFFL).toInt() - 1, prefix.length) > '\''.code
+        }
+
+        /**
          * Narrows `[lo, hi)` — words sharing a prefix of length [depth] — by the characters of [s] from
          * index [from] on, one per depth. Returns the packed range, or -1 as soon as nothing matches.
          */

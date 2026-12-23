@@ -65,6 +65,9 @@ internal class OwnWords(entries: Collection<Entry>) {
         }
     }
 
+    /** Whether one of them goes on where [typed], folded, ends. */
+    fun anyLongerThan(typed: String): Boolean = all.any { it.key.length > typed.length && it.key.startsWith(typed) }
+
     companion object {
         val NONE = OwnWords(emptyList())
 

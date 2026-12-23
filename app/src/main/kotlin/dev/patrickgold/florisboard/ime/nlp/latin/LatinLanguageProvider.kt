@@ -3473,21 +3473,28 @@ class LatinLanguageProvider internal constructor(
         }
 
         val candidates = out.values.take(maxCandidateCount)
-        // v3 (phase 4a, rules 1 and 5): over every path above, so that none can forget it. A token written on purpose
-        // is taken over by nothing at Space, and a name in mid-sentence by nothing but a change of case or a word
-        // that is no name's spelling ([mayReplaceName]).
-        if (!untouchable && !nameInSentence) return candidates
+        if (candidates.none { it.isEligibleForAutoCommit }) return candidates
+        // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters may
+        // still go on to a word that needs no change. English only, whose words are all at hand here.
+        val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
+        // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space, and
+        // a name in mid-sentence by nothing but a change of case or a word that is no name's spelling
+        // ([mayReplaceName]).
         return candidates.map { candidate ->
+            if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
             val text = candidate.text.toString()
-            val stays = !untouchable && text.equals(word, ignoreCase = true) ||
+            val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true)) ||
                 mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
-            if (!candidate.isEligibleForAutoCommit || stays) {
-                candidate
-            } else {
-                (candidate as? WordSuggestionCandidate)?.copy(isEligibleForAutoCommit = false) ?: candidate
-            }
+            if (stays) candidate.copy(mayStillGrow = mayGrow) else candidate.copy(isEligibleForAutoCommit = false)
         }
     }
+
+    /**
+     * Whether [folded] may be the beginning of a longer word, of the list or of the user's [own], that its next letters
+     * go on to. A word's own form with an apostrophe is no such word.
+     */
+    private suspend fun beginsLongerWord(folded: String, subtype: Subtype, index: LowerIndex, own: OwnWords): Boolean =
+        own.anyLongerThan(folded) || prefixIndexFor(subtype)?.anyLongerThan(folded) == true
 
     /**
      * Whether [fix] may take the place of [word], a capitalised word in mid-sentence and so most likely a name

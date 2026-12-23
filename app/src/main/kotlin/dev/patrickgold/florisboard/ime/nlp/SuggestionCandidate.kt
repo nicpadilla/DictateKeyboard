@@ -142,6 +142,14 @@ interface SuggestionCandidate {
      */
     val notAtFullStop: Boolean
         get() = false
+
+    /**
+     * True when the letters typed so far may well go on to another word than this candidate, one that needs no change.
+     * A space takes it now all the same if it is eligible, but the strip does not mark it before the typing pauses: a
+     * word that turns bold and plain again with every letter draws the eye away for nothing.
+     */
+    val mayStillGrow: Boolean
+        get() = false
 }
 
 /**
@@ -159,6 +167,7 @@ data class WordSuggestionCandidate(
     override val isLearned: Boolean = false,
     override val onlyAtWordEnd: Boolean = false,
     override val notAtFullStop: Boolean = false,
+    override val mayStillGrow: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
 }
