@@ -281,6 +281,53 @@ class ProtectionRulesTest {
         assertEquals("bigger", taken("The ", "nigger"))
     }
 
+    // ── Words the list lacks and people mean ─────────────────────────────────────────────────────────────
+
+    @Test
+    fun `slang, a dropped g and names the list lacks stay as typed`() {
+        for ((prefix, word) in listOf(
+            "I'm " to "tryna", "She's " to "finna", "Just " to "chillin", "We're " to "gettin", "A " to "lil",
+            "I saw " to "Davido", "I saw " to "davido", "That's " to "davido's", "She said " to "yeet", "Oh " to "heyy",
+            "My friend " to "khadija", "On " to "bluesky",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `what thumbs hit by mistake more often than people mean it is still put right`() {
+        for ((typed, meant) in listOf(
+            "teh" to "the", "wouls" to "would", "jist" to "just", "wold" to "would",
+        )) {
+            assertEquals(meant, taken("They ", typed))
+        }
+    }
+
+    @Test
+    fun `the strip still offers what a word left alone was read as`() {
+        assertTrue(suggestions("I saw ", "Davido").any { it.text.toString() == "David" })
+        assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })
+    }
+
+    @Test
+    fun `no missed space is read into a word people mean`() {
+        assertNull(taken("I'm ", "tryna"))
+        assertEquals("for the", taken("Thanks ", "forthe"), "what two words typed as one still get")
+    }
+
+    @Test
+    fun `the spell checker underlines no word that is left alone`() {
+        fun fixes(word: String) = runBlocking { provider.spellingFixesFor(word, Subtype.DEFAULT, emptyList(), 5) }
+        for (word in listOf("tryna", "Davido", "davido's", "chillin", "idk", "modulo", "bungalows")) assertNull(fixes(word), word)
+        for (word in listOf("teh", "habe", "recieve", "wouls")) assertTrue(!fixes(word).isNullOrEmpty(), word)
+    }
+
+    @Test
+    fun `other languages do not ask the English table`() {
+        // `acuh` is Indonesian, which the English table knows; in German it is a slip.
+        assertEquals("auch", taken("Das ist ", "acuh", german))
+    }
+
     // ── A word of three letters ──────────────────────────────────────────────────────────────────────────
 
     @Test
@@ -309,13 +356,13 @@ class ProtectionRulesTest {
 
     @Test
     fun `at an apostrophe nothing that only adds letters is taken`() {
-        // From the misspelling table (`nothin`) and from the corrector, whose lead is no completion (`sayin`).
-        assertNull(takenAt('\'', "It's ", "nothin"))
-        assertNull(takenAt('’', "It's ", "nothin"))
-        assertEquals("nothing", taken("It's ", "nothin"), "at Space it is")
-        assertNull(takenAt('\'', "Just ", "sayin"))
+        // From the misspelling table (`accordin`) and from the corrector, whose lead is no completion (`anythin`).
+        assertNull(takenAt('\'', "And ", "accordin"))
+        assertNull(takenAt('’', "And ", "accordin"))
+        assertEquals("according", taken("And ", "accordin"), "at Space it is")
+        assertNull(takenAt('\'', "Just ", "anythin"))
         assertNotEquals(AutoCommitGate.Path.COMPLETION, provider.lastDecision?.path, "a finishing fix, no completion")
-        assertEquals("saying", taken("Just ", "sayin"))
+        assertEquals("anything", taken("Just ", "anythin"))
         // A fix that changes letters is still taken there.
         assertEquals("because", takenAt('\'', "I left ", "becuase"))
     }

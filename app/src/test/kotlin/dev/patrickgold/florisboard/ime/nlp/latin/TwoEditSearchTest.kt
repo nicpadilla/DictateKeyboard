@@ -64,14 +64,14 @@ class TwoEditSearchTest {
     @Test
     fun `a word two edits away waits for the word's end`() {
         val provider = provider()
-        val looking = suggestions(provider, "I was ", "lookn").first { it.isEligibleForAutoCommit }
-        assertEquals("looking", looking.text.toString())
+        val beautiful = suggestions(provider, "She is ", "beutifl").first { it.isEligibleForAutoCommit }
+        assertEquals("beautiful", beautiful.text.toString())
         assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
-        // "lookn'" may be meant as typed, as "lookin'" is: an apostrophe or a hyphen does not take the fix.
-        assertTrue(looking.onlyAtWordEnd)
-        assertFalse(mayTakeAtMark(looking, "lookn", '\''))
-        assertFalse(mayTakeAtMark(looking, "lookn", '-'))
-        assertTrue(mayTakeAtMark(looking, "lookn", null))
+        // At an apostrophe or a hyphen the word goes on, and may be meant as typed (`lookn'`).
+        assertTrue(beautiful.onlyAtWordEnd)
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '\''))
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '-'))
+        assertTrue(mayTakeAtMark(beautiful, "beutifl", null))
     }
 
     @Test
@@ -89,12 +89,15 @@ class TwoEditSearchTest {
     @Test
     fun `a rare word Hunspell accepts needs a wider lead`() {
         val provider = provider()
-        // Correct as typed, and once changed into a commoner word one or two edits away.
+        // Correct as typed, and once changed into a commoner word one or two edits away. `minsters` is a slip of `monsters`
+        // often enough to be corrected where the lead is wide; the others are always left alone.
+        assertNull(taken(provider, "We saw the ", "minsters"))
         assertNull(taken(provider, "We try to ", "civilize"))
         assertNull(taken(provider, "Students are not guaranteed a ", "practicum"))
         assertNull(taken(provider, "", "Practicum"), "at a sentence start, in lower case")
         // Without the wider lead the corrector would have taken them.
         val bare = provider(CorrectionReaders.Tuning(rareWordLead = 0.0))
-        assertEquals("civilized", taken(bare, "We try to ", "civilize"))
+        assertEquals("monsters", taken(bare, "We saw the ", "minsters"))
+        assertNull(taken(bare, "We try to ", "civilize"))
     }
 }

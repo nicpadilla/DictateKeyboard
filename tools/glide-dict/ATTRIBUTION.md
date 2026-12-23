@@ -112,11 +112,12 @@ Hunspell en_US and en_GB) and whose correction is one, never in a spelling only 
   Only the word list is used; codespell's code is GPL-2.0 and none of it is copied.
 
 Names and brands are then left out (Hunspell takes them capitalised), and so are words cut short of a word other
-than their fix, which completion is for, and four misspellings chosen by hand. Misspellings the Leipzig `.com`
-text writes capitalised in at least 80 % of three sightings or more are a name's spelling too (`carmel`): they are
-marked `lower`, and the keyboard answers them only when typed in lower case (keyboards project, phase 4a).
+than their fix, which completion is for, what people write on purpose (the next section), and some fifty misspellings
+chosen by hand. A misspelling that lists of names know and that web pages write with a capital in at least 80 % of three
+sightings or more is a name's spelling too (`carmel`): it is marked `lower`, and the keyboard answers it only when typed in
+lower case. The first of those marks were counted in the Leipzig `.com` text.
 
-A change to the word list's capitals alone needs no new run: `generate_corrections.py --respell` spells the table's
+A change to the word list's capitals alone needs no new run: `generate_corrections.py --refit` spells the table's
 corrections as the list does.
 
 The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of
@@ -133,6 +134,38 @@ copyright and permission notice in its header, and the script writes SCOWL's ful
 `app/src/main/assets/license/scowl_en_us.txt`, which ships with it:
 
     python generate_rare_forms.py
+
+## Spellings left as typed (English)
+`en_left_as_typed.txt` ships beside `en.json`: some 135,000 spellings the word list lacks that people mean (`tryna`,
+`chillin`, `Davido`, `semaglutide`). Nothing changes one at Space, and the keyboard never offers one.
+
+    pip install pyarrow              # for web_counts.py only
+    python web_counts.py             # recent web pages, counted into dist/ (five minutes, 400 MB read)
+    python generate_left_as_typed.py
+
+`generate_left_as_typed.py` says how a word is told from a frequent slip; `word_evidence.py` reads the sources, each pinned
+by its hash, and `en_left_reviewed.txt` holds what was decided by hand. The sources say how common or what kind of thing a
+spelling is; none of their text is shipped:
+- **wordfreq** (<https://github.com/rspeer/wordfreq>, commit `912caf64`), by Robyn Speer, data **CC BY-SA 4.0**: how common
+  words are in English and in 26 other languages, until 2021. It is itself made from Wikipedia, OpenSubtitles, SUBTLEX,
+  NewsCrawl, Google Books, OSCAR, Twitter and Reddit counts; see its README.
+- **Wiktionary**, by its contributors, **CC BY-SA 4.0**, as extracted by **wiktextract** (<https://kaikki.org>, the English
+  extract of 30 October 2026): whether a spelling is a word, a name, slang or a misspelling. Tatu Ylonen, *Wiktextract:
+  Wiktionary as Machine-Readable Structured Data* (LREC 2022).
+- **FineWeb** (<https://huggingface.co/datasets/HuggingFaceFW/fineweb>, revision `9bb295dd`), by Hugging Face, **ODC-BY 1.0**;
+  its pages come from Common Crawl, whose terms of use apply as well (<https://commoncrawl.org/terms-of-use>): the words of
+  160,000 English web pages of December 2024 to June 2025.
+- **GloVe**'s Twitter vectors (<https://nlp.stanford.edu/projects/glove/>), by J. Pennington, R. Socher and C. Manning,
+  **PDDL 1.0**: the order of the 1.2 million commonest words of tweets. Only that order is read, no vector.
+- **OPUS** OpenSubtitles 2024, as for the word lists above.
+- **ITE Typing dataset** (<https://doi.org/10.5281/zenodo.12528163>), by Katri Leino, **CC BY 4.0**: how often phone typists
+  hit a spelling by mistake. `phone_slips.py` counts it into `phone_slips.tsv`, which is kept here because the archive is
+  7 GB; it leaves out the sentences the keyboard's benchmark holds back for its last check.
+- **Baby names in England and Wales**, Office for National Statistics, **Open Government Licence v3.0** (datahub.io's copy),
+  and the **surnames of the 2000 census**, US Census Bureau, public domain (FiveThirtyEight's copy, CC BY 4.0): that a
+  spelling is a name.
+
+The table is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
 
 ## Apostrophe pairs (English)
 Two tables ship beside `en.json` for the ten words that are words with and without their apostrophe (`were` and
@@ -160,14 +193,13 @@ built like the others, but finished by `english_words.py`:
     python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \
         --out dist/en-v3
     python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \
-        --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \
+        --top-k 0 --drop-junk --british \
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \
         --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
-    python generate_corrections.py --hold-out misspellings-split.tsv --corpus-case eng-com_web-public_2018_1M
+    python generate_corrections.py      # after web_counts.py and generate_left_as_typed.py
 
-`--hold-out` is the keyboards benchmark's split of Wikipedia's misspelling list, and both scripts refuse to run
-without it; see `generate_corrections.py`. `generate.py --leipzig` merges the `.com` word counts into the OPUS
+`generate.py --leipzig` merges the `.com` word counts into the OPUS
 ones (`--fold-apostrophes` counts `it’s` and `it's` as one word), and `english_words.py --leipzig` repeats that
 merge. The other flags are described in `english_words.py`: `--common 6` adds the lower-case words Hunspell
 rejects that the `.com` text holds 6 times or more (`omg`, `json`, `npm`), less the misspellings the table's

@@ -360,6 +360,8 @@ class LatinLanguageProvider internal constructor(
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
         // v3 (phase 5): the words Hunspell en_US or en_GB accepts that the list leaves out, see [englishRareForms].
         private const val ENGLISH_RARE_FORMS = "ime/dict/en_rare_forms.txt"
+        // The spellings the list leaves out that people mean, see [LeftAsTyped].
+        private const val ENGLISH_LEFT_AS_TYPED = "ime/dict/en_left_as_typed.txt"
         // v3 (phase 5, rule 8): the fewest letters a rare form has for Space to change it only with a wider lead.
         // Phase 7 splits none, of any length.
         private const val RARE_WORD_LEAD_MIN_LENGTH = 7
@@ -972,6 +974,7 @@ class LatinLanguageProvider internal constructor(
     /**
      * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or more, as
      * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). Space
+     * leaves them as typed ([staysAsTyped]) but for some 900 that thumbs hit by mistake (`wold`, for "world"). Of those it
      * changes one of [RARE_WORD_LEAD_MIN_LENGTH] letters or more only when a correction leads by
      * [CorrectionReaders.Tuning.rareWordLead] more, and (phase 7) reads none of them as two words typed as one. Read
      * once, beside the English word list, and kept as a sorted array: a third of the memory a set would take.
@@ -988,6 +991,11 @@ class LatinLanguageProvider internal constructor(
         val lower = word.lowercase()
         return lower != word && word.drop(1) == lower.drop(1) && startsSentence(before) &&
             forms.binarySearch(lower) >= 0
+    }
+
+    /** The spellings the English list lacks that people mean ([LeftAsTyped]), read once, beside the word list. */
+    private val englishLeftAsTyped: LeftAsTyped by lazy {
+        runCatching { LeftAsTyped.parse(host.assetBytes(ENGLISH_LEFT_AS_TYPED)) }.getOrDefault(LeftAsTyped.EMPTY)
     }
 
     /**
@@ -1264,7 +1272,7 @@ class LatinLanguageProvider internal constructor(
      * [contextScore] reads it — or null, where the word is not to be split:
      *  - it stands earlier in the field, typed so or put back ([standsBefore]);
      *  - Hunspell accepts it ([isRareForm]): `seethe` is no "see the";
-     *  - it is a spelling of chat ([RealWords.isChatSpelling]): `tryna`, `shoulda`;
+     *  - it is meant as typed ([staysAsTyped]): `tryna`, `shoulda`, `Meghann`;
      *  - it stands in a code span ([inCodeSpan]): `sizeof`;
      *  - the field holds an address ([Host.isAddressField]), which no space can be part of: `bestbuy.com`.
      *
@@ -1283,7 +1291,7 @@ class LatinLanguageProvider internal constructor(
         val bigrams = bigramsFor(subtype)
         val trigrams = if (context.isNotEmpty()) trigramsFor(subtype) else NgramIndex.EMPTY
         return {
-            if (standsBefore(word, before) || isRareForm(word, before) || RealWords.isChatSpelling(folded) ||
+            if (standsBefore(word, before) || isRareForm(word, before) || staysAsTyped(word, before, index) ||
                 inCodeSpan(before) || host.isAddressField()
             ) {
                 null
@@ -2337,6 +2345,7 @@ class LatinLanguageProvider internal constructor(
         if (dictLangFor(subtype) == "en") {
             englishCorrections.fixes.size
             englishRareForms.size
+            englishLeftAsTyped.always("")
             englishHistoryTotals.size
             if (prefs.correction.autoCapitalization.get()) englishCapitals.size
             // v3 (apostrophe pairs): and the pairs' tables are started, in a job of their own: not waited for under the
@@ -2427,6 +2436,8 @@ class LatinLanguageProvider internal constructor(
         val index = lowerIndexFor(subtype)
         // Known in the active language OR any other configured keyboard language (multilingual, #190).
         if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)
+        // Nor is a word underlined that Space leaves alone, a slang word or a name the list lacks.
+        if (staysAsTyped(word, before = "", index)) return null
         // Unknown word → typo, offering the closest dictionary words as corrections (may be empty).
         // Re-rank by the previous word (Tier 2 bigram context) when available.
         val prevWord = precedingWords.lastOrNull()
@@ -2809,10 +2820,11 @@ class LatinLanguageProvider internal constructor(
                     val form = index.fold(top.second)
                     val contractionAfterArticle =
                         previous.lastOrNull() in ARTICLES_AND_POSSESSIVES && !form.endsWith("'s")
-                    // For a word the list leaves out, a possessive only where the word is no plural (rule 4, `iphones`
-                    // but not `companys`), and no rare form that is neither a contraction nor a name (`d'or`).
+                    // For a word the list leaves out, nothing where it is meant as typed ([staysAsTyped]): no possessive
+                    // for a plural (rule 4, `iphones` but not `companys`), no `li'l` for `lil`. And no rare form that is
+                    // neither a contraction nor a name (`d'or`).
                     if (typedFreq == 0) {
-                        !isUnlistedPlural(word, index) &&
+                        !staysAsTyped(word, before, index) &&
                             (top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form) || isNameInO(form))
                     } else {
                         !isPossessiveOf(index.fold(word), form) && !contractionAfterArticle
@@ -3329,7 +3341,7 @@ class LatinLanguageProvider internal constructor(
                 } else {
                     0.0
                 }
-                allowLead = autoCorrectOn && !slotClaimed && decision != null && !isUnlistedPlural(word, index) &&
+                allowLead = autoCorrectOn && !slotClaimed && decision != null && !staysAsTyped(word, before, index) &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
                     (decision.path != AutoCommitGate.Path.TWO_EDITS ||
                         tuning.twoEditsAtSpace && !AutoCommitGate.isTaboo(decision.lead))
@@ -3588,6 +3600,26 @@ class LatinLanguageProvider internal constructor(
         return index.freq.containsKey("$noun's") && !pluralElsewhere
     }
 
+    /**
+     * Whether [word], after [before], is one the English list lacks but is meant as typed: nothing takes its place at
+     * Space, no missed space is read into it and the spell checker does not underline it. The strip still offers what the
+     * corrector reads. That is
+     *  - the plural of a noun the list holds ([isUnlistedPlural]);
+     *  - a spelling of chat ([ChatSpellings]);
+     *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
+     *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world").
+     *
+     * A possessive is asked for as its noun: `davido's`.
+     */
+    private fun staysAsTyped(word: String, before: CharSequence, index: LowerIndex): Boolean {
+        if (index.lang != "en") return false
+        if (isUnlistedPlural(word, index)) return true
+        val noun = word.removeSuffix("'s").removeSuffix("’s")
+        val folded = index.fold(noun)
+        return folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
+            isRareForm(noun, before) && !englishLeftAsTyped.amongOddWords(folded)
+    }
+
     // --- Word learning (issue #318) ------------------------------------------------------------------
 
     /**
@@ -3666,7 +3698,10 @@ class LatinLanguageProvider internal constructor(
         // A promoted word does not face the gate again either: it passed once, it is in the user's
         // dictionary now, and re-judging it would let a stray beam reading silently drop the very
         // sightings that are supposed to record how much it is used.
-        val slip = if (trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed)) {
+        // And a spelling the keyboard leaves alone because people mean it is no slip either, close as it is to a word.
+        val slip = if (trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed) ||
+            staysAsTyped(trimmed, before = "", index)
+        ) {
             false
         } else {
             val reading = tapPoints?.let { beamReadingOf(trimmed, subtype, index, it) }

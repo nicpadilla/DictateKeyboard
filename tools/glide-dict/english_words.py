@@ -9,14 +9,15 @@ thresholds were measured on.
     python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \\
         --out dist/en-v3                                                # needs the hunspell binary
     python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M \\
-        --hold-out misspellings-split.tsv --list 5000,10000,20000
+        --list 5000,10000,20000
     python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \\
-        --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \\
+        --top-k 0 --drop-junk --british \\
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \\
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \\
         --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
 
---hold-out is required: the benchmark's held-out misspellings must neither shape the list nor be guessed at.
+--hold-out takes a benchmark's split of Wikipedia's misspellings (generate_corrections.py), whose held-out pairs then do not
+shape the list. The list there is was made with one; none of the pairs it held out is a word of the list.
 
 Written text (--leipzig). Subtitles are how people talk, and they rank written words low: on OPUS alone
 `availability`, `genealogy` and `reconciliation` fell below the correction gates, so their misspellings stayed
@@ -349,7 +350,7 @@ def main():
                     help="the Leipzig package generate.py merged into the OPUS counts (with --fold-apostrophes)")
     ap.add_argument("--common", type=int, default=0,
                     help="add the lower-case words Hunspell rejects that --leipzig counts this often; 0 adds none")
-    ap.add_argument("--hold-out", required=True,
+    ap.add_argument("--hold-out", default="",
                     help="the benchmark's misspellings-split.tsv: its held-out pairs must not shape the list")
     ap.add_argument("--list", default="", help="comma-separated cut-offs: print what each would add, write nothing")
     ap.add_argument("--top-k", type=int, default=None, help="the cut-off to add informal words from; 0 adds none")
