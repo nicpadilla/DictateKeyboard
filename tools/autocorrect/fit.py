@@ -75,6 +75,7 @@ def as_typed(word, fixed):
         "AS_TYPED_LONG_RARE_FORM": word["rare"] and n >= fixed["LONG_RARE_FORM"],
         "AS_TYPED_NO_CONTEXT": not word["context"],
         "AS_TYPED_NAME": word["name"],
+        "AS_TYPED_MADE_OF_WORDS": word["made_of_words"],
         "AS_TYPED_LETTERS": word["look"],
         "AS_TYPED_AMONG_UNKNOWN": word["unknown_before"],
         "AS_TYPED_BEFORE": word["times_before"] == 1,

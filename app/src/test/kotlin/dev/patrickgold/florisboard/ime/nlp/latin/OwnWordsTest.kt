@@ -106,6 +106,16 @@ class OwnWordsTest {
         assertFalse("kowalczyk" in OwnWords.formsOf("kowalczykd"), "and so is a d but after an e")
     }
 
+    @Test
+    fun `capitals inside part a word`() {
+        assertEquals(listOf("get", "Value"), OwnWords.partsOf("getValue"))
+        assertEquals(listOf("JSON", "File"), OwnWords.partsOf("JSONFile"))
+        assertEquals(listOf("Open", "AI"), OwnWords.partsOf("OpenAI"))
+        assertTrue(OwnWords.areOtherNames("MacAllister", "McAllister") && OwnWords.areOtherNames("McKay", "MacKay"))
+        assertFalse(OwnWords.areOtherNames("McAlister", "McAllister"))
+        assertFalse(OwnWords.areOtherNames("Macallister", "McAllister"), "nobody's name: the capital is missing")
+    }
+
     // ── What Space makes of a slip ───────────────────────────────────────────────────────────────────────
 
     /** The keyboard of somebody with [names] in their contacts, who has written each of [learned] three times. */
@@ -194,6 +204,20 @@ class OwnWordsTest {
         assertNull(words.taken("call `", "iPhoen"))
         assertNull(words.taken("I lost my ", "iPh0en"))
         assertNull(words.taken("I know ", "KowalCyzk"))
+    }
+
+    @Test
+    fun `another name and another word of code are no slips of their own`() {
+        val names = keyboardWith("McAllister", "MacGregor")
+        val code = keyboardWith(learned = listOf("getValue", "useStats", "isInvalid", "endData", "toJson"))
+        for (before in listOf("", "I met ")) {
+            for (name in listOf("MacAllister", "McGregor")) assertNull(names.taken(before, name), name)
+            for (word in listOf("setValue", "useState", "isValid", "endDate")) assertNull(code.taken(before, word), word)
+        }
+        assertEquals("McAllister", names.taken("I met ", "McAlkister"))
+        assertEquals("getValue", code.taken("we call ", "getVslue"))
+        assertEquals("getValue", code.taken("we call ", "getVValue"), "a letter by itself is no word")
+        assertEquals("toJson", code.taken("we call ", "toJsom"))
     }
 
     @Test

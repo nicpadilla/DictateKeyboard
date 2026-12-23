@@ -24,6 +24,8 @@ internal class UnlistedWord(
     val isInflected: Boolean = false,
     /** The possessive of a word the list holds: only ever a slip of a contraction ([Rules.isContractionInS]). */
     val isPossessive: Boolean = false,
+    /** Everyday words set together with capitals, as code names things: `getValue`. */
+    val isMadeOfWords: Boolean = false,
     /** Capitalised in mid-sentence, and so most likely a name. */
     val isName: Boolean = false,
     /** There are words before it that the context tables know. */
@@ -113,7 +115,8 @@ internal class Reading(
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
         isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
-            !typed.isInflected && (!typed.isPossessive || rules.isContractionInS(this))
+            !typed.isInflected && (!typed.isPossessive || rules.isContractionInS(this)) &&
+            (own == null || !OwnWords.areOtherNames(typed.word, own.spelled))
         isRival = isPossible && rules.mayBecome(this)
     }
 

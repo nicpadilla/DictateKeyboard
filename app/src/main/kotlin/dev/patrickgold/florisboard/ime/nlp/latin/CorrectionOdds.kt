@@ -105,6 +105,15 @@ internal object CorrectionOdds {
     private const val AS_TYPED_NAME = 1.75
 
     /**
+     * Everyday words set together with capitals inside. Set by hand, as nothing the rest is fitted to has any: the
+     * capitals say already which of the user's own words was meant, but one name in code often stands a slip from
+     * another (`getDate`, `getData`). Of 87 such right ones that would become the other, this keeps 84, for 17 of 949
+     * slips in names, brands and code left standing. Less common words are no such parts: `Jsva` of `JsvaScript`.
+     */
+    private const val AS_TYPED_MADE_OF_WORDS = 3.5
+    const val EVERYDAY = 190
+
+    /**
      * A word the list writes small where the typed one looks like a name: a title, or a noun somebody gives a capital
      * (`the Offixe`). Set by hand for the same reason: of 2,000 names right as typed, a price of 1 changes fourteen,
      * this one a single one, and it still puts more than half as many of those slips right.
@@ -160,6 +169,7 @@ internal object CorrectionOdds {
         if (n == 2) sum += AS_TYPED_TWO_LETTERS
         if (n == 3 && '\'' !in typed.folded) sum += AS_TYPED_THREE_LETTERS
         if (typed.isName) sum += AS_TYPED_NAME
+        if (typed.isMadeOfWords) sum += AS_TYPED_MADE_OF_WORDS
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM
         if (!typed.hasContext) sum += AS_TYPED_NO_CONTEXT

@@ -1275,6 +1275,7 @@ class LatinLanguageProvider internal constructor(
                 isRareForm = isRareForm(word, before),
                 isInflected = isUnlistedPlural(word, index) || isFormOfOwn(word, index, own),
                 isPossessive = isUnlistedPossessive(word, index),
+                isMadeOfWords = isMadeOfWords(word, index),
                 isName = isName,
                 hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                 unknownBefore = unknownBefore(subtype, index, before.toString()),
@@ -3624,6 +3625,16 @@ class LatinLanguageProvider internal constructor(
         return own.holdFormOf(folded) ||
             OwnWords.isMixedCase(word) && OwnWords.formsOf(folded).any { index.freq.containsKey(it) }
     }
+
+    /**
+     * Whether [word] is everyday words of the list set together with capitals inside (`getValue`). A single letter is a
+     * key pressed twice (`GitHHub`).
+     */
+    private fun isMadeOfWords(word: String, index: LowerIndex): Boolean = OwnWords.isMixedCase(word) &&
+        OwnWords.partsOf(word).let { parts ->
+            parts.size > 1 &&
+                parts.all { it.length > 1 && (index.freq[index.fold(it)] ?: 0) >= CorrectionOdds.EVERYDAY }
+        }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------
 

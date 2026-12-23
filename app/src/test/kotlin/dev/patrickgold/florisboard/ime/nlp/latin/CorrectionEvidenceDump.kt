@@ -126,6 +126,7 @@ class CorrectionEvidenceDump {
         put("look", letters.meanLog(typed.folded))
         put("rare", typed.isRareForm)
         put("name", typed.isName)
+        put("made_of_words", typed.isMadeOfWords)
         put("context", typed.hasContext)
         put("unknown_before", typed.unknownBefore)
         put("times_before", typed.timesBefore)

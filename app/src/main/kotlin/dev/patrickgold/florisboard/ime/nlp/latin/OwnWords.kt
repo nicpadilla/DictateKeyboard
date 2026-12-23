@@ -142,6 +142,21 @@ internal class OwnWords(entries: Collection<Entry>) {
             return abs(capitals.length - meant.length) + capitals.zip(meant).count { (a, b) -> a != b } <= 1
         }
 
+        /**
+         * Whether one of the two is a name in `Mac` and the other one in `Mc`. MacAllister and McAllister are two
+         * people, and no finger slips from the one to the other.
+         */
+        fun areOtherNames(one: String, other: String): Boolean =
+            MAC.containsMatchIn(one) && MC.containsMatchIn(other) || MC.containsMatchIn(one) && MAC.containsMatchIn(other)
+
+        private val MAC = Regex("^Mac(?=\\p{Lu})")
+        private val MC = Regex("^Mc(?=\\p{Lu})")
+
+        /** What the capitals inside [word] part it into: `get` and `Value`, `JSON` and `File`. */
+        fun partsOf(word: String): List<String> = PART.findAll(word).map { it.value }.toList()
+
+        private val PART = Regex("\\p{Lu}?\\p{Ll}+|\\p{Lu}+(?!\\p{Ll})")
+
         private val NOUN_ENDINGS = listOf("", "s", "es", "'s")
         private val ENDINGS = NOUN_ENDINGS + listOf("d", "ed")
 
