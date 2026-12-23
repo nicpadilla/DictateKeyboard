@@ -1182,7 +1182,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // sees it — swiping a word while searching used to drop it into the app's text field instead of
         // the search box. Route it to the query the same way a typed character goes.
         if (appendToActiveSearch(text)) return
-        editorInstance.commitGesture(text)
+        typing { editorInstance.commitGesture(text) }
     }
 
     /**
@@ -1481,18 +1481,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         return true
     }
 
-    /**
-     * Undoes the snippet expansion of the previous keystroke, if the editor still ends exactly in what
-     * was inserted. Returns true when the backspace was consumed by putting the shortcut back.
-     */
-    /**
-     * Puts back the word the previous keystroke auto-corrected away, if the editor still ends in what
-     * the correction wrote. Returns true when the backspace was spent on that instead of deleting.
-     *
-     * The boundary that triggered the correction — the space or punctuation mark typed after it — is
-     * kept: the point is to take back a word that was changed for you, not to undo your own keystroke.
-     * A second backspace then deletes normally, because this only ever fires once.
-     */
     /** What stands between [correction]'s word and the cursor, or null where it does not stand right before it. */
     private fun boundaryAfter(correction: AutoCorrection): String? {
         val content = editorInstance.activeContent
@@ -1503,6 +1491,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     /** Where in the editor the cursor stands, or -1 where the editor's place in its text is not known. */
     private fun cursorOf(content: EditorContent): Int = if (content.offset >= 0) content.selection.start else -1
 
+    /**
+     * Puts back the word the previous keystroke auto-corrected away, if the editor still ends in what
+     * the correction wrote. Returns true when the backspace was spent on that instead of deleting.
+     *
+     * The boundary that triggered the correction — the space or punctuation mark typed after it — is
+     * kept: the point is to take back a word that was changed for you, not to undo your own keystroke.
+     * A second backspace then deletes normally, because this only ever fires once.
+     */
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
@@ -1656,7 +1652,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /** Types the line break of an Enter, and has [lineBreakSends] watch what the app makes of it. */
     private fun breakLine() {
-        editorInstance.performEnter()
+        typing { editorInstance.performEnter() }
         lineBreakSends.lineBroken(editorInstance.activeInfo.packageName, SystemClock.uptimeMillis())
     }
 
@@ -1753,6 +1749,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         revisions.leftBehind(oldStart, newStart, newEnd)
     }
 
+    /**
+     * Undoes the snippet expansion of the previous keystroke, if the editor still ends exactly in what
+     * was inserted. Returns true when the backspace was consumed by putting the shortcut back.
+     */
     private fun undoSnippetExpansion(): Boolean {
         val expansion = pendingExpansion ?: return false
         pendingExpansion = null
@@ -2200,9 +2200,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     editorInstance.activeInfo.mayChangeUnasked(editorInstance.activeContent.textBeforeSelection)
                 ) {
                     editorInstance.deleteBackwards(OperationUnit.CHARACTERS)
-                    editorInstance.commitText(
-                        DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators),
-                    )
+                    typing {
+                        editorInstance.commitText(
+                            DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators),
+                        )
+                    }
                     return
                 }
             }
