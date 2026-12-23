@@ -19,6 +19,9 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  */
 internal const val KNOWS_CASE_SHARE = 0.001
 
+/** The same for a list of so many [words], of which so many start with a capital. */
+internal fun listKnowsCase(capitals: Int, words: Int): Boolean = capitals > 0 && capitals >= words * KNOWS_CASE_SHARE
+
 /**
  * Whether a word list with these [spellings] writes words with a capital where they take one, so that a word
  * it stores small is small for a reason (#476). A dictation that opens in the middle of a sentence has its first
@@ -30,5 +33,5 @@ internal const val KNOWS_CASE_SHARE = 0.001
  */
 internal fun listKnowsCase(spellings: Collection<String>): Boolean {
     val capitals = spellings.count { it.firstOrNull()?.isUpperCase() == true }
-    return capitals > 0 && capitals >= spellings.size * KNOWS_CASE_SHARE
+    return listKnowsCase(capitals, spellings.size)
 }

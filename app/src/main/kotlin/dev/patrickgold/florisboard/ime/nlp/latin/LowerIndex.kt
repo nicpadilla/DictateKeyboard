@@ -33,6 +33,8 @@ internal class LowerIndex(
      * others would turn a choice the writer can make into a guess the keyboard makes for them.
      */
     val variants: Map<String, List<String>> = emptyMap(),
+    /** Counts the words the list starts with a capital, where that takes no string made of each of them. */
+    private val capitals: (() -> Int)? = null,
     /** A word's place in the list, or -1, where it is known ([placeOf]). */
     private val rankOf: (key: String) -> Int = { -1 },
 ) {
@@ -54,7 +56,9 @@ internal class LowerIndex(
      * small, `tuesday` included, until tools/glide-dict/recase.py gave it its capitals (#476);
      * generate.py still writes a language without a Hunspell dictionary all in lowercase.
      */
-    val knowsCase: Boolean by lazy { listKnowsCase(canonical.values) }
+    val knowsCase: Boolean by lazy {
+        capitals?.let { listKnowsCase(capitals = it(), words = canonical.size) } ?: listKnowsCase(canonical.values)
+    }
 
     /**
      * How to show [key] when a context table says the corpus wrote it [written] there (issue #451):

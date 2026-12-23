@@ -3772,9 +3772,11 @@ class LatinLanguageProvider internal constructor(
         // Remember them for getFrequencyForWord, which is asked about these very words moments later.
         glideUserWords = subtype.primaryLocale.localeTag() to personal
         flogDebug { "glide vocabulary (${subtype.primaryLocale.localeTag()}): ${bundled.size} + ${personal.size} personal" }
-        if (personal.isEmpty()) return bundled.keys.toList()
+        // One that ships hands out its words as they are asked for, instead of a second list of 70,000 strings.
+        val words = dictLangFor(subtype)?.let { packedWordsFor(it) }?.ranked ?: bundled.keys.toList()
+        if (personal.isEmpty()) return words
         return buildList(bundled.size + personal.size) {
-            addAll(bundled.keys)
+            addAll(words)
             for (word in personal.keys) if (!bundled.containsKey(word)) add(word)
         }
     }

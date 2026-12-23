@@ -374,6 +374,10 @@ internal class PackedWords(lang: String, input: PackInput) {
             override fun valueAt(place: Int, key: String): String = writtenAt(place, key)
         },
         alphabet = alphabet,
+        capitals = {
+            case.count { it == CAPITAL } +
+                (0 until spelledOut.size).count { spelledOut.wordAt(it).first().isUpperCase() }
+        },
         rankOf = { key -> sortedKeys.placeOf(key).let { if (it < 0) -1 else rankAt[it] } },
     )
 

@@ -42,8 +42,12 @@ sealed interface NlpProvider {
     val providerId: String
 
     /**
-     * Is called exactly once before any [preload] or task specific requests, which allows to make one-time setups, set
-     * up necessary native bindings, threads, etc.
+     * Is called exactly once, before any [preload], which allows to make one-time setups, set up necessary native
+     * bindings, threads, etc.
+     *
+     * A task specific request may come before this has ended, or before it is called: the first letters after a start
+     * do not wait for it. Only where [SuggestionProvider.forcesSuggestionOn] is set does telling what is being composed
+     * wait ([ProviderPreloader.providerForComposing]).
      */
     suspend fun create()
 

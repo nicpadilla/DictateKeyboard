@@ -363,6 +363,8 @@ class ReadAheadTest {
         runBlocking { provider.warm(english, forTyping = false) }
         assertEquals(listOf("en_words.bin"), host.reads())
         assertFalse(provider.isWarm(english), "that is not all typing needs")
+        val listed = WordListText.parse(EvalKeyboard.dictFile("en.json").readText()).keys.toList()
+        assertEquals(listed, runBlocking { provider.getListOfWords(english) }, "every word once, as the list has them")
     }
 
     @Test
