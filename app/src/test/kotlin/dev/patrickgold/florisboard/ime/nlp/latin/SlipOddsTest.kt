@@ -142,6 +142,15 @@ class SlipOddsTest {
     }
 
     @Test
+    fun `a single letter takes a tap in doubt, or more from the words around it`() {
+        assertEquals(emptySet(), readings("f", "d").keys, "no tap to ask")
+        assertEquals(emptySet(), readings("f", "d", taps = taps("f")).keys, "hit squarely")
+        assertEquals(setOf("d"), readings("f", "d", taps = taps("f", Triple(0, 'd', 0.4f))).keys)
+        assertEquals(ln(0.0022) - 2, readings("f", "of").getValue("of"), 1e-9)
+        assertEquals(ln(0.0022), readings("ff", "off").getValue("off"), 1e-9)
+    }
+
+    @Test
     fun `a letter picked from a popup was meant`() {
         val taps = taps("hone").also { it[4] = Float.NaN; it[5] = Float.NaN }
         assertEquals(setOf("phone"), readings("hone", "home", "phone", taps = taps).keys)

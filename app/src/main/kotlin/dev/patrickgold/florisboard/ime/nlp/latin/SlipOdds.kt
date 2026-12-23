@@ -101,6 +101,10 @@ internal object SlipOdds {
      * that (`dint` for `don't`). [taps] as [TouchTrace.pointsFor] gives them; without them, or without [keys], what is
      * typed has to do. Only slips likelier than [over] are looked for: a common word has few that matter, and most of
      * the work is looking up words that do not exist.
+     *
+     * A single letter is written for its own sake more often than any count of words tells: a size, a group, a
+     * variable, a vitamin. So it takes a tap in doubt to read another letter in it, and more from the words around it to
+     * read a longer word ([LEFT_OUT_OF_TWO]), which Space does not do at all ([ListedSlips.atSpace]).
      */
     fun readings(
         typed: String,
@@ -118,12 +122,13 @@ internal object SlipOdds {
             words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
         }
         read(typed, 0.0)
-        val letters = if (LEFT_OUT > over) words.letters.filter { it.isLetter() } else emptyList()
+        val leftOut = if (typed.length == 1) LEFT_OUT_OF_TWO else LEFT_OUT
+        val letters = if (leftOut > over) words.letters.filter { it.isLetter() } else emptyList()
         val missed = if (keys == null) emptyList() else missedKeys(typed, taps, keys)
         for (i in 0..typed.length) {
             val head = typed.substring(0, i)
             val tail = typed.substring(i)
-            for (letter in letters) read(head + letter + tail, LEFT_OUT)
+            for (letter in letters) read(head + letter + tail, leftOut)
             if (tail.isEmpty()) break
             val rest = tail.substring(1)
             extraLetter(typed, i, keys)?.takeIf { it > over }?.let { read(head + rest, it) }
@@ -159,10 +164,12 @@ internal object SlipOdds {
     private fun missedKeys(typed: String, taps: FloatArray?, keys: Keys): List<List<Missed>> = typed.mapIndexed { i, hit ->
         keys.near(hit).filterNot { isBritish(typed, i, it) }.mapNotNull { meant ->
             when {
+                taps == null && typed.length == 1 -> null
                 taps == null -> Missed(meant, if (keys.isInRow(hit, meant)) BESIDE else ROW_OFF)
                 // Picked from a key's popup, so meant.
                 taps[2 * i].isNaN() -> null
                 else -> Missed(meant, tapOdds(taps[2 * i], taps[2 * i + 1], hit, meant, keys))
+                    .takeIf { typed.length > 1 || it.odds > IN_DOUBT }
             }
         }
     }
@@ -223,6 +230,13 @@ internal object SlipOdds {
     /** The key in the row above or below. */
     private val ROW_OFF = ln(0.0021 / 3)
     private val LEFT_OUT = ln(0.0022)
+
+    /**
+     * The same where only one letter is left: two nats less, so that a variable stays one. Of 1,037 letters that stand for
+     * themselves ("let t be", "where h is", "and w are") two are changed, where it would be 21. Of 949 typed for a word
+     * of two the words around still put 56 right, where it would be 110.
+     */
+    private val LEFT_OUT_OF_TWO = LEFT_OUT - 2
     private val SWAPPED = ln(0.0005)
     private val DOUBLED = ln(0.0001)
     private val EXTRA = ln(0.0002)

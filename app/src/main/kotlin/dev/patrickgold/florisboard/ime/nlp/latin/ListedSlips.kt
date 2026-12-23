@@ -89,13 +89,17 @@ internal class ListedSlips(
         val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
         if (near.isEmpty()) return null
         val asTyped = nextAfter(typed)
-        return atSpace(near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }, limit)
+        return most(near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }, limit)
     }
 
     /**
-     * The reading that leads the typed word most, of the [leads] it had, or null when none leads by more than [limit].
+     * The reading that leads [typed] most at Space, of the [leads] it had, or null when none leads by more than [limit].
+     * A single letter is read as another one there, and never as a word: "size f" and "part f" would end in `of`.
      */
-    fun atSpace(leads: List<Lead>, limit: Double): Lead? = leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
+    fun atSpace(typed: String, leads: List<Lead>, limit: Double): Lead? =
+        most(if (typed.length > 1) leads else leads.filter { it.word.length == 1 }, limit)
+
+    private fun most(leads: List<Lead>, limit: Double): Lead? = leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
 
     /**
      * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier in

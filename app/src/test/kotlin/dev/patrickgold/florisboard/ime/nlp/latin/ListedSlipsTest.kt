@@ -79,9 +79,13 @@ class ListedSlipsTest {
         assertEquals("hot", slips.afterNextWord("hob", leads, emptyList(), null, limit)?.word)
         assertNull(slips.afterNextWord("hob", listOf(lead("job", limit)), emptyList(), null, limit))
         assertNull(slips.afterNextWord("hob", emptyList(), emptyList(), "the", limit))
-        assertEquals("hot", slips.atSpace(leads, limit)?.word)
-        assertNull(slips.atSpace(listOf(lead("job", limit)), limit))
-        assertNull(slips.atSpace(emptyList(), limit))
+        assertEquals("hot", slips.atSpace("hob", leads, limit)?.word)
+        assertNull(slips.atSpace("hob", listOf(lead("job", limit)), limit))
+        assertNull(slips.atSpace("hob", emptyList(), limit))
+        // A single letter becomes a longer word only once the next word is typed.
+        val ofF = listOf(lead("of", 6.0), lead("d", 5.0))
+        assertEquals("d", slips.atSpace("f", ofF, limit)?.word)
+        assertEquals("of", slips.afterNextWord("f", ofF, emptyList(), null, limit)?.word)
     }
 
     @Test
@@ -292,6 +296,23 @@ class ListedSlipsTest {
         assertEquals("don't", atSpace("I dint", 1 to 'o'))
         assertEquals("don't", atSpace("you font", 0 to 'd'))
         assertNull(atSpace("I like the font"))
+    }
+
+    @Test
+    fun `a single letter that stands for itself stays`() {
+        for (text in listOf(
+            "size f", "group f", "section f", "type f", "part f", "the symbol f", "vitamin f", "vitamin w", "option b", "step e",
+        )) {
+            assertNull(atSpace(text), text)
+            assertNull(atSpace(text, taps = false), text)
+        }
+        for (text in listOf("and w are", "let t be", "where t is", "where h is", "let e be")) {
+            assertNull(revised(text), text)
+            assertNull(revised(text, taps = false), text)
+        }
+        // A tap beside the key, or a sentence that has no other place for it.
+        assertEquals("a", atSpace("it was s", 0 to 'a'))
+        assertEquals("to", revised("I was going t be"))
     }
 
     @Test

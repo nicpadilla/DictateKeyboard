@@ -1401,7 +1401,7 @@ class LatinLanguageProvider internal constructor(
         val slips = listedSlipsOver(subtype, index)
         fun List<ListedSlips.Lead>.asTyped() = filter { isCapitalOf(it.word, typed, textBefore) }
         val lead = if (next == null) {
-            slips.atSpace(slips.leads(folded, taps, before, over = limit).asTyped(), limit)
+            slips.atSpace(folded, slips.leads(folded, taps, before, over = limit).asTyped(), limit)
         } else {
             val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before)
             val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
