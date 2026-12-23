@@ -26,6 +26,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.SuggestionSpan
 import android.view.KeyEvent
+import android.view.inputmethod.CorrectionInfo
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
@@ -630,13 +631,25 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * before the cursor when the revision was decided on: the typed word and the text after it are replaced in one
      * batch edit, the revised word marked with the typed one as a silent correction is ([markedCorrection]), and the
      * cursor stays where it was. True when the editor then reads as revised ([replaceBeforeCursorChecked]); false
-     * when there is no connection or the field did not take the edit as sent.
+     * when there is no connection or the field did not take the edit as sent. [start] is where the word begins in the
+     * editor, or -1 where that is not known.
      */
-    internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit): Boolean = replaceBeforeCursorChecked(
-        before = before,
-        deleteBefore = edit.deleteBefore,
-        text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
-    )
+    internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit, start: Int): Boolean =
+        replaceBeforeCursorChecked(
+            before = before,
+            deleteBefore = edit.deleteBefore,
+            text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
+        ).also { isWritten -> if (isWritten) reportCorrection(start, edit.typed, edit.revised) }
+
+    /**
+     * Tells the app that the keyboard has just made [corrected] of the word [typed] at [start]. A plain Android text
+     * field then tints the word for a moment, which makes a change easier to notice; most others do nothing with it. No
+     * text is changed by it, so the answer does not matter.
+     */
+    private fun reportCorrection(start: Int, typed: String, corrected: String) {
+        if (start < 0) return
+        currentInputConnection()?.commitCorrection(CorrectionInfo(start, typed, corrected))
+    }
 
     /**
      * Up to [n] characters in front of the cursor (in front of the selection, when there is one), asked of
@@ -764,7 +777,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
                 text = markedCorrection(text, correctionOf)?.append(trailingSpace) ?: "$text$trailingSpace",
                 range = replaceRange,
                 rangeText = completionRangeText(content, replaceRange),
-            )
+            ).also { isWritten ->
+                if (isWritten && correctionOf != null && content.offset >= 0) {
+                    reportCorrection(replaceRange.start, correctionOf, text)
+                }
+            }
         } else {
             val isPhantomSpaceActive = phantomSpace.determine(text)
             phantomSpace.setActive(showComposingRegion = false, candidate = candidate, materialized = materialize)

@@ -939,7 +939,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val edit = revisionEdit(before, revision) ?: return
         val textBefore = editorInstance.activeContent.textBeforeSelection
         if (!textBefore.endsWith(before)) return
-        if (!editorInstance.reviseTextBeforeCursor(before, edit)) {
+        if (!editorInstance.reviseTextBeforeCursor(before, edit, revision.start)) {
             revisions.fieldRefused()
             return
         }
