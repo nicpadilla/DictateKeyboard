@@ -58,6 +58,9 @@ object TouchBeamDecoder {
      */
     class PrefixIndex(val words: Array<String>, val freqs: IntArray = IntArray(0)) {
 
+        /** How well letters follow each other in these words. Counted when first asked for: only English asks. */
+        internal val letters: LetterModel by lazy { LetterModel(words.asIterable()) }
+
         /**
          * Narrows `[lo, hi)` — all words sharing a prefix of length [depth] — to those whose character at
          * [depth] equals [ch]. Returns the packed range `(lo shl 32) or hi`, or -1 when nothing matches.

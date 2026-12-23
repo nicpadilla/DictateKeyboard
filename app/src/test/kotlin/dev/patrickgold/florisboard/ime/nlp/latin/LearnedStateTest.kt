@@ -18,19 +18,16 @@ import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
-import kotlin.math.abs
-import kotlin.math.ln
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * What the user's typing teaches reaches the English corrector's own decision ([LatinLanguageProvider.suggest]), on the
- * shipped word list and tables (keyboards project, phase 8): the word pairs they wrote, and where their taps land.
+ * What the user's typing teaches, on the shipped word list and tables (keyboards project, phase 8): the word pairs they
+ * wrote reach next-word prediction, and where their taps land reaches the English corrector's decision.
  */
 class LearnedStateTest {
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
@@ -69,116 +66,18 @@ class LearnedStateTest {
     }
 
     @Test
-    fun `a pair's score grows with its sightings, from the minimum, up to the cap`() {
-        val tuning = CorrectionReaders.Tuning()
-        val score = LatinLanguageProvider.learnedPairScore(mapOf("shirt" to 2, "pants" to 1, "hat" to 50), tuning)
-        assertTrue(abs(score("shirt") - tuning.learnedPairWeight * ln(3.0)) < 1e-9)
-        assertEquals(0.0, score("pants"), "seen once: below the minimum")
-        assertEquals(tuning.learnedPairCap, score("hat"))
-        assertEquals(0.0, score("coat"))
-        val fromOne = LatinLanguageProvider.learnedPairScore(mapOf("pants" to 1), tuning.copy(learnedPairMinCount = 1))
-        assertTrue(fromOne("pants") > 0.0, "from one sighting, when the minimum allows it")
-        assertEquals(0.0, fromOne("coat"))
-    }
-
-    /** A provider on [host] with the user's pairs weighed in correction, which they are not as shipped. */
-    private fun withPairs(host: LatinLanguageProvider.Host) =
-        LatinLanguageProvider(host).apply { tuning = tuning.copy(learnedPairsInCorrection = true) }
-
-    @Test
-    fun `pairs are weighed in correction only when turned on, and feed next-word prediction either way`() {
+    fun `the pairs the user wrote feed next-word prediction, not the correction`() {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)
-        assertFalse(provider.tuning.learnedPairsInCorrection, "off as shipped")
+        val alone = strip(provider, "He wore a blue ", "shrt").map { it.text.toString() to it.isEligibleForAutoCommit }
         repeat(2) { host.learned.notePair("blue", "shirt", "en") }
-        assertNull(taken(provider, "He wore a blue ", "shrt"))
         val predicted = runBlocking {
             provider.suggest(Subtype.DEFAULT, content("He wore a blue ", ""), provider.maxCandidates, true, true)
         }
         val offered = predicted.map { it.text.toString() }
         assertTrue("shirt" in offered, "offered after `blue`: $offered")
-        assertEquals("shirt", taken(withPairs(host), "He wore a blue ", "shrt"))
-    }
-
-    @Test
-    fun `a pair the user wrote twice lifts the reading it names after that word`() {
-        val host = ShippedHost(prefs)
-        val provider = withPairs(host)
-        // `short` and `shirt` are both a letter away; neither leads far enough to be taken unasked.
-        assertNull(taken(provider, "He wore a blue ", "shrt"))
-        host.learned.notePair("blue", "shirt", "en")
-        assertNull(taken(provider, "He wore a blue ", "shrt"), "one sighting is not enough")
-        host.learned.notePair("blue", "Shirt", "en")
-        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"), "two, in either case, are")
-        // The corrector's own decision, by the spelling rule, now leads by more than the gate asks.
-        val decision = provider.lastDecision
-        assertEquals("shirt", decision?.lead)
-        assertEquals(AutoCommitGate.Path.SPELLING, decision?.path)
-        assertTrue(decision!!.confidence >= provider.tuning.minConfidence)
-        assertNull(taken(provider, "He wore a red ", "shrt"), "only after the word it followed")
-        // The other reading a letter away, when that is the pair the user wrote.
-        host.learned.clear()
-        repeat(2) { host.learned.notePair("blue", "short", "en") }
-        assertEquals("short", taken(provider, "He wore a blue ", "shrt"))
-    }
-
-    @Test
-    fun `a learned pair neither lifts nor hides a completion Space would take`() {
-        val host = ShippedHost(prefs)
-        val provider = withPairs(host)
-        // `dinn` begins `dinner`, which leads, but not by enough to be taken unasked.
-        assertNull(taken(provider, "We had a great ", "dinn"))
-        val alone = provider.lastDecision
-        assertEquals(AutoCommitGate.Path.COMPLETION, alone?.path)
-        repeat(2) { host.learned.notePair("great", "dinner", "en") }
-        assertNull(taken(provider, "We had a great ", "dinn"), "the pair lifts no completion Space would take")
-        assertEquals(alone?.confidence, provider.lastDecision?.confidence)
-        assertEquals("dinner", strip(provider, "We had a great ", "dinn").first().text.toString(), "the strip's may")
-        // Nor does it hide one that is taken without it.
-        assertEquals("weekend", taken(provider, "We had a great ", "weeke"))
-        val weekend = provider.lastDecision
-        repeat(2) { host.learned.notePair("great", "weekend", "en") }
-        assertEquals("weekend", taken(provider, "We had a great ", "weeke"))
-        assertEquals(AutoCommitGate.Path.COMPLETION, provider.lastDecision?.path)
-        assertEquals(weekend?.confidence, provider.lastDecision?.confidence)
-    }
-
-    @Test
-    fun `learned pairs count only while word learning is on, and while the tuning lets them`() {
-        val host = ShippedHost(prefs)
-        val provider = withPairs(host)
-        repeat(2) { host.learned.notePair("blue", "shirt", "en") }
-        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
-        withLearningOff { assertNull(taken(provider, "He wore a blue ", "shrt")) }
-        provider.tuning = provider.tuning.copy(learnedPairsInCorrection = false)
-        assertNull(taken(provider, "He wore a blue ", "shrt"))
-    }
-
-    @Test
-    fun `a key press reads the pairs the word before begins, never the whole store`() {
-        val shipped = ShippedHost(prefs)
-        var wholeStoreReads = 0
-        val host = object : LatinLanguageProvider.Host by shipped {
-            override suspend fun learnedPairs(lang: String): Map<String, Int> {
-                wholeStoreReads++
-                return shipped.learnedPairs(lang)
-            }
-        }
-        val provider = withPairs(host)
-        repeat(2) { shipped.learned.notePair("blue", "shirt", "en") }
-        for (prefix in listOf("s", "sh", "shr", "shrt")) strip(provider, "He wore a blue ", prefix)
-        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
-        assertEquals(0, wholeStoreReads)
-    }
-
-    @Test
-    fun `a word the user typed and kept before is not replaced because of a learned pair`() {
-        val host = ShippedHost(prefs)
-        val provider = withPairs(host)
-        repeat(2) { host.learned.notePair("blue", "shirt", "en") }
-        assertEquals("shirt", taken(provider, "He wore a blue ", "shrt"))
-        host.learned.noteWord("shrt", "shrt", "en", 1)
-        assertNull(taken(provider, "He wore a blue ", "shrt"))
+        val learned = strip(provider, "He wore a blue ", "shrt").map { it.text.toString() to it.isEligibleForAutoCommit }
+        assertEquals(alone, learned)
     }
 
     /** A habit: every tap a little right of and below its key's centre. */
@@ -235,8 +134,16 @@ class LearnedStateTest {
         Triple("world", 2, 0.15f to 0.62f), // wofld
         Triple("while", 2, 0.45f to 0.62f), // whkle
         Triple("write", 2, 0.45f to 0.62f), // wrkte
-        Triple("dream", 0, 0.45f to 0.62f), // xream
+        Triple("under", 2, 0.45f to 0.62f), // unxer
     )
+
+    /** How sure the decision is that [typed], after "I think", was meant to be [word]. */
+    private fun confidence(provider: LatinLanguageProvider, typed: String, word: String): Double {
+        strip(provider, "I think ", typed)
+        val decision = provider.lastDecision
+        assertEquals(word, decision?.lead, "`$typed`")
+        return decision!!.confidence
+    }
 
     @Test
     fun `where this user's taps land moves how the decoder reads them`() {
@@ -244,31 +151,36 @@ class LearnedStateTest {
         val provider = LatinLanguageProvider(host)
         // Fifteen taps a key: a low bar, so that the evaluation's small layout needs few taps to teach; and a cap that
         // leaves the habit whole, which is the example's.
-        provider.tuning = provider.tuning.copy(tapOffsetMinTaps = 10, tapOffsetCap = 0.3)
+        val taught = provider.tuning.copy(tapOffsetMinTaps = 10, tapOffsetCap = 0.3)
+        provider.tuning = taught
         learnHabit(host, provider.tuning)
         for ((word, at, slip) in slips) {
             val typed = typeWithSlip(word, at, slip)
+            val aimed = confidence(provider, typed, word)
             assertEquals(word, taken(provider, "I think ", typed), "`$typed`: read where this user aims")
-            provider.tuning = provider.tuning.copy(tapOffsetsApplied = false)
+            provider.tuning = taught.copy(tapOffsetsApplied = false)
             typeWithSlip(word, at, slip)
-            assertNull(taken(provider, "I think ", typed), "`$typed`: read at the key centres, left alone")
-            provider.tuning = provider.tuning.copy(tapOffsetsApplied = true)
+            val centred = confidence(provider, typed, word)
+            assertTrue(aimed > centred + 0.3, "`$typed`: $aimed where this user aims, $centred at the key centres")
+            provider.tuning = taught
         }
+        val aimed = confidence(provider, typeAater(), "water")
         withLearningOff {
-            assertNull(taken(provider, "I think ", typeAater()), "nothing learned is used with learning off")
+            assertTrue(confidence(provider, typeAater(), "water") < aimed, "nothing learned is used with learning off")
         }
-        assertEquals("water", taken(provider, "I think ", typeAater()))
+        assertEquals(aimed, confidence(provider, typeAater(), "water"))
         host.learned.clear()
-        assertNull(taken(provider, "I think ", typeAater()), "forgotten")
+        assertTrue(confidence(provider, typeAater(), "water") < aimed, "forgotten")
     }
 
     @Test
     fun `offsets with too few taps behind them change nothing`() {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)
+        val before = confidence(provider, typeAater(), "water")
         learnHabit(host, provider.tuning)
         // As shipped, a group moves its keys from a hundred taps' weight on: fifteen a key are not enough.
-        assertNull(taken(provider, "I think ", typeAater()))
+        assertEquals(before, confidence(provider, typeAater(), "water"))
     }
 
     /** [word] typed with the [habit], each letter at its key's aim: what the trace holds. */
@@ -290,7 +202,7 @@ class LearnedStateTest {
         val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
         val fresh = LatinLanguageProvider(ShippedHost(prefs))
         val host = ShippedHost(prefs)
-        val taught = withPairs(host).apply { tuning = tuning.copy(tapOffsetMinTaps = 10) }
+        val taught = LatinLanguageProvider(host).apply { tuning = tuning.copy(tapOffsetMinTaps = 10) }
         learnHabit(host, taught.tuning)
         for (lang in listOf("de", "en")) repeat(3) { host.learned.notePair("ich", "will", lang) }
         for ((prefix, word) in listOf(
@@ -305,10 +217,10 @@ class LearnedStateTest {
     }
 
     @Test
-    fun `with nothing learned, the parts of this phase change nothing`() {
-        val on = withPairs(ShippedHost(prefs))
+    fun `with nothing learned, the tap offsets change nothing`() {
+        val on = LatinLanguageProvider(ShippedHost(prefs))
         val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
-            tuning = tuning.copy(tapOffsetsApplied = false, learnedPairsInCorrection = false)
+            tuning = tuning.copy(tapOffsetsApplied = false)
         }
         val inputs = listOf(
             "He wore a blue " to "shrt", "I think " to "aater", "So what " to "happend", "Let's grab " to "lunh",

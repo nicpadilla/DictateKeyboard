@@ -1,0 +1,197 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.random.Random
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The user's own words in the English decision: which they are, and what Space makes of a slip in one. */
+class OwnWordsTest {
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() {
+        KeyProximityInfo.reset()
+        TouchTrace.reset()
+    }
+
+    // ── The list ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun ownWords(added: List<String> = emptyList(), learned: Map<String, Double> = emptyMap()) =
+        OwnWords.of(added.map { it.lowercase() to it }, learned.toList()) { it.lowercase() }
+
+    @Test
+    fun `only words are taken in`() {
+        val own = ownWords(added = listOf("Kowalczyk", "O'Shea-Smith", "Anna Maria", "me@example.org", "node.js", "top10", "Li"))
+        assertEquals("Kowalczyk", own["kowalczyk"]?.spelled)
+        assertEquals("O'Shea-Smith", own["o'shea-smith"]?.spelled)
+        for (key in listOf("anna maria", "me@example.org", "node.js", "top10", "li")) assertNull(own[key], key)
+    }
+
+    @Test
+    fun `how often a word was written is its frequency`() {
+        val own = ownWords(added = listOf("Added", "Both"), learned = mapOf("twice" to 2.0, "often" to 40.0, "Both" to 40.0))
+        assertEquals(OwnWords.ADDED_FREQ, own["added"]?.freq)
+        assertTrue(own["twice"]!!.freq < own["often"]!!.freq)
+        assertEquals(own["often"]?.freq, own["both"]?.freq)
+        assertFalse(own["twice"]!!.isProven, "written twice, it may be the same slip made twice")
+        assertTrue(own["often"]!!.isProven && own["both"]!!.isProven && own["added"]!!.isProven)
+    }
+
+    @Test
+    fun `every word two slips away is near, and most others are not`() {
+        val random = Random(20261222)
+        val names = List(5_000) { String(CharArray(random.nextInt(4, 10)) { 'a' + random.nextInt(26) }) }.distinct()
+        val own = ownWords(added = names)
+        fun slip(word: String): String {
+            val at = random.nextInt(word.length)
+            return when (random.nextInt(4)) {
+                0 -> word.removeRange(at, at + 1)
+                1 -> word.substring(0, at) + ('a' + random.nextInt(26)) + word.substring(at)
+                2 -> word.replaceRange(at, at + 1, ('a' + random.nextInt(26)).toString())
+                else -> if (at == 0) word else word.replaceRange(at - 1, at + 1, "${word[at]}${word[at - 1]}")
+            }
+        }
+        var near = 0
+        for (name in names.take(500)) {
+            val found = own.near(slip(slip(name)))
+            assertTrue(found.any { it.key == name }, name)
+            near += found.size
+        }
+        assertTrue(near < 500 * names.size / 20, "$near words left to weigh")
+    }
+
+    @Test
+    fun `capitals inside say which word was meant`() {
+        assertTrue(OwnWords.hasCapitalsOf("iPhone", "iPhoen"))
+        assertTrue(OwnWords.hasCapitalsOf("OpenAI", "OoenAI"))
+        assertTrue(OwnWords.hasCapitalsOf("OpenAI", "OpebAO"), "one of the capitals slipped too")
+        assertFalse(OwnWords.hasCapitalsOf("GitHub", "OpenAI"))
+        assertFalse(OwnWords.hasCapitalsOf("Iphone", "iPhoen"), "nobody writes that one with a capital inside")
+        for (typed in listOf("iPh0en", "MRAM", "iOs", "phoen")) assertFalse(OwnWords.hasCapitalsOf("iPhone", typed), typed)
+        assertTrue(OwnWords.hasCapitalsOf("LLMs", "LLMa"), "an abbreviation whose small s slipped")
+        for (typed in listOf("KLMs", "LLM", "LLMA", "llma")) assertFalse(OwnWords.hasCapitalsOf("LLMs", typed), typed)
+    }
+
+    // ── What Space makes of a slip ───────────────────────────────────────────────────────────────────────
+
+    /** The keyboard of somebody with [names] in their contacts. */
+    private fun keyboardWith(vararg names: String): LatinLanguageProvider {
+        val host = ShippedHost(prefs)
+        names.forEach { host.learned.promote(it, entryId = 0, locale = "en") }
+        return LatinLanguageProvider(host)
+    }
+
+    private fun LatinLanguageProvider.strip(before: String, typed: String): List<SuggestionCandidate> {
+        TouchTrace.reset()
+        val text = before + typed
+        val composing = EditorRange(before.length, text.length)
+        return runBlocking {
+            suggest(
+                Subtype.DEFAULT, EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing),
+                maxCandidates, true, true,
+            )
+        }
+    }
+
+    private fun LatinLanguageProvider.taken(before: String, typed: String): String? =
+        strip(before, typed).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    @Test
+    fun `a slip in a contact's name is put right`() {
+        val names = keyboardWith("Kowalczyk", "Mckenzie", "Kovář")
+        assertNull(keyboardWith().taken("I met ", "Kowalcyzk"), "a stranger's name is left alone")
+        assertEquals("Kowalczyk", names.taken("I met ", "Kowalcyzk"))
+        assertEquals("Kowalczyk", names.taken("I met ", "kowalcyzk"), "with its capital")
+        assertEquals("Kowalczyk", names.taken("", "Kowalcyzk"))
+        assertEquals("Mckenzie", names.taken("and then ", "Mckebzie"))
+        assertEquals("Kovář", names.taken("I met ", "Kovar"), "the accents are on no key")
+        assertTrue(names.strip("I met ", "Kowalcyzk").first { it.isEligibleForAutoCommit }.isLearned, "marked as theirs")
+    }
+
+    @Test
+    fun `a name of their own does not stand in the way of other words`() {
+        val names = keyboardWith("Kowalczyk", "Mckenzie", "Hello", "Watts")
+        assertEquals("tomorrow", names.taken("See you ", "tomrrow"))
+        // `Hello` is a word of the list, whoever is called so.
+        assertEquals("hello", names.taken("I said ", "helko"))
+        assertEquals("what", names.taken("And ", "whatt"))
+    }
+
+    @Test
+    fun `names in mid-sentence become what they became before, and strangers stay`() {
+        val names = keyboardWith("Kowalczyk", "Darlene", "Kamar")
+        assertEquals("London", names.taken("We went to ", "Lomdon"))
+        assertEquals("Wednesday", names.taken("See you ", "Wednesdya"))
+        assertNull(names.taken("I met ", "Kowalski"))
+        assertNull(names.taken("I met ", "Kamara"))
+        assertNull(names.taken("I met ", "Kowalczyk's"), "the possessive of their own name")
+        assertNull(names.taken("I met ", "Kowalczyks"), "nor its plural")
+    }
+
+    @Test
+    fun `a slip in a word with capitals inside is put right to a word of that spelling`() {
+        val words = keyboardWith("iPhone", "OpenAI", "Kowalczyk", "GPUs")
+        assertEquals("iPhone", words.taken("I lost my ", "iPhoen"))
+        assertEquals("iPhone", words.taken("", "iPhoen"))
+        assertEquals("OpenAI", words.taken("I work at ", "OoenAI"))
+        assertEquals("GPUs", words.taken("They bought more ", "GPUa"))
+        assertNull(words.taken("They bought more ", "TPUs"), "another abbreviation, and no slip")
+        assertNull(keyboardWith().taken("I lost my ", "iPhoen"))
+        // What else is written so on purpose stays: a handle, a tag, code, digits, other capitals.
+        assertNull(words.taken("I lost my @", "iPhoen"))
+        assertNull(words.taken("I lost my #", "iPhoen"))
+        assertNull(words.taken("call `", "iPhoen"))
+        assertNull(words.taken("I lost my ", "iPh0en"))
+        assertNull(words.taken("I know ", "KowalCyzk"))
+    }
+
+    @Test
+    fun `a word written without a capital takes the typed one`() {
+        val words = keyboardWith("ginormous", "schadenfroh")
+        assertEquals("Schadenfroh", words.taken("", "Schadenfrih"))
+        assertEquals("schadenfroh", words.taken("I feel ", "schadenfrih"))
+    }
+
+    @Test
+    fun `what only the user has is written, whatever it is`() {
+        assertTrue(AutoCommitGate.isTaboo("dyke"))
+        assertEquals("dyke", keyboardWith("dyke").taken("Water behind the ", "dyek"))
+        assertNull(keyboardWith("Wanker").taken("What a ", "wankre"), "a word of the list stays under the list's rule")
+    }
+
+    @Test
+    fun `a word written twice is offered, one written three times is taken`() {
+        val host = ShippedHost(prefs)
+        val provider = LatinLanguageProvider(host)
+        host.learned.noteWord("schadenfroh", "schadenfroh", "en", 2)
+        assertNull(provider.taken("I feel ", "schadenfrih"))
+        assertTrue(provider.strip("I feel ", "schadenfrih").any { it.text.toString() == "schadenfroh" })
+        host.learned.noteWord("schadenfroh", "schadenfroh", "en", 1)
+        assertEquals("schadenfroh", provider.taken("I feel ", "schadenfrih"))
+    }
+}

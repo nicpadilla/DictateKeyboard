@@ -19,6 +19,8 @@ import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,6 +40,13 @@ class ProtectionRulesTest {
     private val provider by lazy { LatinLanguageProvider(ShippedHost(prefs)) }
 
     private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+
+    // Without a keyboard no key would be beside another, and most slips would look like none.
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() = KeyProximityInfo.reset()
 
     /** What the strip offers after [prefix] for [word], typed without taps. */
     private fun suggestions(
@@ -180,13 +189,13 @@ class ProtectionRulesTest {
     @Test
     fun `a corrected I contraction keeps the pronoun's capital`() {
         // A near-key slip of `i'll`: the corrector leads with the dictionary's lower-case `i'll`.
-        assertEquals("I'll", taken("Okay sure, ", "u'll"))
-        assertTrue(suggestions("Okay sure, ", "u'll").none { it.text.toString() == "i'll" }, "nor in the strip")
+        assertEquals("I'll", taken("Okay sure, ", "i'lk"))
+        assertTrue(suggestions("Okay sure, ", "i'lk").none { it.text.toString() == "i'll" }, "nor in the strip")
         // Only while auto-capitalisation is on, as for the table's `im`. Set back: the other tests read it.
         val was = prefs.correction.autoCapitalization.get()
         runBlocking { prefs.correction.autoCapitalization.set(false) }
         try {
-            assertEquals("i'll", taken("Okay sure, ", "u'll"))
+            assertEquals("i'll", taken("Okay sure, ", "i'lk"))
         } finally {
             runBlocking { prefs.correction.autoCapitalization.set(was) }
         }
@@ -208,6 +217,7 @@ class ProtectionRulesTest {
     fun `no possessive out of a word that is one as typed`() {
         assertNull(taken("Treats like ", "apples"))
         assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")
+        assertEquals("governments", taken("The new ", "goverments"), "nor is one with a slip in it a possessive")
         // A contraction is restored as before, even where its bare form is listed.
         assertEquals("that's", taken("I think ", "thats"))
         assertEquals("what's", taken("So ", "whats"))

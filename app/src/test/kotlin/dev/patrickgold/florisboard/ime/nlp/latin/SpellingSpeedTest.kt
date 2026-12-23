@@ -20,10 +20,9 @@ import java.util.Locale
 import kotlin.test.Test
 
 /**
- * What the search two edits away costs the keystroke (keyboards project, phase 5): `suggest()` for words with two
- * errors, which no closer reading fixes, with the search and without it. Measured on a desktop JVM, so the ratio is
- * the point, not the microseconds: a phone runs the same code several times slower (upstream measured the distance-2
- * walk at 5–40 ms a keystroke on a Galaxy A55).
+ * What the English corrector costs the keystroke. Measured on a desktop JVM, so the ratios are the point, not the
+ * microseconds: a phone runs the same code several times slower (upstream measured the distance-2 walk at 5–40 ms a
+ * keystroke on a Galaxy A55).
  */
 class SpellingSpeedTest {
 
@@ -40,11 +39,8 @@ class SpellingSpeedTest {
     private enum class Presses(val label: String) {
         SPACE("at Space,"),
         EVERY_KEY("every key press,"),
-        /**
-         * The key presses at which the search may run: five letters or more that begin no word. It is skipped there
-         * too where a closer reading would be taken.
-         */
-        MAY_SEARCH("where it may search,"),
+        /** The key presses at which the search two edits away runs: five letters or more that begin no word. */
+        SEARCHES("where it searches two edits away,"),
     }
 
     private val beginsAWord: (String) -> Boolean by lazy {
@@ -57,13 +53,13 @@ class SpellingSpeedTest {
     private fun lettersTimed(word: String, presses: Presses): List<Int> = when (presses) {
         Presses.SPACE -> listOf(word.length)
         Presses.EVERY_KEY -> (3..word.length).toList()
-        Presses.MAY_SEARCH -> (CorrectionReaders.Tuning().twoEditMinLength..word.length)
+        Presses.SEARCHES -> (CorrectionDecision.TWO_EDITS_FROM..word.length)
             .filter { !beginsAWord(word.take(it)) }
     }
 
     /**
      * Microseconds per `suggest()` for the words, at Space only, at every letter from the third on, as the keyboard
-     * asks while the word is typed, or at the key presses where the search may run ([Presses]).
+     * asks while the word is typed, or at the key presses where the wide search runs ([Presses]).
      */
     private fun microsPerSuggest(
         provider: LatinLanguageProvider,
@@ -87,39 +83,17 @@ class SpellingSpeedTest {
     }
 
     @Test
-    fun `the search two edits away costs the keystroke little`() {
-        val with = LatinLanguageProvider(ShippedHost(prefs))
-        val without = LatinLanguageProvider(ShippedHost(prefs)).apply {
-            tuning = CorrectionReaders.Tuning(twoEditMinLength = Int.MAX_VALUE)
-        }
+    fun `words with two errors cost the keystroke little`() {
+        val provider = LatinLanguageProvider(ShippedHost(prefs))
         // Load the word list and tables, and let the JIT settle, before anything is timed.
-        repeat(5) {
-            microsPerSuggest(with, 20)
-            microsPerSuggest(without, 20)
-        }
-        // Alternated and repeated, and the medians kept: a desktop JVM's timings wander by a third from one run to
-        // the next.
+        repeat(10) { microsPerSuggest(provider, 20) }
         println()
-        println("=== keyboards phase 5 · suggest() for words with two errors, median of 9 ===")
+        println("=== suggest() for words with two errors, median of 9 ===")
         for (presses in Presses.entries) {
             val rounds = if (presses == Presses.EVERY_KEY) 10 else 40
-            val withTimes = ArrayList<Double>()
-            val withoutTimes = ArrayList<Double>()
-            repeat(9) {
-                withTimes.add(microsPerSuggest(with, rounds, presses))
-                withoutTimes.add(microsPerSuggest(without, rounds, presses))
-            }
-            val withMedian = withTimes.sorted()[withTimes.size / 2]
-            val withoutMedian = withoutTimes.sorted()[withoutTimes.size / 2]
-            val at = presses.label
-            if (presses == Presses.MAY_SEARCH) {
-                println("(${typed.sumOf { lettersTimed(it.second, presses).size }} key presses where it may search)")
-            }
-            fun line(what: String, micros: Double) =
-                println(String.format(Locale.ROOT, "%-46s %8.1f us per call", "$at $what", micros))
-            line("with the two-edit search:", withMedian)
-            line("without it:", withoutMedian)
-            line("the search:", withMedian - withoutMedian)
+            // The medians kept: a desktop JVM's timings wander by a third from one run to the next.
+            val times = (1..9).map { microsPerSuggest(provider, rounds, presses) }.sorted()
+            println(String.format(Locale.ROOT, "%-46s %8.1f us per call", presses.label, times[times.size / 2]))
         }
     }
 

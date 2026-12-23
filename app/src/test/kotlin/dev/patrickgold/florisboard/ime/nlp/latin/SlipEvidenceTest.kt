@@ -71,29 +71,29 @@ class SlipEvidenceTest {
 
     @Test
     fun `the tap decides between a missed key and a misspelling`() {
-        val typed = "grammee"
-        val near = centres(typed).apply { this[2 * 6] = 2.55f }
-        val missed = assertNotNull(slips(typed, "grammer", near))
+        val typed = "grammat"
+        val near = centres(typed).apply { this[2 * 6] = 3.45f }
+        val missed = assertNotNull(slips(typed, "grammar", near))
         assertEquals(1, missed.misHit)
         assertEquals(0, missed.misspelt)
-        assertTrue(missed.tapCost < 1.0, "hardly nearer to the e than to the r: ${missed.tapCost}")
+        assertTrue(missed.tapCost < 1.0, "hardly nearer to the t than to the r: ${missed.tapCost}")
 
         // One key over and hit in the middle: 1 key width squared, 2.5 nats, still a finger that missed.
-        val onTheNeighbour = assertNotNull(hitWell(typed, "grammer"))
+        val onTheNeighbour = assertNotNull(hitWell(typed, "grammar"))
         assertEquals(1, onTheNeighbour.misHit)
         assertEquals(2.5, onTheNeighbour.tapCost, 1e-5)
 
         // Two keys over, no finger misses that far: a neighbour typed for it, or anything at all.
-        assertEquals(Slips(misspelt = 1), hitWell("grammew", "grammer"))
-        assertEquals(Slips(farOff = 1), hitWell("grammek", "grammer"))
+        assertEquals(Slips(misspelt = 1), hitWell("grammay", "grammar"))
+        assertEquals(Slips(farOff = 1), hitWell("grammak", "grammar"))
     }
 
     @Test
     fun `without taps the distance of the keys stands in`() {
-        assertEquals(Slips(misHit = 1, tapCost = 2.5), slips("grammee", "grammer"))
+        assertEquals(Slips(misHit = 1, tapCost = 2.5), slips("grammat", "grammar"))
         assertEquals(Slips(misspelt = 1), slips("definately", "definitely"))
         assertEquals(Slips(farOff = 1), slips("extentions", "extensions"))
-        assertFalse(slips("grammee", "grammer")!!.tapsAgree, "nothing was tapped, so no tap agrees")
+        assertFalse(slips("grammat", "grammar")!!.tapsAgree, "nothing was tapped, so no tap agrees")
     }
 
     @Test

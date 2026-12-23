@@ -25,15 +25,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The search two edits away and the wider lead for rare words, on the shipped word list and tables (keyboards
- * project, phase 5). `DevSetReplayTest` measures what they are worth.
+ * Words with two slips, and rare words Hunspell knows, on the shipped word list and tables.
  */
 class TwoEditSearchTest {
 
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
 
-    private fun provider(tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning()) =
-        LatinLanguageProvider(ShippedHost(prefs)).also { it.tuning = tuning }
+    private fun provider() = LatinLanguageProvider(ShippedHost(prefs))
 
     private fun suggestions(provider: LatinLanguageProvider, prefix: String, word: String): List<SuggestionCandidate> {
         val text = prefix + word
@@ -51,14 +49,6 @@ class TwoEditSearchTest {
         // Two pairs of letters the wrong way round, a misspelling the table does not hold: one edit reaches nothing.
         assertEquals("interesting", taken(provider, "That sounds really ", "intersetign"))
         assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
-    }
-
-    @Test
-    fun `kept to the strip, the word two edits away still leads it`() {
-        val provider = provider(CorrectionReaders.Tuning(twoEditsAtSpace = false))
-        val strip = suggestions(provider, "That sounds really ", "intersetign")
-        assertNull(strip.firstOrNull { it.isEligibleForAutoCommit })
-        assertEquals("interesting", strip.first { it.text.toString() != "intersetign" }.text.toString())
     }
 
     @Test
@@ -81,20 +71,19 @@ class TwoEditSearchTest {
         val decision = provider.lastDecision
         assertEquals("asshole", decision?.lead)
         assertEquals(AutoCommitGate.Path.TWO_EDITS, decision?.path)
-        assertTrue(decision!!.confidence >= CorrectionReaders.Tuning().minConfidence, "it would lead clearly enough")
+        assertTrue(decision!!.confidence >= CorrectionOdds.bar(AutoCorrectStrength.BALANCED), "it leads clearly enough")
         assertNull(strip.firstOrNull { it.isEligibleForAutoCommit })
         assertEquals("asshole", strip.first { it.text.toString() != "asohle" }.text.toString())
     }
 
     @Test
-    fun `a rare word Hunspell accepts needs a wider lead`() {
+    fun `a rare word Hunspell accepts is left alone`() {
         val provider = provider()
         // Correct as typed, and once changed into a commoner word one or two edits away.
         assertNull(taken(provider, "We try to ", "civilize"))
         assertNull(taken(provider, "Students are not guaranteed a ", "practicum"))
         assertNull(taken(provider, "", "Practicum"), "at a sentence start, in lower case")
-        // Without the wider lead the corrector would have taken them.
-        val bare = provider(CorrectionReaders.Tuning(rareWordLead = 0.0))
-        assertEquals("civilized", taken(bare, "We try to ", "civilize"))
+        // Letters Hunspell does not know are read as the commoner word all the same.
+        assertEquals("civilized", taken(provider, "They are very ", "civilizde"))
     }
 }

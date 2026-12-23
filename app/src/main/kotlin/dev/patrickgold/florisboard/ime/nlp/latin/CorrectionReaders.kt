@@ -293,8 +293,7 @@ internal object CorrectionReaders {
     /**
      * What the edit-distance reader offers the strip: [words] as folded keys, best first, and whether
      * distance 1 found nothing — in which case [words] came from distance 2, which this reader never trusts
-     * enough to be swapped in silently. (In English the decision weighs words two edits away by its own model,
-     * [decide].)
+     * enough to be swapped in silently.
      */
     class StringReading(val words: List<String>, val distance1Empty: Boolean)
 
@@ -305,9 +304,8 @@ internal object CorrectionReaders {
      * Distance 2 is what makes that restriction necessary. It walks every edit of every edit, measured at
      * 84 ms per word on a desktop JVM (p90 144 ms) against 0.19 ms for distance 1, and this runs on every
      * keystroke. Running it beside a beam that had already spoken bought nothing: in `ReaderMergeEvalTest`
-     * the fixes found were the same to the word, with or without it. English's decision searches two edits
-     * away under its own conditions ([decide]); [twoEdits], when given, is that same search for this word, so
-     * the walk runs once whoever asks first.
+     * the fixes found were the same to the word, with or without it. English has no use for this reader: its
+     * decision searches two edits away under its own conditions ([CorrectionDecision]).
      */
     fun byString(
         folded: String,
@@ -317,7 +315,7 @@ internal object CorrectionReaders {
         sqDistance: (Char, Char) -> Float?,
         contextScore: (cand: String) -> Double,
         allowDistance2: Boolean,
-        twoEdits: TwoEditWords? = null,
+        checkCancelled: () -> Unit = {},
     ): StringReading {
         val near = byEditDistance(folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, false, sqDistance, contextScore)
         if (near.isNotEmpty() || !allowDistance2 || folded.length > MAX_DISTANCE2_LEN) {
@@ -325,7 +323,7 @@ internal object CorrectionReaders {
         }
         return StringReading(
             words = byEditDistance(
-                folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, true, sqDistance, contextScore, twoEdits,
+                folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, true, sqDistance, contextScore, checkCancelled,
             ),
             distance1Empty = true,
         )
@@ -334,8 +332,7 @@ internal object CorrectionReaders {
     /**
      * Dictionary words closest to (a misspelling of) [folded], as folded keys, best first. Distance 2 only
      * when [allowDistance2] and distance 1 found nothing, and only with a [prefixIndex] to search — its
-     * words are [freq]'s keys, so without one there is nothing to find anyway. [twoEdits], when given, is that
-     * search already set up for [folded] ([TwoEditWords]).
+     * words are [freq]'s keys, so without one there is nothing to find anyway.
      *
      * [sqDistance] is the squared distance between two keys in key-width², or null when the geometry does
      * not know one of them — which reduces the ranking to frequency alone.
@@ -349,11 +346,11 @@ internal object CorrectionReaders {
         allowDistance2: Boolean,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (cand: String) -> Double = { 0.0 },
-        twoEdits: TwoEditWords? = null,
+        checkCancelled: () -> Unit = {},
     ): List<String> {
         var known: Set<String> = EditDistance.edits1(folded, alphabet).filterTo(HashSet()) { freq.containsKey(it) }
         if (known.isEmpty() && allowDistance2 && prefixIndex != null) {
-            known = twoEdits?.words ?: distance2(folded, alphabet, prefixIndex)
+            known = distance2(folded, alphabet, prefixIndex, checkCancelled)
         }
         // Noisy-channel ranking (Tier 1): combine the unigram prior with a keyboard-proximity likelihood,
         // so a fat-finger substitution of an adjacent key beats a merely more frequent but far-away word,
@@ -379,6 +376,8 @@ internal object CorrectionReaders {
      * budget of two those are the only such cases (Lowrance and Wagner's generalised transposition), so
      * they are the two extra moves below. `Distance2EquivalenceTest` checks the result against the old way,
      * word for word.
+     *
+     * [checkCancelled] is called every [CANCEL_CHECK_STEPS] steps, so a search the next key press has made stale stops.
      */
     fun distance2(
         folded: String,
@@ -393,21 +392,7 @@ internal object CorrectionReaders {
         return out
     }
 
-    /**
-     * The words two edits from [folded] ([distance2]), walked at most once however many readers of the word ask for
-     * them: the strip's ([byString]) and English's decision ([decide]) (keyboards project, phase 5). The walk calls
-     * [checkCancelled] every [CANCEL_CHECK_STEPS] steps, so a search the next key press has made stale stops.
-     */
-    class TwoEditWords(
-        private val folded: String,
-        private val alphabet: Set<Char>,
-        private val index: TouchBeamDecoder.PrefixIndex,
-        private val checkCancelled: () -> Unit = {},
-    ) {
-        val words: Set<String> by lazy(LazyThreadSafetyMode.NONE) { distance2(folded, alphabet, index, checkCancelled) }
-    }
-
-    /** How many steps of the two-edit walk, or candidates weighed after it, go between checks for cancellation. */
+    /** How many steps of the two-edit walk go between checks for cancellation. */
     private const val CANCEL_CHECK_STEPS = 256
 
     /** The walk behind [distance2]: [typed] is read at `pos`, the index is narrowed to `[lo, hi)` at `depth`. */
@@ -495,7 +480,7 @@ internal object CorrectionReaders {
         return out.toList()
     }
 
-    // --- The decision (keyboards project, phase 3; English only) -------------------------------------
+    // --- What English's decision asks about the letters ([CorrectionDecision]) ------------------------
 
     /** How many letters a word cut short at Space may be missing. */
     const val CUT_SHORT_MAX = 2
@@ -509,31 +494,11 @@ internal object CorrectionReaders {
     internal const val VOWELS = "aeiou"
 
     /**
-     * The numbers the English decision was tuned with on the development replay, together so the replay can move
-     * them one at a time; the defaults are what ships. Every cost and score is in [TouchScoring]'s nats.
+     * The numbers of the English corrector that are not weights of its decision ([CorrectionOdds]), together so that
+     * the development replay can move them one at a time; the defaults are what ships. Every cost and score is in
+     * [TouchScoring]'s nats.
      */
     data class Tuning(
-        /**
-         * One typing slip the beam cannot see: a transposition, a dropped or neighbouring extra letter, a near
-         * key, another vowel.
-         */
-        val slipCost: Double = 2.5,
-        /** A key pressed twice, the commonest slip of all. */
-        val doubledLetterCost: Double = 1.5,
-        /**
-         * Any other one-edit reading, a far key or a letter added where no neighbour explains it: the touch
-         * reading's own flat cost for a length change.
-         */
-        val otherEditCost: Double = -TOUCH_LENGTH_PENALTY,
-        /** Each letter a word cut short at Space was missing. */
-        val cutShortCost: Double = 1.5,
-        /**
-         * Keeping the typed word, as an unknown word typed on purpose, scores [keepScore] less [keepPerLetter] a
-         * letter, plus what the words before say about it. The longer a string, the less likely it is a word
-         * nobody listed rather than a slip of one somebody did: `eft` and `jape` are words, `comapany` is not.
-         */
-        val keepScore: Double = 2.4,
-        val keepPerLetter: Double = 0.6,
         /**
          * The context bonus for a word the words before make p likely, [contextWeight] · ln(1 + p /
          * [contextReference]): nothing for a word never seen there, ln 2 · weight at the reference, and a nat
@@ -553,27 +518,6 @@ internal object CorrectionReaders {
         /** A triple seen fewer times than this falls back to the pair. */
         val tripleMinCount: Int = 10,
         /**
-         * How far a correction must lead before Space takes it unasked, at the default strength. Below it the fix
-         * stays in the strip. Chosen where the changes a threshold adds at the margin are 80 % right: undoing a
-         * wrong change costs about 5.5 s, so research puts the break-even between 75 and 85 %. Fitted to the
-         * development replay's changes with the gate open, with and without words before, that point is 0.71;
-         * `DevSetReplayTest` prints the curves.
-         */
-        val minConfidence: Double = 0.75,
-        /**
-         * Added to [minConfidence] when there are no words before. Measured, and none: lowering it for those
-         * words adds changes at the margin that are right only two times in three, on the replay with no words
-         * before and on [AutocorrectEvalTest]'s single words alike.
-         */
-        val noContextOffset: Double = 0.0,
-        /**
-         * How much stricter CAUTIOUS is, and how much looser AGGRESSIVE, on the same curve: where the changes at
-         * the margin are 8/9 and 2/3 right, the break-even for someone who minds an unwanted change twice as much,
-         * or half as much, as the default assumes. Fitted, 1.02 and 0.41.
-         */
-        val cautiousOffset: Double = 0.25,
-        val aggressiveOffset: Double = -0.25,
-        /**
          * Capitals that depend on meaning ([LatinLanguageProvider.capitalByContext]): how often, and how many
          * times more often than the lowercase form, the word before must be followed by the capital. Chosen on
          * the corpus's held-out tenth with a table counted from the rest: at 3 and 3 the rule was right 92.7 %
@@ -582,41 +526,6 @@ internal object CorrectionReaders {
          */
         val capitalMinCount: Int = 10,
         val capitalRatio: Double = 10.0,
-        /**
-         * The search two edits away (keyboards project, phase 5): it runs for an unknown word of [twoEditMinLength]
-         * letters or more that no word begins with and that is not drawn out ([isElongated]), when no closer reading
-         * would be taken at Space. Each edit costs what a one-edit reading of its kind costs, a letter read as another
-         * key what the tap says ([SpellingErrors]); the second edit costs [secondEditCost] more, and a word that
-         * sounds like the typed one [soundAlikeBonus] less.
-         */
-        val twoEditMinLength: Int = 5,
-        val secondEditCost: Double = 1.5,
-        val soundAlikeBonus: Double = 1.0,
-        /**
-         * How frequent a word of three letters must be before Space makes it of an unknown one with two neighbours
-         * swapped (`adn`, `wsa`, `ofr`). Other slips of so short a word are left to the taps: too many abbreviations
-         * and names are one letter from a word.
-         */
-        val shortSwapMinFreq: Int = 240,
-        /** An apostrophe left out, as people leave it out on purpose: `theyve` for `they've`. */
-        val missingApostropheCost: Double = 1.0,
-        /**
-         * Whether Space may take a word only the two-edit search puts forward, or the strip only offers it: the
-         * part Dictate's maintainer proposes upstream (issue #432, item 3) is the second.
-         */
-        val twoEditsAtSpace: Boolean = true,
-        /**
-         * How frequent the lead of an English decision must be before Space takes it, on the dictionary's 128..255
-         * scale: [AutoCommitGate.MIN_FREQ], as for every other correction. Here so the replay can measure it.
-         */
-        val minFreqAtSpace: Int = AutoCommitGate.MIN_FREQ,
-        /**
-         * How much further a correction must lead before Space changes a word the English list leaves out but
-         * Hunspell en_US or en_GB accepts, of seven letters or more (keyboards project, phase 5, the rule phase 4a measured as
-         * its rule 8): `civilize`, `practicum`. Two edits away there are more words to change such a word into, and
-         * on correct text the search did. A slip of a common word lands on one of these only rarely.
-         */
-        val rareWordLead: Double = 2.5,
         /**
          * Real-word typos ([RealWords], keyboards project, phase 6): a typed word of [realWordMinLength] letters or
          * more, and as frequent as [realWordTypedMinFreq] (a rarer word, `rime` or `nave`, is more often meant than
@@ -639,22 +548,12 @@ internal object CorrectionReaders {
         val realWordAfter: Double = 1.0,
         val realWordTotal: Double = 0.0,
         /**
-         * Two words typed as one ([splits], keyboards project, phase 7), each of the list at [splitMinFreq] or more,
-         * are weighed where no reading of one word would be taken. Such a reading scores as its first word would, plus
-         * how much the words before that first word and the first word itself expect the second (the triple, else the
-         * pair), less [splitCost]; [spaceLetterCost] more where a letter beside the space bar stands for the space
-         * (`thisbis`). One whose second word the tables expect there by less than [splitMinPair] is not weighed: a
-         * compound written as one word on purpose (`photobomb`, `rideshare`) has two words the tables seldom see side
-         * by side.
-         *
-         * Measured on the development replay, every cost from 5 to 8.75 fixes the same eight cases and harms nothing.
-         * 8 leaves each of them, with no words before, at least 0.29 nats above the threshold; at 9 `incthe` is lost.
-         * The pair floor keeps compounds whole where the cost alone would not: without it, a cost of 6 split
-         * `rideshare` and `backorder`. With [weighSplits] off, none is weighed and nothing about them is asked.
+         * Two words typed as one ([splits]) are weighed where each is of the list at [splitMinFreq] or more, and the
+         * words before that first word and the first word itself expect the second by [splitMinPair] or more (the
+         * triple, else the pair). A compound written as one word on purpose (`photobomb`, `rideshare`) has two words
+         * the tables seldom see side by side. With [weighSplits] off, none is weighed and nothing about them is asked.
          */
         val splitMinFreq: Int = 200,
-        val splitCost: Double = 8.0,
-        val spaceLetterCost: Double = 0.5,
         val splitMinPair: Double = 4.5,
         val weighSplits: Boolean = true,
         /**
@@ -671,21 +570,6 @@ internal object CorrectionReaders {
         val tapOffsetCap: Double = 0.2,
         val tapOffsetScale: Double = 1.0,
         val tapOffsetKeyPrior: Double = Double.POSITIVE_INFINITY,
-        /**
-         * The word pairs this user wrote, in the English corrector's context score (phase 8,
-         * [LatinLanguageProvider.learnedPairScore]): used at all ([learnedPairsInCorrection]); a pair seen
-         * [learnedPairMinCount] times or more adds [learnedPairWeight] · ln(1 + sightings) nats to the reading it names
-         * after the word before, at most [learnedPairCap].
-         *
-         * Off unless turned on: on the learning replay (16 TSI people) the pairs fixed more only for a user who repeats
-         * phrases (24 typos with the pairs history, 2 with one sighting of each pair, none without), cost a wrong word
-         * on the plain history (`luchy` became "much" after "so much"), and a pair naming another reading of an
-         * uncommon word the user meant flipped 2.6–3.5 % of them. Learned pairs still feed next-word prediction.
-         */
-        val learnedPairsInCorrection: Boolean = false,
-        val learnedPairMinCount: Int = WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS,
-        val learnedPairWeight: Double = 1.5,
-        val learnedPairCap: Double = 3.0,
         /**
          * Missing apostrophes that leave a real word ([ApostrophePairs], keyboards project, apostrophe pairs): used at
          * all ([apostrophePairs]). Once the next word is typed, a plain word becomes its contraction where the
@@ -756,252 +640,6 @@ internal object CorrectionReaders {
 
         fun context(p: Double): Double =
             if (p <= 0.0) 0.0 else minOf(contextCap, contextWeight * ln(1.0 + p / contextReference))
-
-        /**
-         * The confidence [strength] asks for. Strength moves only this: the readings and the rule that puts one
-         * forward stay the same at every level, so what a stricter level takes is always part of what a looser
-         * one takes.
-         */
-        fun threshold(strength: AutoCorrectStrength, hasContext: Boolean): Double =
-            minConfidence + (if (hasContext) 0.0 else noContextOffset) + when (strength) {
-                AutoCorrectStrength.CAUTIOUS -> cautiousOffset
-                AutoCorrectStrength.BALANCED -> 0.0
-                AutoCorrectStrength.AGGRESSIVE -> aggressiveOffset
-            }
-    }
-
-    /**
-     * What the corrector puts forward for the unknown English word [word] ([folded]), as a folded key, with the
-     * rule that chose it and its confidence — or null when no rule puts one forward (keyboards project, phase 3).
-     *
-     * Every reading of the word is weighed on [TouchScoring]'s scale, its prior plus [contextScore]:
-     *  - the taps' own reading, at the tap cost [touch] scored it with, a dropped or doubled letter at its
-     *    flat length penalty;
-     *  - each word one typing slip away ([isTypingSlip]) at [Tuning.slipCost], or [Tuning.doubledLetterCost] for
-     *    a key pressed twice. v2 compared these by frequency alone, and only the three the string reader ranked
-     *    first, so a rare transposition it ranked first (`dirge` for `drige`) hid the fix behind it;
-     *  - any other word one edit away at [Tuning.otherEditCost];
-     *  - each word the typed letters begin, one or two letters longer, at [Tuning.cutShortCost] a letter.
-     *
-     * A word reachable more than one way keeps its best score. The best-scoring reading leads, and it is put
-     * forward only when a rule ([AutoCommitGate.Path]) vouches for that kind of reading:
-     *  - [TOUCH][AutoCommitGate.Path.TOUCH]: it is the taps' own reading, within the per-tap budget. When the
-     *    taps support their own reading and another one leads, nothing is put forward;
-     *  - [SPELLING][AutoCommitGate.Path.SPELLING]: it is a typing slip, the taps do not support their own
-     *    reading, and the word may be spelled over ([mayUseSpelling]: not a name in mid-sentence, a
-     *    mixed-case token or a word of three letters). A word of three letters only where [maySwap] and two
-     *    neighbours swapped make a word of [Tuning.shortSwapMinFreq] or more (`adn`, `ofr`, `nto`);
-     *  - [COMPLETION][AutoCommitGate.Path.COMPLETION]: it is what the typed letters begin, it leads every other
-     *    such word as long or shorter by frequency plus context ([leadsShorterCompletions]), and the word may
-     *    be completed ([mayComplete], the same guard from three letters);
-     *  - [CLASSIC][AutoCommitGate.Path.CLASSIC]: it is the taps' reading of a dropped or doubled letter, or the
-     *    string's where there are no taps, and nothing in the dictionary starts with the typed word: the rule
-     *    before phase 3.
-     *
-     * The per-tap budget is the default strength's at every strength, because the threshold is what the
-     * strength moves ([Tuning.threshold]). The confidence is how far the lead's score is ahead of the best
-     * other reading, keeping the typed word as it stands included. [hasContext] records whether there were
-     * words before to weigh, which the threshold depends on.
-     *
-     * Where none of these would be taken at Space, the typed letters begin no word and the word is not drawn out
-     * ([isElongated]), the words two edits away are weighed too (keyboards project, phase 5), each at what
-     * [SpellingErrors] says reading it costs, with the taps ([points], [layout]) where there are any, and
-     * [Tuning.soundAlikeBonus] less if it sounds like the typed word:
-     *  - [TWO_EDITS][AutoCommitGate.Path.TWO_EDITS]: it is one of those, and the word may be spelled over.
-     *
-     * [twoEditWords] is that search for this word when the caller shares it with the strip's reading ([byString]);
-     * [checkCancelled] is called every few hundred candidates, so a key press the next one has made stale stops.
-     *
-     * Where even so no reading of one word would be taken, and the typed letters begin no word, the readings as two
-     * words typed as one ([splits]) are weighed too (keyboards project, phase 7), as [Tuning.splitCost] describes, with
-     * what the words before and the first word expect of the second. [splitContext] gives that, asked only once there
-     * is such a reading to weigh; null from it, or no [splitContext] at all, and none is weighed:
-     *  - [SPLIT][AutoCommitGate.Path.SPLIT]: it is one of those, it leads every reading of one word, and the word may
-     *    be spelled over. One that does not lead is no rival either: the decision is then the one without them.
-     *
-     * [pairScore] is what the word pairs the user wrote add to the corpus's [contextScore], or null where they add
-     * nothing (keyboards project, phase 8). They weigh every reading of the typed letters and the typed word's own
-     * keep ([touch] has weighed them already), but no word the letters only begin, nor two words typed as one: a
-     * completion Space would take is the one the scores without them make, so the user's pairs neither lift nor hide
-     * one, and a split is weighed by the corpus alone.
-     *
-     * Nothing is put forward for the stem of a contraction the dictionary lists ([beginsContraction]).
-     */
-    fun decide(
-        word: String,
-        folded: String,
-        freq: Map<String, Int>,
-        alphabet: Set<Char>,
-        prefixIndex: TouchBeamDecoder.PrefixIndex?,
-        touch: TouchReading?,
-        stringTop: String?,
-        distance1Empty: Boolean,
-        hadCandidatesBefore: Boolean,
-        mayUseSpelling: Boolean,
-        mayComplete: Boolean,
-        sqDistance: (Char, Char) -> Float?,
-        contextScore: (cand: String) -> Double,
-        hasContext: Boolean,
-        tuning: Tuning = Tuning(),
-        pairScore: ((cand: String) -> Double)? = null,
-        points: FloatArray? = null,
-        layout: KeyProximityInfo.Layout? = null,
-        twoEditWords: TwoEditWords? = null,
-        checkCancelled: () -> Unit = {},
-        splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
-        maySwap: Boolean = false,
-    ): AutoCommitGate.Decision? {
-        if (prefixIndex != null && beginsContraction(folded, prefixIndex)) return null
-        val scores = HashMap<String, Double>()
-        // v3 (phase 8): the same scores without the user's pairs, for a completion Space would take.
-        val plain = if (pairScore != null) HashMap<String, Double>() else scores
-        fun pairOf(cand: String): Double = pairScore?.invoke(cand) ?: 0.0
-        fun offer(cand: String, score: Double, pair: Double) {
-            if (score > (scores[cand] ?: Double.NEGATIVE_INFINITY)) scores[cand] = score
-            if (plain !== scores && score - pair > (plain[cand] ?: Double.NEGATIVE_INFINITY)) plain[cand] = score - pair
-        }
-        touch?.scores?.forEach { (cand, score) -> offer(cand, score, pairOf(cand)) }
-        val slips = HashSet<String>()
-        for (edit in EditDistance.edits1(folded, alphabet)) {
-            if (edit == folded) continue
-            val f = freq[edit] ?: continue
-            val slip = isTypingSlip(folded, edit, sqDistance)
-            if (slip) slips.add(edit)
-            val cost = when {
-                !slip -> tuning.otherEditCost
-                isDoubledLetter(folded, edit) -> tuning.doubledLetterCost
-                else -> tuning.slipCost
-            }
-            val pair = pairOf(edit)
-            offer(edit, TouchScoring.lmPrior(f) + contextScore(edit) + pair - cost, pair)
-        }
-        val cutShort = prefixIndex?.let { cutShort(folded, it, CUT_SHORT_MAX) }.orEmpty()
-        for ((cand, f) in cutShort) {
-            val missing = cand.length - folded.length
-            // What the typed letters only begin, the user's pairs do not weigh.
-            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) - tuning.cutShortCost * missing, 0.0)
-        }
-        // A name or brand the tables know after these very words is less likely to be a slip of something else.
-        val plainKeep = tuning.keepScore - tuning.keepPerLetter * word.length + contextScore(folded)
-        val keep = plainKeep + pairOf(folded)
-        val touchTop = touch?.words?.firstOrNull()
-        val touchSupported = touch?.topCost
-            ?.let { AutoCommitGate.allows(it, word.length, AutoCorrectStrength.BALANCED) } == true
-        val twoEdits = HashSet<String>()
-        val twoWords = HashSet<String>()
-
-        fun mayTakeSlip(cand: String) = cand in slips &&
-            (mayUseSpelling || maySwap && isSwap(folded, cand) && (freq[cand] ?: 0) >= tuning.shortSwapMinFreq)
-
-        fun choose(scores: Map<String, Double>, keep: Double): AutoCommitGate.Decision? {
-            val lead = scores.maxByOrNull { it.value } ?: return null
-            var rival = Double.NEGATIVE_INFINITY
-            for ((cand, score) in scores) if (cand != lead.key && score > rival) rival = score
-            val confidence = lead.value - maxOf(rival, keep)
-            val path = when {
-                touchSupported -> AutoCommitGate.Path.TOUCH.takeIf { lead.key == touchTop }
-                !distance1Empty && mayTakeSlip(lead.key) -> AutoCommitGate.Path.SPELLING
-                mayComplete && cutShort.any { it.first == lead.key } &&
-                    leadsShorterCompletions(lead.key, cutShort, contextScore) -> AutoCommitGate.Path.COMPLETION
-                touch != null && touch.topCost == null && lead.key == touchTop && !hadCandidatesBefore ->
-                    AutoCommitGate.Path.CLASSIC
-                touch == null && lead.key == stringTop && !hadCandidatesBefore && !distance1Empty ->
-                    AutoCommitGate.Path.CLASSIC
-                mayUseSpelling && lead.key in twoEdits -> AutoCommitGate.Path.TWO_EDITS
-                mayUseSpelling && lead.key in twoWords -> AutoCommitGate.Path.SPLIT
-                else -> null
-            } ?: return null
-            return AutoCommitGate.Decision(word, lead.key, path, lead.value, rival, confidence, hasContext)
-        }
-
-        // A completion is decided as if the user had written no pairs (phase 8).
-        fun decision(): AutoCommitGate.Decision? {
-            val weighed = choose(scores, keep)
-            if (plain === scores || weighed?.path != AutoCommitGate.Path.COMPLETION) return weighed
-            return choose(plain, plainKeep)
-        }
-
-        // v3 (phase 7): two words typed as one only where no reading of one word would be taken either, on the same
-        // terms: never beside taps that support their own reading, and not while the typed letters begin a word, which
-        // is most often one cut short (`butto`, not "but to"). One that does not lead stays out of the decision.
-        fun orTwoWords(oneWord: AutoCommitGate.Decision?): AutoCommitGate.Decision? {
-            if (splitContext == null || oneWord != null && oneWord.confidence >= tuning.minConfidence ||
-                touchSupported || !mayUseSpelling || prefixIndex == null || prefixIndex.rangeOf(folded) >= 0
-            ) {
-                return oneWord
-            }
-            val found = splits(folded, freq, layout?.besideSpaceBar.orEmpty(), tuning.splitMinFreq)
-            if (found.isEmpty()) return oneWord
-            // Asked for only now: the caller may refuse the word here, and the tables cost something to reach.
-            val pairContext = splitContext() ?: return oneWord
-            for (split in found) {
-                val pair = pairContext(split.first)(split.second)
-                if (pair < tuning.splitMinPair) continue
-                val cost = tuning.splitCost + if (split.spaceTypedAs != null) tuning.spaceLetterCost else 0.0
-                val first = TouchScoring.lmPrior(freq[split.first] ?: 0) + contextScore(split.first)
-                // v3 (phase 8): the user's pairs do not weigh two words typed as one.
-                offer(split.text, first + pair - cost, 0.0)
-                twoWords.add(split.text)
-            }
-            if (twoWords.isEmpty()) return oneWord
-            return choose(scores, keep)?.takeIf { it.path == AutoCommitGate.Path.SPLIT } ?: oneWord
-        }
-
-        val closer = decision()
-        // v3 (phase 5): two edits away only where no closer reading would be taken, and never beside taps that
-        // support their own reading, which no other lead may overrule. Nor while the typed letters still begin a
-        // word: on every key press of a long word typed right, the walk would cost the most and find nothing. Nor
-        // for a word drawn out on purpose, which two edits would take back to the plain word.
-        if (closer != null && closer.confidence >= tuning.minConfidence || touchSupported || !mayUseSpelling ||
-            prefixIndex == null || folded.length !in tuning.twoEditMinLength..MAX_DISTANCE2_LEN ||
-            isElongated(folded) || prefixIndex.rangeOf(folded) >= 0
-        ) {
-            return orTwoWords(closer)
-        }
-        // A key press the next one has already made stale does not start the search.
-        checkCancelled()
-        val errors = SpellingErrors(folded, points, layout, sqDistance, tuning)
-        val found = (twoEditWords ?: TwoEditWords(folded, alphabet, prefixIndex, checkCancelled)).words
-        var weighed = 0
-        for (cand in found) {
-            if (++weighed % CANCEL_CHECK_STEPS == 0) checkCancelled()
-            if (cand in scores) continue
-            val f = freq[cand] ?: continue
-            val pair = pairOf(cand)
-            offer(cand, TouchScoring.lmPrior(f) + contextScore(cand) + pair - errors.cost(cand), pair)
-            twoEdits.add(cand)
-        }
-        // A word that sounds like the typed one costs less. That can change what leads, or by how much, only for a
-        // word the discount lifts to the second score or above, so the sound codes are worked out for those alone.
-        if (tuning.soundAlikeBonus > 0.0 && twoEdits.isNotEmpty()) {
-            val second = secondBest(scores.values)
-            val plainSecond = if (plain === scores) second else secondBest(plain.values)
-            val bonus = tuning.soundAlikeBonus
-            for (cand in twoEdits) {
-                val score = scores.getValue(cand)
-                val plainScore = plain.getValue(cand)
-                if ((score + bonus >= second || plainScore + bonus >= plainSecond) && errors.soundsAlike(cand)) {
-                    scores[cand] = score + bonus
-                    if (plain !== scores) plain[cand] = plainScore + bonus
-                }
-            }
-        }
-        return orTwoWords(decision())
-    }
-
-    /** The second highest of [values], or negative infinity. */
-    private fun secondBest(values: Collection<Double>): Double {
-        var first = Double.NEGATIVE_INFINITY
-        var second = Double.NEGATIVE_INFINITY
-        for (score in values) {
-            if (score > first) {
-                second = first
-                first = score
-            } else if (score > second) {
-                second = score
-            }
-        }
-        return second
     }
 
     /**
@@ -1017,7 +655,7 @@ internal object CorrectionReaders {
      * Every way [folded] reads as two words of [freq] typed as one (keyboards project, phase 7): with the space between
      * them left out (`forthe`), or typed as a letter of [besideSpace], those whose keys sit beside the space bar
      * (`thisbis`, [KeyProximityInfo.Layout.besideSpaceBar]). Both words are at [minFreq] or more, and of two letters or
-     * more but for `a` and `i`. Which of them was meant, if any, is [decide]'s to weigh.
+     * more but for `a` and `i`. Which of them was meant, if any, is for [CorrectionDecision] to weigh.
      *
      * A letter is not read as the space where it begins a word of the list with what follows it: `wideband` is no
      * "wide and", `oncall` no "on all" and `tryna` no "try a". Words such as `and`, `a` and `on` follow almost any
@@ -1081,22 +719,6 @@ internal object CorrectionReaders {
     private val CONTRACTION_ENDINGS = setOf("t", "re", "ve", "ll", "d", "m")
 
     /**
-     * Whether [cand] leads every other word of [cutShort] as long or shorter, by frequency plus context: a base
-     * form beats its endings unless the context asks for one ("try to explai" is `explain`, not `explains`).
-     */
-    fun leadsShorterCompletions(
-        cand: String,
-        cutShort: List<Pair<String, Int>>,
-        contextScore: (String) -> Double,
-    ): Boolean {
-        val own = cutShort.firstOrNull { it.first == cand } ?: return false
-        val score = TouchScoring.lmPrior(own.second) + contextScore(cand)
-        return cutShort.none { (other, f) ->
-            other != cand && other.length <= cand.length && TouchScoring.lmPrior(f) + contextScore(other) >= score
-        }
-    }
-
-    /**
      * True when [cand] is one of the edits a typist makes from [typed]: a missing letter, an extra letter beside
      * its neighbour, a doubled letter, two neighbours swapped, or one letter replaced by a near key or by another
      * vowel (v2). [sqDistance] measures two keys as [KeyProximityInfo.normSqDistance] does.
@@ -1121,7 +743,7 @@ internal object CorrectionReaders {
         }
 
     /** True when [typed] is [cand] with two neighbouring letters swapped. */
-    fun isSwap(typed: String, cand: String): Boolean {
+    private fun isSwap(typed: String, cand: String): Boolean {
         if (typed.length != cand.length) return false
         val i = typed.indices.firstOrNull { typed[it] != cand[it] } ?: return false
         return i + 1 < typed.length && typed[i] == cand[i + 1] && typed[i + 1] == cand[i] &&
@@ -1135,13 +757,6 @@ internal object CorrectionReaders {
                 listOfNotNull(typed.getOrNull(i - 1), typed.getOrNull(i + 1)).any { n ->
                     n == typed[i] || (sqDistance(n, typed[i]) ?: Float.MAX_VALUE) <= NEAR_KEY_SQ
                 }
-        }
-
-    /** True when [typed] is [cand] with one of its letters typed twice. */
-    fun isDoubledLetter(typed: String, cand: String): Boolean =
-        typed.length == cand.length + 1 && typed.indices.any { i ->
-            (typed.getOrNull(i - 1) == typed[i] || typed.getOrNull(i + 1) == typed[i]) &&
-                typed.removeRange(i, i + 1) == cand
         }
 
     /**
