@@ -311,6 +311,21 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `what is mostly a slip in plain English stays where the text before is none`() {
+        assertEquals("wrote", taken("They ", "worte"))
+        // After a word of another language, though the misspelling table has this one.
+        assertNull(taken("She always says schoene ", "worte"))
+        assertNull(taken("She always says ich ", "habe"))
+        assertNull(taken("Schoene ", "worte"), "its capital is the sentence's")
+        assertNull(taken("tryna tell u ", "jus"), "after slang and chat")
+        // Neither one chat spelling nor another slip makes it another language, a name stands in any text, and the line
+        // before is another one.
+        for (plain in listOf("When u ", "I thimk they ", "What Zoya ", "Schoene\nThey ")) {
+            assertEquals("wrote", taken(plain, "worte"), plain)
+        }
+    }
+
+    @Test
     fun `the strip still offers what a word left alone was read as`() {
         assertTrue(suggestions("I saw ", "Karyn").any { it.text.toString() == "Karen" })
         assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })

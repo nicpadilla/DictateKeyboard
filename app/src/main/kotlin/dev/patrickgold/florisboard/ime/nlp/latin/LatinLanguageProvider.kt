@@ -2557,8 +2557,10 @@ class LatinLanguageProvider internal constructor(
             )
         } else null
         // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
-        // is no name's spelling: `Wendsday` is still `Wednesday`.
+        // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
+        // (`adres`, `deine`).
         if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
+            !isAmongItsLike(word, before, index) &&
             !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
@@ -3611,7 +3613,9 @@ class LatinLanguageProvider internal constructor(
      *  - the plural of a noun the list holds ([isUnlistedPlural]);
      *  - a spelling of chat ([ChatSpellings]);
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
-     *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world").
+     *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world");
+     *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]): `habe`
+     *    after "ich", `jus` after "u" and "tryna".
      *
      * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
      * (`Kiran's`, no slip of "Iran's"). Not that of any listed noun: `calculation's` is mostly meant as the plural.
@@ -3622,8 +3626,27 @@ class LatinLanguageProvider internal constructor(
         val noun = word.removeSuffix("'s").removeSuffix("’s")
         val folded = index.fold(noun)
         val isNamesPossessive = noun.length < word.length && index.canonical[folded]?.let { hasCapital(it) } == true
-        return isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
-            isRareForm(noun, before) && !englishLeftAsTyped.amongOddWords(folded)
+        if (isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded)) return true
+        if (englishLeftAsTyped.amongOddWords(folded)) return isAmongItsLike(noun, before, index)
+        return isRareForm(noun, before)
+    }
+
+    /** Whether [word] is mostly a slip in plain English ([LeftAsTyped.amongOddWords]), and the text [before] is none. */
+    private fun isAmongItsLike(word: String, before: CharSequence, index: LowerIndex): Boolean =
+        index.lang == "en" && englishLeftAsTyped.amongOddWords(index.fold(word)) &&
+            isAmongOddWords(before) { oddityOf(it, before, index) }
+
+    /** What [word], one of the text [before] another word, says about the English of that text. */
+    private fun oddityOf(word: WordBefore, before: CharSequence, index: LowerIndex): Oddity {
+        val folded = index.fold(word.text)
+        return when {
+            folded in ChatSpellings -> Oddity.CHAT
+            !englishLeftAsTyped.always(folded) && !englishLeftAsTyped.amongOddWords(folded) -> Oddity.NONE
+            // A name, unless the capital is only the sentence's: "Ich habe".
+            word.text.first().isUpperCase() && !isProtectedToken(word.text, "") &&
+                !startsSentence(before.subSequence(0, word.start), orMaybe = true) -> Oddity.NONE
+            else -> Oddity.UNLISTED
+        }
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------

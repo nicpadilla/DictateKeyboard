@@ -17,8 +17,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * tools/glide-dict/generate_left_as_typed.py) cannot put a wrong word in anybody's message.
  *
  * Two classes. Most are left [always]. Some are slips in plain English more often than they are meant (`habe` for
- * `have`, `jus` for `just`): those are left only [amongOddWords], where a word just before is unknown too, which is how
- * a German sentence or a message full of slang looks.
+ * `have`, `jus` for `just`): those are left only [amongOddWords], in a German sentence or a message full of slang
+ * ([isAmongOddWords]).
  *
  * Kept as the bytes of the file, a word a line and sorted, and searched in halves by the line ends: as strings in a set
  * it would take ten times the megabyte it does.
@@ -35,7 +35,7 @@ internal class LeftAsTyped private constructor(
     /** Whether [folded], a word in lower case, is left as typed wherever it stands. */
     fun always(folded: String): Boolean = holds(folded, first, mark)
 
-    /** Whether [folded] is left as typed where a word just before is one the keyboard does not know. */
+    /** Whether [folded] is left as typed only where the text before is no plain English. */
     fun amongOddWords(folded: String): Boolean = holds(folded, odd, lines.size)
 
     /** Whether [word] is one of the lines from [start] up to [end], each of which ends in [LINE_END]. */
