@@ -418,8 +418,11 @@ class NlpManager(context: Context) {
             val candidates = computeSuggestions(subtype, content)
                 .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
-            // Space corrects. Worked out here, off the main thread, so that Space only has to read it.
-            if (prefs.suggestion.autoCorrect.get() && wordSuggestionsWanted()) {
+            // Space corrects, with a switch of its own. Worked out here, off the main thread, so that Space only has to
+            // read it.
+            if (prefs.suggestion.autoCorrect.get() && prefs.suggestion.reviseEarlierWords.get() &&
+                wordSuggestionsWanted()
+            ) {
                 request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf { mayChange() }
             }
             request.others = candidates.otherReadings(typed = content.composingText)

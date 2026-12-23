@@ -726,14 +726,18 @@
     <string name="pref__suggestion__enabled__label" comment="Preference title">顯示建議</string>
     <string name="pref__suggestion__enabled__summary" comment="Preference summary">在你輸入時提供建議</string>
     <string name="pref__suggestion__auto_correct__label" comment="Preference title">自動更正</string>
-    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">當你輸入空格時自動修正打錯的字</string>
+    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">在字詞結束時修正打錯的字。若要復原，請立刻按退格鍵，或稍後點按該字詞。</string>
     <string name="pref__correction__auto_correct_strength__label" comment="Preference title. How readily auto-correct replaces a word on its own.">自動更正強度</string>
     <string name="enum__auto_correct_strength__cautious" comment="Option of the auto-correct strength setting">謹慎</string>
-    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">只修正明顯的手指誤觸。罕見的拼法一律不動。</string>
+    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">只修正明顯的打字錯誤。留下的錯字會多一些，但很少更動你想打的字。</string>
     <string name="enum__auto_correct_strength__balanced" comment="Option of the auto-correct strength setting; this is the default">平衡</string>
     <string name="enum__auto_correct_strength__balanced__description" comment="Description of the balanced auto-correct strength">修正日常的打字錯誤，包括按到隔壁按鍵。建議採用。</string>
     <string name="enum__auto_correct_strength__aggressive" comment="Option of the auto-correct strength setting">積極</string>
-    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">連偏差較大的字也會修正 —— 偶爾會把你原本想打的字換掉。</string>
+    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">連較不確定的打字錯誤也會修正，偶爾會把你原本想打的字換掉。</string>
+    <string name="pref__suggestion__revise_earlier_words__label" comment="Preference title. A word is corrected once the next one ends and shows it was a slip.">修正前面的字詞</string>
+    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">當下一個字詞顯示前一個是打錯的，也會一併修正</string>
+    <string name="pref__suggestion__contact_names__label" comment="Title of a row that leads to where names are added to the personal dictionary">通訊錄中的姓名</string>
+    <string name="pref__suggestion__contact_names__summary" comment="Summary of that row: names added there are never auto-corrected">加入後就不會被更正</string>
     <string name="pref__suggestion__multilingual_typing__label" comment="Preference title">多語輸入</string>
     <string name="pref__suggestion__multilingual_typing__summary" comment="Preference summary">接受你所有鍵盤語言的字</string>
     <string name="pref__suggestion__next_word_prediction__label" comment="Preference title">下一詞建議</string>
@@ -742,6 +746,7 @@
     <string name="pref__suggestion__ignore_app_suggestion_block__summary" comment="Preference summary">仍然顯示建議，但在密碼欄位除外</string>
     <string name="suggestion__added_to_dictionary" comment="Toast shown after long-pressing a suggestion to learn it">已將「{word}」加入你的字典</string>
     <string name="suggestion__already_in_dictionary" comment="Toast shown when the long-pressed word is already learned">「{word}」已經在你的字典中</string>
+    <string name="suggestion__restore_word" comment="Screen-reader label of the suggestion that takes an autocorrection back. The placeholder inserts the word as it was typed.">還原 {word}</string>
     <string name="pref__suggestion__display_mode__label" comment="Preference title">建議顯示模式</string>
     <string name="pref__suggestion__block_possibly_offensive__label" comment="Preference title">過濾可能冒犯的字</string>
     <string name="pref__suggestion__block_possibly_offensive__summary" comment="Preference summary">避免在你輸入時建議可能冒犯的字</string>

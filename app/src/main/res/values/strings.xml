@@ -726,14 +726,18 @@
     <string name="pref__suggestion__enabled__label" comment="Preference title">Display suggestions</string>
     <string name="pref__suggestion__enabled__summary" comment="Preference summary">Provides suggestions while you type</string>
     <string name="pref__suggestion__auto_correct__label" comment="Preference title">Auto-correct</string>
-    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Automatically fix typos when you type a space</string>
+    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Fixes typos when a word ends. To take one back, press Backspace right away or tap the word later.</string>
     <string name="pref__correction__auto_correct_strength__label" comment="Preference title. How readily auto-correct replaces a word on its own.">Auto-correct strength</string>
     <string name="enum__auto_correct_strength__cautious" comment="Option of the auto-correct strength setting">Cautious</string>
-    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">Only fixes a typo when the word you meant is clear. Unusual spellings are left alone.</string>
+    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">Fixes only clear typos. More slips stay, and words you meant are rarely touched.</string>
     <string name="enum__auto_correct_strength__balanced" comment="Option of the auto-correct strength setting; this is the default">Balanced</string>
     <string name="enum__auto_correct_strength__balanced__description" comment="Description of the balanced auto-correct strength">Fixes everyday typos, including hitting the key next to the right one. Recommended.</string>
     <string name="enum__auto_correct_strength__aggressive" comment="Option of the auto-correct strength setting">Aggressive</string>
-    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">Also fixes typos that are less certain — and now and then replaces a word you meant.</string>
+    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">Also fixes less certain typos, and now and then replaces a word you meant.</string>
+    <string name="pref__suggestion__revise_earlier_words__label" comment="Preference title. A word is corrected once the next one ends and shows it was a slip.">Correct earlier words</string>
+    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">Also fixes the word before when the next one shows it was a slip</string>
+    <string name="pref__suggestion__contact_names__label" comment="Title of a row that leads to where names are added to the personal dictionary">Names from your contacts</string>
+    <string name="pref__suggestion__contact_names__summary" comment="Summary of that row: names added there are never auto-corrected">Add them so that they are not corrected</string>
     <string name="pref__suggestion__multilingual_typing__label" comment="Preference title">Multilingual typing</string>
     <string name="pref__suggestion__multilingual_typing__summary" comment="Preference summary">Accept words from all your keyboard languages</string>
     <string name="pref__suggestion__next_word_prediction__label" comment="Preference title">Next-word suggestions</string>
