@@ -48,6 +48,7 @@ import dev.patrickgold.florisboard.lib.devtools.flogInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -2370,21 +2371,27 @@ class LatinLanguageProvider internal constructor(
         val index = lowerIndexForLang(lang)
         // Not before the word list is there: it is what tells an accent-less spelling from a word.
         if (index.freq.isEmpty()) return
-        val forgotten = host.forgetLearnedWordsOnce(lang, "accentless_forgotten") { entry ->
-            val forms = index.formsOf(index.fold(entry.word))
-            forms.isNotEmpty() && forms.none { it.equals(entry.word, ignoreCase = true) } &&
-                forms.any { AccentRestoration.keepsTypedAccents(entry.word, it) }
-        } ?: return
-        val promoted = forgotten.filter { it.promoted }
-        if (promoted.isNotEmpty()) {
-            val dao = runCatching { DictionaryManager.default().florisUserDictionaryDao() }.getOrNull()
-            for (entry in promoted) {
-                runCatching { dao?.queryExactFuzzyLocale(entry.word, subtype.primaryLocale)?.forEach { dao.delete(it) } }
+        // To its end, whatever language is switched to meanwhile: once the learned rows are gone, nothing says any more
+        // which words of the personal dictionary have to follow them.
+        withContext(NonCancellable) {
+            val forgotten = host.forgetLearnedWordsOnce(lang, "accentless_forgotten") { entry ->
+                val forms = index.formsOf(index.fold(entry.word))
+                forms.isNotEmpty() && forms.none { it.equals(entry.word, ignoreCase = true) } &&
+                    forms.any { AccentRestoration.keepsTypedAccents(entry.word, it) }
+            } ?: return@withContext
+            val promoted = forgotten.filter { it.promoted }
+            if (promoted.isNotEmpty()) {
+                val dao = runCatching { DictionaryManager.default().florisUserDictionaryDao() }.getOrNull()
+                for (entry in promoted) {
+                    runCatching {
+                        dao?.queryExactFuzzyLocale(entry.word, subtype.primaryLocale)?.forEach { dao.delete(it) }
+                    }
+                }
+                onPersonalVocabularyChanged()
             }
-            onPersonalVocabularyChanged()
-        }
-        if (forgotten.isNotEmpty()) {
-            flogInfo { "forgot ${forgotten.size} accent-less learned $lang words (${promoted.size} promoted)" }
+            if (forgotten.isNotEmpty()) {
+                flogInfo { "forgot ${forgotten.size} accent-less learned $lang words (${promoted.size} promoted)" }
+            }
         }
     }
 

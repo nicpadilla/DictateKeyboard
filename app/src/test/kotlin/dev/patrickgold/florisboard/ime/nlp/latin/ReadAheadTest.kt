@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
+import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.FallbackNlpProvider
@@ -21,6 +22,7 @@ import dev.patrickgold.florisboard.ime.nlp.Wanted
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -123,6 +125,18 @@ class ReadAheadTest {
         override suspend fun learnedPairs(lang: String): Map<String, Int> = once("$lang learned pairs") { emptyMap() }
 
         override fun tapOffsets(): TapOffsets = once("tap offsets") { TapOffsets() }
+
+        /** Set up, it stands for the sweep of learned words, which takes its time in the database. */
+        var sweep: (suspend () -> Unit)? = null
+
+        override suspend fun forgetLearnedWordsOnce(
+            lang: String,
+            sweep: String,
+            pick: (LearnedWordEntry) -> Boolean,
+        ): List<LearnedWordEntry>? {
+            this.sweep?.invoke()
+            return null
+        }
 
         override suspend fun pruneLearned(lang: String) {
             log.add("$lang expired")
@@ -274,6 +288,26 @@ class ReadAheadTest {
             host.gate.countDown()
             runBlocking { prefs.suggestion.multilingualTyping.set(false) }
         }
+    }
+
+    @Test
+    fun `the sweep of learned words is not cut short by a switch of language`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        val deleting = CompletableDeferred<Unit>()
+        val deleted = CompletableDeferred<Unit>()
+        var ended = false
+        host.sweep = {
+            deleting.complete(Unit)
+            deleted.await()
+            ended = true
+        }
+        val reading = background.launch { provider.warm(french, forTyping = true) }
+        until("the sweep is at work") { deleting.isCompleted }
+        reading.cancel()
+        deleted.complete(Unit)
+        until("the reading has ended") { reading.isCompleted }
+        assertTrue(ended)
     }
 
     @Test
