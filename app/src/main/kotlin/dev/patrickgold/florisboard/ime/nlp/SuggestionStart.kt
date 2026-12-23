@@ -61,6 +61,9 @@ internal class SuggestionStart(
             hasKeyboard, settingsRead, activeSubtype,
             prefs.suggestion.enabled.asFlow(), prefs.glide.enabled.asFlow(),
             prefs.emoji.suggestionEnabled.asFlow(), prefs.suggestion.multilingualTyping.asFlow(),
+            // Whether the stand-in is a language somebody types hangs on these ([known]): whoever removes the last one
+            // types it from then on, and it may be active before the settings say that none is left.
+            prefs.localization.subtypes.asFlow(),
         ),
     ) { wantedNow() }.distinctUntilChanged()
 

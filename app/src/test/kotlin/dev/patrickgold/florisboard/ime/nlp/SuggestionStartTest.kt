@@ -147,6 +147,23 @@ class SuggestionStartTest {
         assertEquals(Wanted(german, typing = true, gliding = true, emoji = true, multilingual = true), wanted.last())
     }
 
+    @Test
+    fun `whoever removes the last language has English wanted, whichever setting changes first`() = runTest {
+        settingsRead.value = true
+        start.keyboardStarted()
+        for (storedFirst in listOf(true, false)) {
+            prefs.localization.subtypes.set("""[{"id":1758000000000}]""")
+            active.value = german
+            follow()
+            assertEquals(german, wanted.last()?.subtype)
+            if (storedFirst) prefs.localization.subtypes.set("[]") else active.value = standIn
+            runCurrent()
+            if (storedFirst) active.value = standIn else prefs.localization.subtypes.set("[]")
+            runCurrent()
+            assertEquals(standIn, wanted.last()?.subtype, "stored first: $storedFirst")
+        }
+    }
+
     private val taken = UndoneCorrectionEntry(typed = "yurt", corrected = "hurt", lang = "en", lastUsed = 0)
 
     private fun UndoneCorrections.hold(entry: UndoneCorrectionEntry) =
