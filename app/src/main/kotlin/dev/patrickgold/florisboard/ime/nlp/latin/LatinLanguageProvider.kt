@@ -2456,7 +2456,7 @@ class LatinLanguageProvider internal constructor(
         // Known in the active language OR any other configured keyboard language (multilingual, #190).
         if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)
         // Nor is a word underlined that Space leaves alone, a slang word or a name the list lacks.
-        if (staysAsTyped(word, before = "", index)) return null
+        if (staysAsTyped(word, before = precedingWords.joinToString("") { "$it " }, index)) return null
         // Unknown word → typo, offering the closest dictionary words as corrections (may be empty).
         // Re-rank by the previous word (Tier 2 bigram context) when available.
         val prevWord = precedingWords.lastOrNull()

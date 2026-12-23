@@ -375,6 +375,9 @@ class ProtectionRulesTest {
         fun fixes(word: String) = runBlocking { provider.spellingFixesFor(word, Subtype.DEFAULT, emptyList(), 5) }
         for (word in listOf("tryna", "Zoya", "zoya's", "Davido's", "chillin", "idk", "modulo", "bungalows")) assertNull(fixes(word), word)
         for (word in listOf("teh", "habe", "recieve", "wouls")) assertTrue(!fixes(word).isNullOrEmpty(), word)
+        // It sees the words before: a name in mid-sentence, a German sentence.
+        assertNull(runBlocking { provider.spellingFixesFor("Neve", Subtype.DEFAULT, listOf("I", "met"), 5) })
+        assertNull(runBlocking { provider.spellingFixesFor("habe", Subtype.DEFAULT, listOf("und", "ich"), 5) })
     }
 
     @Test
