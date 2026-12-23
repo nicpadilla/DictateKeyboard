@@ -380,6 +380,24 @@ class RecentCorrectionsTest {
         field.type("w ")
         assertNull(field.write("teh"))
 
+        // Also where the deleting stops exactly at the word, or in it, key by key or all at once.
+        for (left in listOf("I saw ", "I saw t")) {
+            val long = Field("I saw ")
+            long.correct("teh", "the")
+            long.type("cat runing over the road")
+            long.backspace(long.text.length - left.length)
+            assertNull(long.write("teh".drop(left.length - 6)), left)
+
+            val swiped = Field("I saw ")
+            swiped.correct("teh", "the")
+            swiped.type("cat runing over the road")
+            swiped.at(left.length)
+            swiped.selectionEnd = swiped.text.length
+            swiped.backspace()
+            assertEquals(left, swiped.text)
+            assertNull(swiped.write("teh".drop(left.length - 6)), left)
+        }
+
         val whole = Field()
         whole.correct("Teh", "The")
         whole.type("cat sat")

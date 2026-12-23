@@ -149,11 +149,9 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     /**
      * The keyboard deleted the text from [from] back to [to], or a letter is typed over it, and the field holds nothing
-     * more when [leavesEmpty]. A word deleted into, or up to its start, is reopened. One deleted past its start is let
-     * go of: whoever writes the whole sentence anew may well make the same slip again.
-     *
-     * At the start of the field there is nothing further to delete, so deleting this word and clearing the field look the
-     * same. There it counts only when no more than the word went, with the mark and the space that ended it.
+     * more when [leavesEmpty]. A word deleted into, or up to its start, is reopened when no more than it went, with the
+     * mark and the space that ended it. Otherwise it is let go of: whoever writes a whole sentence anew may well make the
+     * same slip again, and that the deleting stopped at this very word says little.
      */
     fun deleted(from: Int, to: Int, leavesEmpty: Boolean) {
         if (to < 0 || from <= to) return
@@ -166,7 +164,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
             when {
                 to >= end -> entry
                 from <= start -> entry.copy(correction = entry.correction.copy(start = start - (from - to)))
-                to < start || to == 0 && deletedFrom > end + MARK_AND_SPACE_LENGTH -> null
+                to < start || deletedFrom > end + MARK_AND_SPACE_LENGTH -> null
                 else -> entry.copy(isReopened = true)
             }
         }
