@@ -30,6 +30,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.isInsideAddress
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
@@ -411,19 +412,20 @@ class NlpManager(context: Context) {
         suggestJob = scope.launch {
             // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
             // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
-            val mayChange = {
-                requestEditorInfo.mayChangeUnasked(content.textBeforeSelection.removeSuffix(content.composingText))
-            }
+            val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+            val mayChange = { requestEditorInfo.mayChangeUnasked(textBefore) }
             // Nor is a word changed that the user has just typed again after deleting what the keyboard made of it.
             val candidates = computeSuggestions(subtype, content)
                 .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
-            // Space corrects, with a switch of its own. Worked out here, off the main thread, so that Space only has to
-            // read it.
+            // Space corrects, with a switch of its own, and not where the earlier word is part of an address itself.
+            // Worked out here, off the main thread, so that Space only has to read it.
             if (prefs.suggestion.autoCorrect.get() && prefs.suggestion.reviseEarlierWords.get() &&
                 wordSuggestionsWanted()
             ) {
-                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf { mayChange() }
+                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf {
+                    mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
+                }
             }
             request.others = candidates.otherReadings(typed = content.composingText)
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })

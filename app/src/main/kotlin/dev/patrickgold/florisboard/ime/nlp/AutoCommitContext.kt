@@ -62,6 +62,24 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
 internal fun holdsNameTogether(boundary: String, next: String): Boolean =
     (boundary == "." || boundary == ":") && next.firstOrNull()?.let { it.isLowerCase() || it.isDigit() } == true
 
+/** The text right before the cursor that a name or an address can be made of: letters, digits and what joins them. */
+internal fun nameBefore(textBeforeCursor: String): String =
+    textBeforeCursor.takeLastWhile { it.isLetterOrDigit() || it in "._-+" }
+
+/**
+ * Whether [next], typed straight behind [name] ([nameBefore]), shows all of it to be the first part of an address: the
+ * `@` of `cornel-holton@web.de`, the `/` behind a host, a small letter behind a stop (`my-site.com`). Not behind the
+ * dots of a sentence left open (`wait...what`).
+ */
+internal fun beginsAddress(name: String, next: String): Boolean {
+    if (name.isEmpty() || ".." in name) return false
+    return when (next) {
+        "@" -> true
+        "/" -> '.' in name.dropLast(1)
+        else -> name.endsWith('.') && name.length > 1 && holdsNameTogether(".", next)
+    }
+}
+
 /**
  * These candidates as mere offers: none is marked for Space to take, so the strip shows none in bold either. The words
  * and their order stay.

@@ -484,6 +484,31 @@ class RecentCorrectionsTest {
     }
 
     @Test
+    fun `all that was changed in a name is put back at once`() {
+        val field = Field("teh mail is ")
+        field.correct("jhon", "john", ending = "-")
+        field.correct("smtih", "smith", ending = "-")
+        field.type("lee")
+        val start = "teh mail is ".length
+        val name = field.text.drop(start)
+        assertEquals("john-smith-lee", name)
+        val changes = field.recent.within(name, start)
+        assertEquals(listOf("smtih", "jhon"), changes.map { it.replaced })
+        assertEquals("jhon-smtih-lee", changes.takenOutOf(name, start))
+
+        assertEquals(listOf("smtih"), field.recent.within("smith-lee", start + 5).map { it.replaced }, "and none before it")
+        assertEquals(emptyList(), field.recent.within("mark-smyth-lee", start), "nothing that no longer stands")
+        assertEquals(emptyList(), field.recent.within(name, -1), "nor where the place is not known")
+
+        // Of another length than what was typed.
+        val longer = Field("")
+        longer.correct("recieved", "received", ending = "-")
+        longer.correct("tommorow", "tomorrow", ending = "-")
+        longer.correct("occured", "occurred", ending = ".")
+        assertEquals("recieved-tommorow-occured.", longer.recent.within(longer.text, 0).takenOutOf(longer.text, 0))
+    }
+
+    @Test
     fun `what else the word could have become comes with it`() {
         fun word(text: String, isTaken: Boolean = false) =
             WordSuggestionCandidate(text, isEligibleForAutoCommit = isTaken)

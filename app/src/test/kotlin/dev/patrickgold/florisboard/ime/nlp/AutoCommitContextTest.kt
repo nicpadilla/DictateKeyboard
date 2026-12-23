@@ -85,6 +85,24 @@ class AutoCommitContextTest {
     }
 
     @Test
+    fun `an at sign, a path behind a host and a small letter behind a stop make an address of the name before them`() {
+        assertEquals("cornel-holton", nameBefore("write to cornel-holton"))
+        assertEquals("a.b_c-d+1", nameBefore("(a.b_c-d+1"))
+        assertEquals("", nameBefore("hello "))
+        for ((name, next) in listOf(
+            "cornel-holton" to "@", "anna" to "@", "my-site.com" to "/", "my-site." to "c", "tim-one.github." to "i",
+        )) {
+            assertTrue(beginsAddress(name, next), name + next)
+        }
+        for ((name, next) in listOf(
+            "" to "@", "well-known" to "/", "wait..." to "w", "wait...so" to "/", "well-known." to "B", "well-known" to "s",
+            "well-" to "k", "." to "n", "well-known." to " ", "well-known" to ".",
+        )) {
+            assertFalse(beginsAddress(name, next), name + next)
+        }
+    }
+
+    @Test
     fun `a small letter or a digit right behind a stop holds a name together`() {
         for (next in listOf("s", "7", "ß", "é")) {
             assertTrue(holdsNameTogether(".", next), next)

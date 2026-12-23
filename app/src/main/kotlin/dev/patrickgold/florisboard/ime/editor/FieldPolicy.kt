@@ -156,7 +156,8 @@ internal fun takesExactText(attributes: InputAttributes, packageName: String?): 
  *  - A native field without the flag is corrected all the same, because many a field for prose forgets it. Except on
  *    one line where the app completes the text from a list of its own (recipients, stations, tags), or where its hint
  *    names something no word list knows (a user name, a voucher).
- *  - And nowhere behind text that reads as code ([looksLikeCode]).
+ *  - And nowhere behind text that reads as code ([looksLikeCode]), nor inside an address, a path or a handle
+ *    ([isInsideAddress]).
  */
 internal fun mayChangeUnasked(
     attributes: InputAttributes,
@@ -184,7 +185,24 @@ internal fun mayChangeUnasked(
             else -> !attributes.flagTextAutoComplete && !namesIdentifier(hint)
         }
     }
-    return fieldAllows && !looksLikeCode(textBefore)
+    return fieldAllows && !isInsideAddress(textBefore) && !looksLikeCode(textBefore)
+}
+
+/** The marks that make an address, a path, a handle or a tag of the characters they stand between. */
+private const val ADDRESS_MARKS = "/@#_\\=~"
+
+/**
+ * Whether the word behind [textBefore] is a part of something larger that is spelled exactly: what stands before it
+ * without a space holds one of [ADDRESS_MARKS] or begins with `www.` (`github.com/meis`, `r/legaladvice`, `@ashanti`,
+ * `anna@web-`). Of 8,600 corrections in whole messages of real people two stood there, both of them wrong.
+ */
+internal fun isInsideAddress(textBefore: CharSequence): Boolean {
+    var start = textBefore.length
+    while (start > 0 && !textBefore[start - 1].isWhitespace()) {
+        start--
+        if (textBefore[start] in ADDRESS_MARKS) return true
+    }
+    return textBefore.startsWith("www.", start, ignoreCase = true)
 }
 
 /** Whether a field's [hint] says that a name the keyboard cannot know goes there ([IDENTIFIER_HINT]). */

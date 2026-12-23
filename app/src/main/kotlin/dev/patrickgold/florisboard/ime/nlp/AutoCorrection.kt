@@ -51,3 +51,9 @@ internal data class AutoCorrection(
  *    it back must not stop the next Space from making it.
  */
 internal enum class SilentChange { CORRECTION, CAPITAL, CONVERSION }
+
+/** [text], which begins at [start] in the editor, as it read before these changes, the last of them given first. */
+internal fun List<AutoCorrection>.takenOutOf(text: String, start: Int): String = fold(text) { before, correction ->
+    val at = correction.start - start
+    before.replaceRange(at, at + correction.inserted.length, correction.replaced)
+}

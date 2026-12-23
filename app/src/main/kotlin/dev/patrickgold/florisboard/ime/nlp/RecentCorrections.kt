@@ -117,6 +117,13 @@ internal class RecentCorrections(private val limit: Int = 20) {
             }
         }
 
+    /** The changes that still stand in [text], which begins at [start] in the editor, from the last to the first. */
+    fun within(text: String, start: Int): List<AutoCorrection> = entries
+        .filter { !it.isReopened && it.correction.start >= start && start >= 0 }
+        .map { it.correction }
+        .filter { text.startsWith(it.inserted, it.start - start) }
+        .sortedByDescending { it.start }
+
     private fun Entry.atCursor(textBefore: String, textAfter: String, cursor: Int): Found? {
         val word = correction.inserted
         for (behind in word.length downTo 1) {

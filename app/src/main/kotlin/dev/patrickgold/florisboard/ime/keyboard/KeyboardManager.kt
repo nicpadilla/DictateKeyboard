@@ -75,9 +75,12 @@ import dev.patrickgold.florisboard.ime.nlp.SilentChange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.beginsAddress
 import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
+import dev.patrickgold.florisboard.ime.nlp.nameBefore
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
+import dev.patrickgold.florisboard.ime.nlp.takenOutOf
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
@@ -1558,6 +1561,28 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
+     * Puts back what was corrected further up in the name before the cursor, when [next] shows it to be an address
+     * ([beginsAddress]): a hyphen ends a word like any other mark, so `cornel-` had become `colonel-` before anything
+     * told that `cornel-holton@web.de` would follow. Before [next] is written, and no undo of the user's, as in
+     * [putBackInsideName].
+     */
+    private fun putBackInsideAddress(next: String) {
+        if (recentCorrections.isEmpty) return
+        val content = editorInstance.activeContent
+        if (content.selection.isSelectionMode) return
+        val name = nameBefore(content.textBeforeSelection)
+        if (!beginsAddress(name, next)) return
+        val start = cursorOf(content) - name.length
+        val corrections = recentCorrections.within(name, start).ifEmpty { return }
+        val before = editorInstance.textBeforeCursorFromEditor(name.length + READ_BACK_SLACK) ?: return
+        if (!before.endsWith(name)) return
+        if (!editorInstance.replaceBeforeCursorChecked(before, name.length, corrections.takenOutOf(name, start))) return
+        lastWordCorrection = null
+        corrections.forEach(::forgetRecent)
+        learning.chainBroken()
+    }
+
+    /**
      * The mark behind a corrected word is written: a space the keyboard put behind it belongs to the mark, so that a
      * backspace still takes the correction back ([AutoCorrection.spaceAfterMark]). Told here and not asked at the
      * backspace, by when the editor's reports have worn the [EditorInstance.autoSpace] state down.
@@ -2951,6 +2976,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                             when {
                                 UCharacter.isUAlphabetic(codePoint) -> {
                                     putBackInsideName(correctionAtLastKey, text)
+                                    putBackInsideAddress(text)
                                     TouchTrace.commit(text)
                                     typing { editorInstance.commitChar(text) }
                                 }
@@ -2979,6 +3005,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                 // about (issues #242, #311, #318).
                                 UCharacter.isDigit(codePoint) -> {
                                     putBackInsideName(correctionAtLastKey, text)
+                                    putBackInsideAddress(text)
                                     TouchTrace.markPendingExact()
                                     TouchTrace.commit(text)
                                     typing { editorInstance.commitChar(text) }
@@ -2987,6 +3014,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                 // trigger (issue #283) — and then it has already written itself.
                                 else -> {
                                     val composing = editorInstance.activeContent.composingText
+                                    putBackInsideAddress(text)
                                     if (text.length == 1 && nlpManager.continuesWord(composing, text[0])) {
                                         // Not every separator separates. An e-mail or web address runs
                                         // through its `@`, its dots and its slashes, and the provider is
