@@ -66,11 +66,14 @@ internal class Reading(
     /**
      * Whether Space must not write it however likely it is, too rare or taboo as it is. It leads all the same where the
      * evidence says so, and the typed word stays: the next best is one the evidence speaks against. A word only the user
-     * has is wanted, whatever it is.
+     * has is wanted, whatever it is, once it is more than a slip made twice.
      */
     val isBarred: Boolean
-        get() = !isOnlyTheirs &&
-            (split == null && freq < CorrectionOdds.MIN_FREQ_AT_SPACE || AutoCommitGate.isTaboo(text))
+        get() = if (isOnlyTheirs) {
+            own?.isProven != true
+        } else {
+            split == null && freq < CorrectionOdds.MIN_FREQ_AT_SPACE || AutoCommitGate.isTaboo(text)
+        }
 
     /** Weighs it as what [typed] may have been meant to be. */
     fun weighFor(typed: UnlistedWord, mayBecome: (Reading) -> Boolean) {
@@ -78,7 +81,7 @@ internal class Reading(
         odds = CorrectionOdds.reading(this, typed)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
         isRival = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
-            (!isOnlyTheirs || own?.isProven == true) && mayBecome(this)
+            mayBecome(this)
     }
 
     /**

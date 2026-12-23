@@ -194,4 +194,13 @@ class OwnWordsTest {
         host.learned.noteWord("schadenfroh", "schadenfroh", "en", 1)
         assertEquals("schadenfroh", provider.taken("I feel ", "schadenfrih"))
     }
+
+    @Test
+    fun `where a word written twice is the likeliest, nothing else is written either`() {
+        val host = ShippedHost(prefs)
+        val provider = LatinLanguageProvider(host)
+        assertEquals("extract", provider.taken("We can ", "yextract"))
+        host.learned.noteWord("textract", "textract", "en", 2)
+        assertNull(provider.taken("We can ", "yextract"))
+    }
 }
