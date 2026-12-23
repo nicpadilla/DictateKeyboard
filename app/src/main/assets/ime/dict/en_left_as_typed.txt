@@ -43852,6 +43852,7 @@ gooner
 gooners
 gooney
 goonies
+gooning
 goony
 gooped
 goosen
@@ -102976,6 +102977,7 @@ simonton
 simonyan
 simorangkir
 simos
+simp
 simpan
 simpang
 simpatia
@@ -125651,6 +125653,7 @@ criam
 criar
 cribb
 crie
+crine
 crise
 crisi
 cristian
@@ -130792,7 +130795,6 @@ simbol
 simeone
 simm
 simo
-simp
 simpati
 simpel
 simula
