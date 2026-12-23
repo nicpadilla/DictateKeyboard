@@ -1599,6 +1599,21 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
+     * Takes back what the keyboard changed on its own at the key before, for the backspace that comes straight after;
+     * true when there was something, and the backspace then deletes nothing. A second one deletes normally.
+     */
+    private fun takeBackLastChange(): Boolean {
+        // After a snippet expanded it puts the shortcut back (issue #283).
+        if (undoSnippetExpansion()) {
+            TouchTrace.reset()
+            return true
+        }
+        // And after an auto-correction the typed word (issue #295), which is the fastest way out of a correction you
+        // did not want.
+        return undoAutoCorrection()
+    }
+
+    /**
      * Handles a [KeyCode.DELETE] event.
      */
     private fun handleBackwardDelete(unit: OperationUnit) {
@@ -1611,15 +1626,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             it.isManualSelectionModeEnd = false
         }
         revertPreviouslyAcceptedCandidate()
-        // A backspace straight after a snippet expanded puts the shortcut back instead of deleting
-        // (issue #283). A second one then deletes normally.
-        if (undoSnippetExpansion()) {
-            TouchTrace.reset()
-            return
-        }
-        // And straight after an auto-correction it puts the typed word back (issue #295), which is the
-        // fastest way out of a correction you did not want. A second one then deletes normally.
-        if (undoAutoCorrection()) return
+        if (takeBackLastChange()) return
         // Keep the tap evidence aligned with the word: a single-character backspace drops the last tap,
         // anything coarser (a whole word) invalidates the trace entirely (issue #242).
         if (unit == OperationUnit.CHARACTERS) {
@@ -1656,9 +1663,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Handles a [KeyCode.ENTER] event.
      */
     private fun handleEnter() {
-        // A hardware Enter does not pass through onInputKeyUp: an undo waiting for the next key has stood. Before the
-        // word ends, which asks what was taken back.
-        pendingUndo.release()?.let(::confirmUndo)
         val info = editorInstance.activeInfo
         val isShiftPressed = inputEventDispatcher.isPressed(KeyCode.SHIFT)
         // "Enter as a key press" (a second terminal user, e-mail 2026-12-15): where Enter would type a line
@@ -1910,10 +1914,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Handles a hardware [KeyEvent.KEYCODE_SPACE] event. Same as [handleSpace],
      * but skips handling changing to characters keyboard and double space periods.
      */
-    fun handleHardwareKeyboardSpace() {
-        // Nor does a hardware Space: an undo waiting for the next key has stood (keyboards phase 4b).
-        pendingUndo.release()?.let(::confirmUndo)
+    private fun handleHardwareKeyboardSpace() {
+        val standaloneCapitalization = pendingStandaloneCapitalization()
         val candidate = endOfWord()
+        if (candidate == null) {
+            applyStandaloneCapitalization(standaloneCapitalization)
+        }
         // Skip handling changing to characters keyboard and double space periods
         // TODO: this is whether we commit space after selecting candidate. Should be determined by SuggestionProvider
         if (!subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace &&
@@ -2852,22 +2858,30 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
+    /** A key of a hardware keyboard goes down, before the app gets it; true when it is used up here. */
     fun onHardwareKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_SPACE -> {
-                handleHardwareKeyboardSpace()
-                return true
-            }
-            KeyEvent.KEYCODE_ENTER -> {
-                handleEnter()
-                return true
-            }
-            KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
+        val key = HardwareKey.of(keyCode, metaState = event?.metaState ?: 0, repeatCount = event?.repeatCount ?: 0)
+        when (key) {
+            HardwareKey.SHIFT -> {
                 inputEventDispatcher.sendDown(TextKeyData.SHIFT)
                 return true
             }
+            HardwareKey.SILENT -> return false
+            else -> { /* The next key, for what lasts exactly one. */ }
+        }
+        // As at every key on the screen ([onInputKeyUp]), also for a letter the app types: otherwise a backspace some
+        // letters later would still take the correction back, and a word put back would never count as meant.
+        pendingUndo.onKey(if (keyCode == KeyEvent.KEYCODE_DEL) KeyCode.DELETE else KeyCode.UNSPECIFIED)?.let(::confirmUndo)
+        lineBreakSends.movedOn()
+        if (key == HardwareKey.BACKSPACE && takeBackLastChange()) return true
+        pendingExpansion = null
+        pendingAutoCorrection = null
+        when (key) {
+            HardwareKey.SPACE -> handleHardwareKeyboardSpace()
+            HardwareKey.ENTER -> handleEnter()
             else -> return false
         }
+        return true
     }
 
     fun onHardwareKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
