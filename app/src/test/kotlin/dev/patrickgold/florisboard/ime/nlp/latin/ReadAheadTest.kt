@@ -15,17 +15,22 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.FallbackNlpProvider
+import dev.patrickgold.florisboard.ime.nlp.ProviderPreloader
+import dev.patrickgold.florisboard.ime.nlp.Wanted
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -66,7 +71,7 @@ class ReadAheadTest {
 
         override fun dictText(lang: String): String {
             log.add("$lang words")
-            gate.await()
+            assertTrue(gate.await(LONGEST_WAIT_S * 2, TimeUnit.SECONDS), "nobody let $lang be read")
             if (failing) throw OutOfMemoryError("not now")
             return when (lang) {
                 "fr" -> FRENCH_WORDS
@@ -127,11 +132,24 @@ class ReadAheadTest {
     private val english = Subtype.DEFAULT
     private val french = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("fr", "FR"))
 
+    /** Runs beside the test what is stopped or waited for in it. */
+    private val background = CoroutineScope(Dispatchers.Default)
+
+    /** Waits until [done], as long as a slow machine may need, and fails if it never is, since a hung test says nothing. */
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(LONGEST_WAIT_S)
+        while (!done()) {
+            if (System.nanoTime() > end) fail("still not, after $LONGEST_WAIT_S s: $what")
+            Thread.sleep(1)
+        }
+    }
+
     @BeforeTest
     fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
 
     @AfterTest
     fun forgetKeys() {
+        background.cancel()
         KeyProximityInfo.reset()
         TouchTrace.reset()
     }
@@ -189,6 +207,45 @@ class ReadAheadTest {
         )
         assertTrue("j'aime" in provider.type("hote de jaime", french))
         assertEquals(emptyList(), host.reads())
+    }
+
+    @Test
+    fun `a switch to English does not wait for the list of the language before it`() {
+        val host = RecordingHost().apply { gate = CountDownLatch(1) }
+        val provider = LatinLanguageProvider(host)
+        val preloader = ProviderPreloader(
+            mapOf(LatinLanguageProvider.ProviderId to provider), FallbackNlpProvider, background,
+        )
+        fun typing(subtype: Subtype) =
+            Wanted(subtype, typing = true, gliding = false, emoji = false, multilingual = false)
+        try {
+            preloader.forKeyboard(typing(french))
+            until("French is being read") { "fr words" in host.reads() }
+            preloader.forKeyboard(typing(english))
+            until("English is read beside it") { provider.isWarm(english) && provider.apostropheTablesStarted }
+            assertEquals("home", provider.type("I want to go hpme", english).first { it != "hpme" })
+        } finally {
+            host.gate.countDown()
+        }
+        assertFalse(provider.isWarm(french))
+    }
+
+    @Test
+    fun `a second language's list is read beside the English tables, not before them`() {
+        val host = RecordingHost(ShippedHost(prefs).apply { subtypes = listOf(english, french) })
+            .apply { gate = CountDownLatch(1) }
+        val provider = LatinLanguageProvider(host)
+        runBlocking { prefs.suggestion.multilingualTyping.set(true) }
+        try {
+            background.launch { provider.warm(english, forTyping = true) }
+            host.awaitReads("fr words", "en_words.bin", "en_fixes.bin", "en_context.bin", "en_apostrophes.bin")
+            assertFalse(provider.isWarm(english), "a word is looked up in both")
+            host.gate.countDown()
+            until("both are read") { provider.isWarm(english) }
+        } finally {
+            host.gate.countDown()
+            runBlocking { prefs.suggestion.multilingualTyping.set(false) }
+        }
     }
 
     @Test
@@ -309,14 +366,14 @@ class ReadAheadTest {
         host.downloaded.add("en")
         host.installedVersion.value++
         val reads = host.awaitReads("en words").toMutableList()
-        while (!provider.isWarm(english)) Thread.sleep(1)
+        until("English is read again") { provider.isWarm(english) }
         reads.addAll(host.reads())
         assertFalse("en bigrams" in reads || "en trigrams" in reads, "the totals that ship fit nothing else")
         assertEquals("hime", provider.type("I want to go hpme", english).first { it != "hpme" })
         assertTrue("thief" in provider.type("I saw the theif", english), "and the misspellings are the same")
         host.downloaded.remove("en")
         host.installedVersion.value++
-        while ("home" !in provider.type("I want to go hpme", english)) Thread.sleep(1)
+        until("the list that ships is back") { "home" in provider.type("I want to go hpme", english) }
     }
 
     @Test
@@ -349,12 +406,8 @@ class ReadAheadTest {
     /** Waits, as long as a slow machine may need, until all of [expected] was read, and returns all that was. */
     private fun RecordingHost.awaitReads(vararg expected: String): List<String> {
         val seen = ArrayList<String>()
-        repeat(2_000) {
-            seen.addAll(reads())
-            if (seen.containsAll(expected.toList())) return seen
-            Thread.sleep(5)
-        }
-        fail("read only $seen")
+        until("${expected.toList()} are read") { seen.addAll(reads()); seen.containsAll(expected.toList()) }
+        return seen
     }
 
     @Test
@@ -371,7 +424,7 @@ class ReadAheadTest {
         host.downloaded.add("pt")
         host.installedVersion.value++
         host.awaitReads("pt words", "pt bigrams", "pt trigrams", "user's dictionary", "tap offsets", "pt learned pairs")
-        while (!provider.isWarm(portuguese)) Thread.sleep(1)
+        until("Portuguese is read") { provider.isWarm(portuguese) }
         assertTrue("casa" in provider.type("cas", portuguese))
         assertEquals(emptyList(), host.reads())
     }
@@ -401,21 +454,22 @@ class ReadAheadTest {
     fun `a switch of language stops the reading after the table it is at, and keeps that one`() {
         val host = RecordingHost().apply { gate = CountDownLatch(1) }
         val provider = LatinLanguageProvider(host)
-        runBlocking {
-            val reading = CoroutineScope(Dispatchers.Default).launch { provider.warm(french, forTyping = true) }
-            while (host.reads().none { it == "fr words" }) Thread.sleep(1)
-            reading.cancel()
-            host.gate.countDown()
-            reading.join()
-            assertEquals(emptyList(), host.reads().filter { it.startsWith("fr") && "learned" !in it })
-            assertFalse(provider.isWarm(french))
-            provider.warm(french, forTyping = true)
-        }
+        val reading = background.launch { provider.warm(french, forTyping = true) }
+        until("French is being read") { "fr words" in host.reads() }
+        reading.cancel()
+        host.gate.countDown()
+        until("the reading has ended") { reading.isCompleted }
+        assertEquals(emptyList(), host.reads().filter { it.startsWith("fr") && "learned" !in it })
+        assertFalse(provider.isWarm(french))
+        runBlocking { provider.warm(french, forTyping = true) }
         assertFalse("fr words" in host.reads())
         assertTrue(provider.isWarm(french))
     }
 
     private companion object {
+        /** Far more than anything here takes, even where the machine is busy with something else. */
+        const val LONGEST_WAIT_S = 20L
+
         const val FRENCH_WORDS = """{"de":255,"hôte":180,"aime":200,"j'aime":170,"hotel":160}"""
     }
 }

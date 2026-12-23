@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
@@ -865,6 +866,12 @@ class LatinLanguageProvider internal constructor(
     // alone: one that ships is found in [packedWordsFor] with all of it.
     private val wordDataByLang = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
 
+    /**
+     * The languages whose list could not be read: they do without until [warm] tries again, so that a file which is
+     * broken for good is not read at every key press.
+     */
+    private val unreadableLists: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     // Per-language word list sorted by frequency (descending), so prefix completion can scan the most
     // frequent words first and stop early. Built lazily from the word data and cached.
     private val rankedWordsByLang = guardedByLock { mutableMapOf<String, List<String>>() }
@@ -945,14 +952,17 @@ class LatinLanguageProvider internal constructor(
      * was the English fallback that used to keep that from ever happening. It now can — a dictionary deleted between
      * the resolve and the read, or one that ships and could not be read — and an empty map is the honest answer.
      */
-    private suspend fun wordDataForLang(lang: String): Map<String, Int> =
-        packedWordsFor(lang)?.byWord ?: wordDataByLang.withLock { cache ->
-            cache[lang] ?: run {
-                val loaded = runCatching { WordListText.parse(host.dictText(lang)) }.getOrDefault(emptyMap())
-                cache[lang] = loaded
-                loaded
+    private suspend fun wordDataForLang(lang: String): Map<String, Int> {
+        packedWordsFor(lang)?.let { return it.byWord }
+        return wordDataByLang.withLock { cache ->
+            cache[lang] ?: if (lang in unreadableLists) {
+                emptyMap()
+            } else {
+                runCatching { WordListText.parse(host.dictText(lang)) }.getOrDefault(emptyMap())
+                    .also { if (it.isEmpty()) unreadableLists.add(lang) else cache[lang] = it }
             }
         }
+    }
 
     /**
      * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or
@@ -1610,10 +1620,10 @@ class LatinLanguageProvider internal constructor(
                 resolvedDictLang.clear()
                 listIsDownloaded.clear()
                 warmed.clear()
-                // Also the raw word data: since #265 a failed read caches an empty map under that
-                // language, and without dropping it the dictionary that just finished downloading would
-                // never be seen.
+                // Also the raw word data, and which lists could not be read: since #265 that is remembered,
+                // and the dictionary that just finished downloading would never be seen.
                 wordDataByLang.withLock { it.clear() }
+                unreadableLists.clear()
                 rankedWordsByLang.withLock { it.clear() }
                 rankedFoldKeysByLang.withLock { it.clear() }
                 prefixOrderByLang.withLock { it.clear() }
@@ -2227,11 +2237,12 @@ class LatinLanguageProvider internal constructor(
      */
     override suspend fun warm(subtype: Subtype, forTyping: Boolean) {
         lastWarm = subtype to forTyping
+        // Another try for what could not be read before. No lock is taken for it: the language typed before this one may
+        // hold it for seconds yet, reading a list that cannot be stopped half-way.
+        packs.retryFailed()
+        unreadableLists.clear()
         try {
             withContext(Dispatchers.IO) {
-                // A list that could not be read before, short of memory say, was kept as an empty one: another try.
-                packs.retryFailed()
-                wordDataByLang.withLock { lists -> lists.values.removeAll { it.isEmpty() } }
                 if (forTyping) {
                     launch { warmOwnWords(subtype) }
                     warmTables(subtype)
@@ -2249,26 +2260,40 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * The tables [suggest] and [revisionBefore] ask for, in the order the typist needs them: what corrects the first
-     * word, then what the words before it say, then the languages typed beside this one. One after the other, because a
-     * table takes several times its size while its text is read. A switch of language stops this between two of them;
-     * the one being read is finished and kept.
+     * word, then what the words before it say.
      */
-    private suspend fun warmTables(subtype: Subtype) {
-        val english = dictLangFor(subtype) == "en"
-        val tables = listOf<suspend () -> Unit>(
+    private suspend fun warmTables(subtype: Subtype) = coroutineScope {
+        inOrder(
             { prefixIndexFor(subtype) },
             {
                 val ranked = rankedWordsFor(subtype)
                 prefixOrderFor(subtype, ranked, rankedFoldKeysFor(subtype, ranked))
             },
+        )
+        // The languages typed beside this one, whose lists every word is looked up in as well. Beside the rest and not
+        // after it: one that is read from text takes longer than all there is for English.
+        launch {
+            for (lang in acceptedDictLangs(subtype)) {
+                ensureActive()
+                lowerIndexForLang(lang)
+            }
+        }
+        val english = dictLangFor(subtype) == "en"
+        inOrder(
             { if (english) packs.fixes },
             { bigramsFor(subtype) },
             { trigramsFor(subtype) },
             { if (english && prefs.correction.autoCapitalization.get()) englishCapitals.size },
             // In a job of their own, not waited for: the pairs are skipped until these are in ([englishApostrophes]).
             { if (english && tuning.apostrophePairs) readApostropheTables() },
-            { acceptedDictLangs(subtype).forEach { lowerIndexForLang(it) } },
         )
+    }
+
+    /**
+     * Reads one table after the other, because one takes several times its size while its text is read. A switch of
+     * language stops this between two of them; the one being read is finished and kept.
+     */
+    private suspend fun inOrder(vararg tables: suspend () -> Unit) {
         for (read in tables) {
             currentCoroutineContext().ensureActive()
             read()

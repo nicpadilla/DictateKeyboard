@@ -20,6 +20,7 @@ import kotlinx.coroutines.yield
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -297,12 +298,12 @@ class PackedTablesTest {
         val gate = CountDownLatch(1)
         val packs = PackedTables { path ->
             opened.countDown()
-            gate.await()
+            assertTrue(gate.await(60, TimeUnit.SECONDS), "nobody let it be read")
             ShippedHost.assetFile(path).inputStream()
         }
         val scope = CoroutineScope(Dispatchers.Default)
         val reading = scope.async { packs.words("en") }
-        opened.await()
+        assertTrue(opened.await(20, TimeUnit.SECONDS))
         try {
             runBlocking {
                 withTimeout(20_000) {
