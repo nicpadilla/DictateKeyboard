@@ -187,6 +187,9 @@ class NlpManager(context: Context) {
      */
     private var answeredRequest: AutoCommitRequest? = null
 
+    /** How long Space may stand still for an answer. Main thread only. */
+    private val spaceWait = SpaceWait()
+
     /**
      * The corrections the user took back, which Space does not make again (keyboards phase 4b). The store's, one
      * per process, so that "Forget everything" in the settings empties the very memory this keyboard reads.
@@ -526,7 +529,7 @@ class NlpManager(context: Context) {
     /**
      * The candidate the word that is ending gets replaced with, or null to leave it as typed.
      *
-     * Waits for the word's suggestion while it is still being worked out, for at most [AUTO_COMMIT_WAIT_MS], and
+     * Waits for the word's suggestion while it is still being worked out, for at most what [SpaceWait] allows, and
      * asks for it first when Space came before the editor reported the word's last letters back (keyboards phase
      * 4b) — see [awaitAnswerAtSpace]. Called on the main thread; when the answer is already there, which is nearly
      * always, nothing waits.
@@ -543,6 +546,8 @@ class NlpManager(context: Context) {
         if (!correcting && !providerForcesSuggestionOn(subtype)) return null
         val current = editorInstance.activeContent
         val editorInfo = editorInstance.activeInfo
+        val limitMs = spaceWait.limitMs(undoLangOf(subtype), getSuggestionProvider(subtype).isWarm(subtype))
+        val askedAt = SystemClock.uptimeMillis()
         // The wait blocks the main thread, so it relies on what it waits for being worked out elsewhere: the
         // suggestions run in [scope], on the Default dispatcher, and nothing they do needs the main thread.
         val candidate = runBlocking {
@@ -558,8 +563,9 @@ class NlpManager(context: Context) {
                 answerOf = { it.answer },
                 mayAsk = mayAskAtSpace(current, heldBack = holdNextSuggest),
                 ask = { suggest(subtype, current) },
+                maxWaitMs = limitMs,
             )
-        } ?: return null
+        }.also { spaceWait.waited(SystemClock.uptimeMillis() - askedAt) } ?: return null
         // Shape-based input still needs to commit its selected character when typo correction is off.
         if (!correcting && candidate.sourceProvider?.forcesSuggestionOn != true) return null
         // Never repeat a correction the user took back (keyboards phase 4b). Usually already off the strip's
