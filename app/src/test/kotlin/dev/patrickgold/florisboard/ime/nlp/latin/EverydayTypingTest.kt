@@ -64,7 +64,7 @@ class EverydayTypingTest {
     @AfterTest
     fun forgetKeys() {
         KeyProximityInfo.reset()
-        TouchTrace.reset()
+        TouchTrace.forget()
     }
 
     private fun content(before: String, word: String): EditorContent {
@@ -84,6 +84,8 @@ class EverydayTypingTest {
 
     /** What [typed], kept at its own space, is revised into once [next] follows it, or null. */
     private fun revisedBefore(before: String, typed: String, next: String): String? {
+        tap(typed)
+        TouchTrace.wordEnded()
         tap(next)
         return runBlocking { provider.revisionBefore(Subtype.DEFAULT, content("$before$typed ", next)) }?.revised
     }
@@ -201,8 +203,8 @@ class EverydayTypingTest {
         /** One when it was set, of 2,442: "the longest you've gone without" became "done". */
         const val MAX_CHANGED = 2
 
-        /** In percent: 92.7 when it was set. The eight left were `Id`, `Ill` before a verb, `were` and `its`. */
-        const val MIN_APOSTROPHES = 89.0
+        /** In percent: 95.4 when it was set. The five left were `Id` before a rare verb, `were` and `its`. */
+        const val MIN_APOSTROPHES = 93.0
 
         /** In percent, with what was measured when they were set. A tap in the middle of the wrong key is the hardest slip. */
         val LIMITS = mapOf(

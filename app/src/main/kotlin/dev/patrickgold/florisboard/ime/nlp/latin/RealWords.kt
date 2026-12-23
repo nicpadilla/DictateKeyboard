@@ -11,17 +11,13 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 /**
- * Real-word typos (keyboards project, phase 6): a slip that spells another word of the list, `hone` for `home` after
- * "I just got". The typed word is known, so nothing else in the corrector looks at it, and every word typed right is
- * now something it could be changed from: what decides is how much the words around it favour the other word.
+ * Real-word typos in the strip (keyboards project, phase 6): while a word of the list is typed that may be a slip of
+ * another one, `hone` for `home` after "I just got", the other one leads the strip where the words before favour it
+ * enough ([leadAtSpace]). The typed word is known, so nothing else in the corrector looks at it.
  *
- * Measured offline on the shipped pair and triple tables with phase 3's context score, over the development cases,
- * correct web text and the same text typed with noisy taps:
- *  - **at Space**, from the words before alone, every margin cost a damaged word for every one to three fixes, most of
- *    them short words where the words before do not decide (`on`/`in`, `or`/`of`, `our`/`your`). So at Space the other
- *    word only leads the strip ([leadAtSpace]);
- *  - **once the next word is finished**, the words before and the next word together made about sixteen fixes for each
- *    damaged word ([revision]): Gboard's way of correcting a word after the next one ("a while lot" → "a whole lot").
+ * Space leaves the typed word all the same: from the words before alone, every margin measured cost a damaged word for
+ * every one to three fixes, most of them short words where the words before do not decide (`on`/`in`, `or`/`of`,
+ * `our`/`your`). Changing it is left to the next word ([ListedSlips]).
  *
  * Pure functions over the list and a context score, so the replay and the tests run exactly what the keyboard runs.
  */
@@ -105,41 +101,6 @@ internal object RealWords {
             if (best == null || margin > best.margin) best = Lead(partner, margin)
         }
         return best?.takeIf { it.margin > 0.0 && it.margin >= tuning.realWordStrip }
-    }
-
-    /** The partner a revision writes, with how far the words before and the next word each favour it, in nats. */
-    class Choice(val word: String, val before: Double, val after: Double)
-
-    /**
-     * The partner [typed] is changed into once the next word is finished, or null.
-     *
-     * Each partner is weighed by how far it leads the typed word on both sides: the words before ([before], the
-     * context score of a word after them) and the next word ([after], the context score of the next word after a
-     * candidate and the word before it). The one with the most in all is taken only when both sides agree: the words
-     * before by [CorrectionReaders.Tuning.realWordBefore] or more, the next word by
-     * [CorrectionReaders.Tuning.realWordAfter] or more (and both together by [CorrectionReaders.Tuning.realWordTotal]).
-     * Asking both sides, rather than for a sum alone, is what kept the damage low: "hiking on Sunday" has the words
-     * before strongly for `in`, and the next word as strongly against it.
-     */
-    fun revision(
-        typed: String,
-        partners: List<String>,
-        before: (String) -> Double,
-        after: (String) -> Double,
-        tuning: CorrectionReaders.Tuning,
-    ): Choice? {
-        if (partners.isEmpty()) return null
-        val ownBefore = before(typed)
-        val ownAfter = after(typed)
-        var best: Choice? = null
-        for (partner in partners) {
-            val choice = Choice(partner, before(partner) - ownBefore, after(partner) - ownAfter)
-            if (best == null || choice.before + choice.after > best.before + best.after) best = choice
-        }
-        return best?.takeIf {
-            it.before > 0.0 && it.before >= tuning.realWordBefore && it.after >= tuning.realWordAfter &&
-                it.before + it.after >= tuning.realWordTotal
-        }
     }
 
     private const val ENDINGS = "sdr"

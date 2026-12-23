@@ -111,9 +111,12 @@ internal object EvalKeyboard {
         }
     }
 
-    /** The word→frequency map in a `<lang>.json`, for a file that is not a bundled asset. */
+    /**
+     * The word→frequency map in a `<lang>.json`, for a file that is not a bundled asset. In the file's order, as the
+     * keyboard reads it: it is what tells apart the hundreds of words that share a frequency.
+     */
     fun parseDict(text: String): Map<String, Int> {
-        val out = HashMap<String, Int>(70_000)
+        val out = LinkedHashMap<String, Int>(70_000)
         var i = 0
         while (i < text.length) {
             val keyStart = text.indexOf('"', i)

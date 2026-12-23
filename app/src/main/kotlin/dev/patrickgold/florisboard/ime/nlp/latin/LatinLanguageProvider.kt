@@ -1028,8 +1028,7 @@ class LatinLanguageProvider internal constructor(
      * which [preload] starts and never waits for: it runs while `NlpManager` holds the providers' lock, and a reading
      * of 150 ms or more there would hold every key press's suggestions, and Space's wait for them, behind it. Until the
      * tables are in — and where they cannot be read, until a later preload reads them — the pairs are skipped, never
-     * waited for, and the ten words keep the rules there were before them: phase 6's revision, and Space's restoration
-     * of `can't` and `won't`.
+     * waited for: the ten words are left as typed, but for Space's restoration of `can't` and `won't`.
      */
     @Volatile
     private var englishApostrophes: ApostrophePairs.Tables? = null
@@ -1165,7 +1164,7 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * The [n] words at the end of [text], folded, oldest first, by the walk [previousWordsOf] describes: also asked
-     * of the text before a word one word back, which a revision weighs (keyboards project, phase 6).
+     * of the text before a word one word back, which a revision weighs ([revisionBefore]).
      */
     private fun wordsBefore(text: String, index: LowerIndex, n: Int, stopAtLineBreak: Boolean = false): List<String> {
         var before = text
@@ -1212,8 +1211,8 @@ class LatinLanguageProvider internal constructor(
      * [context], add to the English corrector's context score, beside the corpus tables; null where none do, as always
      * unless [CorrectionReaders.Tuning.learnedPairsInCorrection] is turned on. Only while word learning is on, as for
      * the learned words, and never for a word the user typed and kept before ([typedLearnedScore] above 0): that one is
-     * not replaced because of a learned pair. Phase 6's real-word readings and revisions, the apostrophe restoration
-     * and the spell checker keep the corpus alone, and so does a completion Space would take
+     * not replaced because of a learned pair. The slips that spell another word ([RealWords], [ListedSlips]), the
+     * apostrophe restoration and the spell checker keep the corpus alone, and so does a completion Space would take
      * ([CorrectionReaders.decide]).
      */
     private suspend fun learnedPairsFor(
@@ -1368,14 +1367,15 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * v3 (phase 6): the word before the composing one, revised once the composing one is finished, when it was most
-     * likely a slip that spelled another word ([RealWords.revision]): `hone` in "I just got hone and". English only,
-     * and only for a word in lower case with words before it to judge by, followed by nothing but spaces and the
-     * composing word, and never one of the user's own words. Worked out from the text alone; whether both words stood
-     * as typed, the keyboard knows and asks.
+     * The word before the composing one, revised once the composing one is finished, when the two words before it, where
+     * its taps landed and the word after it together say that it was a slip which spelled another word ([ListedSlips]):
+     * `hone` in "I just got hone and". English only, and only a word followed by nothing but spaces and the composing
+     * word. Whether both words were typed here and still stand as typed, the keyboard knows and asks
+     * (`RevisionTracker`).
      *
      * v3 (apostrophe pairs): the ten plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
-     * alone ([apostropheRevisionOf]), also at a sentence start, where the clause start is what speaks for `We're`.
+     * alone ([apostropheRevisionOf]), into their contraction or not at all, and left as typed until their tables are read:
+     * the sum above knows neither a clause start nor a greeting, which is what speaks for `We're`.
      */
     override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
         val next = content.composingText
@@ -1391,69 +1391,139 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         if (typed.isEmpty()) return null
         val textBefore = untilGap.dropLast(typed.length)
+        val revised = if (index.fold(typed) in ApostrophePairs.PAIRS) {
+            if (!apostrophesDecide) return null
+            apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
+        } else {
+            listedSlipRevisionOf(subtype, index, typed, textBefore, next)
+        } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
-        // v3 (apostrophe pairs): once their tables are read, the ten plain words are revised by the pairs alone, into their
-        // contraction or not at all. Phase 6 below would weigh them against partners of its own: the contraction itself
-        // (`we're` is `were` with a character added), not by the limits measured for it, and vowels far apart, `all` for
-        // `ill`, which is almost never a slip.
-        if (apostrophesDecide && index.fold(typed) in ApostrophePairs.PAIRS) {
-            return apostropheRevisionOf(subtype, index, typed, textBefore, start, between, next)
-        }
-        // In lower case only: a capital in mid-sentence is most likely a name, and one at a sentence start has no words
-        // before it to judge by.
-        if (typed.any { it.isUpperCase() }) return null
-        if (isProtectedToken(typed, textBefore) || isInUserDictionary(typed, subtype)) return null
-        val folded = index.fold(typed)
-        val context = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
-        if (context.isEmpty()) return null
-        val judged = judgedBefore(subtype, index, folded, start, context)
-        val partners = judged.partners
-        if (partners.isEmpty()) return null
-        val before: (String) -> Double = { judged.before.getValue(it) }
-        // Asked at every key press of the next word: where the words before favour no partner enough, the next word
-        // need not be weighed.
-        val own = before(folded)
-        if (partners.none { before(it) - own > 0.0 && before(it) - own >= tuning.realWordBefore }) return null
-        // How expected the next word is after each reading and the word before it: the triple, else the pair.
-        val wordBefore = context.last()
-        val foldedNext = index.fold(next)
-        val after = HashMap<String, Double>()
-        for (reading in partners + folded) {
-            after[reading] = contextScoreFor(subtype, listOf(wordBefore, reading))(foldedNext)
-        }
-        val choice = RealWords.revision(folded, partners, before, { after.getValue(it) }, tuning) ?: return null
-        return WordRevision(
-            typed = typed,
-            revised = index.canonical[choice.word] ?: choice.word,
-            start = start,
-            between = between,
-            next = next,
-        )
+        return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
     }
 
     /**
-     * A typed word's partners ([RealWords.partners]) and how much the words before expect it and each of them
-     * (keyboards project, phase 6), for [revisionBefore]: the same for every key press of the next word, so worked
-     * out once for the typed word at its place and kept until another is asked about.
+     * What [typed], a word of the list after [textBefore], was a slip of now that [next] follows it ([ListedSlips]), as
+     * it is to be written, or null. Asked at every letter of [next]; what is known before it is worked out once.
      */
-    private class JudgedBefore(val key: List<Any>, val partners: List<String>, val before: Map<String, Double>)
-
-    @Volatile
-    private var lastJudgedBefore: JudgedBefore? = null
-
-    private suspend fun judgedBefore(
+    private suspend fun listedSlipRevisionOf(
         subtype: Subtype,
         index: LowerIndex,
+        typed: String,
+        textBefore: String,
+        next: String,
+    ): String? {
+        if (!mayBeListedSlip(subtype, index, typed, textBefore)) return null
+        val folded = index.fold(typed)
+        val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
+        val slips = listedSlipsOver(subtype, index)
+        val leads = leadsOf(slips, folded, TouchTrace.finishedPointsFor(typed), before)
+            .filter { isCapitalOf(it.word, typed, textBefore) }
+        val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
+        val lead = slips.afterNextWord(folded, leads, before, nextWord) ?: return null
+        // Asked only for a change about to be made, a few in a hundred words.
+        val limit = ListedSlips.AFTER_NEXT_WORD + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore)
+        if (lead.nats <= limit || isMeantHere(slips, index, folded, lead.word, textBefore)) return null
+        return spelledLike(typed, index.canonical[lead.word] ?: lead.word)
+    }
+
+    /**
+     * Whether [word], typed after [before], may be taken for a slip of another word at all: a word of the list, which
+     * writes it in small letters, as the user did but for a first capital ([isCapitalOf]). Never one the user or another
+     * of their languages holds, a spelling of chat or a swear word, a part of a longer token (`log-on`), and nothing in
+     * code or in a field for addresses.
+     */
+    private suspend fun mayBeListedSlip(subtype: Subtype, index: LowerIndex, word: String, before: String): Boolean {
+        val folded = index.fold(word)
+        if (index.canonical[folded] != folded || !folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded)) return false
+        if (word.drop(1) != folded.drop(1) || !standsAlone(before)) return false
+        if (inCodeSpan(before) || host.isAddressField()) return false
+        return !isInUserDictionary(word, subtype) && (learnedSnapshotFor(subtype)?.scoreOfKey(folded) ?: 0.0) <= 0.0 &&
+            !isLowercaseWordInAnotherLanguage(folded, subtype)
+    }
+
+    /**
+     * Whether [typed], as it begins, may have been meant as [word]: with a small letter, with the keyboard's own capital
+     * at a sentence start, or with the pronoun's, `Id` for `I'd`. Any other capital after [before] is a name's.
+     */
+    private fun isCapitalOf(word: String, typed: String, before: String): Boolean =
+        typed.first().isLowerCase() || word in englishPronounForms || startsSentence(before)
+
+    /** [unknownShare] of the words before a word, by the list and this user's own words. */
+    private suspend fun unknownBefore(subtype: Subtype, index: LowerIndex, textBefore: String): Double {
+        val own = userVocabularyFor(subtype)?.lowercase.orEmpty()
+        val learned = learnedSnapshotFor(subtype)
+        return unknownShare(textBefore) { word ->
+            index.fold(word).let { it in index.freq || word in own || (learned?.scoreOfKey(it) ?: 0.0) > 0.0 }
+        }
+    }
+
+    /** [ListedSlips.isMeant] of [word], folded, after [textBefore], over that text and what the keyboard learned. */
+    private suspend fun isMeantHere(
+        slips: ListedSlips,
+        index: LowerIndex,
+        word: String,
+        change: String,
+        textBefore: String,
+    ): Boolean = slips.isMeant(
+        word, change,
+        earlier = earlierPlaces(word, textBefore).map { wordsBefore(it, index, 2, stopAtLineBreak = true) },
+        learned = if (prefs.wordLearningIsOn) learnedBefore(word, index) else emptyMap(),
+    )
+
+    /** The words this user wrote [word], folded, after, and how often each: the learned pairs it ends. */
+    private suspend fun learnedBefore(word: String, index: LowerIndex): Map<String, Int> {
+        val pairs = runCatching { host.learnedPairs(index.lang) }.getOrNull().orEmpty()
+        return pairs.entries.filter { index.fold(it.key.substringAfter(' ')) == word }
+            .groupingBy { it.key.substringBefore(' ') }.fold(0) { times, pair -> times + pair.value }
+    }
+
+    /** [ListedSlips] over the list, the tables and the keys as they are now. */
+    private suspend fun listedSlipsOver(subtype: Subtype, index: LowerIndex): ListedSlips = ListedSlips(
+        words = object : SlipOdds.Words {
+            override val letters get() = index.alphabet
+            override fun mayBeMeant(word: String) = index.canonical[word] == word && !SlipOdds.isLeftAlone(word)
+            override fun isContraction(word: String) = word in index.freq && this@LatinLanguageProvider.isContraction(word)
+        },
+        placeOf = index::placeOf,
+        chance = WordChance(index::placeOf, bigramsFor(subtype), trigramsFor(subtype), englishHistoryTotals),
+        keys = tapLayout(index.lang)?.let { SlipOdds.Keys(it) },
+    )
+
+    /** The word judged last, by everything its leads were worked out from. */
+    private class JudgedWord(
+        val word: String,
+        val taps: List<Float>?,
+        val before: List<String>,
+        val leads: List<ListedSlips.Lead>,
+    )
+
+    @Volatile
+    private var lastJudgedWord: JudgedWord? = null
+
+    /**
+     * [ListedSlips.leads] of [folded], kept until another word is asked about: every letter of the next word asks the same
+     * again. Not worked out anew when the aim points move meanwhile, so that one word is judged once.
+     */
+    private fun leadsOf(
+        slips: ListedSlips,
         folded: String,
-        start: Int,
-        context: List<String>,
-    ): JudgedBefore {
-        val key = listOf(tuning, index.lang, start, folded, context)
-        lastJudgedBefore?.takeIf { it.key == key }?.let { return it }
-        val partners = realWordPartnersOf(folded, index)
-        val score = contextScoreFor(subtype, context)
-        val before = (partners + folded).associateWith { score(it) }
-        return JudgedBefore(key, partners, before).also { lastJudgedBefore = it }
+        taps: FloatArray?,
+        before: List<String>,
+    ): List<ListedSlips.Lead> {
+        val points = taps?.asList()
+        lastJudgedWord?.takeIf { it.word == folded && it.taps == points && it.before == before }?.let { return it.leads }
+        return slips.leads(folded, taps, before).also { lastJudgedWord = JudgedWord(folded, points, before, it) }
+    }
+
+    /**
+     * [word] as the user began to write it in [typed]: with its capital, and the pronoun of `I'll` and `I'd` with one
+     * while auto-capitalisation is on.
+     */
+    private fun spelledLike(typed: String, word: String): String = when {
+        word.lowercase() in englishPronounForms ->
+            (if (typed.first().isUpperCase() || prefs.correction.autoCapitalization.get()) "I" else "i") + word.substring(1)
+        typed.first().isUpperCase() -> word.replaceFirstChar { it.uppercaseChar() }
+        else -> word
     }
 
     /**
@@ -1480,22 +1550,21 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * v3 (apostrophe pairs): [typed], a plain word of a pair after [textBefore], revised into its contraction now that
-     * [next] follows it after [between], where the words around it favour the contraction by more than its pair's limit
-     * ([CorrectionReaders.Tuning.apostropheThreshold]): the one for a next word counted beside either form, or the
-     * higher one where the next word is a number, a symbol or a word never counted there, and the words before speak
-     * almost alone ("If your 2 kids"). Or null. Never after an article or a possessive ([ApostrophePairs.isGuarded]).
-     * Asked at every key press of [next], like phase 6's revision: a few lookups.
+     * v3 (apostrophe pairs): the contraction of [typed], a plain word of a pair after [textBefore], as it is to be
+     * written now that [next] follows it after [between], where the words around it favour the contraction by more than
+     * its pair's limit ([CorrectionReaders.Tuning.apostropheThreshold]): the one for a next word counted beside either
+     * form, or the higher one where the next word is a number, a symbol or a word never counted there, and the words
+     * before speak almost alone ("If your 2 kids"). Or null. Never after an article or a possessive ([ApostrophePairs.isGuarded]).
+     * Asked at every key press of [next]: a few lookups.
      */
     private suspend fun apostropheRevisionOf(
         subtype: Subtype,
         index: LowerIndex,
         typed: String,
         textBefore: String,
-        start: Int,
         between: String,
         next: String,
-    ): WordRevision? {
+    ): String? {
         val context = apostropheContextOf(subtype, index, typed, textBefore, between + next) ?: return null
         val tables = englishApostrophes ?: return null
         val plain = index.fold(typed)
@@ -1508,15 +1577,7 @@ class LatinLanguageProvider internal constructor(
         if (ApostrophePairs.isGuarded(contraction, context)) return null
         val leads = ApostrophePairs.leads(plain, context, tables)
         if (!ApostrophePairs.exceeds(leads.withNext, if (leads.nextSeen) limits.seen else limits.unseen)) return null
-        // With the typed word's capital, and the pronoun's in `I'll` while auto-capitalisation is on, as the corrector
-        // writes `I'll` (phase 4a).
-        val revised = when {
-            contraction in englishPronounForms &&
-                (typed.first().isUpperCase() || prefs.correction.autoCapitalization.get()) -> "I" + contraction.substring(1)
-            typed.first().isUpperCase() -> contraction.replaceFirstChar { it.uppercaseChar() }
-            else -> contraction
-        }
-        return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
+        return spelledLike(typed, contraction)
     }
 
     /**
@@ -1606,12 +1667,28 @@ class LatinLanguageProvider internal constructor(
          * others would turn a choice the writer can make into a guess the keyboard makes for them.
          */
         val variants: Map<String, List<String>> = emptyMap(),
+        /** The words as the list has them, with their frequencies; it is held elsewhere anyway. For [placeOf] alone. */
+        private val list: Map<String, Int> = emptyMap(),
     ) {
         /** The key [word] is looked up under. */
         fun fold(word: String): String = DictFold.foldKey(lang, word)
 
         /** Every dictionary spelling that folds to [key], most frequent first. */
         fun formsOf(key: String): List<String> = variants[key] ?: listOfNotNull(canonical[key])
+
+        /**
+         * The place of the word [key] in the list, the most frequent one at 0, or -1 for a word the list lacks. It says
+         * how common a word is far more finely than its frequency does, which has 128 steps for all of them.
+         */
+        fun placeOf(key: String): Int = places[key] ?: -1
+
+        private val places: Map<String, Int> by lazy {
+            val places = HashMap<String, Int>(list.size * 4 / 3 + 1)
+            list.entries.sortedByDescending { it.value }.forEachIndexed { place, (word, _) ->
+                places.putIfAbsent(fold(word), place)
+            }
+            places
+        }
 
         /**
          * Whether this dictionary writes words with a capital where they take one, i.e. whether a word it
@@ -1736,7 +1813,7 @@ class LatinLanguageProvider internal constructor(
                 val variants = forms.orEmpty().asSequence()
                     .filter { it.value.size > 1 }
                     .associate { (key, spellings) -> key to spellings.sortedByDescending { data[it] ?: 0 } }
-                LowerIndex(lang, freq, canonical, alphabet, variants).also { cache[lang] = it }
+                LowerIndex(lang, freq, canonical, alphabet, variants, data).also { cache[lang] = it }
             }
         }
     }

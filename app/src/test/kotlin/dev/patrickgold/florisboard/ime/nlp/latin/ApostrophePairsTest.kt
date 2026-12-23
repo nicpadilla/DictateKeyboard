@@ -79,6 +79,7 @@ class ApostrophePairsTest {
         assertTrue(context("He said \"", "Were", " going")!!.eligible, "after an opening quote, as the offline check")
         assertTrue(context("I said ", "were", " going")!!.eligible, "a word in lower case anywhere")
         assertFalse(context("I told ", "Hell", " said")!!.eligible, "a name in mid-sentence")
+        assertTrue(context("If so, ", "Ill", " be")!!.eligible, "the pronoun's capital anywhere")
         assertFalse(context("", "WERE", " going")!!.eligible, "capitals")
         assertFalse(context("Ask Mr. ", "Cant", " about")!!.eligible, "a name after a title")
         assertTrue(context("Latency was 200 ms. ", "Its", " fine")!!.eligible, "\"ms.\" ends a sentence")
@@ -473,17 +474,17 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `phase 6 revises none of the ten plain words, only the pairs do`() {
-        // `ill` meant as typed in the development cases, which phase 6 read as a slip of `all`: two vowels far apart.
+    fun `only the pairs revise the ten plain words`() {
+        // `ill` meant as typed in the development cases: weighed like any other word, it is a slip of `all`.
         val meant = listOf(
             "She looked tired and ill by" to "by", "I always feel ill at" to "at", "The whole team got ill from" to "from",
             "Kids who are ill should" to "should",
         )
         for ((text, next) in meant) assertNull(revision(text, next), text)
-        // With the pairs off, phase 6 weighs them as it did before them.
+        // With the pairs off they are left as typed, and not weighed like the others.
         val off = ready { it.copy(apostrophePairs = false) }
-        assertEquals(List(meant.size) { "all" }, meant.map { (text, next) -> revised(text, next, on = off) })
-        // A word of no pair is still phase 6's.
+        for ((text, next) in meant) assertNull(revision(text, next, on = off), text)
+        // A word of no pair is weighed as a slip of any other word.
         assertEquals("home", revised("I just got hone from", "from"))
     }
 
@@ -495,13 +496,13 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `until the tables are read the pairs are skipped, and phase 6 and Space act as before them`() {
+    fun `until the tables are read the ten words are left as typed, and Space acts as before the pairs`() {
         // Nothing has started the reading: no `preload` ran.
         val unread = LatinLanguageProvider(ShippedHost(prefs))
         assertFalse(unread.apostropheTablesStarted)
         assertNull(revision("Hello, were going", "going", on = unread), "the pairs are not waited for")
         assertNotEquals("we're", strip("Hello, ", "were", on = unread).first().text.toString())
-        assertEquals("all", revised("Kids who are ill should", "should", on = unread), "phase 6, as before")
+        assertNull(revision("Kids who are ill should", "should", on = unread), "nor weighed like any other word")
         assertEquals("can't", taken("Hey there, ", "cant", on = unread), "Space's restoration, as before")
         assertFalse(unread.apostropheTablesStarted, "and none of that starts the reading")
         // Once they are read, the pairs decide the ten words.

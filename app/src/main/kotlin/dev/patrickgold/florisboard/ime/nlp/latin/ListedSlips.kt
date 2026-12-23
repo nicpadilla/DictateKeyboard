@@ -1,0 +1,133 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+/**
+ * Whether a word of the English list was a slip of another one: `thr` in "I just thr", `hone` in "just got hone from".
+ *
+ * One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings]):
+ *
+ *     how likely the slip + ln P(word | the two words before) + ln P(next word | the word before, word)
+ *
+ * each less the same of the word as typed ([WordChance]). Nothing else is asked: no least frequency for either word, no
+ * least agreement of one side, no rule for first letters or endings. Each of those was tried beside the sum, and gave up
+ * as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well already
+ * count against the change in the sum.
+ *
+ * Of a hundred changes in what people really type about 98 are right, and in text without slips it changes one word in
+ * 20,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
+ * more: whether the words before are English at all ([unknownShare]) and whether this user means the word ([isMeant]).
+ *
+ * Pure over the list, the tables and the keys it is given, so that the tests and the replay run what the keyboard runs.
+ */
+internal class ListedSlips(
+    private val words: SlipOdds.Words,
+    private val placeOf: (String) -> Int,
+    private val chance: WordChance,
+    private val keys: SlipOdds.Keys?,
+) {
+    /** A word the typed one was more likely, or less, than itself: how far it leads the typed word, in nats. */
+    class Lead(val word: String, val nats: Double)
+
+    /**
+     * How far each reading of [typed] leads it by the slip and by [before], the words before it. The same for every
+     * letter of the next word, which only [afterNextWord] weighs.
+     */
+    fun leads(typed: String, taps: FloatArray?, before: List<String>): List<Lead> {
+        val here = chance.after(before)
+        val asTyped = here(typed)
+        return SlipOdds.readings(typed, taps, keys, words)
+            .map { Lead(it.word, it.slip + here(it.word) - asTyped) }
+    }
+
+    /**
+     * The reading that leads [typed] most once [next] is finished, of the [leads] it had after [before], or null when
+     * none leads by more than [AFTER_NEXT_WORD]. [next] is null where it is no word, a number or a symbol: then what was
+     * known before it stands.
+     */
+    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?): Lead? {
+        fun nextAfter(word: String): Double = if (next == null) 0.0 else chance.after((before + word).takeLast(2))(next)
+        // A next word says a dozen nats at the most, so most readings need not be looked up.
+        val near = leads.filter { it.nats > AFTER_NEXT_WORD - MOST_A_NEXT_WORD_SAYS }
+        if (near.isEmpty()) return null
+        val asTyped = nextAfter(typed)
+        return near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }
+            .maxByOrNull { it.nats }?.takeIf { it.nats > AFTER_NEXT_WORD }
+    }
+
+    /**
+     * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier in
+     * this field ([earlier], the words before each place it stands at), or [LEARNED_TIMES] times or more in what the
+     * keyboard learned ([learned], each word it followed and how often).
+     *
+     * Having written it is not enough. People repeat their slips: of the rarer words that stood in the same person's text
+     * before, those that the words around them spoke against there were the same slip every time, 607 of 607, and those
+     * nothing spoke against were meant in 784 of 830. So a place counts only where the same sum, without the taps nobody
+     * kept, does not speak for [change] ([SPOKEN_AGAINST]).
+     *
+     * Never for one of the commonest words: that `if` was meant a line above says nothing about this one.
+     */
+    fun isMeant(typed: String, change: String, earlier: Sequence<List<String>>, learned: Map<String, Int>): Boolean {
+        if (placeOf(typed) in 0 until COMMONEST) return false
+        val slip = SlipOdds.readings(typed, taps = null, keys, words).firstOrNull { it.word == change }?.slip
+            ?: SlipOdds.SEVERAL_WITHOUT_TAPS
+        fun isMeantAfter(before: List<String>): Boolean {
+            val here = chance.after(before)
+            return slip + here(change) - here(typed) < SPOKEN_AGAINST
+        }
+        return earlier.any(::isMeantAfter) ||
+            learned.entries.sumOf { (previous, times) -> if (isMeantAfter(listOf(previous))) times else 0 } >= LEARNED_TIMES
+    }
+
+    companion object {
+        /**
+         * What a change must lead by once the next word is finished. At 4 nats the slips people make are put right 200
+         * times for every right word of theirs changed; at 3 it is 8 more in 10,000 words put right and up to 5 more
+         * changed, no gain where a wrong change annoys five times as much as a slip left.
+         */
+        const val AFTER_NEXT_WORD = 4.0
+
+        /**
+         * What the lead must be higher by where the list knows none of the last three words, and a share of it where it
+         * knows some ([unknownShare]).
+         */
+        const val UNKNOWN_BEFORE = 3.6
+
+        private const val MOST_A_NEXT_WORD_SAYS = 12.0
+
+        /** The lead of the other word from which on a place speaks for a slip there. */
+        private const val SPOKEN_AGAINST = 1.0
+        private const val LEARNED_TIMES = 3
+        private const val COMMONEST = 3000
+    }
+}
+
+/**
+ * Whether the word after [before] begins its token, at a space or behind an opening quote or bracket: the second half of
+ * `log-on` and what follows a slash are no words of their own.
+ */
+internal fun standsAlone(before: CharSequence): Boolean = before.lastOrNull().let {
+    it == null || it.isWhitespace() || it == '"' || it.category == CharCategory.START_PUNCTUATION ||
+        it.category == CharCategory.INITIAL_QUOTE_PUNCTUATION
+}
+
+/** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */
+internal fun earlierPlaces(word: String, text: String): Sequence<String> {
+    fun inWord(c: Char?) = c != null && (DictFold.isWordChar(c) || c.isDigit() || c == '\'' || c == '’')
+    return generateSequence(text.indexOf(word, maxOf(0, text.length - FIELD_ASKED), ignoreCase = true)) {
+        text.indexOf(word, it + 1, ignoreCase = true)
+    }.takeWhile { it >= 0 }
+        .filter { !inWord(text.getOrNull(it - 1)) && !inWord(text.getOrNull(it + word.length)) }
+        .map { text.substring(0, it) }
+}
+
+/** How far back in the field a word counts as written before. */
+private const val FIELD_ASKED = 1000

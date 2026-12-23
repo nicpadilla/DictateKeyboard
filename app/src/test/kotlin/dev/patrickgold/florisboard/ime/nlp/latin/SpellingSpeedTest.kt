@@ -154,7 +154,7 @@ class SpellingSpeedTest {
     @Test
     fun `real-word typos cost Space little`() {
         val on = LatinLanguageProvider(ShippedHost(prefs))
-        // No typed word is common enough to have partners: the strip and the revision stop at once.
+        // No typed word is common enough to have partners: the strip stops at once.
         val off = LatinLanguageProvider(ShippedHost(prefs)).apply {
             tuning = CorrectionReaders.Tuning(realWordTypedMinFreq = Int.MAX_VALUE)
         }
@@ -178,9 +178,7 @@ class SpellingSpeedTest {
         line("suggest(), without it:", suggestOff)
         line("the lead:", suggestOn - suggestOff)
         val reviseOn = medianMicros(withNext, 40) { on.revisionBefore(Subtype.DEFAULT, it) }
-        val reviseOff = medianMicros(withNext, 40) { off.revisionBefore(Subtype.DEFAULT, it) }
         line("revisionBefore():", reviseOn)
-        line("revisionBefore(), with no partners:", reviseOff)
     }
 
     // The apostrophe pairs' plain words (keyboards project, apostrophe pairs), half with the apostrophe missing and half

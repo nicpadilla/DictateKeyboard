@@ -15,7 +15,6 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
-import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -28,9 +27,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Real-word typos (keyboards project, phase 6): the rules of [RealWords] on their own, then the provider's use of
- * them on the shipped word list and tables — the strip at Space, and the revision once the next word is finished.
- * `DevSetReplayTest` measures what they are worth.
+ * Real-word typos (keyboards project, phase 6): the rules of [RealWords] on their own, then the strip at Space on the
+ * shipped word list and tables. The revision once the next word is finished is `ListedSlipsTest`'s.
  */
 class RealWordsTest {
 
@@ -117,26 +115,6 @@ class RealWordsTest {
         assertEquals(4.0, lead(listOf("yo", "to"))?.margin)
     }
 
-    @Test
-    fun `a revision needs the words before and the next word both`() {
-        val partners = listOf("in", "on")
-        fun revision(before: Map<String, Double>, after: Map<String, Double>) =
-            RealWords.revision("an", partners, { before.getValue(it) }, { after.getValue(it) }, tuning)?.word
-        val none = mapOf("an" to 0.0, "in" to 0.0, "on" to 0.0)
-        assertEquals("in", revision(none + ("in" to 5.0), none + ("in" to 2.0)))
-        assertNull(revision(none + ("in" to 5.0), none + ("in" to 0.5)), "the next word says too little")
-        assertNull(revision(none + ("in" to 2.0), none + ("in" to 5.0)), "the words before say too little")
-        // The partner the two sides favour most is the one weighed: `in` leads on the words before, but the next
-        // word speaks as strongly against it — "hiking in Sunday".
-        assertNull(revision(none + ("in" to 5.0) + ("on" to 0.5), none + ("in" to -4.7) + ("on" to 1.0)))
-        // As shipped the two margins need come to nothing more together; a sweep can ask for more.
-        val both = tuning.copy(realWordBefore = 1.0, realWordTotal = 6.0)
-        val before = none + ("in" to 2.0)
-        fun after(margin: Double): (String) -> Double = { (none + ("in" to margin)).getValue(it) }
-        assertEquals("in", RealWords.revision("an", partners, { before.getValue(it) }, after(4.5), both)?.word)
-        assertNull(RealWords.revision("an", partners, { before.getValue(it) }, after(3.5), both))
-    }
-
     // ── On the shipped word list and tables ──────────────────────────────────────────────────────────────────────
 
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
@@ -159,15 +137,12 @@ class RealWordsTest {
         provider.suggest(Subtype.DEFAULT, composing(prefix + word, word), provider.maxCandidates, true, true)
     }
 
-    private fun revision(text: String, next: String): WordRevision? =
-        runBlocking { provider.revisionBefore(Subtype.DEFAULT, composing(text, next)) }
-
     @Test
     fun `the word the words before expect leads the strip, and Space leaves the typed one`() {
         val strip = strip("I just got ", "hone")
         assertEquals("home", strip.first().text.toString())
         assertNull(strip.firstOrNull { it.isEligibleForAutoCommit }, "nothing is taken at Space")
-        // "a long walk": the strip offers it, though no revision follows with "after" (below).
+        // "a long walk": the strip offers it, though no change follows once "after" is typed.
         assertEquals("walk", strip("Let's go for a long ", "wall").first().text.toString())
         // Where Space takes another word already, that choice stands: `what's` is one slip from the listed `whats`.
         val whats = strip("So ", "whats")
@@ -176,7 +151,7 @@ class RealWordsTest {
     }
 
     @Test
-    fun `two letters lead no strip, and are still revised`() {
+    fun `two letters lead no strip`() {
         // "I knew it": the words before favour `it` clearly, but two letters are most often the start of a longer word.
         assertNotEquals("it", strip("I knew ", "at").first().text.toString())
         val twoLetters = LatinLanguageProvider(ShippedHost(prefs)).apply {
@@ -186,42 +161,5 @@ class RealWordsTest {
             twoLetters.suggest(Subtype.DEFAULT, composing("I knew at", "at"), twoLetters.maxCandidates, true, true)
         }
         assertEquals("it", atTwo.first().text.toString(), "with two letters allowed, `it` would lead")
-        // Once the next word agrees, a slip of two letters is revised all the same: `od` for `of` in noisy taps.
-        assertEquals("of", revision("Thinking od you", "you")?.revised)
-    }
-
-    @Test
-    fun `a word is revised once the next word agrees`() {
-        val home = revision("I just got hone from", "from")
-        assertEquals("hone", home?.typed)
-        assertEquals("home", home?.revised)
-        assertEquals(11, home?.start)
-        assertEquals(" ", home?.between)
-        assertEquals("from", home?.next)
-        assertEquals("job", revision("Congrats on the new jog at", "at")?.revised)
-    }
-
-    @Test
-    fun `no revision where the next word disagrees or says nothing, or nothing else judges the word`() {
-        assertNull(revision("Let's go hiking on Sunday", "Sunday"), "the next word speaks for `on`")
-        assertNull(revision("Let's go for a long wall after", "after"), "the next word says nothing")
-        assertNull(revision("hone from", "from"), "no words before")
-        assertNull(revision("I just got Hone from", "from"), "a capital in mid-sentence")
-        assertNull(revision("I just got hone, from", "from"), "a mark between the words")
-        assertNull(revision("The grass was white with rime in", "in"), "a rare word, more often meant than slipped")
-        assertNull(revision("Aww thanks, I love ur new", "new"), "a chat spelling")
-        assertNull(revision("Please let em know", "know"), "`em` is meant, not `me`")
-    }
-
-    @Test
-    fun `no revision adds or drops a first letter`() {
-        // "spending our money": both sides favour `your`, which is `our` with a letter in front.
-        assertNull(revision("We are not spending our money", "money"))
-        val firstLetters = LatinLanguageProvider(ShippedHost(prefs)).apply {
-            tuning = tuning.copy(realWordFirstLetter = true)
-        }
-        val content = composing("We are not spending our money", "money")
-        val allowed = runBlocking { firstLetters.revisionBefore(Subtype.DEFAULT, content) }
-        assertEquals("your", allowed?.revised, "with first letters allowed, it would be revised")
     }
 }
