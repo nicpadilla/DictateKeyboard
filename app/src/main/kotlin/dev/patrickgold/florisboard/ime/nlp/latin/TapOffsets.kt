@@ -25,8 +25,9 @@ import kotlin.math.pow
  * the mean offset of its group ([applyTo]). A slip then reads as the key the finger habitually aims at that way. That
  * is the idea of Gboard's personalised touch model, in its simplest form.
  *
- *  - **Groups:** each row of letters split into thirds, left, middle and right: nine on QWERTY. A key's own mean,
- *    shrunk towards its group's, is [CorrectionReaders.Tuning.tapOffsetKeyPrior]'s to try.
+ *  - **Groups:** each row of letters split into thirds, left, middle and right: nine on QWERTY. So a rare key
+ *    is moved with its neighbours, long before its own taps would show anything. A key's own mean, shrunk towards its
+ *    group's, is [CorrectionReaders.Tuning.tapOffsetKeyPrior]'s to try; so far it has gained nothing.
  *  - **Learned from words the user kept:** a word that stood as typed and was not undone, restored or deleted before
  *    the next word ended (`LearningTracker`). Each tap is measured from the centre of the key it produced, which in a
  *    word kept as typed is the key that was meant.

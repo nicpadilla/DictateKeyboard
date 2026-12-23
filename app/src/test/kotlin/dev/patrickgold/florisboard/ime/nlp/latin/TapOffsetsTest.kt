@@ -124,10 +124,10 @@ class TapOffsetsTest {
     fun `a group moves its keys once enough taps stand behind it, by their mean`() {
         val layout = qwerty()
         val offsets = TapOffsets()
-        // 21 taps on each of four keys: 84, below the 100 a group needs.
-        offsets.taps(layout, "qwer", 0.1f, 0.2f, times = 21)
+        // Six taps on each of four keys: 24, one below what a group needs.
+        offsets.taps(layout, "qwer", 0.1f, 0.2f, times = 6)
         assertSame(layout, offsets.applyTo(layout, tuning))
-        offsets.taps(layout, "qwer", 0.1f, 0.2f, times = 9)
+        offsets.taps(layout, "qwer", 0.1f, 0.2f, times = 1)
         val aimed = offsets.applyTo(layout, tuning)
         for (ch in "qwer") {
             assertNear(0.1, aim(aimed, ch).first, "across, `$ch`")

@@ -83,11 +83,11 @@ class LearnedStateTest {
     /** A habit: every tap a little right of and below its key's centre. */
     private val habit = 0.15f to 0.3f
 
-    /** [host]'s offsets taught the [habit], fifteen taps a key. */
-    private fun learnHabit(host: ShippedHost, tuning: CorrectionReaders.Tuning) {
+    /** [host]'s offsets taught the [habit], [taps] on every key. */
+    private fun learnHabit(host: ShippedHost, tuning: CorrectionReaders.Tuning, taps: Int = 15) {
         val layout = EvalKeyboard.layout
         val keys = TapOffsets.keysOfLayout(layout)
-        repeat(15) {
+        repeat(taps) {
             for (ch in "qwertyuiopasdfghjklzxcvbnm") {
                 val i = layout.indexOf(ch)
                 val x = layout.centreX(i) + habit.first * keys.pitchX
@@ -149,9 +149,8 @@ class LearnedStateTest {
     fun `where this user's taps land moves how the decoder reads them`() {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)
-        // Fifteen taps a key: a low bar, so that the evaluation's small layout needs few taps to teach; and a cap that
-        // leaves the habit whole, which is the example's.
-        val taught = provider.tuning.copy(tapOffsetMinTaps = 10, tapOffsetCap = 0.3)
+        // A cap that leaves the habit whole, which is the example's.
+        val taught = provider.tuning.copy(tapOffsetCap = 0.3)
         provider.tuning = taught
         learnHabit(host, provider.tuning)
         for ((word, at, slip) in slips) {
@@ -178,9 +177,11 @@ class LearnedStateTest {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)
         val before = confidence(provider, typeAater(), "water")
-        learnHabit(host, provider.tuning)
-        // As shipped, a group moves its keys from a hundred taps' weight on: fifteen a key are not enough.
+        learnHabit(host, provider.tuning, taps = 5)
+        // A group moves its keys from 25 taps on: five on each of its three or four keys are not enough.
         assertEquals(before, confidence(provider, typeAater(), "water"))
+        learnHabit(host, provider.tuning, taps = 5)
+        assertTrue(confidence(provider, typeAater(), "water") > before, "ten are")
     }
 
     /** [word] typed with the [habit], each letter at its key's aim: what the trace holds. */
@@ -202,7 +203,7 @@ class LearnedStateTest {
         val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
         val fresh = LatinLanguageProvider(ShippedHost(prefs))
         val host = ShippedHost(prefs)
-        val taught = LatinLanguageProvider(host).apply { tuning = tuning.copy(tapOffsetMinTaps = 10) }
+        val taught = LatinLanguageProvider(host)
         learnHabit(host, taught.tuning)
         for (lang in listOf("de", "en")) repeat(3) { host.learned.notePair("ich", "will", lang) }
         for ((prefix, word) in listOf(
