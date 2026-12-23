@@ -12,9 +12,11 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
@@ -402,6 +404,44 @@ class ProtectionRulesTest {
         )) {
             assertNull(taken(prefix, word), word)
         }
+    }
+
+    @Test
+    fun `in a text all in capitals a name stays, and what stands in code`() {
+        for ((prefix, word) in listOf(
+            "MY NAME IS " to "KINE", "MY NAME IS " to "LETT", "MY NAME IS " to "ROYER", "PLEASE CALL MR " to "NEVE",
+            "MY NAME IS " to "CRISTIAN", "SELECT ID FROM " to "ACCTS", "SELECT ID FROM " to "USRS", "SELECT ID\nFROM USERS\nWHERE " to "FNAME",
+            "SET THE NAME = " to "LOGN",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `in a text all in capitals the user's own words stay as they are stored`() {
+        fun entry(word: String, shortcut: String? = null) = UserDictionaryEntry(0, word, 200, null, shortcut)
+        val stored = listOf(entry("https://meet.example.com/aBcXyZ", "meet"), entry("DE12 abCd", "iban"), entry("Zorbalski"))
+        val host = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+            override fun userDictionary() = object : LatinLanguageProvider.UserWords {
+                override fun load() = Unit
+                override val version = 1
+                override fun allFor(locale: FlorisLocale) = stored
+            }
+        }
+        val own = LatinLanguageProvider(host)
+        fun strip(on: LatinLanguageProvider, prefix: String, word: String): List<SuggestionCandidate> {
+            val text = prefix + word
+            val composing = EditorRange(prefix.length, text.length)
+            val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+            return runBlocking { on.suggest(Subtype.DEFAULT, content, on.maxCandidates, true, false) }
+        }
+        assertTrue(strip(own, "PLEASE JOIN ", "MEET").any { it.text.toString() == "https://meet.example.com/aBcXyZ" })
+        assertTrue(strip(own, "USE THE ", "IBAN").any { it.text.toString() == "DE12 abCd" })
+        // A learned word is shown, tapped and forgotten under the spelling it was learned in.
+        runBlocking { repeat(2) { provider.learnTypedWord(Subtype.DEFAULT, "Davidoski", WordOrigin.TYPED, null, false, 1, true) } }
+        val learned = strip(provider, "PLEASE CALL ", "DAVIDOS").single { it.isLearned }
+        assertEquals("Davidoski", learned.text.toString())
+        assertFalse(learned.isEligibleForAutoCommit)
     }
 
     @Test

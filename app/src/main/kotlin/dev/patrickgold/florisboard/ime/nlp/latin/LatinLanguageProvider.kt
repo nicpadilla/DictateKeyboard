@@ -2541,9 +2541,16 @@ class LatinLanguageProvider internal constructor(
         return content.copy(text = before + small + content.text.substring(before.length + word.length))
     }
 
-    /** [candidate], found for the word [typed] in capitals as if it were in small letters. */
+    /**
+     * [candidate], found for the word [typed] in capitals as if it were in small letters. The user's own words and what
+     * they stored behind a shortcut stay as they are stored: capitals would break a web address, and a learned word would
+     * be learned anew in them.
+     */
     private fun inCapitals(candidate: SuggestionCandidate, typed: String): SuggestionCandidate {
         if (candidate !is WordSuggestionCandidate) return candidate
+        if (candidate.isLearned || candidate.text.any { !DictFold.isWordChar(it) && it !in " '’-" }) {
+            return candidate.copy(isEligibleForAutoCommit = false)
+        }
         val text = candidate.text.toString().uppercase()
         // The capital of a name is there already.
         return candidate.copy(text = text, isEligibleForAutoCommit = candidate.isEligibleForAutoCommit && text != typed)
@@ -3400,8 +3407,9 @@ class LatinLanguageProvider internal constructor(
                 } else {
                     0.0
                 }
+                val shoutedLead = if (decision != null && isShouting(before, index)) SHOUTED_LEAD else 0.0
                 allowLead = autoCorrectOn && !slotClaimed && decision != null && !staysAsTyped(word, before, index) &&
-                    decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
+                    decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead + shoutedLead &&
                     (decision.path != AutoCommitGate.Path.TWO_EDITS || tuning.twoEditsAtSpace) &&
                     decision.lead.split(' ').none { AutoCommitGate.isTaboo(it) }
             } else {
@@ -3672,7 +3680,8 @@ class LatinLanguageProvider internal constructor(
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
      *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world");
      *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]), as `habe`
-     *    after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name (`Neve`);
+     *    after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name (`Neve`), or may
+     *    have made it one if the text were not all in capitals (`MR ROYER`);
      *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`).
      *
      * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
@@ -3686,10 +3695,13 @@ class LatinLanguageProvider internal constructor(
         val isNamesPossessive = noun.length < word.length && index.canonical[folded]?.let { hasCapital(it) } == true
         if (isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded)) return true
         if (englishLeftAsTyped.amongOddWords(folded)) {
-            return hasCapitalInSentence(word, before) || isAmongItsLike(noun, before, index)
+            return hasCapitalInSentence(word, before) || isShouting(before, index) || isAmongItsLike(noun, before, index)
         }
         return isRareForm(noun, before) || isUnlistedContraction(folded, index)
     }
+
+    /** Whether the text [before] a word is all in capitals ([isShouting]), which then say nothing about the word. */
+    private fun isShouting(before: CharSequence, index: LowerIndex): Boolean = isShouting(before) { index.canonical[it] == it }
 
     /** Whether [word] is mostly a slip in plain English ([LeftAsTyped.amongOddWords]), and the text [before] is none. */
     private fun isAmongItsLike(word: String, before: CharSequence, index: LowerIndex): Boolean =

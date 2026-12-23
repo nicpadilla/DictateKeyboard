@@ -54,6 +54,16 @@ class ShoutingTest {
     }
 
     @Test
+    fun `code in capitals is not shouted`() {
+        assertFalse(isShouted("THE CHECK = ", "WEBSIDE"))
+        assertFalse(isShouted("CHECK THE; ", "WEBSIDE"))
+        assertFalse(isShouted("SELECT THE CHECK ", "WEBSIDE"))
+        assertFalse(isShouted("  SELECT IT\nCHECK THE ", "WEBSIDE"), "a statement over several lines")
+        assertTrue(isShouted("SELECT IT\n\nCHECK THE ", "WEBSIDE"), "a paragraph further down")
+        assertTrue(isShouted("SELECTED CHECK THE ", "WEBSIDE"))
+    }
+
+    @Test
     fun `a word that is not all in capitals is none`() {
         for (word in listOf("webside", "Webside", "WEBsIDE", "I", "4K", "WEB-SIDE", "WEB1")) {
             assertFalse(isShouted("CHECK THE ", word), word)
