@@ -557,13 +557,13 @@ internal object CorrectionReaders {
         val splitMinPair: Double = 4.5,
         val weighSplits: Boolean = true,
         /**
-         * Where this user's taps land ([TapOffsets], keyboards project, phase 8): used at all ([tapOffsetsApplied]);
-         * a tap [tapOffsetMemory] taps back keeps 1/e of its weight; a group of keys moves its keys once
-         * [tapOffsetMinTaps] taps' worth of weight stands behind it, by its mean offset times [tapOffsetScale], at
-         * most [tapOffsetCap] key pitches across and down; a key's own taps count against [tapOffsetKeyPrior] taps of
-         * its group's mean (infinite: the group's mean alone). Chosen on the learning replay (16 TSI people): a cap of
-         * 0.3 fixed as much with noisy taps, but six times turned a word typed at the key centres into another word.
-         * The habit shows after a few sentences: on 13,900 words typed with those people's own taps, waiting for 100 taps
+         * Where this user's taps land ([TapOffsets], keyboards project, phase 8): used at all ([tapOffsetsApplied]); a
+         * tap [tapOffsetMemory] taps back keeps 1/e of its weight; a group of keys moves its keys once
+         * [tapOffsetMinTaps] taps' worth of weight stands behind it, by its mean offset times [tapOffsetScale], at most
+         * [tapOffsetCap] key pitches across and down; a key's own taps count against [tapOffsetKeyPrior] taps of its
+         * group's mean (infinite: the group's mean alone). Chosen on the learning replay (16 TSI people): a cap of 0.3
+         * fixed as much with noisy taps, but six times turned a word typed at the key centres into another word. The
+         * habit shows after a few sentences: on 13,900 words typed with those people's own taps, waiting for 100 taps
          * instead of 25 fixes eight slips fewer and spares nothing, and a prior of 20 changes nothing.
          */
         val tapOffsetsApplied: Boolean = true,

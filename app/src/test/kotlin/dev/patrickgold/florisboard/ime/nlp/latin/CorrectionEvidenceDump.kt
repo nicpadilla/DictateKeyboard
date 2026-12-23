@@ -27,14 +27,15 @@ import kotlin.test.Test
 
 /**
  * Types the cases of a file and writes down everything the English decision weighed, for `tools/autocorrect/fit.py` to
- * fit the weights of [CorrectionOdds] to. The keyboard's own code finds the readings and the evidence, so what is fitted
- * is what will be used.
+ * fit the weights of [CorrectionOdds] to. The keyboard's own code finds the readings and the evidence, so what is
+ * fitted is what will be used.
  *
  * Skips unless `evidence.cases` names a case file, as `tools/autocorrect/cases.py` writes it: a line for each key
- * (`#key`, the letter, the place of its centre in key widths) and for the space bar (`#space`, left, top, right, bottom),
- * then one case a line, in tabs: its id, the set it is of, the text before with `\n` for a line break, the typed word,
- * the word that was meant, and the taps (`x,y` in key widths, `-` for a letter picked from the popup, `;` between them;
- * empty where the word was not typed on the screen). `evidence.out` is the file to write, one JSON object a line.
+ * (`#key`, the letter, the place of its centre in key widths) and for the space bar (`#space`, left, top, right,
+ * bottom), then one case a line, in tabs: its id, the set it is of, the text before with `\n` for a line break, the
+ * typed word, the word that was meant, and the taps (`x,y` in key widths, `-` for a letter picked from the popup, `;`
+ * between them; empty where the word was not typed on the screen). `evidence.out` is the file to write, one JSON object
+ * a line.
  */
 class CorrectionEvidenceDump {
 

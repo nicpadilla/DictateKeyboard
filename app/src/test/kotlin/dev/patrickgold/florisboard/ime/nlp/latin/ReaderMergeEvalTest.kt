@@ -244,8 +244,8 @@ class ReaderMergeEvalTest {
         val won = readings.count { it.intended !in it.before && it.intended in it.shipped }
         val lost = readings.count { it.intended in it.before && it.intended !in it.shipped }
         assertTrue(won > 5 * lost, "the merge must find far more than it loses (+$won, −$lost)")
-        // The decision goes by how often a word is written, and the words here are drawn evenly from the list: two slips
-        // in a rare one is where it offers less than the merge. It must stay close, and ahead of the beam alone.
+        // The decision goes by how often a word is written, and the words here are drawn evenly from the list: two
+        // slips in a rare one is where it offers less than the merge. It must stay close, and ahead of the beam alone.
         fun offered(pick: (Reading) -> List<String>) = readings.count { it.intended in pick(it) } * 100.0 / readings.size
         assertTrue(offered { it.decided } > offered { it.before } + 5, "the decision finds hardly more than the beam alone")
         assertTrue(offered { it.decided } > offered { it.shipped } - 3, "the decision offers far fewer than the merge")

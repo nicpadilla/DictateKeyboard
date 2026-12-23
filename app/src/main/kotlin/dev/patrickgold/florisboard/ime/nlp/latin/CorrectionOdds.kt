@@ -82,38 +82,38 @@ internal object CorrectionOdds {
     // End of what fit.py writes.
 
     /**
-     * The user has written it before, once or more often ([UnlistedWord.timesBefore]). Set by hand, as the sentences the
-     * rest is fitted to have nothing before them. Of the unlisted words of 24 people, in 1,500 words of each, 20 in 100
-     * right ones were there once before and 15 twice, but 1.6 and 0.4 in 100 slips: the logarithms of 12 and 40.
+     * The user has written it before, once or more often ([UnlistedWord.timesBefore]). Set by hand, as the sentences
+     * the rest is fitted to have nothing before them. Of the unlisted words of 24 people, in 1,500 words of each, 20 in
+     * 100 right ones were there once before and 15 twice, but 1.6 and 0.4 in 100 slips: the logarithms of 12 and 40.
      */
     private const val AS_TYPED_BEFORE = 2.5
     private const val AS_TYPED_OFTEN_BEFORE = 3.5
 
     /**
-     * Two or three letters. Set by hand, as the sentences the rest is fitted to hold few of the abbreviations people write
-     * to each other: among the unlisted words of messages that are right, such short ones are four times as many.
+     * Two or three letters. Set by hand, as the sentences the rest is fitted to hold few of the abbreviations people
+     * write to each other: among the unlisted words of messages that are right, such short ones are four times as many.
      */
     private const val AS_TYPED_TWO_LETTERS = 2.5
     private const val AS_TYPED_THREE_LETTERS = 1.6
 
     /**
-     * Capitalised in mid-sentence: most often the name of somebody the list has never heard of. Set by hand, as messages
-     * are full of them, and a wrong name is worse than a wrong word. The fit alone comes to 0.4, and puts hardly more
-     * slips right with it. A quarter less changes 18 more of 3,000 names, a quarter more saves 7.
+     * Capitalised in mid-sentence: most often the name of somebody the list has never heard of. Set by hand, as
+     * messages are full of them, and a wrong name is worse than a wrong word. The fit alone comes to 0.4, and puts
+     * hardly more slips right with it. A quarter less changes 11 more of 3,000 names, a quarter more saves 3.
      */
     private const val AS_TYPED_NAME = 1.75
 
     /**
      * A word the list writes small where the typed one looks like a name: a title, or a noun somebody gives a capital
-     * (`the Offixe`). Set by hand for the same reason: of 2,000 names right as typed, a price of 1 changes fourteen, this
-     * one a single one, and it still puts more than half as many of those slips right.
+     * (`the Offixe`). Set by hand for the same reason: of 2,000 names right as typed, a price of 1 changes fourteen,
+     * this one a single one, and it still puts more than half as many of those slips right.
      */
     private const val SMALL_FOR_NAME = -3.0
 
     /**
-     * One of the user's own words where the typed one looks like a name. Set by hand: the typing the rest is fitted to has
-     * no contacts. A name is pulled to one of the list only against all of [AS_TYPED_NAME], and to somebody the user is
-     * known to write to a little sooner.
+     * One of the user's own words where the typed one looks like a name. Set by hand: the typing the rest is fitted to
+     * has no contacts. A name is pulled to one of the list only against all of [AS_TYPED_NAME], and to somebody the
+     * user is known to write to a little sooner.
      */
     private const val OWN_FOR_NAME = 1.25
 
@@ -130,9 +130,9 @@ internal object CorrectionOdds {
     private const val LONGEST = 12
 
     /**
-     * How much surer than of others Space has to be of a word less frequent than [RARE_BELOW] on the dictionary's 128..255
-     * scale. Below lie words more people meet in a list than in a text, and the evidence knows too little of them to
-     * tell one from the name or the foreign word next to it.
+     * How much surer than of others Space has to be of a word less frequent than [RARE_BELOW] on the dictionary's
+     * 128..255 scale. Below lie words more people meet in a list than in a text, and the evidence knows too little of
+     * them to tell one from the name or the foreign word next to it.
      */
     const val RARE_BAR = 2.5
     const val RARE_BELOW = 150

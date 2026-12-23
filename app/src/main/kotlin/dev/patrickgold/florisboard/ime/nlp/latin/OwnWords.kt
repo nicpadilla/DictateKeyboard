@@ -71,7 +71,9 @@ internal class OwnWords(entries: Collection<Entry>) {
     companion object {
         val NONE = OwnWords(emptyList())
 
-        /** The frequency of a word added by hand or from the contacts, of which nobody knows how often it is written. */
+        /**
+         * The frequency of a word added by hand or from the contacts, of which nobody knows how often it is written.
+         */
         const val ADDED_FREQ = 200
 
         /** Shorter ones are too close to too much. */
@@ -108,19 +110,22 @@ internal class OwnWords(entries: Collection<Entry>) {
         private fun isWord(word: String): Boolean =
             word.length >= MIN_LENGTH && word.all { DictFold.isWordChar(it) || it == '\'' || it == '’' || it == '-' }
 
-        /** The list's scale rises by about 17 where a word is written e times as often, and so this does with sightings. */
+        /**
+         * The list's scale rises by about 17 where a word is written e times as often, and so this does with sightings.
+         */
         private fun learnedFreq(sightings: Double): Int =
             (197 + 17 * ln(maxOf(sightings, 1.0) / 2)).toInt().coerceIn(CorrectionOdds.RARE_BELOW, 240)
 
         /**
-         * Whether [typed] is [word] with a slip in it although it has capitals inside, as a token does that is written so
-         * on purpose: letters alone, and the capitals of [word] but for one that slipped too. `iPhoen` is `iPhone` and
-         * `OoenAI` is `OpenAI`; `MRAM`, `iPh0ne` and a name of other capitals are what they are. Of an abbreviation only
-         * the small `s` at its end may have slipped: `LLMa` is `LLMs`, and `TPUs` are not `GPUs`.
+         * Whether [typed] is [word] with a slip in it although it has capitals inside, as a token does that is written
+         * so on purpose: letters alone, and the capitals of [word] but for one that slipped too. `iPhoen` is `iPhone`
+         * and `OoenAI` is `OpenAI`; `MRAM`, `iPh0ne` and a name of other capitals are what they are. Of an abbreviation
+         * only the small `s` at its end may have slipped: `LLMa` is `LLMs`, and `TPUs` are not `GPUs`.
          */
         fun hasCapitalsOf(word: String, typed: String): Boolean {
             if (isAbbreviations(word)) {
-                return typed.length == word.length && typed.dropLast(1) == word.dropLast(1) && typed.last().isLowerCase()
+                return typed.length == word.length && typed.dropLast(1) == word.dropLast(1) &&
+                    typed.last().isLowerCase()
             }
             if (!isMixedCase(typed) || !isMixedCase(word)) return false
             val capitals = typed.filter { it.isUpperCase() }

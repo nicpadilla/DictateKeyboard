@@ -283,7 +283,9 @@ class CorrectionDecisionTest {
 
     @Test
     fun `a slip in a contraction without its apostrophe is one slip`() {
-        val words = dictionary("don't" to 252, "dent" to 201, "can't" to 247, "cant" to 166, "cab" to 214, "he's" to 244)
+        val words = dictionary(
+            "don't" to 252, "dent" to 201, "can't" to 247, "cant" to 166, "cab" to 214, "he's" to 244,
+        )
         assertEquals("don't", decide("dknt", words, expected = emptyMap()).taken())
         assertEquals("can't", decide("cabt", words, expected = emptyMap()).taken())
         assertEquals("he's", decide("jes", words).readings.first().text)
@@ -298,7 +300,8 @@ class CorrectionDecisionTest {
         val apart = decide("forthe", words, splits = 5.0)
         assertEquals("for the" to AutoCommitGate.Path.SPLIT, apart.decision?.let { it.lead to it.path })
         assertTrue(apart.readings.any { it.text == "for the" }, "offered in the strip too")
-        assertNotEquals(AutoCommitGate.Path.SPLIT, decide("forthe", words, splits = 0.0).decision?.path, "a pair never seen")
+        val neverSeen = decide("forthe", words, splits = 0.0)
+        assertNotEquals(AutoCommitGate.Path.SPLIT, neverSeen.decision?.path, "a pair never seen")
         assertNotEquals(AutoCommitGate.Path.SPLIT, decide("forthe", words).decision?.path, "not to be split")
         // Letters that begin a word are most often one cut short.
         val begun = dictionary("for" to 252, "the" to 255, "forther" to 180)

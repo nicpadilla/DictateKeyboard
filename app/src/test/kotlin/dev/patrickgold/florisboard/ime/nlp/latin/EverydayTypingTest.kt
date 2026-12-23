@@ -205,9 +205,9 @@ class EverydayTypingTest {
         const val MIN_APOSTROPHES = 89.0
 
         /**
-         * In percent, with what was measured when they were set. A tap in the middle of the wrong key is the hardest slip:
-         * nothing but the words around it tells `tood` for "took" from "todo", so with every seven more of them put right
-         * one more becomes another word.
+         * In percent, with what was measured when they were set. A tap in the middle of the wrong key is the hardest
+         * slip: nothing but the words around it tells `tood` for "took" from "todo", so with every seven more of them
+         * put right one more becomes another word.
          */
         val LIMITS = mapOf(
             "two letters swapped" to Limits(minFixed = 93.0, maxWorse = 2.5), // 96.1 and 1.3

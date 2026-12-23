@@ -46,8 +46,9 @@ RIGHT = {
 # Of 1,000 words typed on a phone about 60 have a slip, 40 of them such that no word of the list came out, and about 13
 # are right although the list lacks them. Only their ratio matters, and only for the bars.
 SLIPS_PER_1000, RIGHT_PER_1000 = 40, 13
-# A right word changed is about five times as bad as a slip left alone. Balanced asks for more than that: the gain hardly
-# moves between 5 and 8, and the names, abbreviations and foreign words people write come in more kinds than are fitted.
+# A right word changed is about five times as bad as a slip left alone. Balanced asks for more than that: the gain
+# hardly moves between 5 and 8, and the names, abbreviations and foreign words people write come in more kinds than are
+# fitted.
 PRICE = {"CAUTIOUS_BAR": 30, "BALANCED_BAR": 8, "AGGRESSIVE_BAR": 2}
 
 # As TouchScoring.kt has it.
@@ -120,7 +121,7 @@ class Model:
         )
 
     def option(self, evidence, further=0, letters=0):
-        """What can be weighed: the evidence as pairs of a weight's place and its amount, and the slips after the first."""
+        """What can be weighed: the evidence as pairs of a weight's place and its amount, and the further slips."""
         pairs = []
         for name, amount in evidence.items():
             if amount:
@@ -298,7 +299,7 @@ class Choice:
 
 
 def bars(choices, total):
-    """For each strength the bar at which slips put right, less those made worse and the right words changed, gain most."""
+    """For each strength the bar at which slips put right, less those made worse and right words changed, gain most."""
     out = {}
     for name, price in PRICE.items():
         steps = []

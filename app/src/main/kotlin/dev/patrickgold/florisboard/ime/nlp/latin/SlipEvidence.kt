@@ -19,7 +19,9 @@ internal data class Slips(
     val misHit: Int = 0,
     /** What the taps of the [misHit] letters speak against the meant keys, together, in nats. */
     val tapCost: Double = 0.0,
-    /** Letters typed for another on purpose, likely ones: a vowel for a vowel, or a key beside the meant one, hit well. */
+    /**
+     * Letters typed for another on purpose, likely ones: a vowel for a vowel, or a key beside the meant one, hit well.
+     */
     val misspelt: Int = 0,
     /** Letters typed for another that nothing explains. */
     val farOff: Int = 0,
@@ -143,8 +145,8 @@ internal class SlipEvidence(
                     best = withMissing
                     move = MISSING
                 }
-                if (i > 1 && j > 1 && typed[t] == meant[c - 1] && typed[t - 1] == meant[c] && typed[t] != typed[t - 1] &&
-                    !chosen[t] && !chosen[t - 1]
+                if (i > 1 && j > 1 && typed[t] == meant[c - 1] && typed[t - 1] == meant[c] &&
+                    typed[t] != typed[t - 1] && !chosen[t] && !chosen[t - 1]
                 ) {
                     val withSwap = costs[here - 2 * width - 2] + SLIP
                     if (withSwap < best) {
@@ -272,7 +274,8 @@ internal class SlipEvidence(
 
     /** [letter] typed for [meant] with no help from the tap. */
     private fun spelledFor(letter: Char, meant: Char): Kind = when {
-        areNear(letter, meant) || letter in CorrectionReaders.VOWELS && meant in CorrectionReaders.VOWELS -> Kind.MISSPELT
+        areNear(letter, meant) -> Kind.MISSPELT
+        letter in CorrectionReaders.VOWELS && meant in CorrectionReaders.VOWELS -> Kind.MISSPELT
         else -> Kind.FAR_OFF
     }
 
@@ -295,7 +298,10 @@ internal class SlipEvidence(
         /** The nats from which on a tap says that the letter typed was the letter aimed at. */
         const val MIS_HIT_LIMIT = 4.5
 
-        /** How far a word's taps may miss the meant keys, squared, in key widths and per letter, and still agree with them. */
+        /**
+         * How far a word's taps may miss the meant keys, squared, in key widths and per letter, and still agree with
+         * them.
+         */
         private const val TAPS_AGREE = 0.1
 
         private const val SLIP = 2.5

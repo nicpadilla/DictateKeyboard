@@ -42,7 +42,9 @@ internal class Rules(
      * cannot stand in the right word's way.
      */
     val mayBecome: (Reading) -> Boolean = { true },
-    /** Whether a reading is one that a capitalised word in mid-sentence is most likely to be: written with a capital. */
+    /**
+     * Whether a reading is one that a capitalised word in mid-sentence is most likely to be: written with a capital.
+     */
     val isNamesSpelling: (Reading) -> Boolean = { true },
 )
 
@@ -86,9 +88,9 @@ internal class Reading(
         private set
 
     /**
-     * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence says
-     * so, and the typed word stays: the next best is one the evidence speaks against. A word only the user has is wanted,
-     * whatever it is, once it is more than a slip made twice.
+     * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence
+     * says so, and the typed word stays: the next best is one the evidence speaks against. A word only the user has is
+     * wanted, whatever it is, once it is more than a slip made twice.
      */
     val isBarred: Boolean
         get() = if (isOnlyTheirs) own?.isProven != true else AutoCommitGate.isTaboo(text)
@@ -108,9 +110,9 @@ internal class Reading(
     }
 
     /**
-     * Whether so many slips may have led to [typed]: two of any kind, and more only where the taps bear out every one of
-     * them, on half of the letters at most. Three keys missed by a little make `ronirrow` of "tomorrow"; three letters
-     * wrong in a word of four leave nothing to tell which it was.
+     * Whether so many slips may have led to [typed]: two of any kind, and more only where the taps bear out every one
+     * of them, on half of the letters at most. Three keys missed by a little make `ronirrow` of "tomorrow"; three
+     * letters wrong in a word of four leave nothing to tell which it was.
      */
     private fun isWithinReach(typed: UnlistedWord): Boolean = slips.edits <= 2 ||
         typed.points != null && slips.edits == slips.misHit && 2 * slips.edits <= typed.folded.length
@@ -129,8 +131,8 @@ internal class Reading(
 internal object CorrectionDecision {
 
     /**
-     * How many readings are weighed, the likeliest by a rough count. Part of the scale: the confidence compares the best
-     * with the sum of the rest.
+     * How many readings are weighed, the likeliest by a rough count. Part of the scale: the confidence compares the
+     * best with the sum of the rest.
      */
     const val WEIGHED = 16
 
@@ -162,8 +164,8 @@ internal object CorrectionDecision {
     ) {
         /**
          * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
-         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence and a contraction
-         * still without its end stay, and are slips all the same.
+         * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence and a
+         * contraction still without its end stay, and are slips all the same.
          */
         val slipOdds: Double
             get() = if (typed.isInflected) {
@@ -175,8 +177,8 @@ internal object CorrectionDecision {
 
     /**
      * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])
-     * @param splitContext for two words typed as one, what the first says about the second, asked only when it is needed;
-     * null where the word is not to be split
+     * @param splitContext for two words typed as one, what the first says about the second, asked only when it is
+     * needed; null where the word is not to be split
      */
     fun decide(
         typed: UnlistedWord,
@@ -222,14 +224,17 @@ internal object CorrectionDecision {
             found[word] = Reading(word, freq, contextScore(word), slips, own = own, isListed = listed != null)
         }
         if (typed.points != null && typed.layout != null) {
-            TouchBeamDecoder.decode(typed.points, typed.word, words.index, typed.layout, CorrectionReaders.BEAM_CANDIDATES)
+            TouchBeamDecoder
+                .decode(typed.points, typed.word, words.index, typed.layout, CorrectionReaders.BEAM_CANDIDATES)
                 .forEach { offer(it.word) }
         }
         val oneEditAway = EditDistance.edits1(folded, words.alphabet)
         oneEditAway.forEach(::offer)
         // People leave the apostrophe out on purpose, so that a slip in `dont` is their only one: `dknt`, `cabt`. The
         // search two edits away finds this too, but not for words so short.
-        if (folded.length < TWO_EDITS_FROM) oneEditAway.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
+        if (folded.length < TWO_EDITS_FROM) {
+            oneEditAway.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
+        }
         CorrectionReaders.cutShort(folded, words.index, CorrectionReaders.CUT_SHORT_MAX).forEach { offer(it.first) }
         // While the letters still begin a word, most often one typed right so far, the widest search would run at every
         // key press and find nothing. Where nothing at all was found, it is all there is to offer.

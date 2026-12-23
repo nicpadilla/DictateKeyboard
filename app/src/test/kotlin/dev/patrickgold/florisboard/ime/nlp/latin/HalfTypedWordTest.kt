@@ -96,7 +96,9 @@ class HalfTypedWordTest {
 
     @Test
     fun `a word's own apostrophe form is no longer word`() {
-        val index = TouchBeamDecoder.PrefixIndex(arrayOf("dog", "dog's", "dont's", "hat", "hat's", "hatch", "hat-trick").sortedArray())
+        val index = TouchBeamDecoder.PrefixIndex(
+            arrayOf("dog", "dog's", "dont's", "hat", "hat's", "hatch", "hat-trick").sortedArray(),
+        )
         assertTrue(index.anyLongerThan("ha"))
         assertTrue(index.anyLongerThan("hat"))
         assertFalse(index.anyLongerThan("dog"))

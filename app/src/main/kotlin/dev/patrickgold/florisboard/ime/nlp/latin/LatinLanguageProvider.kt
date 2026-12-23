@@ -957,11 +957,11 @@ class LatinLanguageProvider internal constructor(
         }
 
     /**
-     * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or more, as
-     * Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py). That a word
-     * is one of them speaks for leaving it as typed ([CorrectionOdds.asTyped]), and (phase 7) none of them is read as two
-     * words typed as one. Read once, beside the English word list, and kept as a sorted array: a third of the memory a
-     * set would take.
+     * v3 (phase 5): the words Hunspell en_US or en_GB accepts that the English list leaves out, of four letters or
+     * more, as Hunspell spells them and sorted ([ENGLISH_RARE_FORMS], from tools/glide-dict/generate_rare_forms.py).
+     * That a word is one of them speaks for leaving it as typed ([CorrectionOdds.asTyped]), and (phase 7) none of them
+     * is read as two words typed as one. Read once, beside the English word list, and kept as a sorted array: a third
+     * of the memory a set would take.
      */
     private val englishRareForms: Array<String> by lazy {
         runCatching { host.assetText(ENGLISH_RARE_FORMS) }.getOrDefault("")
@@ -1248,9 +1248,9 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * What English's corrector makes of [word], a word the list does not hold, after [before] ([CorrectionDecision]), or
-     * null without a word list. [context] holds the words before that the tables pair, [contextScore] what they say, and
-     * [layout] the keys the taps are measured against ([tapLayout]).
+     * What English's corrector makes of [word], a word the list does not hold, after [before] ([CorrectionDecision]),
+     * or null without a word list. [context] holds the words before that the tables pair, [contextScore] what they say,
+     * and [layout] the keys the taps are measured against ([tapLayout]).
      */
     private suspend fun decisionOn(
         subtype: Subtype,
@@ -2292,8 +2292,8 @@ class LatinLanguageProvider internal constructor(
     private var ownWords: OwnWordsOf? = null
 
     /**
-     * The user's own words as English's corrector weighs them ([CorrectionDecision]), made again only when one was added,
-     * learned or forgotten.
+     * The user's own words as English's corrector weighs them ([CorrectionDecision]), made again only when one was
+     * added, learned or forgotten.
      */
     private suspend fun ownWordsFor(subtype: Subtype, index: LowerIndex): OwnWords {
         val vocabulary = userVocabularyFor(subtype)
@@ -2537,12 +2537,13 @@ class LatinLanguageProvider internal constructor(
         val untouchable = isProtectedToken(word, before)
         val nameInSentence =
             index.lang == "en" && word.first().isUpperCase() && !startsSentence(before, orMaybe = true)
-        // The user's own words take part in English's decision, and the last filter below has to know the same ones, even
-        // when another is learned meanwhile.
+        // The user's own words take part in English's decision, and the last filter below has to know the same ones,
+        // even when another is learned meanwhile.
         val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
         fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
             // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
-            untouchable -> index.lang == "en" && !isTag(before) && !inCodeSpan(before) && OwnWords.hasCapitalsOf(fix, word)
+            untouchable -> index.lang == "en" && !isTag(before) && !inCodeSpan(before) &&
+                OwnWords.hasCapitalsOf(fix, word)
             nameInSentence -> isOwn || mayReplaceName(word, fix, index)
             else -> true
         }
@@ -2954,9 +2955,9 @@ class LatinLanguageProvider internal constructor(
         // conditions written twice, because the block that corrects and the slots reserved *for* correcting
         // have to agree — the digit rule (issue #309) was easy to add to one of them and forget in the other.
         //
-        // English judges a word from two letters on: `jn` and `ot` are slips of the commonest words there are. Two letters
-        // are most often the beginning of a word, though, and what it may become is what the strip is for: only the word
-        // Space would take joins it ([isBrief]).
+        // English judges a word from two letters on: `jn` and `ot` are slips of the commonest words there are. Two
+        // letters are most often the beginning of a word, though, and what it may become is what the strip is for: only
+        // the word Space would take joins it ([isBrief]).
         val isBrief = word.length < 3
         val mayCorrect = !isKnown && word.length >= (if (index.lang == "en") 2 else 3) && isDictionaryJudgeable(word)
         // Reserve a few slots for edit-distance corrections so a typo's fix isn't crowded out by prefix
@@ -3242,7 +3243,8 @@ class LatinLanguageProvider internal constructor(
                 fun written(reading: Reading) = reading.asUserWrites?.writtenFor(word) ?: asWritten(reading.text, index)
                 val rules = Rules(
                     mayBecome = { reading ->
-                        !isPluralWithSlip(reading, index) && (!untouchable && !nameInSentence || reading.split == null &&
+                        val isFree = !untouchable && !nameInSentence
+                        !isPluralWithSlip(reading, index) && (isFree || reading.split == null &&
                             (mayReplace(written(reading), reading.own != null) ||
                                 !untouchable && !addsApostrophe(word, reading.text)))
                     },
@@ -3261,7 +3263,8 @@ class LatinLanguageProvider internal constructor(
                 val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision?.lead }
                 val offered = if (isBrief) lead else lead + others.filter { cased(written(it)).lowercase() !in out }
                 corrections = offered.take(CORRECTION_MAX).map(::written)
-                ownFixes = offered.mapNotNull { reading -> reading.asUserWrites?.let { written(reading) to it } }.toMap()
+                ownFixes = offered
+                    .mapNotNull { reading -> reading.asUserWrites?.let { written(reading) to it } }.toMap()
             } else {
                 decision = null
                 // Preferred: decode from the actual tap positions (issue #242). Null whenever no usable tap
@@ -3407,7 +3410,8 @@ class LatinLanguageProvider internal constructor(
             // and the way to refuse it have to be in sight (issue #150).
             if (english && replacesTyped) {
                 val taken = out.entries.firstOrNull { it.value.isEligibleForAutoCommit }?.key
-                val front = listOfNotNull(word.lowercase(), taken).mapNotNull { key -> out.remove(key)?.let { key to it } }
+                val front = listOfNotNull(word.lowercase(), taken)
+                    .mapNotNull { key -> out.remove(key)?.let { key to it } }
                 val rest = LinkedHashMap(out)
                 out.clear()
                 out.putAll(front)
@@ -3493,12 +3497,12 @@ class LatinLanguageProvider internal constructor(
 
         val candidates = out.values.take(maxCandidateCount)
         if (candidates.none { it.isEligibleForAutoCommit }) return candidates
-        // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters may
-        // still go on to a word that needs no change. English only, whose words are all at hand here.
+        // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
+        // may still go on to a word that needs no change. English only, whose words are all at hand here.
         val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
-        // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space, and
-        // a name in mid-sentence by nothing but a change of case, a word that is no name's spelling ([mayReplaceName]),
-        // or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
+        // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
+        // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
+        // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
         return candidates.map { candidate ->
             if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
             val text = candidate.text.toString()
@@ -3552,8 +3556,8 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether [reading] is a possessive without its apostrophe although the list holds the plural of those letters: with a
-     * slip in it, too, `goverments` is "governments" as `apples` is "apples", and not "government's".
+     * Whether [reading] is a possessive without its apostrophe although the list holds the plural of those letters:
+     * with a slip in it, too, `goverments` is "governments" as `apples` is "apples", and not "government's".
      */
     private fun isPluralWithSlip(reading: Reading, index: LowerIndex): Boolean {
         if (reading.slips.unmarked == 0) return false
@@ -3582,8 +3586,8 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether [word] is the possessive of a word the English list holds (`neighbour's`), as few of them are listed, or the
-     * possessive or the plural of one of the user's [own] (`the Kowalczyks`).
+     * Whether [word] is the possessive of a word the English list holds (`neighbour's`), as few of them are listed, or
+     * the possessive or the plural of one of the user's [own] (`the Kowalczyks`).
      */
     private fun isFormOfKnown(word: String, index: LowerIndex, own: OwnWords): Boolean {
         val folded = index.fold(word).replace('’', '\'')
