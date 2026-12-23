@@ -136,7 +136,7 @@ copyright and permission notice in its header, and the script writes SCOWL's ful
     python generate_rare_forms.py
 
 ## Spellings left as typed (English)
-`en_left_as_typed.txt` ships beside `en.json`: some 135,000 spellings the word list lacks that people mean (`tryna`,
+`en_left_as_typed.txt` ships beside `en.json`: some 132,000 spellings the word list lacks that people mean (`tryna`,
 `chillin`, `Davido`, `semaglutide`). Nothing changes one at Space, and the keyboard never offers one.
 
     pip install pyarrow              # for web_counts.py only
@@ -166,6 +166,28 @@ spelling is; none of their text is shipped:
   spelling is a name.
 
 The table is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
+
+## Added words (English)
+`english_words.py`'s sources end in 2018, so `en.json` lacks what people have come to write since, and much that they wrote
+before. `en_added_words.tsv` holds some 3,300 words, each with its value and where it comes from: slang, brands, names and
+words of other Englishes chosen by hand (`en_words_of_today.txt`, no source but its author), words in use that a dictionary or a
+list of names knows, and names in the news. `add_words.py` puts them into the list. `generate_added_words.py` says how they are
+chosen. Its sources, each cited above but the last: **wordfreq**, **FineWeb** and **OPUS** OpenSubtitles 2024 (how common a word
+is and how it is spelt), **Wiktionary** and the lists of names (that it is one), the **ITE Typing dataset** (that phones do not
+hit it by mistake), and
+- **Wikimedia page views** (<https://wikimedia.org/api/rest_v1/>, the most read articles of the English Wikipedia, December
+  2024 to November 2026), by the Wikimedia Foundation, **CC0 1.0**: which names are in the news. The months are pinned by their
+  hashes in `word_evidence.py`; the server allows a few requests a minute, so the first run takes a while.
+
+`en_added_words.tsv` is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the
+code.
+
+    python web_counts.py             # as above
+    python generate_added_words.py
+    python generate_capitals.py
+    python generate_rare_forms.py
+    python generate_left_as_typed.py
+    python generate_corrections.py --refit
 
 ## Capitals (English)
 `english_words.py`'s sources leave many names and brands small, and never put a capital inside a word. `generate_capitals.py`

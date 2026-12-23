@@ -1,0 +1,142 @@
+# Words people write today that no source knows yet, or knows too seldom: chosen and read by hand, in 2026. Words separated
+# by spaces, spelt as the keyboard is to write them. generate_added_words.py takes from here what the word list lacks; what
+# it has already does no harm here.
+#
+# [known]    known well enough that Space may put them right by itself (`chatgtp`)
+# [offered]  completed, swiped and offered for a slip, but never put in the place of something typed
+# [out]      never added, whatever the counts say
+
+[known]
+# Apps, brands and products
+ChatGPT OpenAI TikTok TikToks Duolingo Roblox iPhones iPads AirPod AirTag AirTags Ozempic Wegovy Mounjaro Bluesky
+Substack Primark Shein Temu Labubu OnlyFans Robinhood Dogecoin Solana
+# Words
+influencers pickleball rideshare lockdowns livestreams metaverse staycation upskilling neurodivergent neurodiversity
+doomscrolling birria oatmilk vlogs superfoods photoshoots stablecoin stablecoins deepfake deepfakes upcycled TVs CDs
+DVDs CEOs URLs GPUs APIs LLMs NFTs
+# People and places
+Zelensky Zelenskyy Mamdani Starmer Sunak Hegseth Haaland Shohei Eilish Shakira Verstappen Ozzy Jayden
+
+[offered]
+# Known, but one letter from others of their kind
+ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram Labubus Alcaraz
+# Slang and chat
+rizz rizzed rizzler delulu goated yeet yeeted simping brainrot crashout unalive unalived agentic situationship
+situationships girlboss gatekeep doomscroll enshittification cottagecore jomo mukbang stimming neurotypical allistic
+cishet normie normies copium hopium poggers bougie boujee cringey cringy highkey sus bussin finna boutta chillin
+gettin nothin doin talkin somethin feelin runnin movin lovin tellin comin knockin trippin skibidi gyatt fanum mogging
+mogged looksmaxxing chungus yapper yappers periodt nepo vibing vibey vibecoding girlies preggo deets adorbs obvs defo
+deffo tonite bdays mandem wagwan yessir whoo hmph pfft tsk mwah nahh yess okayy ragebait ragebaiting clapback pookie
+pookies bruhs womance zaddy uncs crashouts tradwife tradwives manosphere incel incels redpilled shadowbanned shadowban
+finfluencer finsta rinsta subtweet subtweets unfollowed unfollowing unfriended unmuted unmute snoozed photobomb
+photobombed throuple polycule sapphic himbo himbos hyperfixation hyperfixate hyperfixated overstimulated dysregulated
+breadcrumbing lovebombing catfished catfishing sneakerhead sneakerheads fanfics headcanon headcanons isekai waifu
+waifus husbando otaku manhwa manhua webtoon webtoons vtuber vtubers speedrun speedruns speedrunning speedrunner nerfed
+nerfing respawn respawned respawning gacha roguelike roguelikes soulslike metroidvania coquette glowup glowups chud
+chuds clanker clankers workslop
+# Apps, brands, products
+Anthropic Midjourney DeepSeek xAI Zepbound tirzepatide Rivian Cybertruck Cybertrucks BeReal Klarna CashApp Vinted
+Depop Letterboxd Paxlovid Deliveroo Monzo Revolut Waymos TikToker TikTokers Vrbo iPadOS visionOS Valorant Birkenstocks
+Sainsburys Nandos Greggs Popeyes Wendys McDonalds Zyn Zyns Invisalign Polestar Zomato Swiggy PhonePe Blinkit Zepto
+Myntra Meesho Nykaa Gojek Shopee Lazada Carousell Kakao KakaoTalk Naver Coupang Zalando PrettyLittleThing Gymshark
+Vuori Cetaphil Airwrap Owala Hoka Hokas Blundstones Telfar Jellycat Jellycats Squishmallow Squishmallows
+Tamagotchi Tamagotchis Streamlabs CapCut RedNote Xiaohongshu Douyin Fediverse NotebookLM Sora ElevenLabs Suno Udio
+Replit Vercel Supabase Qwen Kimi Cerebras HuggingFace Ollama LlamaIndex LangChain Airtable
+Todoist Calendly Figma Webflow Raya WeightWatchers MyFitnessPal Oura Theragun Bowflex NordicTrack Barrys
+Orangetheory Hyrox Meijer Sheetz Bucees Zaxbys Whataburger Culvers Wingstop Sweetgreen Poppi Olipop LaCroix
+Stelvio Ioniq Vinfast Lordstown Zofran Ativan Concerta Strattera Trulicity Jardiance Eliquis Effexor Cymbalta Lamictal
+gabapentin escitalopram trazodone hydroxyzine semaglutide minoxidil finasteride spironolactone Juvederm Restylane
+Dysport
+# Technology and work
+LLM SDKs PyTorch VSCode golang rustc fullstack linter env offboarding upskill standups WFH NDAs NFT DeFi GenAI
+hallucinates paywalled crowdfund tokenizer tokenizers embeddings finetune finetuned finetuning copilots hyperscaler
+hyperscalers exascale quantized backpropagation dataframe kwargs argparse stdin stderr chmod symlinks monorepo
+monorepos polyfills transpile transpiled hotfixes backport backported changelogs dotfiles homelab homelabs passkeys
+smishing vishing doxxed doxxing doxx deplatformed deplatforming geotag geotagged airdropped memecoin memecoins altcoin
+degen degens restaking tokenomics tokenized onchain multisig solopreneurs rightsizing reskilling hotdesking
+presenteeism workation deskless
+# Health, food, home, places of life
+liraglutide perimenopausal microneedling balayage ceramides microdosing microdose padel gochugaru labneh nduja
+arancini seitan elote esquites airfryers carseat carseats onesies binky doulas toddlerhood babywearing cosleeping
+neuropsych AuDHD ADHDer ADHDers stims IEPs adenomyosis PMDD MCAS fibro anosmia monkeypox mpox RSV hantavirus
+metapneumovirus ivermectin tradie onigiri bulgogi bibimbap tteokbokki kimbap japchae taiyaki dorayaki okonomiyaki
+takoyaki gyoza furikake togarashi laksa rendang lumpia sinigang calamansi zaatar dukkah fattoush tabbouleh kibbeh
+shawarma souvlaki idli pakora pakoras raita lassi paratha parathas chole rajma khichdi injera jollof fufu egusi suya
+chapati ugali biltong boerewors pierogies spaetzle croffle cronut cronuts smashburger smashburgers quesabirria tajin
+chamoy michelada micheladas negroni negronis mocktail mocktails kombuchas cortado cortados macchiato frappe
+barndominium shiplap wainscoting
+# People in the news, music, film and sport
+Kemi Badenoch Walz Ramaswamy Poilievre Albanese Meloni Merz Milei Navalny Rafah Donbas Odesa Kherson Zaporizhzhia
+Yamal Lamine Saka Wembanyama Doncic Swiatek Gauff Leclerc Piastri Timothee Chappell Doja Lipa Rosalia Blackpink
+Stormzy Davido Wizkid Tyla Ayra Pluma Shaboozey XCX Kahan Hozier Mitski Laufey PinkPantheress Fontaines Jungkook Jimin
+Taehyung Namjoon Yoongi Hoseok Seokjin NewJeans aespa EXO Enhypen ATEEZ Katseye Jisoo Lalisa Huntrix Bueckers Skenes
+Livvy Scheffler Sabalenka Rybakina Osimhen Vini Vinicius Dembele Gavi Pedri Foden Musiala Wirtz Ruud Amorim Arteta
+Ancelotti Postecoglou Guardiola Tuchel Lookman Onana Hojlund Garnacho Rashford Bumrah Gukesh Neeraj Cillian Keoghan
+Elordi Edebiri Ncuti Gatwa Erivo Bridgerton Barbenheimer Saltburn Andor Mandalorian Grogu Bluey Peppa Encanto Elphaba
+Glinda Takaichi Sanae Ishiba Kishida Prabowo Widodo Bukele Sheinbaum Noboa Khamenei Sinwar Haniyeh Nasrallah
+Sharaa Tinubu Atiku Malema Ruto Gachagua Museveni Kagame Traore Barnier Bayrou Lecornu Bardella Weidel Scholz Habeck
+Nawrocki Orban Rutte Leyen Zelenska Budanov Lavrov Prigozhin Gabbard Noem Lutnick Bessent Witkoff Mangione Buttigieg
+Whitmer Ocasio Talarico Ossoff Platner Rayner Streeting Lammy Swinney Mahmood Jenrick Yusaf McEntee
+# First names and surnames
+Aarav Aditya Akash Anaya Aniket Anika Anjali Ansh Aoife Arnav Ayaan Caoimhe Chidi Chinedu Chioma Daanish Darragh
+Deepika Dhruv Divya Emeka Eoghan Esra Fatemeh Funmi Gurpreet Hamza Harpreet Ifeoma Ishaan Ishita Jiwoo Kabir Kaito
+Karthik Kavya Khadija Kiran Kofi Latoya Manpreet Meera Mehmet Naveen Neha Niamh Nikhil Obinna Oisin Olamide Oluwaseun
+Padraig Pooja Pranav Rakesh Ritika Roisin Sadia Saoirse Shivani Shreya Sneha Suresh Swati Temi Tunde Uche Xiaoming
+Ximena Yash Zainab Zeynep Adeyemi Adebayo Okafor Okonkwo Mensah Owusu Abebe Tesfaye Nowak Kaczmarek Horvat Ivanova
+Petrov Nakamura Chatterjee Kaur Aaditya Aanya Abdullahi Abhinav Abhishek Adaeze Adnan Advait Aiyana Aleksandra Alessia
+Alondra Amaya Amelie Amira Anastasiia Anirudh Ankit Ankita Anoushka Apoorva Ashwin Atharva Avani Ayla Ayomide Ayush
+Bhavna Braelynn Brayden Brynlee Cataleya Cayden Chiara Chinonso Chukwuemeka Clodagh Dariusz Dawid Dilara Dmytro Eamon
+Eilidh Eimear Eitan Ekaterina Elif Elodie Emre Eszter Farida Fionn Folake Gaurav Giovanna Grainne Gulsah Hadiza Haneul
+Harleen Haruto Hyejin Hyunwoo Ifeanyi Ikechukwu Ioana Isha Jaiden Jaslene Jasleen Jaxon Jaxson Jiho Jihoon Kamila
+Karolina Kasia Katarzyna Kayden Kayleigh Kinsley Krisha Krzysztof Kunal Lachlan Leilani Lorcan Luciana Ludovica
+Mahnoor Malaika Maren Mehwish Milena Naila Nasir Navya Nayeli Nevaeh Nkechi Nour Oleksandr Oluwatobi Onyinye Orla
+Piotr Prisha Rachana Raheem Ranveer Reema Rishabh Riya Roshan Rukhsana Ruairi Saanvi Sakshi Salma Sanjana Seung
+Shanaya Shania Sharanya Shruti Shubham Simran Sinead Soraya Sorcha Sunita Tadhg Tahir Tanisha Tanvi Tejas Thabo
+Thandiwe Tobiloba Tomasz Usman Varun Vidya Vihaan Vinay Volodymyr Wanjiru Wojciech Yuna Yuvraj Zahra Zeynab Zofia Zuri
+Afolabi Agarwal Ahmadi Akhtar Amoah Asante Ayodele Balogun Bangura Bhatt Boateng Chaudhary Chaudhry Choudhury Dhillon
+Diallo Dlamini Eze Fofana Ghosh Goncalves Haddad Hoang Huynh Igwe Kamau Khumalo Kovacs Kowalczyk Mokoena Moyo
+Mwangi Naidoo Nakagawa Ndlovu Nkosi Nwosu Obasi Ochieng Odhiambo Ogunleye Ojukwu Okoro Okoye Olatunji Onyango Osei
+Otieno Patil Pillai Quiroz Saito Sato Shevchenko Sithole Sokolov Villanueva Wijaya Yilmaz
+# English around the world
+arvo brekkie doona esky Maccas smoko bogan bogans daggy utes tradies mozzie mozzies avos jugaad timepass prepone
+preponed accha bhai didi eejit eejits craic feck fecking cannae dinnae bairns naff minging walao kiasu
+makan abeg wahala naija braai braais lekker bakkie bakkies howzit bottleshop chook chooks larrikin sangas sunnies
+jandals jandal aotearoa whanau mahi marae haka pakeha haar dreich glaikit numpty numpties bampot clatty stramash
+tattie tatties weans lassies laddies culchie culchies jackeen banjaxed banjax manky mardy nesh ginnel baps teacake
+chippies offy tarra butty butties cwtches loonie toonie toonies toque toques parkade rubbered godown godowns kirana
+dhabas rickshaws dabba dabbawala bandh gherao hartal dharna lathi puja mehndi sangeet haldi baraat shaadi lehenga
+lehengas sherwani sherwanis kurta kurtas kurti dupatta dupattas saree sarees salwar kameez anarkali Navratri Ganesh
+Onam Pongal Lohri Raksha Bandhan Karva Chauth Janmashtami iftar suhoor taraweeh umrah mashallah inshallah
+alhamdulillah wallahi habibi habibti yalla khalas hijabi hijabis niqab abaya abayas danfo okada keke agbada gele ebi
+owambe mumu gbedu amapiano afrobeats japada sapa shege matatu matatus boda bodas mzungu shamba harambee nyama choma
+sukuma mandazi chapo sheng boet bru stoep veld bokkie koeksister gogo sangoma tsotsi spaza kasi shebeen shebeens
+kopitiam kaypoh chope paiseh sian shiok hongbao angpow aiyo aiyah alamak barkada titas titos kuya balikbayan jeepney
+jeepneys barangay barong merienda pasalubong
+# Two letters, known so that nothing else is read into them
+cd ps yt nb fm EU
+# Words that web pages write with a capital half of the time, being full of headings
+apostille arabica ashtanga aventurine bioscience biosciences cryotherapy diastasis echinacea geoscience kinesiology mahjong
+naira namaste polkadot pranayama reishi rosehip senpai tshirt tulsi vastu woohoo rofl hCG GNC UKIP Hagrid Juve Linktree Moodle Powerball
+# Places in the news, and where people live
+Gurugram Kochi Chittagong Pokhara Thimphu Pattaya Canggu Ubud Seminyak Lombok Johor Boracay Palawan Siargao Danang
+Busan Jeju Lekki Ikeja Kumasi Kisumu Gauteng Mpumalanga KwaZulu Khayelitsha Tigray Goma Lubumbashi Mariupol Bakhmut
+Avdiivka Pokrovsk Kursk Lviv Dnipro Kryvyi Mykolaiv Chernihiv Bucha Transnistria Chisinau Nagorno Karabakh Erbil
+Younis Jabalia Jenin Neom Manama Esfahan Natanz Fordow Tulum Cozumel Guayaquil Arequipa Bentonville Destin Lahaina
+Altadena Uvalde Dalston Walthamstow Balham Stockwell Bermondsey Altrincham Didsbury Chorlton Partick Govan Coogee
+Cronulla Footscray Tauranga Whangarei Rotorua Wanaka
+
+[out]
+# A piece of a word that lost an accent or a joined letter, code, or one site's own
+caf tion nbsp NdeR availableness privateness smalling ordinated McD PULLIN Togethers Cometh Pok Suk Alc Cth Jili PPP
+mBit kbps appellee effectivity recognitions legislations Smt
+# Two words written as one, a slip, or a word with another meaning than the one counted
+Goodluck Hongkong Hye nRF Pornhub fulltime useable bitchin fisted smartass thot BBW Glo uninstal backline
+# A name, but first of all a word (`boric acid`, two `stadia`)
+Boric Cohere Framer Skims Cava Stadia Windsurf Backrooms
+# Chat that people write small, and a name or an abbreviation in capitals
+Imma TBF OTG AKA BTR TMI RCS TMA ESTA rly
+# From the most read articles: words of titles that are something else in a sentence, and sites and people nobody needs offered
+Aaunga Awarapan Babygirl Bhool Bhooth Borderland Brutalist Clavicular Dakait Deewane Deewaniyat Deva Dhamaal Frantzve Hokum
+Hortman Ishk Jmail Karuppu Kazhagam Kudumba Letby LIX LLB Lokah Materialists Mela Minka Mitte Nahui Nayagan Neatsville Ollin
+Peddi Petito Pretti RajaSaab Schutzstaffel Sitaare Tamilaga Thamma Vaapas Vettri Vidaamuyarchi Whalefall XHamster XNXX
+XVideos XXXX XXXXX Zameen Zarutska

@@ -47,9 +47,9 @@ another one like it as well.
 for scoring. Every pair in those shares, and every pair from either source with the same misspelling or word family, is
 left out before anything else, so that the table holds no case that benchmark scores.
 
-When the word list only gains words or capitals (english_words.py --keep, --case-from), the table needs no new run:
-`--refit` spells the corrections of the table there is as the list now does, and
-drops the misspellings it now holds and those of LEFT_OUT.
+When the word list only gains words or capitals (add_words.py; english_words.py --keep, --case-from), the table needs no new
+run: `--refit` spells the corrections of the table there is as the list now does, and drops the misspellings the list now
+holds and those of LEFT_OUT.
 
     python generate_corrections.py --refit
 
@@ -403,7 +403,7 @@ LEFT_OUT = {word: reason for reason, words in {
     # The table answers whatever stands around the word. These are slips of a commoner word than the one named there as
     # well (`jist` of `just`, `yot` of `you`), or are written on purpose now and then (`wth`, `ded`, `socal`), and the
     # words around them say more.
-    "a slip of several words": """alo appy beling bion cace comon daa dake dout gool haa hases hass hax jist lits lond nees
+    "a slip of several words": """alo appy beling bion cace comon daa dake dout gool hases hass hax jist lits lond nees
         noo ons onw pash ptd sais swith tham toom yot""",
     "written on purpose now and then": "ded gya mayu retarted socal thq woh wth",
     "a possessive that lost its apostrophe": "anothers everythings lifes",

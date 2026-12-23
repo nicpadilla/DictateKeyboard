@@ -29,6 +29,12 @@ cba	people write it small in chat, with another meaning than the abbreviation
 df	people write it small in chat, with another meaning than the abbreviation
 ims	people write it small in chat, with another meaning than the abbreviation
 iam	people write it small in chat, with another meaning than the abbreviation
+nxt	`next` in chat
+nyt	`night` in chat, where English is written in India
+nw	`now` in chat
+kkk	laughter in chat
+aap	Hindi `you`, also in English chat
+mei	Hindi `in`, also in English chat
 chad	an ordinary word, or a clipped one, beside the name
 kiki	an ordinary word, or a clipped one, beside the name
 bubba	an ordinary word, or a clipped one, beside the name

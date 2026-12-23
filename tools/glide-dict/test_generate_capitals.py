@@ -95,6 +95,12 @@ class Choosing(unittest.TestCase):
                          [(before, now) for before, now, _ in rows])
         self.assertEqual(["amd"], refused["hit by mistake"])
 
+    def test_a_possessive_follows_its_name(self):
+        words = {"Berlin": 200, "berlin's": 190, "eu's": 180, "may": 170, "May's": 160, "Wikileaks": 150, "Wikileaks's": 140}
+        rows, _ = choose(words, FakeSources(), {}, added=["EU"])
+        self.assertEqual([("berlin's", "Berlin's"), ("eu's", "EU's"), ("Wikileaks", "WikiLeaks"), ("Wikileaks's", "WikiLeaks's")],
+                         [(before, now) for before, now, _ in rows])
+
     def test_a_word_read_by_hand_goes_before_every_count(self):
         rows, _ = choose({"nasa": 200, "Berlin": 190}, FakeSources(), {"nasa": "nasa", "berlin": "berlin"})
         self.assertEqual([("Berlin", "berlin")], [(before, now) for before, now, _ in rows])

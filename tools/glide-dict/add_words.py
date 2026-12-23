@@ -76,6 +76,11 @@ def read_list(path: str = LIST) -> dict:
         return json.load(f)
 
 
+def with_capitals() -> frozenset:
+    """The words en.json writes with a capital, in lower case."""
+    return frozenset(w.lower() for w in read_list() if w != w.lower())
+
+
 def write_list(words: dict, path: str = LIST) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(words, f, ensure_ascii=False, separators=(",", ":"))

@@ -5,7 +5,7 @@
 #
 # Source: the en_US and en_GB dictionaries of wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab, from SCOWL
 # (http://wordlist.aspell.net), filtered against the English word list (ime/dict/en.json, sha256
-# a5086cae782e7df5885baa66b62b76ea90cd60f07e95956625eab435ae3d5698). SCOWL's licence, with the notices of the works it draws on,
+# 17ac8377e2c3cf6784a85f6647d7508b8c65631b277dd79e93325441f017ea73). SCOWL's licence, with the notices of the works it draws on,
 # is in license/scowl_en_us.txt. Its copyright and permission notice:
 #
 # Copyright 2000-2018 by Kevin Atkinson
@@ -36,7 +36,6 @@ Acrux
 Actaeon
 Acuff
 Adar
-Adas
 Adenauer
 Adhara
 Adonises
@@ -233,7 +232,6 @@ Archean
 Arcturus
 Ardabil
 Arecibo
-Arequipa
 Argonaut
 Arianism
 Arieses
@@ -296,7 +294,6 @@ Augean
 Augustan
 Augustinians
 Augusts
-Aurangzeb
 Aureomycin
 Auriga
 Austins
@@ -684,8 +681,6 @@ Chipewyan
 Chippendale
 Chippewas
 Chirico
-Chisinau
-Chittagong
 Choctaws
 Chretien
 Christendoms
@@ -722,7 +717,6 @@ Clotho
 Clydesdale
 Clytemnestra
 Cochabamba
-Coimbatore
 Cointreau
 Coloradan
 Coloradoan
@@ -747,7 +741,6 @@ Copernican
 Copland
 Coppertone
 Cordilleras
-Corina
 Corine
 Coriolanus
 Coriolis
@@ -765,13 +758,11 @@ Coulomb
 Couperin
 Courbet
 Coventries
-Cozumel
 Cranach
 Crecy
 Crees
 Creoles
 Creon
-Cressida
 Cretans
 Criollo
 Croatians
@@ -800,7 +791,6 @@ Czerny
 DDTs
 DECed
 DECs
-DVDs
 Dacron
 Dacrons
 Dadaism
@@ -1012,7 +1002,6 @@ Exocet
 Eyck
 Eysenck
 FICA
-FIFO
 FNMA
 FOFL
 FSLIC
@@ -1183,14 +1172,12 @@ Guamanian
 Guarnieri
 Guatemalans
 Guayama
-Guayaquil
 Guernseys
 Guineans
 Guiyang
 Guizot
 Gujranwala
 Gullah
-Gumbel
 Guofeng
 Gurkha
 Gustavus
@@ -1332,7 +1319,6 @@ ICBM
 ICBMs
 IMNSHO
 INRI
-IRAs
 Iaccoca
 Iapetus
 Iblis
@@ -1352,7 +1338,6 @@ Indianan
 Indianans
 Indianian
 Indochinese
-Indore
 Ingres
 Inonu
 Inst
@@ -1524,7 +1509,6 @@ Khulna
 Khwarizmi
 Kickapoo
 Kieth
-Killeen
 Kilroy
 Kingsport
 Kingstown
@@ -1629,7 +1613,6 @@ Latiner
 Latins
 Latisha
 Latonya
-Latoya
 Latrobe
 Latvians
 Laue
@@ -1719,12 +1702,10 @@ Lowenbrau
 Loyang
 Loyd
 Lubavitcher
-Lubumbashi
 Lucite
 Lucites
 Lucretius
 Luddites
-Ludhiana
 Luella
 Lully
 Lupercalia
@@ -1770,9 +1751,7 @@ Magnitogorsk
 Magritte
 Magsaysay
 Magyars
-Mahabharata
 Mahavira
-Mahayana
 Mahayanist
 Mahfouz
 Mahican
@@ -1803,7 +1782,6 @@ Malthusian
 Malthusians
 Mameluke
 Mamore
-Manama
 Manchus
 Mancunian
 Mancunians
@@ -1827,7 +1805,6 @@ Margarito
 Marianas
 Maricela
 Maritain
-Mariupol
 Markab
 Marmara
 Maronite
@@ -1870,9 +1847,7 @@ McCarthyism
 McCray
 McEnroe
 McGuffey
-McHenry
 McJob
-McLeod
 McLuhan
 McNaughton
 Meccas
@@ -2033,12 +2008,10 @@ Muhammadanisms
 Muhammadans
 Mujib
 Mullikan
-Multan
 Multics
 Munchhausen
 Murasaki
 Murfreesboro
-Murine
 Murmansk
 Murrieta
 Murrumbidgee
@@ -2178,7 +2151,6 @@ Ojibwas
 Okayama
 Okefenokee
 Okhotsk
-Okla
 Oklahoman
 Olajuwon
 Olduvai
@@ -2232,7 +2204,6 @@ Padang
 Paderewski
 Paganini
 Paglia
-Pahlavi
 Paiute
 Paiutes
 Palaeolithic
@@ -2400,7 +2371,6 @@ Pusan
 Pusey
 Pushtu
 Puzo
-PyTorch
 Pyrexes
 Pyrrhic
 Pythias
@@ -2422,8 +2392,6 @@ Quonset
 Quranic
 RFCs
 RISC
-ROFL
-ROTC
 RSFSR
 RTFM
 Rabelais
@@ -2573,7 +2541,6 @@ Schliemann
 Schoenberg
 Schrieffer
 Schumpeter
-Schuylkill
 Schweppes
 Schwinger
 Schwinn
@@ -2662,7 +2629,6 @@ Sierpinski
 Sigismund
 Sihanouk
 Sikhism
-Sikkim
 Sikkimese
 Simmental
 Simpsonville
@@ -2784,7 +2750,6 @@ TELNETs
 TESL
 TESOL
 TGIF
-TOEFL
 Tabascos
 Tabernacles
 Tabriz
@@ -2812,7 +2777,6 @@ Tammuz
 Tampax
 Tancred
 Taney
-Tanisha
 Tannhauser
 Tantalus
 Tanzanians
@@ -2833,7 +2797,6 @@ Teflons
 Tegucigalpa
 Telemachus
 Telemann
-Temecula
 Tennessean
 Tennesseans
 Tennysonian
@@ -2858,10 +2821,8 @@ Theosophy
 Theravada
 Thespis
 Thessalonian
-Thessalonians
 Thieu
 Thimbu
-Thimphu
 Thomism
 Thomistic
 Thoth
@@ -2944,10 +2905,8 @@ Tuvaluan
 Twizzlers
 Tyndall
 Tyrolean
-URLs
 USCG
 USIA
-USMC
 Ubangi
 Ucayali
 Uccello
@@ -2975,7 +2934,6 @@ Usenets
 Ustinov
 Utahan
 Utahans
-Utes
 Utopians
 Utopias
 Utrillo
@@ -3805,7 +3763,6 @@ aircraftmen
 aircrews
 airdrome
 airdromes
-airdropped
 airdropping
 airdrops
 airfoil
@@ -5235,7 +5192,6 @@ bailiwick
 bailiwicks
 bailsman
 bailsmen
-bairns
 baize
 bakeshops
 baksheesh
@@ -5354,7 +5310,6 @@ banters
 banyans
 banzais
 baobabs
-baps
 baptise
 baptiser
 baptisers
@@ -7182,7 +7137,6 @@ butteries
 butteriest
 butternuts
 buttes
-butties
 buttonholed
 buttonholes
 buttonholing
@@ -7190,7 +7144,6 @@ buttoning
 buttonwood
 buttonwoods
 buttressing
-butty
 buzzkills
 bypath
 bypaths
@@ -8115,7 +8068,6 @@ chanticleer
 chanticleers
 chaotically
 chaparrals
-chapati
 chapatis
 chapatti
 chapattis
@@ -8342,7 +8294,6 @@ chipolata
 chipolatas
 chippers
 chippie
-chippies
 chippings
 chirography
 chiropodist
@@ -9841,7 +9792,6 @@ coopering
 cooping
 coordinately
 coots
-copilots
 copings
 copiously
 copiousness
@@ -9869,7 +9819,6 @@ copyleft
 copyrighting
 coquetries
 coquetry
-coquette
 coquetted
 coquettes
 coquetting
@@ -10483,7 +10432,6 @@ croupiest
 croupy
 crouton
 crowbars
-crowdfund
 crowdfunded
 crowdfunds
 crowfeet
@@ -11145,8 +11093,6 @@ deducts
 deeded
 deeding
 deejays
-deepfake
-deepfakes
 deepness
 deerskin
 deerstalker
@@ -15764,7 +15710,6 @@ franker
 frankest
 frankfurters
 franking
-frappe
 frappes
 fraternally
 fraternisation
@@ -17423,7 +17368,6 @@ halloo
 hallooing
 halloos
 hallowing
-hallucinates
 hallucinogenics
 haloed
 halogens
@@ -20677,7 +20621,6 @@ lacuna
 lacunae
 laddered
 laddering
-laddies
 laddish
 laddishness
 lade
@@ -20831,7 +20774,6 @@ lase
 lased
 lases
 lasing
-lassies
 lassitude
 lassoed
 lassoing
@@ -21477,7 +21419,6 @@ longways
 loofahs
 lookalikes
 lookers
-loonie
 loonier
 looniest
 loopier
@@ -21932,7 +21873,6 @@ maniocs
 manipulable
 manipulatively
 manipulators
-manky
 manlier
 manliest
 manlike
@@ -22693,7 +22633,6 @@ ministrations
 minnesinger
 minnesingers
 minoring
-minoxidil
 minsters
 minstrelsy
 mintage
@@ -23651,7 +23590,6 @@ nacelles
 nacre
 nacreous
 nadirs
-naff
 naffer
 naffest
 nagger
@@ -25457,7 +25395,6 @@ overstates
 overstays
 oversteps
 overstimulate
-overstimulated
 overstimulates
 overstimulating
 overstocked
@@ -25949,7 +25886,6 @@ passivize
 passivized
 passivizes
 passivizing
-passkeys
 passphrases
 pasteboard
 pastern
@@ -27201,7 +27137,6 @@ polemical
 polemically
 polemicist
 polemicists
-polestar
 polestars
 policewomen
 policymaker
@@ -30596,7 +30531,6 @@ ricketier
 ricketiest
 ricking
 rickrack
-rickshaws
 riddling
 riderless
 ridgepole
@@ -30626,7 +30560,6 @@ rightmost
 rightsize
 rightsized
 rightsizes
-rightsizing
 rightward
 rigidness
 rigmarole
@@ -32200,8 +32133,6 @@ sheave
 sheaved
 sheaving
 shebangs
-shebeen
-shebeens
 sheenier
 sheeniest
 sheeny
@@ -33093,7 +33024,6 @@ snootiest
 snootily
 snootiness
 snoots
-snoozed
 snoozes
 snored
 snorer
@@ -35096,7 +35026,6 @@ systole
 systoles
 tabbies
 tabbing
-tabbouleh
 tabernacles
 tabla
 tablas
@@ -35300,9 +35229,7 @@ tatter
 tatterdemalion
 tatterdemalions
 tattering
-tattie
 tattier
-tatties
 tattiest
 tatting
 tattled
@@ -35351,7 +35278,6 @@ taxon
 taxonomist
 taxonomists
 taxpaying
-teacake
 teacakes
 teacupful
 teacupfuls
@@ -36131,8 +36057,6 @@ topsail
 topsails
 topsides
 topspin
-toque
-toques
 torchbearer
 torchbearers
 toreador
@@ -37436,7 +37360,6 @@ unfreezes
 unfreezing
 unfrequented
 unfriend
-unfriended
 unfriending
 unfriendlier
 unfriendliest
@@ -38253,7 +38176,6 @@ veined
 veining
 velar
 velars
-veld
 velds
 velocipede
 velocipedes
@@ -38711,7 +38633,6 @@ wain
 wains
 wainscot
 wainscoted
-wainscoting
 wainscotings
 wainscots
 wainwrights
@@ -38927,7 +38848,6 @@ weakish
 weal
 weals
 wealthiness
-weans
 weaponizes
 weaponless
 wearied

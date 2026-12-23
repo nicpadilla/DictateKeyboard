@@ -216,19 +216,19 @@ class ProtectionRulesTest {
 
     @Test
     fun `a plural the list leaves out stays as typed`() {
-        // The list holds `iphone's`, `gpu's` and `tesla's` but not the plurals, so nothing weighed against the possessive.
+        // The list holds `chrome's`, `tesla's` and `citadel's` but not the plurals, so nothing weighed against the possessive.
         for ((prefix, plural) in listOf(
-            "They sell " to "iphones", "She bought two " to "gpus", "I like " to "teslas", "Two " to "citadels",
+            "Two old " to "chromes", "I like " to "teslas", "Two " to "citadels",
         )) {
             assertNull(taken(prefix, plural), plural)
         }
-        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString().equals("iphone's", ignoreCase = true) })
+        assertTrue(suggestions("I like ", "teslas").any { it.text.toString().equals("tesla's", ignoreCase = true) })
         // Words without a plural `s` are a possessive that lost its apostrophe.
         assertEquals("women's", taken("The ", "womens"))
         assertEquals("tonight's", taken("What is ", "tonights"))
         assertEquals("today's", taken("What is ", "todays"))
         // And the typed word is in the strip, to be long-pressed and learned.
-        assertTrue(suggestions("They sell ", "iphones").any { it.text.toString() == "iphones" })
+        assertTrue(suggestions("I like ", "teslas").any { it.text.toString() == "teslas" })
     }
 
     @Test
@@ -287,11 +287,18 @@ class ProtectionRulesTest {
     fun `slang, a dropped g and names the list lacks stay as typed`() {
         for ((prefix, word) in listOf(
             "I'm " to "tryna", "She's " to "finna", "Just " to "chillin", "We're " to "gettin", "A " to "lil",
-            "I saw " to "Davido", "I saw " to "davido", "That's " to "davido's", "She said " to "yeet", "Oh " to "heyy",
-            "My friend " to "khadija", "On " to "bluesky",
+            "I saw " to "Zoya", "I saw " to "zoya", "That's " to "zoya's", "She said " to "yeet", "Oh " to "heyy",
+            "Goal by " to "balotelli", "In " to "nollywood",
         )) {
             assertNull(taken(prefix, word), word)
         }
+    }
+
+    @Test
+    fun `the possessive of a name stays, though the list holds the name alone`() {
+        assertNull(taken("I met ", "Kiran's"))
+        assertNull(taken("That's ", "Landon's"))
+        assertEquals("fingertips", taken("Her ", "fingertip's"), "of any other noun it is mostly meant as the plural")
     }
 
     @Test
@@ -305,7 +312,7 @@ class ProtectionRulesTest {
 
     @Test
     fun `the strip still offers what a word left alone was read as`() {
-        assertTrue(suggestions("I saw ", "Davido").any { it.text.toString() == "David" })
+        assertTrue(suggestions("I saw ", "Karyn").any { it.text.toString() == "Karen" })
         assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })
     }
 
@@ -318,7 +325,7 @@ class ProtectionRulesTest {
     @Test
     fun `the spell checker underlines no word that is left alone`() {
         fun fixes(word: String) = runBlocking { provider.spellingFixesFor(word, Subtype.DEFAULT, emptyList(), 5) }
-        for (word in listOf("tryna", "Davido", "davido's", "chillin", "idk", "modulo", "bungalows")) assertNull(fixes(word), word)
+        for (word in listOf("tryna", "Zoya", "zoya's", "Davido's", "chillin", "idk", "modulo", "bungalows")) assertNull(fixes(word), word)
         for (word in listOf("teh", "habe", "recieve", "wouls")) assertTrue(!fixes(word).isNullOrEmpty(), word)
     }
 

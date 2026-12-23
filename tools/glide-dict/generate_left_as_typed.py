@@ -14,9 +14,9 @@ is a frequent slip, since `teh` is frequent too. Two questions decide, both from
   1. Is it a word? Some text holds it IS_WORD times as often as slips of listed words would put it there. Between 5 and 30
      times most are slips (`brithday`, `favorit`).
   2. What does leaving it alone cost? People writing English use it COST times as often as phone typists hit it by mistake.
-     A key hit beside the one meant is twenty times as frequent at the keyboard as in finished text, and a word cut
-     short is a slip too (`promot`, `conc`), and so are two words with the space between them missed (`itis`). A spelling the phone study saw as a slip SEEN_TIMES or more has to be used
-     three times as often as that.
+     A key hit beside the one meant is twenty times as frequent at the keyboard as in finished text, a word cut short is a
+     slip too (`promot`, `conc`), and so are two words with the space between them missed (`itis`). A spelling the phone
+     study saw as a slip SEEN_LEAST times or more has to be used three times as often as that.
 
 **Always left as typed** is what passes both and is used at least five times in ten million words, or stands on five pages
 or more of the web of today. Beside those, by an easier way in, what a list of names or a dictionary of slang vouches for
@@ -27,26 +27,29 @@ Hunspell's rare forms (en_rare_forms.txt) are words by a dictionary, and the key
 this table naming them, but for those that fail the second question: `wold` and `sere` are `world` and `were` far more
 often. Those are listed among odd words here.
 
-**Among odd words** is what passes only the first question, or only at five times (`habe`, `jus`), and what a list of
-misspellings holds that is a common word of another language (`oktober`): left alone where a word just before is unknown
-too, which is how German in an English field or a message full of slang looks. In plain English they are slips more often.
+**Among odd words** is what passes only the first question, or only at five times (`habe`, `jus`), what a list of
+misspellings holds that is a common word of another language (`oktober`), and a rare name that is a common word misspelt
+(`luckey`, `greive`; the keyboard takes no name in mid-sentence for an ordinary word anyway): left alone where a word just
+before is unknown too, which is how German in an English field or a message full of slang looks. In plain English they are
+slips more often.
 
 Never in either, whatever the counts say: what a list of misspellings holds, but for the two kinds people write on purpose
 (on_purpose); contractions without their apostrophe, and the stems a tokeniser leaves of them (`theyll`, `doesn`); two
-listed words typed as one (`thebest`, `itis`), which would switch off the split of a missed space; `nn` before a word, left of line
-breaks in the source; and the possessive of a word that takes no plural, or spells it another way (`tonights`, `daddys`).
+listed words typed as one (`thebest`, `itis`), which would switch off the split of a missed space; `nn` before a word, which
+is what the source made of line breaks; and the possessive of a word that takes no plural, or spells it another way
+(`tonights`, `daddys`).
 
 en_left_reviewed.txt overrides all of it, a line a word with the reason: what people write today and no count shows, and
 what passes and should not. And the swear words and slurs the list leaves out (OffensiveWords.kt) are always left: the
 keyboard never brings one up, nor turns one into something else.
 
-The table must stay under LARGEST once packed. --without-names
-leaves out what only a list of names vouches for: 100 KB less.
+The table must stay under LARGEST once packed. --without-names leaves out what only a list of names vouches for: 100 KB less.
 
 It is shared under CC BY-SA 4.0, because it is chosen with wordfreq's and Wiktionary's data.
 """
 import argparse, collections, os, re, sys, zlib
 
+from add_words import with_capitals
 from generate_corrections import ASSETS
 from app_words import NEVER_WRITTEN
 from slips import NEAR
@@ -68,6 +71,8 @@ LARGEST = 400_000
 # A listed word at least this frequent draws slips that matter: what is one slip from it needs a place in the table.
 SLIPPED_LEAST = 150
 COMMON_LEAST = 205
+# An ordinary word at least this frequent is misspelt often enough to be put right where nobody but a namesake is lost.
+MISSPELT_LEAST = 170
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"
 DRAWN_OUT = re.compile(r"(.)\1\1")  # the keyboard leaves three equal letters alone by itself
@@ -83,10 +88,11 @@ NO_PLURAL = frozenset("""
 class Listed:
     """What the word list and the pair table say about a spelling they lack."""
 
-    def __init__(self, words: dict, pairs, rare=frozenset()):
+    def __init__(self, words: dict, pairs, rare=frozenset(), capitals=frozenset()):
         """[words]: word in lower case to value. [pairs]: (first, second) that stand together in text. [rare]: the forms
-        of en_rare_forms.txt."""
+        of en_rare_forms.txt. [capitals]: which of [words] the list writes with a capital."""
         self.words, self.pairs, self.rare = words, pairs, rare
+        self.ordinary = {w for w, value in words.items() if value >= MISSPELT_LEAST and w not in capitals}
         self.strong = {w for w, value in words.items() if value >= SLIPPED_LEAST and w.isalpha()}
         self.common = {w for w, value in words.items() if value >= COMMON_LEAST and w.isalpha() and len(w) >= 3}
         with_mark = [w for w in words if "'" in w]
@@ -108,6 +114,15 @@ class Listed:
         """Whether [word] is one of the commonest words with a key hit beside, or with two letters swapped."""
         return any(word[:i] + key + word[i + 1:] in self.common for i, c in enumerate(word) for key in NEAR[c]) or \
             any(word[:i] + word[i + 1] + word[i] + word[i + 2:] in self.common for i in range(len(word) - 1))
+
+    def misspelt(self, word: str) -> bool:
+        """Whether [word] is how people who know no better write an ordinary word: a letter doubled, or one of a double left
+        out (`faithfull`), two letters swapped (`greive`), `ey` for `y` (`luckey`) or an `e` at the end (`tale`, `teale`)."""
+        meant = {word[:i] + word[i + 1:] for i in range(1, len(word)) if word[i] == word[i - 1]}
+        meant |= {word[:i] + word[i] + word[i:] for i in range(len(word))}
+        meant |= {word[:i] + word[i + 1] + word[i] + word[i + 2:] for i in range(len(word) - 1)}
+        meant |= {word.removesuffix("e"), word + "e"} | ({word[:-2] + "y"} if word.endswith("ey") else set())
+        return not self.ordinary.isdisjoint(meant)
 
     def rubbish(self, word: str, evidence: Evidence) -> str:
         """Which kind of non-word [word] is that the counts cannot tell from one, or ""."""
@@ -147,6 +162,14 @@ def on_purpose(word: str, e: Evidence, fix: str) -> bool:
 
 def verdict(word: str, e: Evidence, listed: Listed, fix: str = "", names: bool = True) -> tuple[str, str]:
     """("always", "odd" or "", why) for [word], a spelling the list lacks."""
+    where, why = by_the_counts(word, e, listed, fix, names)
+    if where == "always" and e.is_name and not e.kinds & {"word", "slang"} and not e.foreign and listed.misspelt(word):
+        return "odd", "a name, and a common word misspelt"
+    return where, why
+
+
+def by_the_counts(word: str, e: Evidence, listed: Listed, fix: str, names: bool) -> tuple[str, str]:
+    """[verdict] but for the names that are a word misspelt: the counts know slips of the thumbs, not of the mind."""
     if DRAWN_OUT.search(word):
         return "", "drawn out: left alone without the table"
     if word in listed.rare:
@@ -270,7 +293,7 @@ def main():
     ap.add_argument("--out", default=OUT)
     a = ap.parse_args()
     pairs = read_pairs()
-    listed = Listed(load_list(), pairs, read_rare())
+    listed = Listed(load_list(), pairs, read_rare(), with_capitals())
     reviewed = read_reviewed()
     sources = Sources(listed.words, more=[*a.explain, *listed.rare], pairs=pairs)
     if a.explain:

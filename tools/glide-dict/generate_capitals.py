@@ -5,6 +5,7 @@ Generate `en_added_capitals.tsv`: the words the English list writes small althou
 (add_words.py).
 
     python web_counts.py                 # once; needs pyarrow
+    python generate_added_words.py
     python generate_capitals.py [--explain WORD ...]
 
 The keyboard writes a word as the list spells it when it is typed all small, or with only the big first letter the
@@ -26,12 +27,12 @@ Never in, whatever they say:
     times as often as that, and SEEN_COST times as often as the phone study saw it as a slip.
 
 en_capitals_reviewed.txt overrides all of it: a spelling a line, small for a word that stays small, with the reason.
-A possessive goes with its name (`nasa's`).
+A possessive goes with its name (`nasa's`), also with one the list writes right or generate_added_words.py added (`eu's`).
 """
 import argparse, collections, os, sys
 from typing import NamedTuple
 
-from add_words import CAPITALS, list_before, rewrite
+from add_words import CAPITALS, list_before, read_words, rewrite
 from app_words import CHAT_SPELLINGS, NEVER_WRITTEN
 from word_evidence import SPELLING, Evidence, Sources
 
@@ -123,8 +124,9 @@ def read_reviewed(path: str = REVIEWED) -> dict:
     return out
 
 
-def choose(words: dict, sources, reviewed: dict) -> tuple[list, dict]:
-    """(rows of (spelling before, spelling now, why) in the list's order, why not to the words) for the list [words]."""
+def choose(words: dict, sources, reviewed: dict, added=()) -> tuple[list, dict]:
+    """(rows of (spelling before, spelling now, why) in the list's order, why not to the words) for the list [words], which
+    [added] will join as they are spelt."""
     now, refused = {}, collections.defaultdict(list)
     for before in words:
         word = before.lower()
@@ -147,10 +149,11 @@ def choose(words: dict, sources, reviewed: dict) -> tuple[list, dict]:
             now[before] = spelling, why
         else:
             refused[why.partition(":")[0]].append(word)
+    names = {word.lower(): now[word][0] if word in now else word for word in words} | {word.lower(): word for word in added}
     for before in words:  # a possessive follows its name
-        stem = before[:-2]
-        if before.endswith("'s") and before not in now and stem in now:
-            now[before] = now[stem][0] + "'s", "like " + now[stem][0]
+        name = names.get(before[:-2].lower(), "") if before.endswith("'s") and before not in now else ""
+        if name != name.lower() and (before == before.lower() or before[:-2] in now):
+            now[before] = name + "'s", "like " + name
     return [(before, *now[before]) for before in words if before in now], refused
 
 
@@ -168,7 +171,7 @@ def main():
     a = ap.parse_args()
     words = list_before()
     sources = Sources({w.lower(): value for w, value in words.items()}, more=(w.lower() for w in words))
-    rows, refused = choose(words, sources, read_reviewed())
+    rows, refused = choose(words, sources, read_reviewed(), read_words())
     if a.explain:
         now = {before.lower(): (spelling, why) for before, spelling, why in rows}
         because = {word: why for why, group in refused.items() for word in group}

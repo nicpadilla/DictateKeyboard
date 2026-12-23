@@ -9,7 +9,7 @@
 #   codespell, codespell_lib/data/dictionary.txt at commit 0e4af6b3663d384c2388fa415b4bb1a115ba5c8c, by the codespell contributors.
 #     https://github.com/codespell-project/codespell
 #     License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
-# Filtered against the English word list (ime/dict/en.json, sha256 dea300e32fb1d02481fd6b6226f5d923551ec65ee8c74aa6187d9d658bda6d5c) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
+# Filtered against the English word list (ime/dict/en.json, sha256 00b4fd484d8a7a7e6bdb77cf728899fe1a3224adeea5d9cee100275398ce933e) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
 # Without what people write on purpose (ime/dict/en_left_as_typed.txt).
 # A misspelling that is a name as well is marked `lower`: the keyboard answers it only when typed in lower case. The
 # names are those that English web pages (FineWeb, Hugging Face, ODC-BY 1.0) or the Leipzig Corpora Collection's
@@ -434,12 +434,14 @@ accaptable	acceptable
 accaptance	acceptance
 accapted	accepted
 accapting	accepting
+accaptor	acceptor
 accapts	accepts
 acccept	accept
 accceptable	acceptable
 accceptance	acceptance
 acccepted	accepted
 acccepting	accepting
+accceptor	acceptor
 acccepts	accepts
 accces	access
 acccess	access
@@ -483,6 +485,7 @@ acceeptable	acceptable
 acceeptance	acceptance
 acceepted	accepted
 acceepting	accepting
+acceeptor	acceptor
 acceepts	accepts
 accees	access
 acceess	access
@@ -543,6 +546,7 @@ acceotable	acceptable
 acceotance	acceptance
 acceoted	accepted
 acceoting	accepting
+acceotor	acceptor
 acceots	accepts
 accep	accept
 accepable	acceptable
@@ -554,6 +558,7 @@ accepectable	acceptable
 accepectance	acceptance
 accepected	accepted
 accepecting	accepting
+accepector	acceptor
 accepects	accepts
 acceped	accepted
 accepet	accept
@@ -561,13 +566,16 @@ accepetable	acceptable
 accepetance	acceptance
 accepeted	accepted
 accepeting	accepting
+accepetor	acceptor
 accepets	accepts
 acceping	accepting
+accepor	acceptor
 acceppt	accept
 accepptable	acceptable
 accepptance	acceptance
 acceppted	accepted
 acceppting	accepting
+accepptor	acceptor
 acceppts	accepts
 acceps	accepts
 acceptabel	acceptable
@@ -878,12 +886,14 @@ accpetable	acceptable
 accpetance	acceptance
 accpeted	accepted
 accpeting	accepting
+accpetor	acceptor
 accpets	accepts
 accpt	accept
 accptable	acceptable
 accptance	acceptance
 accpted	accepted
 accpting	accepting
+accptor	acceptor
 accpts	accepts
 accquainted	acquainted
 accquire	acquire
@@ -917,6 +927,7 @@ accseptable	acceptable
 accseptance	acceptance
 accsepted	accepted
 accsepting	accepting
+accseptor	acceptor
 accsepts	accepts
 accsess	access
 accss	access
@@ -1047,6 +1058,7 @@ aceptable	acceptable
 aceptance	acceptance
 acepted	accepted
 acepting	accepting
+aceptor	acceptor
 acepts	accepts
 acerage	acreage
 acess	access
@@ -14597,6 +14609,7 @@ corrupeted	corrupted
 corruptiuon	corruption
 corruput	corrupt
 corsor	cursor
+corsshair	crosshair
 corsshairs	crosshairs
 corssite	cross-site
 corsssite	cross-site
@@ -14781,6 +14794,7 @@ coutry	country
 couuld	could
 couuldn't	couldn't
 covarage	coverage
+covarages	coverages
 covarege	coverage
 covection	convection
 covenience	convenience
@@ -14795,6 +14809,7 @@ coventions	conventions
 coverd	covered
 covere	cover
 covereage	coverage
+covereages	coverages
 covereed	covered
 covereing	covering
 coveres	covers
@@ -15337,6 +15352,7 @@ cylndrical	cylindrical
 cylynder	cylinder
 cylynders	cylinders
 cylyndrical	cylindrical
+cymk	CMYK
 cymptum	symptom
 cymptumatic	symptomatic
 cymptums	symptoms
@@ -18860,6 +18876,7 @@ drasticaly	drastically
 drats	drafts
 drawack	drawback
 drawacks	drawbacks
+drawdow	drawdown
 drawm	drawn
 drawng	drawing
 dreasm	dreams
@@ -24654,6 +24671,7 @@ gymnist	gymnast
 gymnistic	gymnastic
 gymnistics	gymnastics
 gymnists	gymnasts
+haa	has
 haave	have
 habaeus	habeas
 habeus	habeas
@@ -26842,6 +26860,7 @@ inflexable	inflexible
 influece	influence
 influeced	influenced
 influecer	influencer
+influecers	influencers
 influeces	influences
 influecing	influencing
 influencial	influential
@@ -26850,6 +26869,7 @@ influented	influenced
 influnce	influence
 influnced	influenced
 influncer	influencer
+influncers	influencers
 influnces	influences
 influncing	influencing
 infoemation	information
@@ -29026,6 +29046,7 @@ klunky	clunky
 knarled	gnarled
 knarly	gnarly
 knive	knife
+kno	know
 knockous	noxious
 knoing	knowing
 knoledge	knowledge
@@ -31737,6 +31758,7 @@ nams	names
 namspace	namespace
 namspaces	namespaces
 nane	name
+nanoparicle	nanoparticle
 nanoparicles	nanoparticles
 nanosecod	nanosecond
 nanosecods	nanoseconds
@@ -36089,6 +36111,7 @@ prdpagation	propagation
 preambule	preamble
 preamle	preamble
 preample	preamble
+preaorocessing	preprocessing
 preaparation	preparation
 preaparations	preparations
 preapare	prepare
@@ -36311,6 +36334,7 @@ prepere	prepare
 prepered	prepared
 preperes	prepares
 prepering	preparing
+preperint	preprint
 preponderence	preponderance
 preprare	prepare
 preprared	prepared
@@ -36320,6 +36344,8 @@ preprepared	prepared
 prepresent	represent
 prepresented	represented
 prepresents	represents
+preprocesing	preprocessing
+preprocesssing	preprocessing
 prequisite	prerequisite
 prequisites	prerequisites
 prerequesite	prerequisite
@@ -38174,22 +38200,27 @@ reccommends	recommends
 recconecct	reconnect
 recconeccted	reconnected
 recconeccting	reconnecting
+recconecction	reconnection
 recconeccts	reconnects
 recconect	reconnect
 recconected	reconnected
 recconecting	reconnecting
+recconection	reconnection
 recconects	reconnects
 recconeect	reconnect
 recconeected	reconnected
 recconeecting	reconnecting
+recconeection	reconnection
 recconeects	reconnects
 recconenct	reconnect
 recconencted	reconnected
 recconencting	reconnecting
+recconenction	reconnection
 recconencts	reconnects
 recconet	reconnect
 recconeted	reconnected
 recconeting	reconnecting
+recconetion	reconnection
 recconets	reconnects
 reccord	record
 reccorded	recorded
@@ -38385,22 +38416,27 @@ recondifure	reconfigure
 reconecct	reconnect
 reconeccted	reconnected
 reconeccting	reconnecting
+reconecction	reconnection
 reconeccts	reconnects
 reconect	reconnect
 reconected	reconnected
 reconecting	reconnecting
+reconection	reconnection
 reconects	reconnects
 reconeect	reconnect
 reconeected	reconnected
 reconeecting	reconnecting
+reconeection	reconnection
 reconeects	reconnects
 reconenct	reconnect
 reconencted	reconnected
 reconencting	reconnecting
+reconenction	reconnection
 reconencts	reconnects
 reconet	reconnect
 reconeted	reconnected
 reconeting	reconnecting
+reconetion	reconnection
 reconets	reconnects
 reconfifure	reconfigure
 reconfiged	reconfigured
@@ -38429,10 +38465,12 @@ reconnaissence	reconnaissance
 reconnct	reconnect
 reconncted	reconnected
 reconncting	reconnecting
+reconnction	reconnection
 reconncts	reconnects
 reconnet	reconnect
 reconneted	reconnected
 reconneting	reconnecting
+reconnetion	reconnection
 reconnets	reconnects
 reconsidder	reconsider
 reconsilde	reconcile
@@ -40118,6 +40156,7 @@ resovler	resolver
 resovlers	resolvers
 resovles	resolves
 resovling	resolving
+respawining	respawning
 respberries	raspberries
 respberry	raspberry
 respecitely	respectively
@@ -40225,6 +40264,9 @@ respresentations	representations
 respresented	represented
 respresenting	representing
 respresents	represents
+respwan	respawn
+respwaned	respawned
+respwaning	respawning
 resquest	request
 resquested	requested
 resquesting	requesting
@@ -40887,6 +40929,7 @@ samwich	sandwich
 samwiched	sandwiched
 samwiches	sandwiches
 samwiching	sandwiching
+sanatization	sanitization
 sanatize	sanitize
 sanatized	sanitized
 sanatizer	sanitizer
@@ -40906,17 +40949,20 @@ sanetizer	sanitizer
 sanetizers	sanitizers
 sanetizing	sanitizing
 sanitizin	sanitizing
+sanitizisation	sanitization
 sanizer	sanitizer
 sanpshot	snapshot
 sanpsnots	snapshots
 sansitizer	sanitizer
 sansitizers	sanitizers
 santioned	sanctioned
+santitization	sanitization
 santitize	sanitize
 santitized	sanitized
 santitizer	sanitizer
 santitizers	sanitizers
 santitizing	sanitizing
+santization	sanitization
 santize	sanitize
 santized	sanitized
 santizer	sanitizer
@@ -45990,6 +46036,7 @@ termniating	terminating
 termniation	termination
 termniations	terminations
 termniator	terminator
+termo	thermo
 termonology	terminology
 termostat	thermostat
 termperatue	temperature
@@ -48954,6 +49001,7 @@ varients	variants
 varierty	variety
 variey	variety
 varification	verification
+varifications	verifications
 varified	verified
 varifier	verifier
 varifies	verifies
@@ -49095,6 +49143,7 @@ verfier	verifier
 verfies	verifies
 verfifiable	verifiable
 verfification	verification
+verfifications	verifications
 verfified	verified
 verfifier	verifier
 verfifies	verifies
@@ -49113,16 +49162,22 @@ veriations	variations
 verical	vertical
 verically	vertically
 verication	verification
+verications	verifications
 veridying	verifying
 verifable	verifiable
 verifcation	verification
+verifcations	verifications
 verifed	verified
 verifer	verifier
 verifes	verifies
 verifiaction	verification
+verifiactions	verifications
 verificaion	verification
+verificaions	verifications
 verificaiton	verification
+verificaitons	verifications
 verificiation	verification
+verificiations	verifications
 verifieing	verifying
 verifing	verifying
 verifiy	verify
@@ -49217,6 +49272,7 @@ vertiece	vertex
 vertieces	vertices
 vertifiable	verifiable
 vertification	verification
+vertifications	verifications
 vertify	verify
 vertikal	vertical
 vertix	vertex
@@ -49224,6 +49280,7 @@ vertixes	vertices
 vertixs	vertices
 vertx	vertex
 veryfication	verification
+veryfications	verifications
 veryfied	verified
 veryfieng	verifying
 veryfier	verifier
@@ -49616,6 +49673,7 @@ wainting	waiting
 waisline	waistline
 waislines	waistlines
 waitting	waiting
+walkthoughs	walkthroughs
 wallthickness	wall thickness
 walue	value
 walues	values

@@ -14,8 +14,8 @@ from app_words import NEVER_OFFERED, NEVER_WRITTEN, read_sets
 from word_evidence import Evidence, load_list
 
 WORDS = {"have": 240, "world": 220, "they'll": 200, "didn't": 215, "the": 255, "best": 230, "chilling": 160, "bigger": 200,
-         "tonight": 215, "alarm": 200, "daddy": 180}
-LISTED = Listed(WORDS, {("the", "best"), ("have", "i")}, rare=frozenset({"wold", "modulo"}))
+         "tonight": 215, "alarm": 200, "daddy": 180, "lucky": 200, "grieve": 175, "robyn": 175, "tally": 160}
+LISTED = Listed(WORDS, {("the", "best"), ("have", "i")}, rare=frozenset({"wold", "modulo"}), capitals=frozenset({"robyn"}))
 
 
 def where(word: str, fix: str = "", **known) -> str:
@@ -43,6 +43,15 @@ class Questions(unittest.TestCase):
         self.assertEqual("", where("khadija", written=3e-8), "nothing vouches for it")
         self.assertEqual("always", where("alarn", kinds=frozenset({"slang"})), "beside a word it could be turned into")
         self.assertEqual("", where("rizz", kinds=frozenset({"slang"})), "nothing would change it")
+
+    def test_a_rare_name_that_is_a_common_word_misspelt(self):
+        for word in ("luckey", "greive", "luccky", "alarme"):
+            self.assertEqual("odd", where(word, surname=300, written=3e-8), word)
+            self.assertEqual("odd", where(word, surname=300, tweets=3e-6), word)
+        self.assertEqual("always", where("robynn", surname=300, written=3e-8), "beside another name")
+        self.assertEqual("always", where("talley", surname=300, written=3e-8), "beside a rare word")
+        self.assertEqual("always", where("luccky", kinds=frozenset({"slang"}), surname=300, tweets=3e-6), "a word as well")
+        self.assertEqual("always", where("alarme", surname=300, tweets=3e-6, abroad=1e-4), "one of another language as well")
 
     def test_a_misspelling_stays_one_unless_people_choose_it(self):
         used = {"tweets": 3e-5, "misspelling": True}

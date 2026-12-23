@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The words `tools/glide-dict/generate_added_words.py` puts into the English list, on the shipped keyboard: they
+ * complete, can be swiped and are offered for a slip, and only the best known are written at Space for one.
+ */
+class AddedWordsTest {
+
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+    private val provider = LatinLanguageProvider(ShippedHost(prefs).apply { subtypes = listOf(Subtype.DEFAULT) })
+
+    private fun candidates(prefix: String, word: String): List<SuggestionCandidate> {
+        val text = prefix + word
+        val composing = EditorRange(prefix.length, text.length)
+        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+    }
+
+    /** What Space leaves in the text for [word] after [prefix]. */
+    private fun atSpace(prefix: String, word: String): String =
+        candidates(prefix, word).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString() ?: word
+
+    /** Every added word, spelt as the list writes it. */
+    private val added: List<String> by lazy {
+        val table = generateSequence(File(".").absoluteFile) { it.parentFile }
+            .map { File(it, "tools/glide-dict/en_added_words.tsv") }.first { it.isFile }
+        table.readLines().filterNot { it.startsWith("#") }.map { it.substringBefore('\t') }
+    }
+
+    @Test
+    fun `half typed, a word of today is offered`() {
+        for ((typed, meant) in listOf("mamd" to "Mamdani", "Mamd" to "Mamdani", "ozemp" to "Ozempic", "delul" to "delulu", "chatg" to "ChatGPT")) {
+            val strip = candidates("I read about ", typed).map { it.text.toString() }
+            assertTrue(meant in strip, "$typed: $strip")
+        }
+    }
+
+    @Test
+    fun `typed right, it stays, and typed small it gets its capitals`() {
+        assertTrue(added.size > 3_000, "only ${added.size} words read")
+        val changed = added.flatMap { word ->
+            listOf(word to atSpace("I read about ", word), word.lowercase() to atSpace("I read about ", word.lowercase()))
+                .filter { (_, taken) -> taken != word }
+        }
+        assertEquals(emptyList(), changed)
+    }
+
+    @Test
+    fun `a slip in one is put right by itself only where everybody knows the word`() {
+        assertEquals("ChatGPT", atSpace("I asked ", "chatgtp"))
+        for ((typed, meant) in listOf("Mamdnai" to "Mamdani", "situatoinship" to "situationship")) {
+            val strip = candidates("I read about ", typed)
+            assertTrue(strip.any { it.text.toString() == meant }, "$typed: ${strip.map { it.text }}")
+            assertFalse(strip.any { it.isEligibleForAutoCommit }, "$typed: ${strip.first().text}")
+        }
+    }
+
+    @Test
+    fun `they can be swiped`() {
+        val swiped = runBlocking { provider.getListOfWords(Subtype.DEFAULT) }.toSet()
+        assertEquals(emptyList(), added.filterNot { it in swiped })
+    }
+}

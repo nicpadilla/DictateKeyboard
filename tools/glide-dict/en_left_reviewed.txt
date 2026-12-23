@@ -16,6 +16,7 @@ rizzed	always	as `rizz`; `rose` and `razed` are two letters away
 rizzing	always	as `rizz`; `rising` is two letters away
 goated	always	slang of 2021, beside `coated` and `goaded`
 unalive	always	slang of 2020 for "dead"
+hodl	always	slang for keeping one's bitcoin; `hold` is hit so nine times less often. In the word list it would be put right
 gatekeep	always	not cut short of `gatekeeper`
 bussin	always	slang of 2021
 stannin	always	from `stan`, a fan
@@ -79,7 +80,7 @@ nigger	odd	a slip of `bigger`; Hunspell knows it, and `never` would leave it alo
 niggers	odd	a slip of `biggers`
 #
 # Written so on purpose, though it is no more than a word in another spelling.
-kno	always	"know" in chat, twelve times as often as phones hit it by mistake
+kno	odd	"know" in the tweets of 2013; the phone study saw it 42 times, always a slip of `know`
 enuf	odd	stands for `enough` and nothing else
 altho	always	`although`, as `tho` is `though`
 skool	always	`school` in the names of clubs, bands and shops, and old skool

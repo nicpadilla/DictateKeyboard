@@ -42,6 +42,12 @@ tools/glide-dict/en_kept_words.txt names them.
 How some 4,500 of its names, abbreviations and brands are written (Jess, NASA, iPhone) was counted in
 OPUS OpenSubtitles 2024 and in FineWeb, with the lists of names and the word data of section 15;
 tools/glide-dict/en_added_capitals.tsv names them.
+Some 3,300 words of today that those counts lack (names, brands, slang, words of other Englishes) were
+added: chosen by hand; from wordfreq, FineWeb and OPUS OpenSubtitles 2024, where a dictionary or a list of
+names of section 15 knows them; and from the most read articles of the English Wikipedia (Wikimedia page
+views, https://wikimedia.org/api/rest_v1/, CC0 1.0). tools/glide-dict/en_added_words.tsv names them, with
+where each comes from, and is shared under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/).
 ime/dict/en_case_mixed.txt holds the words that corpus writes with a capital about as often as
 without, from the same count, and the list's newer words that may be names. The Croatian list had its names re-cased the same way
 from the Leipzig Croatian news corpus (hrv_news_2020_1M, cited in section 2 below), which also

@@ -3613,14 +3613,16 @@ class LatinLanguageProvider internal constructor(
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
      *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world").
      *
-     * A possessive is asked for as its noun: `davido's`.
+     * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
+     * (`Kiran's`, no slip of "Iran's"). Not that of any listed noun: `calculation's` is mostly meant as the plural.
      */
     private fun staysAsTyped(word: String, before: CharSequence, index: LowerIndex): Boolean {
         if (index.lang != "en") return false
         if (isUnlistedPlural(word, index)) return true
         val noun = word.removeSuffix("'s").removeSuffix("’s")
         val folded = index.fold(noun)
-        return folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
+        val isNamesPossessive = noun.length < word.length && index.canonical[folded]?.let { hasCapital(it) } == true
+        return isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
             isRareForm(noun, before) && !englishLeftAsTyped.amongOddWords(folded)
     }
 
