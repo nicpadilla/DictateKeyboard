@@ -118,7 +118,10 @@ class AutocorrectEvalTest {
         // Sampling is frequency-weighted: an evaluation over the flat vocabulary would be dominated by
         // rare words nobody types, and would flatter any rule that simply refuses to act.
         val rng = Random(SEED)
-        val pool = en.entries.filter { it.value >= 150 }.map { it.key }
+        // Without the words of today: they were given the lowest frequency Space writes a word from, so 3,200 of them
+        // in the draw would say how many were added, not how the decision does on the words its floors were set on.
+        val added = EvalKeyboard.addedWords()
+        val pool = en.entries.filter { it.value >= 150 && it.key !in added }.map { it.key }
         val corpus = List(SAMPLE_SIZE) { pool[rng.nextInt(pool.size)] }
 
         // Population 1 — must be fixed. Kept apart by the kind of slip, because they answer different

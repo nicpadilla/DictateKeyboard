@@ -76,19 +76,24 @@ internal object EvalKeyboard {
 
     // ── Dictionaries ─────────────────────────────────────────────────────────────────────────────
 
-    fun dictFile(name: String): File {
+    fun dictFile(name: String): File =
+        inRepository("app/src/main/assets/ime/dict/$name", "src/main/assets/ime/dict/$name")
+
+    /** The first of [paths] there is. */
+    private fun inRepository(vararg paths: String): File {
         // The working directory of a unit test is the module, but do not rely on it: walk up until the
-        // assets are found, so this also runs from the repository root or an IDE run configuration.
+        // file is found, so this also runs from the repository root or an IDE run configuration.
         var dir = File(".").absoluteFile
         repeat(5) {
-            val candidate = File(dir, "app/src/main/assets/ime/dict/$name")
-            if (candidate.isFile) return candidate
-            val here = File(dir, "src/main/assets/ime/dict/$name")
-            if (here.isFile) return here
+            for (path in paths) File(dir, path).let { if (it.isFile) return it }
             dir = dir.parentFile ?: return@repeat
         }
-        error("could not locate ime/dict/$name — run from the repository or the app module")
+        error("could not locate ${paths.first()} — run from the repository or the app module")
     }
+
+    /** The words of today that were added to `en.json` by hand and by use, in lowercase. */
+    fun addedWords(): Set<String> = inRepository("tools/glide-dict/en_added_words.tsv").readLines()
+        .filterNot { it.isBlank() || it.startsWith("#") }.mapTo(HashSet()) { it.substringBefore('\t').lowercase() }
 
     /**
      * A bundled `<lang>.json` as a word→frequency map — English keyed in lowercase, the way the keyboard
