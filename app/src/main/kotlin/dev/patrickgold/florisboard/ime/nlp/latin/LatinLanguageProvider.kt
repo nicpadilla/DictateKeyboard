@@ -2202,7 +2202,7 @@ class LatinLanguageProvider internal constructor(
         val byFold: Map<String, String>,
         /** Every stored spelling with its fold key, in storage order, for completions. */
         val words: List<Pair<String, String>>,
-        /** Every stored spelling, lowercased: is a typed word the user's own? */
+        /** Every stored spelling, lowercased and with straight apostrophes: is a typed word the user's own? */
         val lowercase: Set<String>,
         /** Shortcut, lowercased → what is stored behind it, in storage order. */
         val shortcuts: Map<String, List<String>>,
@@ -2235,7 +2235,7 @@ class LatinLanguageProvider internal constructor(
                     val folded = DictFold.foldKey(lang, word)
                     byFold[folded] = word
                     words.add(folded to word)
-                    lowercase.add(word.lowercase())
+                    lowercase.add(word.lowercase().replace('’', '\''))
                     entry.shortcut?.takeIf { it.isNotBlank() }?.let { shortcut ->
                         val expansions = shortcuts.getOrPut(shortcut.lowercase()) { ArrayList() }
                         if (word !in expansions) expansions.add(word)
@@ -2316,7 +2316,7 @@ class LatinLanguageProvider internal constructor(
             ?.let { lang -> runCatching { host.learnedSnapshot(lang) }.getOrNull() }
 
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
-        userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase()) == true
+        userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase().replace('’', '\'')) == true
 
     override val providerId = ProviderId
 
@@ -2515,6 +2515,13 @@ class LatinLanguageProvider internal constructor(
         // Word completion: prefix-match the word being composed against the dictionary, most frequent
         // first (issue #127 follow-up).
         val word = content.composingText
+        // English is read with straight apostrophes throughout, as its list and its tables are written. Whoever typed a
+        // curly one gets it back in whatever is offered.
+        if ('’' in content.text && dictLangFor(subtype) == "en") {
+            val straight = content.copy(text = content.text.replace('’', '\''))
+            val offered = suggest(subtype, straight, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
+            return if ('’' in word) offered.map(::withCurlyApostrophe) else offered
+        }
         // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
         if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
 
@@ -3511,6 +3518,13 @@ class LatinLanguageProvider internal constructor(
             if (stays) candidate.copy(mayStillGrow = mayGrow) else candidate.copy(isEligibleForAutoCommit = false)
         }
     }
+
+    private fun withCurlyApostrophe(candidate: SuggestionCandidate): SuggestionCandidate =
+        if (candidate is WordSuggestionCandidate) {
+            candidate.copy(text = candidate.text.toString().replace('\'', '’'))
+        } else {
+            candidate
+        }
 
     /**
      * Whether [folded] may be the beginning of a longer word, of the list or of the user's [own], that its next letters

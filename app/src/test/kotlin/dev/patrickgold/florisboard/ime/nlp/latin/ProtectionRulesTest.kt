@@ -306,6 +306,16 @@ class ProtectionRulesTest {
         }
     }
 
+    @Test
+    fun `a word with a curly apostrophe is the word with the straight one`() {
+        for (word in listOf("we’ll", "we’re", "don’t", "dog’s", "o’clock")) {
+            assertNull(taken("", word), word)
+            assertNull(taken("I waited and ", word), word)
+        }
+        assertEquals("don’t", taken("I ", "dom’t"), "a slip is corrected, and the apostrophe stays the one typed")
+        assertEquals("don't", taken("We’re sure we ", "dont"), "a curly one further back asks for none here")
+    }
+
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
 
     @Test
