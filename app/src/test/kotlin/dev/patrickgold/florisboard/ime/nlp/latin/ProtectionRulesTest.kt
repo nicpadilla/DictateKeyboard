@@ -180,13 +180,13 @@ class ProtectionRulesTest {
     @Test
     fun `a corrected I contraction keeps the pronoun's capital`() {
         // A near-key slip of `i'll`: the corrector leads with the dictionary's lower-case `i'll`.
-        assertEquals("I'll", taken("Okay sure, ", "u'll"))
-        assertTrue(suggestions("Okay sure, ", "u'll").none { it.text.toString() == "i'll" }, "nor in the strip")
+        assertEquals("I'll", taken("Okay sure, ", "o'll"))
+        assertTrue(suggestions("Okay sure, ", "o'll").none { it.text.toString() == "i'll" }, "nor in the strip")
         // Only while auto-capitalisation is on, as for the table's `im`. Set back: the other tests read it.
         val was = prefs.correction.autoCapitalization.get()
         runBlocking { prefs.correction.autoCapitalization.set(false) }
         try {
-            assertEquals("i'll", taken("Okay sure, ", "u'll"))
+            assertEquals("i'll", taken("Okay sure, ", "o'll"))
         } finally {
             runBlocking { prefs.correction.autoCapitalization.set(was) }
         }
@@ -323,6 +323,18 @@ class ProtectionRulesTest {
         for (plain in listOf("When u ", "I thimk they ", "What Zoya ", "Schoene\nThey ")) {
             assertEquals("wrote", taken(plain, "worte"), plain)
         }
+    }
+
+    @Test
+    fun `a contraction the list lacks stays, of a word it holds or of a chat spelling`() {
+        for ((prefix, word) in listOf(
+            "When " to "u'll", "If " to "u're", "So " to "what're", "" to "Why're", "How " to "ya'll",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+        // Nobody means a contraction of `whst` or of a single letter that is no pronoun.
+        assertEquals("what's", taken("So ", "whst's"))
+        assertEquals("I'll", taken("Okay sure, ", "o'll"))
     }
 
     @Test

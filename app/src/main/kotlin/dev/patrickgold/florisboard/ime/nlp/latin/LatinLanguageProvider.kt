@@ -356,6 +356,10 @@ class LatinLanguageProvider internal constructor(
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
+        // The pronouns of chat, which take the same endings, and the fewest letters of any other word that does
+        // ([isUnlistedContraction]).
+        private val CHAT_PRONOUNS = setOf("u", "ya")
+        private const val CONTRACTED_FROM = 3
         // v3: the bundled table of common English misspellings, see [englishCorrections].
         private const val ENGLISH_CORRECTIONS = "ime/dict/en_corrections.txt"
         // v3 (phase 5): the words Hunspell en_US or en_GB accepts that the list leaves out, see [englishRareForms].
@@ -3615,7 +3619,8 @@ class LatinLanguageProvider internal constructor(
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake ([LeftAsTyped]);
      *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake (`wold`, for "world");
      *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]): `habe`
-     *    after "ich", `jus` after "u" and "tryna".
+     *    after "ich", `jus` after "u" and "tryna";
+     *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`).
      *
      * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
      * (`Kiran's`, no slip of "Iran's"). Not that of any listed noun: `calculation's` is mostly meant as the plural.
@@ -3628,7 +3633,7 @@ class LatinLanguageProvider internal constructor(
         val isNamesPossessive = noun.length < word.length && index.canonical[folded]?.let { hasCapital(it) } == true
         if (isNamesPossessive || folded in ChatSpellings || englishLeftAsTyped.always(folded)) return true
         if (englishLeftAsTyped.amongOddWords(folded)) return isAmongItsLike(noun, before, index)
-        return isRareForm(noun, before)
+        return isRareForm(noun, before) || isUnlistedContraction(folded, index)
     }
 
     /** Whether [word] is mostly a slip in plain English ([LeftAsTyped.amongOddWords]), and the text [before] is none. */
@@ -3647,6 +3652,16 @@ class LatinLanguageProvider internal constructor(
                 !startsSentence(before.subSequence(0, word.start), orMaybe = true) -> Oddity.NONE
             else -> Oddity.UNLISTED
         }
+    }
+
+    /**
+     * Whether [folded] is a contraction the list lacks, made of a word it holds (`why're`, `what're`) or of a chat
+     * spelling (`u'll`, no slip of "I'll"). Not of one so short that a letter may be missing: `th'll`, `o'll`.
+     */
+    private fun isUnlistedContraction(folded: String, index: LowerIndex): Boolean {
+        val stem = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) }
+            ?.let { folded.removeSuffix(it) } ?: return false
+        return stem in CHAT_PRONOUNS || stem.length >= CONTRACTED_FROM && index.freq.containsKey(stem)
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------
