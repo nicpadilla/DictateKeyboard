@@ -136,6 +136,8 @@ class CapitalsTest {
         assertEquals("Table", withFirstCapital("table", capitalized = true))
         assertEquals("table", withFirstCapital("table", capitalized = false))
         assertEquals("", withFirstCapital("", capitalized = true))
+        assertEquals("New York", withFirstCapital("new York", capitalized = true), "two words typed as one")
+        assertEquals("iPhone case", withFirstCapital("iPhone case", capitalized = true))
         assertTrue(takesCapitalsOf("Nasa", "NASA") && takesCapitalsOf("ipad", "iPad"))
         // Only its capitals: a spelling with other letters is another rule's business.
         assertFalse(takesCapitalsOf("Etat", "État"))

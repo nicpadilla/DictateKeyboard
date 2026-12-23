@@ -49,8 +49,13 @@ internal fun takesCapitalsOf(typed: String, spelling: String): Boolean = when {
 }
 
 /**
- * [spelling] with a big first letter if [capitalized], as a word is written after a capital was typed. A spelling
- * with a capital of its own is right as it stands: `iPhone`, never `IPhone`.
+ * [spelling] with a big first letter if [capitalized], as a word is written after a capital was typed. A word with a
+ * capital of its own is right as it stands: `iPhone`, never `IPhone`. Of two words typed as one the first is asked:
+ * `New York`, though the list writes `York` with one.
  */
 internal fun withFirstCapital(spelling: String, capitalized: Boolean): String =
-    if (capitalized && !hasCapital(spelling)) spelling.replaceFirstChar { it.uppercaseChar() } else spelling
+    if (capitalized && !hasCapital(spelling.substringBefore(' '))) {
+        spelling.replaceFirstChar { it.uppercaseChar() }
+    } else {
+        spelling
+    }
