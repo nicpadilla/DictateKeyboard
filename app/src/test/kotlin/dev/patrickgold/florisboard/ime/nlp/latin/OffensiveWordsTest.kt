@@ -80,6 +80,13 @@ class OffensiveWordsTest {
             val fixes = runBlocking { provider.spellingFixesFor(slip, Subtype.DEFAULT, emptyList(), 5) }.orEmpty()
             assertTrue(fixes.none { OffensiveWords.neverOffered(it) }, "$slip, underlined: $fixes")
         }
+        // One slip away and ordinary enough to be offered, they are not written for it either.
+        for ((prefix, slip) in listOf("" to "seex", "A " to "penid", "It was " to "rspe", "What a " to "creap", "All about " to "thesex")) {
+            val taken = candidates(prefix, slip).firstOrNull { it.isEligibleForAutoCommit }?.text?.split(' ').orEmpty()
+            assertTrue(taken.none { OffensiveWords.neverWritten(it) }, "$slip: $taken")
+        }
+        // A slur that is nearly always a slip of an ordinary word does not stay.
+        assertEquals("like", candidates("I ", "kike").firstOrNull { it.isEligibleForAutoCommit }?.text?.toString())
         // Irish, and once changed into the other word at Space.
         assertNull(candidates("Oh ", "feck").firstOrNull { it.isEligibleForAutoCommit })
     }

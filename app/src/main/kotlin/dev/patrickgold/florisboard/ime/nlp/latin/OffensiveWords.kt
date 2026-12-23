@@ -23,7 +23,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  *
  * The providers' `allowPossiblyOffensive` is always true and read by none, so nothing here depends on it.
  *
- * tools/glide-dict reads both sets out of this file (offensive.py), so that no generator puts one of these words into
+ * tools/glide-dict reads both sets out of this file (app_words.py), so that no generator puts one of these words into
  * the word list or on the right side of a misspelling. It takes the words between the triple quotes: keep them there,
  * in lower case, one form each.
  */

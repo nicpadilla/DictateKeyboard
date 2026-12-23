@@ -3390,7 +3390,7 @@ class LatinLanguageProvider internal constructor(
                     }
                 }
                 // v3 (phase 5): a word only the two-edit search puts forward may be kept to the strip (issue #432),
-                // and is kept there when it is a swear word or a slur ([AutoCommitGate.isTaboo]).
+                // and any is kept there that is a swear word, a slur or coarse ([AutoCommitGate.isTaboo]).
                 // v3 (phase 5): and a rare word Hunspell accepts, of seven letters or more, needs a wider lead before
                 // Space changes it.
                 val rareLead = if (decision != null && word.length >= RARE_WORD_LEAD_MIN_LENGTH &&
@@ -3402,8 +3402,8 @@ class LatinLanguageProvider internal constructor(
                 }
                 allowLead = autoCorrectOn && !slotClaimed && decision != null && !staysAsTyped(word, before, index) &&
                     decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
-                    (decision.path != AutoCommitGate.Path.TWO_EDITS ||
-                        tuning.twoEditsAtSpace && !AutoCommitGate.isTaboo(decision.lead))
+                    (decision.path != AutoCommitGate.Path.TWO_EDITS || tuning.twoEditsAtSpace) &&
+                    decision.lead.split(' ').none { AutoCommitGate.isTaboo(it) }
             } else {
                 // v2: when the taps do not support the touch reading, a clear one-edit spelling fix (swapped,
                 // missing, extra or doubled letter, a near key or a vowel) may lead instead and be taken on Space.
