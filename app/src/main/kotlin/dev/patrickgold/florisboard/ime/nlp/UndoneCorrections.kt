@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.nlp.latin.ApostrophePairs
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.MixUps
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -136,14 +137,16 @@ internal class UndoneCorrections {
     companion object {
         /**
          * Whether [typed] and [corrected] are two English words the sentence decides between, so that one refusal says
-         * nothing about the next: an apostrophe pair ([ApostrophePairs.PAIRS]), in any case and with either apostrophe.
-         * Not `cant`, `wont` and `lets`, which hardly anybody writes for what they are as words: who takes `can't` back
-         * writes `cant`, and is not to say so again every day. Picking `can't` from the strip lifts it ([forget]).
+         * nothing about the next: a mix-up (`then`→`than`, [MixUps]) or an apostrophe pair ([ApostrophePairs.PAIRS]), in
+         * any case and with either apostrophe. Not `cant`, `wont` and `lets`, which hardly anybody writes for what they
+         * are as words: who takes `can't` back writes `cant`, and is not to say so again every day. Picking `can't` from
+         * the strip lifts it ([forget]).
          */
         internal fun turnsOnSentence(lang: String, typed: String, corrected: String): Boolean {
             val word = typed.lowercase()
-            return lang == "en" && word !in WRITTEN_WITHOUT_APOSTROPHE &&
-                ApostrophePairs.PAIRS[word] == corrected.lowercase().replace('’', '\'')
+            val change = corrected.lowercase().replace('’', '\'')
+            return lang == "en" && (MixUps.isMixUp(word, change) ||
+                word !in WRITTEN_WITHOUT_APOSTROPHE && ApostrophePairs.PAIRS[word] == change)
         }
 
         private val WRITTEN_WITHOUT_APOSTROPHE = setOf("cant", "wont", "lets")

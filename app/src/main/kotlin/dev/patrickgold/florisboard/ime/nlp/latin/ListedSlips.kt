@@ -13,7 +13,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 /**
  * Whether a word of the English list was a slip of another one: `thr` in "I just thr", `hone` in "just got hone from".
  *
- * One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings]):
+ * One sum decides, in nats, for the typed word against each word it may be a slip of ([SlipOdds.readings]) or, once the
+ * next word is there, mixed up with ([MixUps]):
  *
  *     how likely the slip + ln P(word | the two words before) + ln P(next word | the word before, word)
  *
@@ -41,11 +42,18 @@ internal class ListedSlips(
      * How far each reading of [typed] leads it by the slip and by [before], the words before it. The same for every
      * letter of the next word, which only [afterNextWord] weighs.
      */
-    fun leads(typed: String, taps: FloatArray?, before: List<String>): List<Lead> {
+    fun leads(typed: String, taps: FloatArray?, before: List<String>): List<Lead> =
+        leads(typed, before, SlipOdds.readings(typed, taps, keys, words))
+
+    /** The same for the words [typed] is mixed up with ([MixUps]): for [afterNextWord] alone, never at Space. */
+    fun mixUps(typed: String, before: List<String>): List<Lead> =
+        leads(typed, before, MixUps.meantBy(typed).map { SlipOdds.Reading(it, MixUps.COST) })
+
+    private fun leads(typed: String, before: List<String>, readings: List<SlipOdds.Reading>): List<Lead> {
+        if (readings.isEmpty()) return emptyList()
         val here = chance.after(before)
         val asTyped = here(typed)
-        return SlipOdds.readings(typed, taps, keys, words)
-            .map { Lead(it.word, it.slip + here(it.word) - asTyped) }
+        return readings.map { Lead(it.word, it.slip + here(it.word) - asTyped) }
     }
 
     /**
@@ -77,8 +85,11 @@ internal class ListedSlips(
      */
     fun isMeant(typed: String, change: String, earlier: Sequence<List<String>>, learned: Map<String, Int>): Boolean {
         if (placeOf(typed) in 0 until COMMONEST) return false
-        val slip = SlipOdds.readings(typed, taps = null, keys, words).firstOrNull { it.word == change }?.slip
-            ?: SlipOdds.SEVERAL_WITHOUT_TAPS
+        val slip = when {
+            MixUps.isMixUp(typed, change) -> MixUps.COST
+            else -> SlipOdds.readings(typed, taps = null, keys, words).firstOrNull { it.word == change }?.slip
+                ?: SlipOdds.SEVERAL_WITHOUT_TAPS
+        }
         fun isMeantAfter(before: List<String>): Boolean {
             val here = chance.after(before)
             return slip + here(change) - here(typed) < SPOKEN_AGAINST

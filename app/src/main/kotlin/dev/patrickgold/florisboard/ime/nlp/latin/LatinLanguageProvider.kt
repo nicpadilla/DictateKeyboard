@@ -1416,7 +1416,7 @@ class LatinLanguageProvider internal constructor(
         val folded = index.fold(typed)
         val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
         val slips = listedSlipsOver(subtype, index)
-        val leads = leadsOf(slips, folded, TouchTrace.finishedPointsFor(typed), before)
+        val leads = (leadsOf(slips, folded, TouchTrace.finishedPointsFor(typed), before) + slips.mixUps(folded, before))
             .filter { isCapitalOf(it.word, typed, textBefore) }
         val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
         val lead = slips.afterNextWord(folded, leads, before, nextWord) ?: return null

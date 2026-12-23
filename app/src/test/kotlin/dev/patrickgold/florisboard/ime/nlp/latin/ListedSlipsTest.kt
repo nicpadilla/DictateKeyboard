@@ -204,6 +204,27 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `words mixed up with one another are told apart by both neighbours`() {
+        for ((text, meant) in listOf(
+            "Yesterday I got a letter form my" to "from", "It is bigger then the" to "than", "You could of been" to "have",
+            "I love there new" to "their", "I don't know weather it" to "whether",
+        )) {
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "Please fill in this form and", "First we eat and then we", "A cup of tea", "We went there for", "The weather is",
+            "It was worse than the", "I want to go", "They live in their own",
+        )) {
+            assertNull(revised(text), text)
+        }
+        // Only the next word tells, so nothing is known of it before.
+        val slips = slips(mapOf("form" to 700, "from" to 40), pairs = "letter from\t900\n", totals = "letter\t1000\n")
+        assertEquals(listOf("from"), slips.mixUps("form", listOf("letter")).map { it.word })
+        assertTrue(slips.mixUps("form", listOf("letter")).single().nats > slips.leads("form", null, listOf("letter")).single().nats)
+        assertEquals(emptyList(), slips.mixUps("hone", listOf("letter")))
+    }
+
+    @Test
     fun `right words stay, near misses among them`() {
         for (text in listOf(
             "Let's go hiking on Sunday", "I put it in the", "We are not spending our money", "He had a good time",
