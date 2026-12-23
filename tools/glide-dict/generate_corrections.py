@@ -406,6 +406,7 @@ LEFT_OUT = {word: reason for reason, words in {
     "a slip of several words": """alo appy beling bion cace comon daa dake dout gool hases hass hax jist lits lond nees
         noo ons onw pash ptd sais swith tham toom yot""",
     "written on purpose now and then": "ded gya mayu retarted socal thq woh wth",
+    "drawn out on purpose": "reallly realllly reallllly freee fulll deeep",
     "a possessive that lost its apostrophe": "anothers everythings lifes",
 }.items() for word in words.split()}
 

@@ -1,5 +1,6 @@
 # Spellings decided by hand for the table of what is left as typed: word<TAB>class<TAB>reason. It overrides what
-# generate_left_as_typed.py counts. `always` left alone, `odd` only where a word just before is unknown too, `never`.
+# generate_left_as_typed.py counts. `always` left alone, `odd` only with a capital in mid-sentence and where the
+# words before are no plain English, `never`.
 # Each was held against how often phone typists hit it by mistake; where that is common the words around it have to speak
 # for it, and it is `odd`.
 #
@@ -38,6 +39,15 @@ yess	always	drawn out on purpose
 yayy	always	drawn out on purpose
 gud	always	"good", written so on purpose; nobody hits it by mistake
 lil	always	"little", written forty times as often as `li'l`
+wth	always	"what the hell"; a slip of `with` too, but in tweets meant twice as often
+wot	always	"what" in chat; nobody hits `o` for `ha`
+gd	always	"good" in chat, written twenty times as often as it is hit
+pple	always	"people" in chat; nobody hits it by mistake
+muz	always	"must" in Singapore; nobody hits it by mistake
+lar	always	`lah` in Singapore, written six times as often as it is hit
+bfor	always	"before" in chat; nobody hits it by mistake
+missin	always	a dropped g, for all that a list of misspellings holds it
+fukk	always	written so on purpose
 wht	odd	"what" in chat, and as often a slip of it
 sm	odd	"so much", and a slip of `am`
 yta	odd	Reddit; a slip of `yea` and `ya`
@@ -76,6 +86,23 @@ omo	odd	Nigeria
 aldi	always	the supermarket
 lidl	always	the supermarket
 temu	always	the shop
+ublock	always	what blocks advertisements in a browser
+#
+# First names a list of misspellings holds: in small letters the misspelling, with a capital in mid-sentence somebody.
+adin	odd	else `admin`
+asser	odd	else `assert`
+azma	odd	else `asthma`
+cassim	odd	else `chasm`
+chanell	odd	else `channel`
+colum	odd	else `column`
+cornel	odd	else `colonel`
+evey	odd	else `every`
+lene	odd	else `lens`
+maily	odd	else `mainly`
+meida	odd	else `media`
+meraj	odd	else `mirage`
+raed	odd	else `read`
+sherif	odd	else `sheriff`
 #
 # The one slur that is left to be corrected: b and n are neighbours, and `bigger` with that slip must not stand. One
 # Backspace brings back what was typed.

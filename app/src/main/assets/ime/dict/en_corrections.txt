@@ -9,7 +9,7 @@
 #   codespell, codespell_lib/data/dictionary.txt at commit 0e4af6b3663d384c2388fa415b4bb1a115ba5c8c, by the codespell contributors.
 #     https://github.com/codespell-project/codespell
 #     License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
-# Filtered against the English word list (ime/dict/en.json, sha256 00b4fd484d8a7a7e6bdb77cf728899fe1a3224adeea5d9cee100275398ce933e) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
+# Filtered against the English word list (ime/dict/en.json, sha256 8195884d77289565c07f327ff1daf6b6a81845e715fbc8788ef93648cb9a639f) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
 # Without what people write on purpose (ime/dict/en_left_as_typed.txt).
 # A misspelling that is a name as well is marked `lower`: the keyboard answers it only when typed in lower case. The
 # names are those that English web pages (FineWeb, Hugging Face, ODC-BY 1.0) or the Leipzig Corpora Collection's
@@ -15796,7 +15796,6 @@ deduplated	deduplicated
 deduplation	deduplication
 dedupliated	deduplicated
 deecorator	decorator
-deeep	deep
 deelte	delete
 deendencies	dependencies
 deendency	dependency
@@ -23521,7 +23520,6 @@ freedon	freedom
 freedons	freedoms
 freedum	freedom
 freedums	freedoms
-freee	free
 freeed	freed
 freeeze	freeze
 freeezer	freezer
@@ -23660,7 +23658,6 @@ fullfiling	fulfilling
 fullfilled	fulfilled
 fullfilling	fulfilling
 fullfills	fulfills
-fulll	full
 fullly	fully
 fulsh	flush
 fuly	fully
@@ -38055,9 +38052,6 @@ realiztion	realization
 realiztions	realizations
 realling	really
 reallize	realize
-reallllly	really
-realllly	really
-reallly	really
 reallocae	reallocate
 reallocaite	reallocate
 realod	reload

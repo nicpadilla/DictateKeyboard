@@ -228,6 +228,7 @@ class FinishedTable(unittest.TestCase):
 
     def test_it_changes_nothing_people_write_on_purpose(self):
         self.assertEqual(set(), self.fixes.keys() & read_table()[0])
+        self.assertEqual([], [w for w in ("reallly", "realllly", "freee") if w in self.fixes], "drawn out on purpose")
 
     def test_it_writes_no_swear_word(self):
         self.assertEqual([], [w for w, fix in self.fixes.items() if NEVER_WRITTEN & set(fix.lower().split())])

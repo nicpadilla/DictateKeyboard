@@ -8,7 +8,7 @@ what the finished table must and must not hold.
 import tempfile, unittest
 
 from generate_corrections import ASSETS
-from generate_left_as_typed import (COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, Listed, choose, read_reviewed,
+from generate_left_as_typed import (BORNE_LEAST, COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, Listed, choose, read_reviewed,
                                     read_table, verdict, write)
 from app_words import NEVER_OFFERED, NEVER_WRITTEN, read_sets
 from word_evidence import Evidence, load_list
@@ -52,6 +52,14 @@ class Questions(unittest.TestCase):
         self.assertEqual("always", where("talley", surname=300, written=3e-8), "beside a rare word")
         self.assertEqual("always", where("luccky", kinds=frozenset({"slang"}), surname=300, tweets=3e-6), "a word as well")
         self.assertEqual("always", where("alarme", surname=300, tweets=3e-6, abroad=1e-4), "one of another language as well")
+
+    def test_a_name_many_bear_is_a_word_whatever_texts_say(self):
+        self.assertEqual("always", where("seren", borne=BORNE_LEAST, hits=BORNE_LEAST / COST))
+        self.assertEqual("odd", where("neve", borne=BORNE_LEAST, hits=BORNE_LEAST / (COST - 1)), "a slip of `never`")
+        self.assertEqual("", where("seren", borne=0.9 * BORNE_LEAST, hits=BORNE_LEAST / COST), "of a few it is not known")
+        self.assertEqual("odd", where("luckey", borne=1e-6, surname=9000), "a common word misspelt")
+        self.assertEqual("odd", where("cristian", "Christian", borne=1e-6, given=800, misspelling=True))
+        self.assertEqual("", verdict("seren", Evidence(borne=1e-6), LISTED, names=False)[0], "asked for without names")
 
     def test_a_misspelling_stays_one_unless_people_choose_it(self):
         used = {"tweets": 3e-5, "misspelling": True}
@@ -121,6 +129,9 @@ class FinishedTable(unittest.TestCase):
         meant = """tryna finna chillin gettin nothin lil thot davido khadija yeet yeeting gatekeep wya heyy yayy arvo feck
             openai semaglutide pickleball neurodivergent zelensky tiktok nollywood""".split()
         self.assertEqual([], [w for w in meant if w not in self.always and w not in self.words])
+        names = "kaiden fynn zoya remi yeung saad hodnett".split()
+        self.assertEqual([], [w for w in names if w not in self.always and w not in self.words])
+        self.assertEqual([], [w for w in ("neve", "seren", "cristian", "pease") if w not in self.odd])
         self.assertEqual([], [w for w in ("habe", "gane", "jus", "becoz", "sm") if w not in self.odd and w not in self.words])
 
     def test_no_contraction_no_two_words_and_no_line_break(self):

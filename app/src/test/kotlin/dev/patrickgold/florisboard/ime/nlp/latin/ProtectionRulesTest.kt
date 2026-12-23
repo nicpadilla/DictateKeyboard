@@ -289,6 +289,7 @@ class ProtectionRulesTest {
             "I'm " to "tryna", "She's " to "finna", "Just " to "chillin", "We're " to "gettin", "A " to "lil",
             "I saw " to "Zoya", "I saw " to "zoya", "That's " to "zoya's", "She said " to "yeet", "Oh " to "heyy",
             "Goal by " to "balotelli", "In " to "nollywood",
+            "Say " to "wot", "So " to "gd", "Hey " to "pple", "Oh " to "wth",
         )) {
             assertNull(taken(prefix, word), word)
         }

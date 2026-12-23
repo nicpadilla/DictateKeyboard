@@ -138,6 +138,11 @@ FOREIGN_LEAST, FOREIGN_TIMES = 1e-5, 30
 # A word the web counts hold on fewer pages may be one site's own.
 WEB_PAGES = 5
 
+# How much of what people write is first names, and how much is surnames: that times the share of people who bear a name is
+# how often it is written. Half of the listed names borne by 2,000 children or 20,000 grown-ups are written at least so
+# often, in every kind of text there is a count of.
+NAMED = 3e-3
+
 
 class Evidence(NamedTuple):
     """What is known about one spelling. Shares are of all words of that kind of text."""
@@ -155,6 +160,7 @@ class Evidence(NamedTuple):
     kinds: frozenset = frozenset()  # Wiktionary's, see kind_of
     given: int = 0               # children of that name in England and Wales
     surname: int = 0             # people of that name in the US
+    borne: float = 0.0           # how often a name so many people bear is written, whatever the counts of texts say
     misspelling: bool = False    # on a list of misspellings
 
     @property
@@ -169,7 +175,7 @@ class Evidence(NamedTuple):
     @property
     def used(self) -> float:
         """How often people writing English mean it. Tweets do not count for a word of another language."""
-        return max(self.english, 0.0 if self.foreign else self.tweets)
+        return max(self.english, 0.0 if self.foreign else self.tweets, self.borne)
 
     @property
     def most(self) -> float:
@@ -507,6 +513,7 @@ class Sources:
         self.web, self.web_total = web_counts()
         self.kinds = wiktionary_kinds()
         self.given, self.surname = first_names(), surnames()
+        self.children, self.people = sum(self.given.values()), sum(self.surname.values())
         self.abroad = words_abroad()
         misspellings = source_pairs()[0]
         self.misspelled = {p.typed.lower() for p in misspellings}
@@ -545,6 +552,7 @@ class Sources:
             kinds=kinds,
             given=self.given.get(word, 0),
             surname=self.surname.get(word, 0),
+            borne=NAMED * max(self.given.get(word, 0) / self.children, self.surname.get(word, 0) / self.people),
             misspelling="misspelling" in kinds or word in self.misspelled,
         )
 

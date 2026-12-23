@@ -137,6 +137,11 @@ class Sources(unittest.TestCase):
         self.assertEqual(2e-5, Evidence(tweets=2e-5, written=1e-8).used)
         self.assertEqual(0.0, Evidence(web=1e-6, pages=1).used, "a word of one page may be the site's own")
 
+    def test_a_name_is_used_as_often_as_people_bear_it(self):
+        self.assertEqual(3e-7, Evidence(tweets=1e-8, borne=3e-7).used)
+        self.assertEqual(1e-6, Evidence(written=1e-6, borne=3e-7).used)
+        self.assertFalse(Evidence(borne=3e-7, slips=1e-9).is_word(5), "how often texts hold it is another question")
+
     def test_the_commonest_word_is_a_few_per_cent_of_the_text(self):
         self.assertTrue(0.02 < from_rank(1) < 0.05)
         self.assertLess(from_rank(1000), from_rank(100) / 8)
