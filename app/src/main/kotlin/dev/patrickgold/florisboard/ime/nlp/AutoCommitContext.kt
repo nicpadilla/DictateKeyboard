@@ -36,7 +36,8 @@ private const val CODE_AND_ADDRESS_MARKS = "@#$%&_=+\\|<([{/^~"
  * words. At a hyphen only what fits a finished word waits ([SuggestionCandidate.onlyAtWordEnd]), so a misspelt
  * first half is still fixed (`wel-known`). At a full stop two words typed as one are not taken (phase 7,
  * [SuggestionCandidate.notAtFullStop]): the stop may hold an address together (`bestbuy.com`). At a mark of code or of
- * an address ([CODE_AND_ADDRESS_MARKS]) nothing is taken, except the character a shape-based language writes. Every
+ * an address ([CODE_AND_ADDRESS_MARKS]) nothing is taken, except the character a shape-based language writes. At a
+ * line break a word alone on its line asks for a clearer correction ([SuggestionCandidate.notAtLineBreak]). Every
  * other mark ends the word.
  */
 internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, endingChar: Char?): Boolean {
@@ -48,6 +49,7 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
             !(candidate.text.length > typed.length && candidate.text.startsWith(typed, ignoreCase = true))
         '-' -> !candidate.onlyAtWordEnd
         '.' -> !candidate.notAtFullStop
+        '\n' -> !candidate.notAtLineBreak
         else -> true
     }
 }

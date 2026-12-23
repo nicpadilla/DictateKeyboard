@@ -104,7 +104,7 @@ abstract class AbstractEditorInstance(context: Context) {
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
-    open fun handleStartInput(editorInfo: FlorisEditorInfo) {
+    open fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
         activeInfo = editorInfo
         activeCursorCapsMode = editorInfo.initialCapsMode
         activeContent = EditorContent.Unspecified

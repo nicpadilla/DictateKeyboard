@@ -292,11 +292,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
-    override fun handleStartInput(editorInfo: FlorisEditorInfo) {
-        super.handleStartInput(editorInfo)
+    override fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
+        super.handleStartInput(editorInfo, isRestart)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
-        keyboardManager.onEditorInputStarted()
+        keyboardManager.onEditorInputStarted(isRestart)
     }
 
     override fun handleFinishInput() {
@@ -645,6 +645,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return currentInputConnection()?.getTextBeforeCursor(n, 0)?.toString()
     }
 
+    /** Whether the field holds no text at all, asked of the editor itself; false where it cannot be asked. */
+    fun readsEmpty(): Boolean {
+        if (activeInfo.isRawInputEditor) return false
+        val ic = currentInputConnection() ?: return false
+        return ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && ic.getTextAfterCursor(1, 0)?.isEmpty() == true &&
+            ic.getSelectedText(0).isNullOrEmpty()
+    }
+
     /**
      * Completes the given [candidate] over the word it answers — see [completionReplacementRange]. Does
      * nothing if the current input editor is not rich or if the input connection is invalid.
@@ -689,10 +697,16 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return beforeCursor + content.textAfterSelection.take(behindCursor)
     }
 
+    /**
+     * [promiseSpace] is false where a line break follows at once: no space is written ahead then. It would be taken
+     * out again before the break by an edit the cached content does not see, and the break written on a stale cache,
+     * which leaves the correction without its undo until the editor has reported back.
+     */
     fun commitCompletion(
         candidate: SuggestionCandidate,
         wholeWord: Boolean = false,
         correctionOf: String? = null,
+        promiseSpace: Boolean = true,
     ): Boolean {
         val text = candidate.text.toString()
         if (text.isEmpty() || activeInfo.isRawInputEditor) return false
@@ -707,7 +721,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         } else {
             0
         }
-        val materialize = shouldMaterializePhantomSpace(
+        val materialize = promiseSpace && shouldMaterializePhantomSpace(
             candidate = text,
             textAfterCandidate = content.textAfterSelection.drop(rangeTail),
             supportsAutoSpace = subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace,

@@ -78,6 +78,13 @@ class AutoCommitContextTest {
     }
 
     @Test
+    fun `a correction may stand back at a line break alone`() {
+        val fix = WordSuggestionCandidate("milk", isEligibleForAutoCommit = true, notAtLineBreak = true)
+        assertFalse(mayTakeAtMark(fix, "mlik", '\n'))
+        for (mark in listOf(null, '.', ',', '-')) assertTrue(mayTakeAtMark(fix, "mlik", mark), "$mark")
+    }
+
+    @Test
     fun `a small letter or a digit right behind a stop holds a name together`() {
         for (next in listOf("s", "7", "ß", "é")) {
             assertTrue(holdsNameTogether(".", next), next)

@@ -363,6 +363,10 @@ class LatinLanguageProvider internal constructor(
         // v3 (phase 5, rule 8): the fewest letters a rare form has for Space to change it only with a wider lead.
         // Phase 7 splits none, of any length.
         private const val RARE_WORD_LEAD_MIN_LENGTH = 7
+        // How much further a correction has to lead before Enter takes it for a word alone on its line. There are no
+        // words before it to weigh, and in a list it is as often a name: of 5,000 slips 3,031 are still fixed instead
+        // of 3,407, and of 4,828 names and commands 49 become another word instead of 79.
+        private const val LONE_WORD_LEAD = 0.5
 
         // Spelling-fix suggestions (issue #212): how many corrections to surface, and how many strip slots
         // to reserve for them so prefix completions of a typo don't crowd them out.
@@ -628,6 +632,13 @@ class LatinLanguageProvider internal constructor(
             before.lastOrNull().let { it == '@' || it == '#' } ||
                 word.drop(1).any { it.isUpperCase() } ||
                 word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
+
+        /**
+         * Whether the word after [before] has no other word in front of it on its line. The bullet, number or box of a
+         * list item is none (`- milk`, `2. milk`, `[ ] milk`).
+         */
+        internal fun isAloneOnItsLine(before: CharSequence): Boolean =
+            before.takeLastWhile { it != '\n' }.none { it.isLetter() }
 
         /**
          * Whether the word after [before] begins a sentence, as Android's auto-capitalisation reads it
@@ -3254,6 +3265,8 @@ class LatinLanguageProvider internal constructor(
             var leadWaits = false
             // v3 (phase 7): and whether it is two words typed as one, which a full stop does not take (`bestbuy.com`).
             var leadSplits = false
+            // And whether it leads by too little for a word alone on its line, which Enter then does not take.
+            var leadIsThin = false
             if (phase3) {
                 // v3 (phase 3): which correction leads, by which rule, and how far ahead of every other reading.
                 // A lead below the confidence the gate asks for still leads the strip, one tap away; it is only
@@ -3311,8 +3324,11 @@ class LatinLanguageProvider internal constructor(
                 } else {
                     0.0
                 }
+                val leadAsked = decision?.let { tuning.threshold(strength, it.hasContext) + rareLead } ?: 0.0
+                leadIsThin = decision != null && decision.confidence < leadAsked + LONE_WORD_LEAD &&
+                    isAloneOnItsLine(before)
                 allowLead = autoCorrectOn && !slotClaimed && decision != null && !isUnlistedPlural(word, index) &&
-                    decision.confidence >= tuning.threshold(strength, decision.hasContext) + rareLead &&
+                    decision.confidence >= leadAsked &&
                     (decision.path != AutoCommitGate.Path.TWO_EDITS ||
                         tuning.twoEditsAtSpace && !AutoCommitGate.isTaboo(decision.lead))
             } else {
@@ -3401,6 +3417,7 @@ class LatinLanguageProvider internal constructor(
                     sourceProvider = this,
                     onlyAtWordEnd = eligible && leadWaits,
                     notAtFullStop = eligible && leadSplits,
+                    notAtLineBreak = eligible && leadIsThin,
                 )
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion; it stays where it is, as the word Space takes.

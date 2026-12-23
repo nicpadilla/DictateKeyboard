@@ -48,8 +48,10 @@ import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.ImeOptions
 import dev.patrickgold.florisboard.ime.editor.InputAttributes
+import dev.patrickgold.florisboard.ime.editor.LineBreakSends
 import dev.patrickgold.florisboard.ime.editor.OperationUnit
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
+import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
 import dev.patrickgold.florisboard.ime.input.InputEventDispatcher
 import dev.patrickgold.florisboard.ime.input.InputKeyEventReceiver
@@ -741,8 +743,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      *
      * Separate from [commitCandidate] because only the *silent* swap earns an undo: a tap on the strip
      * is a choice, and a backspace after one is meant for the text, not for the choice.
+     *
+     * [promiseSpace] is false where a line break follows ([EditorInstance.commitCompletion]).
      */
-    private fun commitAutoCorrection(candidate: SuggestionCandidate) {
+    private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean = true) {
         // Read before the commit — afterwards the editor holds the corrected word and the typed one is
         // gone for good.
         val start = wordStartOf(editorInstance.activeContent)
@@ -767,6 +771,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             candidate,
             byUser = false,
             correctionOf = correction?.takeIf { it.change == SilentChange.CORRECTION }?.replaced,
+            promiseSpace = promiseSpace,
         )
         pendingAutoCorrection = correction
         lastWordCorrection = pendingAutoCorrection
@@ -807,7 +812,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Everything that has to happen when a word ends: apply the correction the strip had marked, or —
      * when there is none — offer the word to the vocabulary, and drop the tap evidence either way.
      *
-     * One function because there are three ways to end a word (space, hardware space, punctuation) and
+     * One function because there are four ways to end a word (space, hardware space, punctuation, a line break) and
      * they were each doing the same two steps by hand. Adding a third step in three places is how they
      * start disagreeing.
      *
@@ -819,7 +824,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * question.
      *
      * [endingChar] is the mark that ends the word, or null for a space: at an apostrophe or a hyphen the word
-     * goes on, and what fits only a finished word is left for its end (keyboards phase 4a).
+     * goes on, and what fits only a finished word is left for its end (keyboards phase 4a). A line break counts as a
+     * mark ([endWordAtEnter]).
      */
     private fun endOfWord(endingChar: Char? = null): SuggestionCandidate? {
         // Read while the word still composes, for the revision one word back (keyboards phase 6).
@@ -831,7 +837,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
-            commitAutoCorrection(candidate)
+            commitAutoCorrection(candidate, promiseSpace = endingChar != '\n')
             learning.chainBroken()
         } else {
             lastWordCorrection = null
@@ -868,6 +874,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Whether it may be made — both words as typed, at a real end, at their own places, not taken back before — is
      * [RevisionTracker.wordEnded]'s to say. It is written once the space or mark that ends this word stands
      * ([applyPendingRevision]).
+     *
+     * None at a line break: the edit would reach back over the new paragraph, where neither the backspace nor the strip
+     * could take it back.
      */
     private fun noteFinishedWord(
         word: String,
@@ -882,7 +891,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             start = start,
             asTyped = candidate == null && fullyTyped,
             endingChar = endingChar,
-            revision = nlpManager.revisionAtWordEnd(),
+            revision = nlpManager.revisionAtWordEnd().takeIf { endingChar != '\n' },
             isUndone = nlpManager::isUndoneRevision,
         )
     }
@@ -959,8 +968,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * @param byUser true when a finger landed on the strip, false when the corrector is applying a
      *  candidate of its own accord (see [commitAutoCorrection]).
      * @param correctionOf the word [candidate] silently corrects, to be marked with it in the field, or null.
+     * @param promiseSpace false where a line break follows at once ([EditorInstance.commitCompletion]).
      */
-    fun commitCandidate(candidate: SuggestionCandidate, byUser: Boolean = true, correctionOf: String? = null) {
+    fun commitCandidate(
+        candidate: SuggestionCandidate,
+        byUser: Boolean = true,
+        correctionOf: String? = null,
+        promiseSpace: Boolean = true,
+    ) {
         // The typed word the strip offers back after a correction is not a word to write in a second time:
         // a tap on it takes the correction back, as a backspace right after it would (keyboards phase 4b).
         if (candidate is RestoreSuggestionCandidate) {
@@ -1032,7 +1047,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             is MathSuggestionCandidate -> editorInstance.commitText(candidate.completion)
             // A tapped word replaces the whole word the cursor stands in; the correction a space applies
             // does not, because a space typed inside a word is splitting it.
-            else -> editorInstance.commitCompletion(candidate, wholeWord = byUser, correctionOf = correctionOf)
+            else -> editorInstance.commitCompletion(
+                candidate, wholeWord = byUser, correctionOf = correctionOf, promiseSpace = promiseSpace,
+            )
         }
     }
 
@@ -1504,9 +1521,29 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         learning.letGo()
     }
 
-    /** The keyboard starts on a field, a new one or the same one restarted. */
-    fun onEditorInputStarted() {
+    /** The keyboard starts on a field, a new one or, with [isRestart], the same one again. */
+    fun onEditorInputStarted(isRestart: Boolean) {
         letGoOfCorrections()
+        // Another field after an Enter is the next line of a checklist: the text still stands on the one before.
+        if (isRestart) noteFieldAfterLineBreak() else lineBreakSends.movedOn()
+    }
+
+    /** The apps whose field was seen to send on a line break without saying so. */
+    private val lineBreakSends = LineBreakSends()
+
+    /** Types the line break of an Enter, and has [lineBreakSends] watch what the app makes of it. */
+    private fun breakLine() {
+        editorInstance.performEnter()
+        lineBreakSends.lineBroken(editorInstance.activeInfo.packageName, SystemClock.uptimeMillis())
+    }
+
+    /** The field reports itself anew, which right after a line break may mean that the app has sent the text. */
+    private fun noteFieldAfterLineBreak() {
+        lineBreakSends.fieldChanged(
+            app = editorInstance.activeInfo.packageName,
+            now = SystemClock.uptimeMillis(),
+            readsEmpty = editorInstance::readsEmpty,
+        )
     }
 
     /**
@@ -1619,35 +1656,29 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Handles a [KeyCode.ENTER] event.
      */
     private fun handleEnter() {
-        // Enter ends a word too, and in a chat app it is the *usual* way to end the last one (issue
-        // #375): a word typed on its own line was never counted, never paired with its predecessor and
-        // therefore never learned, however often it was typed. Reported as "six sightings, still 1×".
-        //
-        // Deliberately [offerFinishedWordForLearning] rather than [endOfWord]: the latter would also
-        // apply the pending auto-correction, and in a field where Enter submits that means silently
-        // rewriting the last word in the instant it is sent. Learning is free to be late; a swap is not
-        // free to be a surprise.
-        //
-        offerWordEndedByEnter()
-        // A hardware Enter does not pass through onInputKeyUp: an undo waiting for the next key has stood.
+        // A hardware Enter does not pass through onInputKeyUp: an undo waiting for the next key has stood. Before the
+        // word ends, which asks what was taken back.
         pendingUndo.release()?.let(::confirmUndo)
         val info = editorInstance.activeInfo
         val isShiftPressed = inputEventDispatcher.isPressed(KeyCode.SHIFT)
-        if (editorInstance.tryPerformEnterCommitRaw()) {
-            return
-        }
         // "Enter as a key press" (a second terminal user, e-mail 2026-12-15): where Enter would type a line
         // break, it presses the key instead, as the long-press ↵ does. A field's own action (send, search, go)
         // is untouched, and Shift held still types the line break. No snippet expands, for the reason the
         // long-press variant gives: this Enter runs the line, and would run an expansion unread.
         val asKeyPress = prefs.keyboard.enterSendsKeyPress.get() && !isShiftPressed
+        endWordAtEnter(
+            onlyBreaksLine = enterOnlyBreaksLine(info.inputAttributes, info.imeOptions, isShiftPressed, asKeyPress),
+        )
+        if (editorInstance.tryPerformEnterCommitRaw()) {
+            return
+        }
         if (info.imeOptions.flagNoEnterAction || info.inputAttributes.flagTextMultiLine && isShiftPressed) {
             if (asKeyPress) {
                 pressEnterKey()
                 return
             }
             if (expandSnippet("\n")) return
-            editorInstance.performEnter()
+            breakLine()
         } else {
             when (val action = info.imeOptions.action) {
                 ImeOptions.Action.DONE,
@@ -1671,10 +1702,29 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                         return
                     }
                     if (expandSnippet("\n")) return
-                    editorInstance.performEnter()
+                    breakLine()
                 }
             }
         }
+    }
+
+    /**
+     * Ends the word before an Enter, and corrects it where the Enter [onlyBreaksLine]: in a note, a list or a message
+     * of several lines, where the change stands on the screen and one backspace takes it back. Anywhere else the word
+     * would be rewritten in the instant it is sent, and it is only offered for learning ([offerWordEndedByEnter]).
+     *
+     * So it is in an app that turned out to send on a line break ([lineBreakSends]), for a snippet's trigger, which
+     * Enter expands, and in a shape-based language, whose Enter writes the letters as they stand.
+     */
+    private fun endWordAtEnter(onlyBreaksLine: Boolean) {
+        if (!onlyBreaksLine || lineBreakSends.sendsIn(editorInstance.activeInfo.packageName) ||
+            pendingSnippetTrigger() != null || nlpManager.providerForcesSuggestionOn(subtypeManager.activeSubtype)
+        ) {
+            offerWordEndedByEnter()
+            return
+        }
+        val standaloneCapitalization = pendingStandaloneCapitalization()
+        if (endOfWord('\n') == null) applyStandaloneCapitalization(standaloneCapitalization)
     }
 
     /**
@@ -1683,10 +1733,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * possible with the switch on, as a submitting one is with it off.
      */
     private fun handleEnterLineBreak() {
-        offerWordEndedByEnter()
+        val info = editorInstance.activeInfo
+        endWordAtEnter(
+            onlyBreaksLine = enterOnlyBreaksLine(
+                info.inputAttributes, info.imeOptions, asksForBreak = true, asKeyPress = false,
+            ),
+        )
         if (editorInstance.tryPerformEnterCommitRaw()) return
         if (expandSnippet("\n")) return
-        editorInstance.performEnter()
+        breakLine()
     }
 
     /**
@@ -1700,9 +1755,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Offers the word an Enter of any kind ends for learning, unless it is a snippet's trigger: `expandSnippet` runs
-     * before `endOfWord` on the space path, so a trigger never reaches the vocabulary there either (issue #283). A
-     * shortcut somebody invented is not a word they typed.
+     * Offers the word an Enter of any kind ends for learning. Enter ends a word too, and in a chat app it is the *usual*
+     * way to end the last one (issue #375): a word typed on its own line was never counted, never paired with its
+     * predecessor and therefore never learned, however often it was typed. Reported as "six sightings, still 1×".
+     *
+     * Unless it is a snippet's trigger: `expandSnippet` runs before `endOfWord` on the space path, so a trigger never
+     * reaches the vocabulary there either (issue #283). A shortcut somebody invented is not a word they typed.
      */
     private fun offerWordEndedByEnter() {
         if (pendingSnippetTrigger() == null) {
@@ -1894,7 +1952,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * other silent correction gets (issue #295): a backspace right after puts the typed spelling back,
      * which is the escape hatch for the rare place where the lowercase form was meant.
      *
-     * Only reached from [handleSpace]. A word ended by a full stop is deliberately left alone — "i.e."
+     * Only reached at a space or a line break. A word ended by a full stop is deliberately left alone — "i.e."
      * would otherwise become "I.e." with no way to notice in time, and the pronoun is followed by a
      * space almost every time it is written, because a verb follows it.
      */
@@ -2305,6 +2363,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     fun onAppSelectionChanged(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int) {
         letGoOfCorrectionsLeftBehind(oldStart, newStart, newEnd)
+        if (newStart == 0 && newEnd == 0) noteFieldAfterLineBreak()
         if (translateQuery.value != null) {
             translateBar.onSelectionChanged(oldStart, oldEnd, newStart, newEnd)
             return
@@ -2480,6 +2539,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Both undos last exactly one keystroke: anything but a plain backspace lets them go, and the
         // expansion and the correction re-arm themselves further down (issues #283, #295).
         val correctionAtLastKey = pendingAutoCorrection
+        lineBreakSends.movedOn()
         if (data.code != KeyCode.DELETE) {
             pendingExpansion = null
             pendingAutoCorrection = null

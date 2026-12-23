@@ -378,7 +378,7 @@ class FlorisImeService : LifecycleInputMethodService() {
         super.onStartInput(info, restarting)
         if (info == null) return
         val editorInfo = FlorisEditorInfo.wrap(info)
-        editorInstance.handleStartInput(editorInfo)
+        editorInstance.handleStartInput(editorInfo, restarting)
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {

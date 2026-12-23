@@ -332,4 +332,28 @@ class ProtectionRulesTest {
         assertFalse(mayTakeAtMark(another, "anoth", '-'))
         assertTrue(mayTakeAtMark(another, "anoth", null))
     }
+
+    // ── At a line break ──────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `a word alone on its line needs a clearer lead at a line break`() {
+        // "it is" leads by about one nat with no words before it, which is enough for Space.
+        for (before in listOf("", "Buy this:\n", "- ", "2. ", "[ ] ", "Buy this:\n- ")) {
+            assertEquals("it is", taken(before, "itis"), before)
+            assertNull(takenAt('\n', before, "itis"), before)
+            assertEquals("the", takenAt('\n', before, "teh"), "$before: a clear one is taken all the same")
+        }
+        // With words before it on the line, a word at its end is like any other.
+        assertEquals("it is", takenAt('\n', "Note: ", "itis"))
+    }
+
+    @Test
+    fun `a bullet, a number or a box is no word on the line`() {
+        for (alone in listOf("", "\n", "- ", "2. ", "[ ] ", "• ", "Buy this:\n", "Buy this:\n- ")) {
+            assertTrue(LatinLanguageProvider.isAloneOnItsLine(alone), alone)
+        }
+        for (after in listOf("buy ", "- buy ", "\nbuy ", "é ")) {
+            assertFalse(LatinLanguageProvider.isAloneOnItsLine(after), after)
+        }
+    }
 }
