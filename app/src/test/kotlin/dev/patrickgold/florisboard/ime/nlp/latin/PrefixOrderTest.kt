@@ -33,7 +33,7 @@ class PrefixOrderTest {
 
     private fun checkDictionary(dictName: String, seed: Long) {
         val words = ranked(dictName)
-        val order = PrefixOrder(words, keys = null)
+        val order = ListPrefixOrder(words, keys = null)
         val rng = Random(seed)
         repeat(400) {
             val word = words[rng.nextInt(words.size)]
@@ -60,7 +60,7 @@ class PrefixOrderTest {
     fun comparesFoldKeysAsTheyAreWhenTheLanguageHasThem() {
         val words = listOf("hôte", "hotel", "Hôpital", "hors", "été")
         val keys = words.map { DictFold.foldAccents(it).lowercase() }
-        val order = PrefixOrder(words, keys)
+        val order = ListPrefixOrder(words, keys)
         for (prefix in listOf("ho", "hot", "hop", "ete", "x", "")) {
             assertEquals(oracle(words, keys, prefix), order.ranksStartingWith(prefix, Int.MAX_VALUE)?.toList(), prefix)
         }
@@ -70,7 +70,7 @@ class PrefixOrderTest {
     fun matchesCaseTheWayIgnoreCaseDoesEvenWhereLowercasingChangesLength() {
         // Turkish İ lowercases to two characters as a string, but compares as one character ignoring case.
         val words = listOf("İstanbul", "istanbul", "Istanbul", "ılık", "IŞIK", "işte")
-        val order = PrefixOrder(words, keys = null)
+        val order = ListPrefixOrder(words, keys = null)
         for (prefix in listOf("i", "is", "İs", "ı", "I", "iş", "ış")) {
             assertEquals(oracle(words, null, prefix), order.ranksStartingWith(prefix, Int.MAX_VALUE)?.toList(), prefix)
         }
@@ -79,6 +79,6 @@ class PrefixOrderTest {
     @Test
     fun aCommonPrefixIsLeftToTheWalk() {
         val words = ranked("en.json")
-        assertNull(PrefixOrder(words, null).ranksStartingWith("s", limit = 1024))
+        assertNull(ListPrefixOrder(words, null).ranksStartingWith("s", limit = 1024))
     }
 }

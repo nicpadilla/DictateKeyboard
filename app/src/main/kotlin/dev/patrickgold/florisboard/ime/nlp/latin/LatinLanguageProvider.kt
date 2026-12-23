@@ -1585,7 +1585,7 @@ class LatinLanguageProvider internal constructor(
         val lang = dictLangFor(subtype) ?: return null
         return prefixOrderByLang.withLock { cache ->
             cache[lang]?.takeIf { it.first === ranked }?.second
-                ?: PrefixOrder(ranked, rankedKeys).also { cache[lang] = ranked to it }
+                ?: ListPrefixOrder(ranked, rankedKeys).also { cache[lang] = ranked to it }
         }
     }
 

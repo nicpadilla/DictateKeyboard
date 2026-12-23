@@ -10,9 +10,77 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+/** How often each of a table's sequences of words was seen. A key is the words with a space between two. */
+interface NgramCounts {
+    val size: Int
+    val isEmpty: Boolean get() = size == 0
+
+    /** How often [key] was seen, or 0 if the table does not have it. */
+    fun countOf(key: String): Long
+}
+
 /**
- * A word-context table — `"w1 w2" -> count` or `"w1 w2 w3" -> count` — held as one flat blob and
- * binary-searched (issue #334).
+ * A word-context table: `"w1 w2" -> count` or `"w1 w2 w3" -> count`. [parse] reads one from its text.
+ */
+abstract class NgramIndex : NgramCounts {
+    /**
+     * The last word of the folded [key] as the corpus wrote it most often, and how often it wrote it
+     * so — or null when the table has no such key. For a table that was not folded this is simply the
+     * key's last word and its whole count.
+     *
+     * [countOf] minus the second value is how often the corpus spelled that word any other way, which
+     * is the evidence for choosing between `że` and `ze` after a given word.
+     */
+    abstract fun spellingOf(key: String): Pair<String, Int>?
+
+    /**
+     * The continuations of [prefix] that were seen most often — the last word of every key that
+     * begins with `"$prefix "` — at most [max] of them, commonest first; of two as common, the one that
+     * sorts first.
+     */
+    abstract fun topContinuations(prefix: String, max: Int): List<String>
+
+    companion object {
+        val EMPTY: NgramIndex = TextNgramIndex(ByteArray(0), IntArray(1), IntArray(0), IntArray(0), 0)
+
+        /**
+         * Parse a `key\tcount\n` table. [fold] is applied to every key when the language needs it
+         * ([DictFold.hasNonTrivialFold]); folding can reorder keys and make two of them equal, so the
+         * result is re-sorted and merged whenever the scan finds it out of order. A folded table also
+         * keeps the corpus spelling of each entry's last word — see [spellingOf].
+         */
+        fun parse(text: String, fold: ((String) -> String)? = null): NgramIndex = TextNgramIndex.parse(text, fold)
+    }
+}
+
+/**
+ * The [max] entries with the highest counts of all that are offered, for a table's [NgramIndex.topContinuations]. An
+ * insertion sort, because [max] is a few dozen at most: sorting everything offered would cost more than the walk it
+ * saves.
+ */
+internal class Commonest(private val max: Int) {
+    private val entries = IntArray(max)
+    private val counts = IntArray(max)
+    private var found = 0
+
+    fun offer(entry: Int, count: Int) {
+        if (found == max && count <= counts[found - 1]) return
+        var slot = if (found < max) found++ else max - 1
+        while (slot > 0 && counts[slot - 1] < count) {
+            counts[slot] = counts[slot - 1]
+            entries[slot] = entries[slot - 1]
+            slot--
+        }
+        counts[slot] = count
+        entries[slot] = entry
+    }
+
+    /** The entries, the one with the highest count first; of two with the same, the one offered first. */
+    fun entries(): List<Int> = entries.take(found)
+}
+
+/**
+ * A context table read from text, held as one flat blob and binary-searched (issue #334).
  *
  * ### Why not a HashMap
  *
@@ -57,34 +125,23 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * the blob right after its key and only where it differs from the folded word, so an unfolded table,
  * and every entry whose word has nothing to fold, costs nothing extra.
  */
-class NgramIndex private constructor(
+private class TextNgramIndex(
     private val blob: ByteArray,
     private val lineStart: IntArray,
     private val keyEnd: IntArray,
     private val counts: IntArray,
-    val size: Int,
+    override val size: Int,
     /** Per entry, the count of the line whose spelling is kept; null when the keys were not folded. */
     private val spellingCounts: IntArray? = null,
-) {
-    val isEmpty: Boolean get() = size == 0
-
-    /** How often [key] was seen, or 0 if the table does not have it. */
-    fun countOf(key: String): Long {
+) : NgramIndex() {
+    override fun countOf(key: String): Long {
         if (size == 0) return 0L
         val needle = key.toByteArray(Charsets.UTF_8)
         val at = search(needle, needle.size)
         return if (at >= 0) counts[at].toLong() else 0L
     }
 
-    /**
-     * The last word of the folded [key] as the corpus wrote it most often, and how often it wrote it
-     * so — or null when the table has no such key. For a table that was not folded this is simply the
-     * key's last word and its whole count.
-     *
-     * [countOf] minus the second value is how often the corpus spelled that word any other way, which
-     * is the evidence for choosing between `że` and `ze` after a given word.
-     */
-    fun spellingOf(key: String): Pair<String, Int>? {
+    override fun spellingOf(key: String): Pair<String, Int>? {
         if (size == 0) return null
         val needle = key.toByteArray(Charsets.UTF_8)
         val at = search(needle, needle.size)
@@ -102,42 +159,24 @@ class NgramIndex private constructor(
     }
 
     /**
-     * The continuations of [prefix] that were seen most often — the last word of every key that
-     * begins with `"$prefix "` — at most [max] of them, commonest first.
-     *
      * The range for a prefix is contiguous because the table is sorted, so this touches only the
      * entries that share it. They are in key order inside that range, not count order, which is why
      * the whole range is walked: it is a few dozen entries for a common word and one or two for the
      * rest, against 60,000 for the scan this replaces.
      */
-    fun topContinuations(prefix: String, max: Int): List<String> {
+    override fun topContinuations(prefix: String, max: Int): List<String> {
         if (size == 0 || max <= 0) return emptyList()
         val needle = "$prefix ".toByteArray(Charsets.UTF_8)
         val lo = lowerBound(needle)
         if (lo >= size || !startsWith(lo, needle)) return emptyList()
 
-        // Selection sort over the range, kept to [max] because max is 3: a full sort of the range
-        // would cost more than the walk it saves.
-        val bestAt = IntArray(max)
-        val bestCount = IntArray(max)
-        var found = 0
+        val top = Commonest(max)
         var i = lo
         while (i < size && startsWith(i, needle)) {
-            val c = counts[i]
-            if (found < max || c > bestCount[found - 1]) {
-                var slot = if (found < max) found++ else max - 1
-                while (slot > 0 && bestCount[slot - 1] < c) {
-                    bestCount[slot] = bestCount[slot - 1]
-                    bestAt[slot] = bestAt[slot - 1]
-                    slot--
-                }
-                bestCount[slot] = c
-                bestAt[slot] = i
-            }
+            top.offer(i, counts[i])
             i++
         }
-        return (0 until found).map {
-            val entry = bestAt[it]
+        return top.entries().map { entry ->
             val from = lineStart[entry] + needle.size
             String(blob, from, keyEnd[entry] - from, Charsets.UTF_8)
         }
@@ -196,15 +235,8 @@ class NgramIndex private constructor(
     }
 
     companion object {
-        val EMPTY = NgramIndex(ByteArray(0), IntArray(1), IntArray(0), IntArray(0), 0)
-
-        /**
-         * Parse a `key\tcount\n` table. [fold] is applied to every key when the language needs it
-         * ([DictFold.hasNonTrivialFold]); folding can reorder keys and make two of them equal, so the
-         * result is re-sorted and merged whenever the scan finds it out of order. A folded table also
-         * keeps the corpus spelling of each entry's last word — see [spellingOf].
-         */
-        fun parse(text: String, fold: ((String) -> String)? = null): NgramIndex {
+        /** [NgramIndex.parse]. */
+        fun parse(text: String, fold: ((String) -> String)?): NgramIndex {
             if (text.isEmpty()) return EMPTY
             // Every key is encoded exactly once, here, and the encoded form is what gets compared,
             // sorted and written. Encoding inside the comparator instead would allocate two arrays
@@ -281,7 +313,7 @@ class NgramIndex private constructor(
                 written++
             }
             lineStart[written] = out
-            return NgramIndex(
+            return TextNgramIndex(
                 blob.copyOf(out), lineStart, keyEnd, counts, written,
                 spellingCounts?.copyOf(written),
             )

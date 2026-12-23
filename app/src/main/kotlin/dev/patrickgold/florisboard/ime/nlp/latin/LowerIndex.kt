@@ -31,8 +31,8 @@ internal class LowerIndex(
      * others would turn a choice the writer can make into a guess the keyboard makes for them.
      */
     val variants: Map<String, List<String>> = emptyMap(),
-    /** The words as the list has them, with their frequencies; it is held elsewhere anyway. For [placeOf] alone. */
-    private val list: Map<String, Int> = emptyMap(),
+    /** A word's place in the list, or -1, where it is known ([placeOf]). */
+    private val rankOf: (key: String) -> Int = { -1 },
 ) {
     /** The key [word] is looked up under. */
     fun fold(word: String): String = DictFold.foldKey(lang, word)
@@ -44,15 +44,7 @@ internal class LowerIndex(
      * The place of the word [key] in the list, the most frequent one at 0, or -1 for a word the list lacks. It says how
      * common a word is far more finely than its frequency does, which has 128 steps for all of them.
      */
-    fun placeOf(key: String): Int = places[key] ?: -1
-
-    private val places: Map<String, Int> by lazy {
-        val places = HashMap<String, Int>(list.size * 4 / 3 + 1)
-        list.entries.sortedByDescending { it.value }.forEachIndexed { place, (word, _) ->
-            places.putIfAbsent(fold(word), place)
-        }
-        places
-    }
+    fun placeOf(key: String): Int = rankOf(key)
 
     /**
      * Whether this dictionary writes words with a capital where they take one, i.e. whether a word it
@@ -105,7 +97,15 @@ internal class LowerIndex(
             val variants = forms.orEmpty().asSequence()
                 .filter { it.value.size > 1 }
                 .associate { (key, spellings) -> key to spellings.sortedByDescending { data[it] ?: 0 } }
-            return LowerIndex(lang, freq, canonical, alphabet, variants, data)
+            // Built when it is first asked for: few languages are ever asked.
+            val ranks by lazy {
+                HashMap<String, Int>(data.size * 4 / 3 + 1).also { ranks ->
+                    data.entries.sortedByDescending { it.value }.forEachIndexed { rank, (word, _) ->
+                        ranks.putIfAbsent(DictFold.foldKey(lang, word), rank)
+                    }
+                }
+            }
+            return LowerIndex(lang, freq, canonical, alphabet, variants) { key -> ranks[key] ?: -1 }
         }
     }
 }
