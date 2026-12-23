@@ -33,6 +33,12 @@ internal fun enterOnlyBreaksLine(
 }
 
 /**
+ * How long after a key what the field does is taken for the app's answer to it. An app that sends clears its field at
+ * once, and a list moves to its next line; what comes later is the user's or the app's own doing.
+ */
+internal const val WATCH_MS = 1_000L
+
+/**
  * The apps seen to send on a line break without saying so, as a messenger does whose own setting makes Enter send:
  * its field declares no action, so the keyboard types a line break, and the app takes the text away.
  *
@@ -77,9 +83,26 @@ internal class LineBreakSends {
 
     /** Whether [app] was seen to send on a line break. */
     fun sendsIn(app: String?): Boolean = app in apps
+}
 
-    private companion object {
-        /** An app that sends clears its field at once; what comes later is the user's or the app's own doing. */
-        const val WATCH_MS = 1_000L
+/**
+ * The way from one line to the next where each is a field of its own, as in a checklist: Enter leads to the next one, and
+ * Backspace in an empty one back to the end of the one before. What the keyboard changed on the line just left still
+ * stands on the screen then, and may be taken back once the cursor is there again.
+ */
+internal class LineSteps {
+    private var steppedIn: String? = null
+    private var steppedAt = 0L
+
+    /** Enter or Backspace was pressed in a field of [app] at [now], in milliseconds. */
+    fun stepped(app: String?, now: Long) {
+        steppedIn = app
+        steppedAt = now
     }
+
+    /** Whether the field that ends at [now] may be left for the line next to it. */
+    fun mayLeadOn(now: Long): Boolean = steppedIn != null && now - steppedAt <= WATCH_MS
+
+    /** Whether a field of [app] that starts at [now] may be the line next to the one that key was pressed in. */
+    fun mayLeadTo(app: String?, now: Long): Boolean = app == steppedIn && mayLeadOn(now)
 }

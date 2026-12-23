@@ -49,8 +49,10 @@ import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.ImeOptions
 import dev.patrickgold.florisboard.ime.editor.InputAttributes
 import dev.patrickgold.florisboard.ime.editor.LineBreakSends
+import dev.patrickgold.florisboard.ime.editor.LineSteps
 import dev.patrickgold.florisboard.ime.editor.OperationUnit
 import dev.patrickgold.florisboard.ime.editor.READ_BACK_SLACK
+import dev.patrickgold.florisboard.ime.editor.WATCH_MS
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
@@ -106,6 +108,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1017,6 +1020,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Nor a revision, and a word written from the strip is no typed word to revise later (keyboards phase 6). The
         // silent correction at a word's end comes through here too, after [noteFinishedWord] has judged that word.
         if (byUser) revisions.letGo()
+        noteWriting()
         scope.launch {
             candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate)
         }
@@ -1146,6 +1150,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingAutoCorrection = null
         lastWordCorrection = null
         revisions.letGo() // a glided word is no typed word to revise (keyboards phase 6)
+        noteWriting()
         // A glide produces a whole word at once, so there are no per-character taps to reason about (#242).
         TouchTrace.reset()
         val text = fixCase(word)
@@ -1578,22 +1583,56 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingUndo.release()?.let(::confirmUndo)
         pendingAutoCorrection = null
         lastWordCorrection = null
-        recentCorrections.clear()
         // And of the words kept for a revision, the field's refusal of one included (keyboards phase 6), and of the
         // taps waiting to be judged (keyboards phase 8).
         revisions.fieldChanged()
         learning.letGo()
     }
 
-    /** The keyboard starts on a field, a new one or, with [isRestart], the same one again. */
+    /**
+     * The keyboard starts on a field, a new one or, with [isRestart], the same one again.
+     *
+     * The same one with its text still in it keeps what can be taken back there: a browser or a messenger may start its
+     * field anew at any moment, and between the space and the backspace the undo was lost for no reason to be seen.
+     * Android calls it a restart also where a page or a Compose screen has moved on to another field of its own. One of
+     * another kind is told by its attributes; for the rest, nothing acts here unless the text around the cursor and its
+     * place prove it.
+     */
     fun onEditorInputStarted(isRestart: Boolean) {
-        letGoOfCorrections()
-        // Another field after an Enter is the next line of a checklist: the text still stands on the one before.
-        if (isRestart) noteFieldAfterLineBreak() else lineBreakSends.movedOn()
+        val info = editorInstance.activeInfo
+        val isSameKind = info.inputAttributes == startedOn
+        startedOn = info.inputAttributes
+        fieldsStarted++
+        if (!isRestart) {
+            letGoOfCorrections()
+            // Another field after an Enter is the next line of a checklist: the text still stands on the one before.
+            lineBreakSends.movedOn()
+            if (!lineSteps.mayLeadTo(info.packageName, SystemClock.uptimeMillis())) recentCorrections.clear()
+            return
+        }
+        val isEmptied = info.initialSelection.end <= 0 && editorInstance.readsEmpty()
+        if (isSameKind && !isEmptied) {
+            learning.letGo()
+        } else {
+            letGoOfCorrections()
+            recentCorrections.clear()
+        }
+        noteFieldAfterLineBreak()
     }
+
+    /** What the field the keyboard last started on said of itself, to know a restart that is another field. */
+    private var startedOn: InputAttributes? = null
+
+    /** How often the keyboard started on a field, to tell whether another one followed the field it left. */
+    private var fieldsStarted = 0
+
+    /** Whether the next field may be the next line of the same list, whose changes are then kept. */
+    private val lineSteps = LineSteps()
 
     /** The apps whose field was seen to send on a line break without saying so. */
     private val lineBreakSends = LineBreakSends()
+
+    private fun noteLineStep() = lineSteps.stepped(editorInstance.activeInfo.packageName, SystemClock.uptimeMillis())
 
     /** Types the line break of an Enter, and has [lineBreakSends] watch what the app makes of it. */
     private fun breakLine() {
@@ -1616,9 +1655,35 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     fun onEditorInputFinished() {
         letGoOfCorrections()
+        letGoOfRecentCorrections()
         nlpManager.endFieldUndos()
         // And what was learned there of where the taps land is written out (keyboards phase 8).
         nlpManager.saveLearnedTaps()
+    }
+
+    /**
+     * The changes made in the field go with it, but for the moment it takes a list to move on to its next line; if none
+     * follows, they go then.
+     */
+    private fun letGoOfRecentCorrections() {
+        if (!lineSteps.mayLeadOn(SystemClock.uptimeMillis())) {
+            recentCorrections.clear()
+            return
+        }
+        val startedBefore = fieldsStarted
+        scope.launch(Dispatchers.Main) {
+            delay(WATCH_MS)
+            if (fieldsStarted == startedBefore) recentCorrections.clear()
+        }
+    }
+
+    /**
+     * Text is about to be written. Where the field holds none, what was changed there before is gone with its text: the
+     * app has sent it without a word, or it stands on the line above, in a field of its own.
+     */
+    private fun noteWriting() {
+        if (recentCorrections.isEmpty || editorInstance.activeContent.text.isNotEmpty()) return
+        if (editorInstance.readsEmpty()) recentCorrections.clear()
     }
 
     /**
@@ -2631,6 +2696,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // expansion and the correction re-arm themselves further down (issues #283, #295).
         val correctionAtLastKey = pendingAutoCorrection
         lineBreakSends.movedOn()
+        when (data.code) {
+            KeyCode.ENTER, KeyCode.ENTER_KEY_PRESS, KeyCode.DELETE -> noteLineStep()
+            in KeyCode.Spec.CHARACTERS -> noteWriting()
+        }
         if (data.code != KeyCode.DELETE) {
             pendingExpansion = null
             pendingAutoCorrection = null
@@ -2959,6 +3028,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // letters later would still take the correction back, and a word put back would never count as meant.
         pendingUndo.onKey(if (keyCode == KeyEvent.KEYCODE_DEL) KeyCode.DELETE else KeyCode.UNSPECIFIED)?.let(::confirmUndo)
         lineBreakSends.movedOn()
+        if (key == HardwareKey.ENTER || key == HardwareKey.BACKSPACE) noteLineStep() else noteWriting()
         if (key == HardwareKey.BACKSPACE && takeBackLastChange()) return true
         pendingExpansion = null
         pendingAutoCorrection = null

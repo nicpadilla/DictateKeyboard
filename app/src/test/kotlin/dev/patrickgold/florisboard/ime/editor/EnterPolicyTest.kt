@@ -129,4 +129,25 @@ class EnterPolicyTest {
         sends.fieldChanged("chat", now = 60, readsEmpty)
         assertEquals(1, asked)
     }
+
+    @Test
+    fun `Enter and Backspace lead from one line of a checklist to the next`() {
+        val steps = LineSteps()
+        steps.stepped("keep", now = 1_000)
+        assertTrue(steps.mayLeadOn(now = 1_050))
+        assertTrue(steps.mayLeadTo("keep", now = 1_200))
+        assertFalse(steps.mayLeadTo("mail", now = 1_200), "another app")
+        assertFalse(steps.mayLeadTo(null, now = 1_200))
+        assertFalse(steps.mayLeadTo("keep", now = 3_000), "the user went there")
+        assertFalse(steps.mayLeadOn(now = 3_000))
+    }
+
+    @Test
+    fun `without such a key a new field is another text`() {
+        assertFalse(LineSteps().mayLeadOn(now = 10))
+        assertFalse(LineSteps().mayLeadTo(null, now = 10))
+        val unnamed = LineSteps()
+        unnamed.stepped(null, now = 1_000)
+        assertFalse(unnamed.mayLeadTo(null, now = 1_010), "an app that gives no name cannot be told from another")
+    }
 }
