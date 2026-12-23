@@ -20,6 +20,7 @@ import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Collections
@@ -31,6 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * What [LatinLanguageProvider] reads when: everything typing needs in [LatinLanguageProvider.warm], so that no key
@@ -40,7 +42,7 @@ import kotlin.test.assertTrue
 class ReadAheadTest {
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
 
-    /** The shipped files, a small French list of its own, and a record of what was asked for. */
+    /** The shipped files, small French and Portuguese lists of its own, and a record of what was asked for. */
     private inner class RecordingHost(
         private val shipped: ShippedHost = ShippedHost(prefs),
     ) : LatinLanguageProvider.Host by shipped {
@@ -55,18 +57,29 @@ class ReadAheadTest {
         var failing = false
         var userDictionaryFailing = false
 
+        /** What was downloaded, counted up by whoever adds to it. */
+        val downloaded: MutableSet<String> = Collections.synchronizedSet(HashSet())
+        override val installedVersion = MutableStateFlow(0)
+
         override fun bundledDictLangs(): Set<String> = setOf("en", "fr")
+
+        override fun isDownloaded(lang: String): Boolean = lang in downloaded
 
         override fun dictText(lang: String): String {
             log.add("$lang words")
             gate.await()
             if (failing) throw OutOfMemoryError("not now")
+            if (lang == "pt") return """{"casa":200,"carro":190}"""
             return if (lang == "fr") FRENCH_WORDS else shipped.dictText(lang)
         }
 
         override fun tableText(lang: String, kind: String): String? {
             log.add("$lang $kind")
-            return if (lang == "fr") "j'aime de\t40\nhôte de\t12\n" else shipped.tableText(lang, kind)
+            return when (lang) {
+                "fr" -> "j'aime de\t40\nhôte de\t12\n"
+                "pt" -> "casa carro\t10\n"
+                else -> shipped.tableText(lang, kind)
+            }
         }
 
         override fun assetText(path: String): String {
@@ -288,6 +301,57 @@ class ReadAheadTest {
         runBlocking { provider.warm(french, forTyping = true) }
         assertTrue(host.reads().containsAll(listOf("fr words", "fr bigrams", "fr trigrams")))
         assertTrue(provider.isWarm(french))
+    }
+
+    /** Waits, as long as a slow machine may need, until all of [expected] was read, and returns all that was. */
+    private fun RecordingHost.awaitReads(vararg expected: String): List<String> {
+        val seen = ArrayList<String>()
+        repeat(2_000) {
+            seen.addAll(reads())
+            if (seen.containsAll(expected.toList())) return seen
+            Thread.sleep(5)
+        }
+        fail("read only $seen")
+    }
+
+    @Test
+    fun `a language that was just downloaded is read ahead as well`() {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        val portuguese = french.copy(id = 8, primaryLocale = FlorisLocale.from("pt", "PT"))
+        runBlocking {
+            provider.create()
+            provider.preload(portuguese)
+            provider.warm(portuguese, forTyping = true)
+        }
+        assertEquals(emptyList(), host.reads(), "there is no list yet")
+        host.downloaded.add("pt")
+        host.installedVersion.value++
+        host.awaitReads("pt words", "pt bigrams", "pt trigrams", "user's dictionary", "tap offsets", "pt learned pairs")
+        while (!provider.isWarm(portuguese)) Thread.sleep(1)
+        assertTrue("casa" in provider.type("cas", portuguese))
+        assertEquals(emptyList(), host.reads())
+    }
+
+    @Test
+    fun `what was read before the keyboard is set up is kept, and nothing is read where nobody types`() {
+        val typedOn = RecordingHost()
+        val keyboard = LatinLanguageProvider(typedOn)
+        val spelledOn = RecordingHost()
+        val spellChecker = LatinLanguageProvider(spelledOn)
+        runBlocking {
+            keyboard.warm(french, forTyping = true)
+            keyboard.create()
+            spellChecker.create()
+            spellChecker.preload(french)
+        }
+        typedOn.reads()
+        spelledOn.installedVersion.value++
+        // Time enough for both to do what they must not.
+        Thread.sleep(200)
+        keyboard.type("hote de", french)
+        assertEquals(emptyList(), typedOn.reads())
+        assertEquals(emptyList(), spelledOn.reads())
     }
 
     @Test

@@ -51,6 +51,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +116,9 @@ class LatinLanguageProvider internal constructor(
 
         /** The languages whose word list ships as a bundled `ime/dict/<lang>.json`, or null if unlisted. */
         fun bundledDictLangs(): Set<String>?
+
+        /** Changes whenever a word list or a context table was downloaded or deleted, whichever language's it was. */
+        val installedVersion: StateFlow<Int> get() = GlideDictionaryManager.installedVersion
 
         /** Whether a downloaded word list for [lang] is installed. */
         fun isDownloaded(lang: String): Boolean
@@ -1627,14 +1633,17 @@ class LatinLanguageProvider internal constructor(
     }
 
     private fun startDictionaryWatcher() {
-        // When a dictionary finishes downloading, drop the resolved-language cache so the active subtype
-        // starts using it immediately (issue #127). Started from create() rather than init: launching a
-        // coroutine that touches this provider's fields during construction let `this` escape before the
-        // object was safely published, so the IO thread could observe not-yet-initialized (null) caches
+        // When a dictionary finishes downloading, drop what was read so the active subtype starts using it
+        // immediately (issue #127), and read it anew, so that its first word does not have to. Not for what was
+        // installed before: that is what was read, if anything was. Started from create() rather than init:
+        // launching a coroutine that touches this provider's fields during construction let `this` escape before
+        // the object was safely published, so the IO thread could observe not-yet-initialized (null) caches
         // and crash on the first StateFlow emission (issue #193).
+        val installedBefore = host.installedVersion.value
         ioScope.launch {
-            GlideDictionaryManager.installedVersion.collect {
+            host.installedVersion.dropWhile { it == installedBefore }.collectLatest {
                 resolvedDictLang.clear()
+                warmed.clear()
                 // Also the raw word data: since #265 a failed read caches an empty map under that
                 // language, and without dropping it the dictionary that just finished downloading would
                 // never be seen.
@@ -1646,6 +1655,7 @@ class LatinLanguageProvider internal constructor(
                 bigramsByLang.withLock { it.clear() }
                 trigramsByLang.withLock { it.clear() }
                 prefixIndexByLang.withLock { it.clear() }
+                lastWarm?.let { (subtype, forTyping) -> runCatching { warm(subtype, forTyping) } }
             }
         }
     }
@@ -2238,12 +2248,17 @@ class LatinLanguageProvider internal constructor(
 
     override fun isWarm(subtype: Subtype): Boolean = warmed.containsKey(normalizeLang(subtype.primaryLocale.language))
 
+    /** What [warm] was last asked for, and has to read again once a download has emptied the caches; null if never. */
+    @Volatile
+    private var lastWarm: Pair<Subtype, Boolean>? = null
+
     /**
      * Two things side by side, the tables ([warmTables]) and what is the user's own: that one opens two databases and
      * asks another process for the system's dictionary, which takes a time of its own on the first start of the day.
      * [suggest] waits for both.
      */
     override suspend fun warm(subtype: Subtype, forTyping: Boolean) {
+        lastWarm = subtype to forTyping
         try {
             withContext(Dispatchers.IO) {
                 // A list that could not be read before, short of memory say, was kept as an empty one: another try.
