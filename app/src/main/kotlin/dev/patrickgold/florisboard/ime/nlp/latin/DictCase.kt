@@ -80,12 +80,17 @@ private val PREFIXES = setOf(
 )
 
 /**
- * [spelling] with a big first letter if [capitalized], as a word is written after a capital was typed. A word with a
- * capital of its own is right as it stands: `iPhone`, never `IPhone`. Of two words typed as one the first is asked:
- * `New York`, though the list writes `York` with one.
+ * Whether [spelling] is right as it stands where a sentence begins, for the capital it has of its own: `iPhone`, never
+ * `IPhone`. Of two words typed as one the first is asked: `new York` still becomes `New York`.
+ */
+internal fun hasItsOwnCapital(spelling: String): Boolean = hasCapital(spelling.substringBefore(' '))
+
+/**
+ * [spelling] with a big first letter if [capitalized], as a word is written after a capital was typed, unless it has a
+ * capital of its own ([hasItsOwnCapital]).
  */
 internal fun withFirstCapital(spelling: String, capitalized: Boolean): String =
-    if (capitalized && !hasCapital(spelling.substringBefore(' '))) {
+    if (capitalized && !hasItsOwnCapital(spelling)) {
         spelling.replaceFirstChar { it.uppercaseChar() }
     } else {
         spelling

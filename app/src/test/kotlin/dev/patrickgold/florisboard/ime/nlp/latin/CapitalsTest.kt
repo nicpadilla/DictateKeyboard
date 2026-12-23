@@ -243,6 +243,8 @@ class CapitalsTest {
         assertEquals("", withFirstCapital("", capitalized = true))
         assertEquals("New York", withFirstCapital("new York", capitalized = true), "two words typed as one")
         assertEquals("iPhone case", withFirstCapital("iPhone case", capitalized = true))
+        assertTrue(hasItsOwnCapital("iPhone") && hasItsOwnCapital("eBay") && hasItsOwnCapital("Haus"))
+        assertFalse(hasItsOwnCapital("table") || hasItsOwnCapital("new York") || hasItsOwnCapital(""))
         assertTrue(takesCapitalsOf("Nasa", "NASA") && takesCapitalsOf("ipad", "iPad"))
         // Only its capitals: a spelling with other letters is another rule's business.
         assertFalse(takesCapitalsOf("Etat", "État"))

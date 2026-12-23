@@ -86,6 +86,7 @@ import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
+import dev.patrickgold.florisboard.ime.nlp.latin.hasItsOwnCapital
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
 import dev.patrickgold.florisboard.ime.popup.PopupMappingComponent
 import dev.patrickgold.florisboard.ime.text.composing.Composer
@@ -1241,6 +1242,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * eg if [KeyboardState.isUppercase] is true, abc -> ABC
      *    if [caps]     is true, abc -> Abc
      *    otherwise            , abc -> abc
+     * A word with a capital of its own keeps it where only the first letter would be raised: `iPhone`, not `IPhone`.
      */
     fun fixCase(word: String): String {
         return when(activeState.inputShiftState) {
@@ -1248,7 +1250,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 word.uppercase(subtypeManager.activeSubtype.primaryLocale)
             }
             InputShiftState.SHIFTED_MANUAL, InputShiftState.SHIFTED_AUTOMATIC -> {
-                word.titlecase(subtypeManager.activeSubtype.primaryLocale)
+                if (hasItsOwnCapital(word)) word else word.titlecase(subtypeManager.activeSubtype.primaryLocale)
             }
             else -> word
         }
