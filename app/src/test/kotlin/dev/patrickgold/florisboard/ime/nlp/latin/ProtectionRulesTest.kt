@@ -341,6 +341,16 @@ class ProtectionRulesTest {
         )) {
             assertNull(taken(prefix, word), word)
         }
+        for ((prefix, word) in listOf("" to "Theo'll", "I think " to "that've", "I think " to "mum'll", "If " to "when're")) {
+            assertNull(taken(prefix, word), word)
+        }
+        // Not one letter from a contraction the list has: `your` and `the` take none of these endings.
+        for ((typed, meant) in listOf(
+            "your're" to "you're", "the're" to "they're", "the'll" to "they'll", "cold've" to "could've", "wee'll" to "we'll",
+            "the've" to "they've",
+        )) {
+            assertEquals(meant, taken("I think ", typed), typed)
+        }
         // Nobody means a contraction of `whst` or of a single letter that is no pronoun.
         assertEquals("what's", taken("So ", "whst's"))
         assertEquals("I'll", taken("Okay sure, ", "o'll"))

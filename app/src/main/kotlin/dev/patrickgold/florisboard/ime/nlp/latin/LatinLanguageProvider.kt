@@ -356,8 +356,11 @@ class LatinLanguageProvider internal constructor(
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
-        // The pronouns of chat, which take the same endings, and the fewest letters of any other word that does
-        // ([isUnlistedContraction]).
+        // The words people contract with any of these, and the pronouns of chat, which take the same endings, and the fewest
+        // letters of any other word that does ([isUnlistedContraction]).
+        private val CONTRACTED_STEMS = setOf(
+            "what", "who", "where", "when", "why", "how", "there", "that", "this", "these", "those",
+        )
         private val CHAT_PRONOUNS = setOf("u", "ya")
         private const val CONTRACTED_FROM = 3
         // v3: the bundled table of common English misspellings, see [englishCorrections].
@@ -3687,13 +3690,18 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether [folded] is a contraction the list lacks, made of a word it holds (`why're`, `what're`) or of a chat
-     * spelling (`u'll`, no slip of "I'll"). Not of one so short that a letter may be missing: `th'll`, `o'll`.
+     * Whether [folded] is a contraction the list lacks: of a question word or one that points (`why're`, `that've`), of a
+     * chat spelling (`u'll`, no slip of "I'll"), or of another word it holds (`mum'll`). Such a word must not be one slip
+     * from another that takes the same ending: `your're` and `the'll` are meant for "you're" and "they'll".
      */
     private fun isUnlistedContraction(folded: String, index: LowerIndex): Boolean {
-        val stem = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) }
-            ?.let { folded.removeSuffix(it) } ?: return false
-        return stem in CHAT_PRONOUNS || stem.length >= CONTRACTED_FROM && index.freq.containsKey(stem)
+        val ending = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) } ?: return false
+        val stem = folded.removeSuffix(ending)
+        if (stem in CONTRACTED_STEMS || stem in CHAT_PRONOUNS) return true
+        val listed = index.canonical[stem]?.takeIf { stem.length >= CONTRACTED_FROM } ?: return false
+        return hasCapital(listed) || EditDistance.edits1(stem, index.alphabet).none { meant ->
+            meant in CONTRACTED_STEMS || index.freq.containsKey(meant + ending)
+        }
     }
 
     // --- Word learning (issue #318) ------------------------------------------------------------------
