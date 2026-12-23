@@ -1,0 +1,113 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.lib.FlorisLocale
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** What the keyboard brings up by itself, and what it leaves to the user, on the shipped word list ([OffensiveWords]). */
+class OffensiveWordsTest {
+
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    private val host by lazy { ShippedHost(prefs) }
+
+    private val provider by lazy { LatinLanguageProvider(host) }
+
+    private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
+
+    private fun candidates(prefix: String, word: String): List<SuggestionCandidate> {
+        val text = prefix + word
+        val composing = if (word.isEmpty()) EditorRange.Unspecified else EditorRange(prefix.length, text.length)
+        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+    }
+
+    /** The strip after [prefix] for [word], in lower case; for an empty [word], the next words. */
+    private fun strip(prefix: String, word: String): List<String> =
+        candidates(prefix, word).map { it.text.toString().lowercase() }
+
+    @Test
+    fun `the two questions, in any case`() {
+        assertTrue(OffensiveWords.neverOffered("Fucking") && OffensiveWords.neverWritten("Fucking"))
+        assertTrue(OffensiveWords.neverWritten("sex"))
+        assertFalse(OffensiveWords.neverOffered("sex"), "ordinary enough to complete")
+        for (word in listOf("class", "duck", "shot", "cook", "virgin", "butt", "gay", "", "hell", "damn")) {
+            assertFalse(OffensiveWords.neverWritten(word), word)
+        }
+    }
+
+    @Test
+    fun `a swear word is not completed, and an ordinary word still is`() {
+        for ((prefix, word) in listOf("What the " to "fuc", "" to "shi", "You " to "bitc", "" to "Fuc")) {
+            val offered = strip(prefix, word)
+            assertTrue(offered.none { OffensiveWords.neverOffered(it) }, "$word: $offered")
+        }
+        assertTrue("shirt" in strip("My ", "shi"))
+        assertTrue("sexual" in strip("A ", "sexu"))
+    }
+
+    @Test
+    fun `typed in full it is a word like any other`() {
+        assertEquals("shit", strip("Oh ", "shit").first())
+        assertEquals("fuck", strip("What the ", "fuck").first())
+    }
+
+    @Test
+    fun `a slip is not read as one, in the strip or by the spell checker`() {
+        for ((prefix, slip) in listOf("What the " to "fucj", "Holy " to "shut", "Holy " to "shiy", "You " to "bitxh", "A " to "dicl")) {
+            val offered = strip(prefix, slip)
+            assertTrue(offered.none { OffensiveWords.neverOffered(it) }, "$slip: $offered")
+            val fixes = runBlocking { provider.spellingFixesFor(slip, Subtype.DEFAULT, emptyList(), 5) }.orEmpty()
+            assertTrue(fixes.none { OffensiveWords.neverOffered(it) }, "$slip, underlined: $fixes")
+        }
+        // Irish, and once changed into the other word at Space.
+        assertNull(candidates("Oh ", "feck").firstOrNull { it.isEligibleForAutoCommit })
+    }
+
+    @Test
+    fun `it is no next word`() {
+        for (prefix in listOf("what the ", "holy ", "piece of ", "son of a ", "oh ", "give a ", "you ", "mother ")) {
+            val offered = strip(prefix, "")
+            assertTrue(offered.isNotEmpty(), prefix)
+            assertTrue(offered.none { OffensiveWords.neverOffered(it) }, "$prefix: $offered")
+        }
+    }
+
+    @Test
+    fun `it is not swiped, unless it is the user's own word`() = runBlocking {
+        val swiped = provider.getListOfWords(Subtype.DEFAULT)
+        assertTrue(swiped.none { OffensiveWords.neverOffered(it) })
+        assertTrue("duck" in swiped && "sex" in swiped)
+        host.learned.promote("shit", entryId = -1, Subtype.DEFAULT.primaryLocale.localeTag())
+        val withOwn = provider.getListOfWords(Subtype.DEFAULT)
+        assertEquals(1, withOwn.count { it == "shit" })
+        assertTrue(provider.getFrequencyForWord(Subtype.DEFAULT, "shit") > 0.0)
+        assertEquals(swiped.size + 1, withOwn.size)
+    }
+
+    @Test
+    fun `other languages keep every word of their list`() = runBlocking {
+        // German for "thick".
+        assertTrue("dick" in provider.getListOfWords(german))
+    }
+}

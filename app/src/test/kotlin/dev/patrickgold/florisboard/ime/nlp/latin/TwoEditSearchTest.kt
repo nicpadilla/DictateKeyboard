@@ -75,7 +75,7 @@ class TwoEditSearchTest {
     }
 
     @Test
-    fun `a swear word two edits away stays in the strip`() {
+    fun `a swear word two edits away is neither written nor offered`() {
         val provider = provider()
         val strip = suggestions(provider, "He is an ", "asohle")
         val decision = provider.lastDecision
@@ -83,7 +83,7 @@ class TwoEditSearchTest {
         assertEquals(AutoCommitGate.Path.TWO_EDITS, decision?.path)
         assertTrue(decision!!.confidence >= CorrectionReaders.Tuning().minConfidence, "it would lead clearly enough")
         assertNull(strip.firstOrNull { it.isEligibleForAutoCommit })
-        assertEquals("asshole", strip.first { it.text.toString() != "asohle" }.text.toString())
+        assertTrue(strip.none { it.text.toString().equals("asshole", ignoreCase = true) })
     }
 
     @Test

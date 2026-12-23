@@ -39,7 +39,7 @@ internal object RealWords {
      *
      * None for a word shorter than [CorrectionReaders.Tuning.realWordMinLength], for one rarer than
      * [CorrectionReaders.Tuning.realWordTypedMinFreq] — `rime` and `nave` are more often meant than slipped into,
-     * while `hone` is common enough to be a slip of `home` — and for a chat spelling ([CHAT_SPELLINGS]).
+     * while `hone` is common enough to be a slip of `home` — and for a chat spelling ([ChatSpellings]).
      */
     fun partners(
         folded: String,
@@ -50,7 +50,7 @@ internal object RealWords {
         tuning: CorrectionReaders.Tuning,
     ): List<String> {
         if (folded.length < tuning.realWordMinLength || (freq[folded] ?: 0) < tuning.realWordTypedMinFreq ||
-            folded in CHAT_SPELLINGS
+            folded in ChatSpellings
         ) {
             return emptyList()
         }
@@ -145,20 +145,8 @@ internal object RealWords {
     private const val ENDINGS = "sdr"
 
     /**
-     * Whether [folded] is a spelling of chat, written that way on purpose ([CHAT_SPELLINGS]): never revised into
+     * Whether [folded] is a spelling of chat, written that way on purpose ([ChatSpellings]): never revised into
      * another word, nor (keyboards project, phase 7) read as two words typed as one (`tryna`, `shoulda`).
      */
-    fun isChatSpelling(folded: String): Boolean = folded in CHAT_SPELLINGS
-
-    /**
-     * Spellings of chat, written that way on purpose (`ur` for "your", `thx`, `idk`): never read as a slip of the word
-     * one key away (`ur` → `our`). Short and obvious on purpose; the words shorter than
-     * [CorrectionReaders.Tuning.realWordMinLength] are listed too, so the list says what it means on its own.
-     */
-    private val CHAT_SPELLINGS = setOf(
-        "b", "bc", "bout", "brb", "btw", "c", "cos", "coulda", "cuz", "dat", "dis", "dunno", "em", "fr", "gonna",
-        "gotta", "idk", "im", "imo", "ive", "jk", "k", "kinda", "kk", "lmao", "lol", "lotta", "n", "nah", "ngl", "np",
-        "nvm", "omg", "omw", "outta", "pls", "plz", "ppl", "r", "rn", "shoulda", "sorta", "tbh", "til", "tho", "thru",
-        "thx", "tryna", "ttyl", "ty", "u", "ur", "wanna", "wat", "woulda", "y", "ya", "yea", "yr",
-    )
+    fun isChatSpelling(folded: String): Boolean = folded in ChatSpellings
 }

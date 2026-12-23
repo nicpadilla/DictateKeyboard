@@ -102,20 +102,9 @@ object AutoCommitGate {
     /**
      * Whether the English [word] is a swear word or a slur that Space never writes when only the search two edits away
      * put it forward (keyboards project, phase 5): it stays in the strip, one tap away. Two errors leave much room,
-     * and a keyboard that writes one of these unasked is remembered for it. Dictate's word lists mark no word as
-     * offensive (the providers' `allowPossiblyOffensive` is always true and read by none), so the strongest such
-     * words the English list holds are listed here, with their common forms.
+     * and a keyboard that writes one of these unasked is remembered for it. The words are [OffensiveWords]'.
      */
-    fun isTaboo(word: String): Boolean = word.lowercase() in TABOO
-
-    private val TABOO = hashSetOf(
-        "arsehole", "asshole", "assholes", "bastard", "bastards", "bitch", "bitches", "bullshit", "chink", "chinks",
-        "cock", "cocks", "cocksucker", "coon", "coons", "cunt", "cunts", "dick", "dickhead", "dicks", "dyke", "dykes",
-        "fag", "faggot", "faggots", "fags", "fuck", "fucked", "fucker", "fuckers", "fuckin", "fucking", "fucks", "gook",
-        "gooks", "kike", "motherfucker", "motherfuckers", "motherfucking", "nigga", "niggas", "nigger", "niggers",
-        "pussies", "pussy", "retard", "retarded", "retards", "shit", "shits", "shitting", "shitty", "slut", "sluts",
-        "spic", "spics", "tits", "twat", "twats", "wank", "wanker", "wankers", "whore", "whores",
-    )
+    fun isTaboo(word: String): Boolean = OffensiveWords.neverWritten(word)
 
     /** Which rule put an English correction forward for the silent swap (keyboards project, phase 3). */
     enum class Path {

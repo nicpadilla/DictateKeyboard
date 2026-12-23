@@ -2014,11 +2014,11 @@ class LatinLanguageProvider internal constructor(
         val trigrams = trigramsFor(subtype)
         val deepPrefix = if (context.size >= 2) context.joinToString(" ") else null
         val deepPairs = if (deepPrefix != null && !trigrams.isEmpty) {
-            trigrams.topContinuations(deepPrefix, maxCandidateCount)
+            trigrams.topContinuations(deepPrefix, maxCandidateCount).filter { mayBringUp(it, index.lang) }
         } else {
             emptyList()
         }
-        val corpusPairs = bigrams.topContinuations(prevWord, maxCandidateCount)
+        val corpusPairs = bigrams.topContinuations(prevWord, maxCandidateCount).filter { mayBringUp(it, index.lang) }
 
         // When nothing above matched, the most common words of the language rather than an empty strip
         // (issue #334, his §3.2).
@@ -2058,6 +2058,13 @@ class LatinLanguageProvider internal constructor(
             )
         }
     }
+
+    /**
+     * Whether the keyboard may bring [word], of the list of [lang], up by itself: as a completion, a correction, a next
+     * word or the reading of a swipe. Not a swear word or a slur ([OffensiveWords]), which a user has to type in full or to have
+     * among their own words: those are offered from there. Only English has such a list.
+     */
+    private fun mayBringUp(word: String, lang: String?): Boolean = lang != "en" || !OffensiveWords.neverOffered(word)
 
     // --- Touch-decoded corrections (issue #242) -----------------------------------------------------
 
@@ -2401,14 +2408,25 @@ class LatinLanguageProvider internal constructor(
         val trimmed = word.trim()
         // Don't flag single characters, numbers or words containing digits.
         if (trimmed.length <= 1 || !isDictionaryJudgeable(trimmed)) return SpellingResult.validWord()
-        val index = lowerIndexFor(subtype)
         // No dictionary for this language (#265): say nothing rather than underline every word of it.
-        if (index.freq.isEmpty()) return SpellingResult.unspecified()
+        if (lowerIndexFor(subtype).freq.isEmpty()) return SpellingResult.unspecified()
+        val fixes = spellingFixesFor(trimmed, subtype, precedingWords, maxSuggestionCount)
+        return if (fixes == null) SpellingResult.validWord() else SpellingResult.typo(fixes.toTypedArray())
+    }
+
+    /**
+     * What the spell checker underlines [word] for: the words it may have been, none where nothing is close, or null where
+     * it is right as it stands. Apart from [spell], whose results only exist on a device.
+     */
+    internal suspend fun spellingFixesFor(
+        word: String,
+        subtype: Subtype,
+        precedingWords: List<String>,
+        maxCount: Int,
+    ): List<String>? {
+        val index = lowerIndexFor(subtype)
         // Known in the active language OR any other configured keyboard language (multilingual, #190).
-        if (isKnownWord(trimmed, subtype)) {
-            accentlessSpellingOf(trimmed, subtype)?.let { return SpellingResult.typo(it.toTypedArray()) }
-            return SpellingResult.validWord()
-        }
+        if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)
         // Unknown word → typo, offering the closest dictionary words as corrections (may be empty).
         // Re-rank by the previous word (Tier 2 bigram context) when available.
         val prevWord = precedingWords.lastOrNull()
@@ -2422,10 +2440,8 @@ class LatinLanguageProvider internal constructor(
         } else {
             bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
         }
-        val suggestions = correctionsFor(
-            trimmed, index, prefixIndexFor(subtype), maxSuggestionCount, allowDistance2 = true, context,
-        )
-        return SpellingResult.typo(suggestions.toTypedArray())
+        return correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
+            .filter { mayBringUp(it, index.lang) }
     }
 
     // --- Where a word ends (issue #318, round 3) ------------------------------------------------------
@@ -3088,6 +3104,7 @@ class LatinLanguageProvider internal constructor(
             }
             for (continuation in orderContextCompletions(deep, blessed, CONTEXT_COMPLETION_MAX)) {
                 if (out.size >= completionCap) break
+                if (continuation != foldedTyped && !mayBringUp(continuation, index.lang)) continue
                 // In the spelling the corpus used after these words, not the language's commonest one.
                 val written = (if (continuation == deep) deepPrefix else null)
                     ?.let { ctxTrigrams.spellingOf("$it $continuation")?.first }
@@ -3126,6 +3143,7 @@ class LatinLanguageProvider internal constructor(
                 dictWord.startsWith(word, ignoreCase = true)
             }
             if (!matches) return true
+            if (!mayBringUp(dictWord, index.lang) && !dictWord.equals(word, ignoreCase = true)) return true
             val freq = data[dictWord] ?: 0
             addPersonalDownTo(freq)
             addLearnedDownTo(freq)
@@ -3379,6 +3397,9 @@ class LatinLanguageProvider internal constructor(
             }
             val lead = corrections.firstOrNull()
             offers.forEach { correction ->
+                // Never brought up, not even one tap away. As the lead it still blocks the others: Space then leaves the
+                // word as typed, instead of writing a reading the taps speak against.
+                if (!mayBringUp(correction, index.lang)) return@forEach
                 // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
                 // apostrophe restoration and the standalone capital write it, and as the table does, only while
                 // auto-capitalisation is on.
@@ -3761,10 +3782,10 @@ class LatinLanguageProvider internal constructor(
         // Remember them for getFrequencyForWord, which is asked about these very words moments later.
         glideUserWords = subtype.primaryLocale.localeTag() to personal
         flogDebug { "glide vocabulary (${subtype.primaryLocale.localeTag()}): ${bundled.size} + ${personal.size} personal" }
-        if (personal.isEmpty()) return bundled.keys.toList()
+        val lang = dictLangFor(subtype)
         return buildList(bundled.size + personal.size) {
-            addAll(bundled.keys)
-            for (word in personal.keys) if (!bundled.containsKey(word)) add(word)
+            for (word in bundled.keys) if (mayBringUp(word, lang)) add(word)
+            for (word in personal.keys) if (!bundled.containsKey(word) || !mayBringUp(word, lang)) add(word)
         }
     }
 
