@@ -57,6 +57,7 @@ import dev.patrickgold.florisboard.ime.input.InputEventDispatcher
 import dev.patrickgold.florisboard.ime.input.InputKeyEventReceiver
 import dev.patrickgold.florisboard.ime.input.InputShiftState
 import dev.patrickgold.florisboard.ime.input.RepeatableKeyCodes
+import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.LearningTracker
@@ -64,6 +65,7 @@ import dev.patrickgold.florisboard.ime.nlp.NlpManager
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
+import dev.patrickgold.florisboard.ime.nlp.SilentChange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
@@ -1257,32 +1259,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /**
      * An auto-correction that has just been applied, kept for exactly one keystroke so the next
-     * backspace can put the typed word back (issue #295). [inserted] is the word that now stands,
-     * [replaced] what was actually typed.
-     *
-     * Only ever armed for a *silent* correction. Tapping a suggestion in the strip is a decision the
-     * user made and does not want undone by a backspace they meant for the letter before it.
-     *
-     * [start] is where in the editor the corrected word begins, or -1 where that is not known (keyboards
-     * phase 4b): the same word further along the text is not this correction.
+     * backspace can put the typed word back (issue #295).
      */
-    private data class AutoCorrection(
-        val inserted: String,
-        val replaced: String,
-        val change: SilentChange,
-        val start: Int,
-    )
-
-    /**
-     * What a silent change was, which decides what follows it (keyboards phase 4b):
-     *  - [CORRECTION], a typo fixed: marked in the field, offered back in the strip, and not made again once it
-     *    has been taken back;
-     *  - [CAPITAL], a word the language capitalises: taken back only by the backspace, and not made again after;
-     *  - [CONVERSION], the character a shape-based language turns its input into: no correction at all, so taking
-     *    it back must not stop the next Space from making it.
-     */
-    private enum class SilentChange { CORRECTION, CAPITAL, CONVERSION }
-
     private var pendingAutoCorrection: AutoCorrection? = null
 
     /**
@@ -1318,7 +1296,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val content = editorInstance.activeContent
         return revisions.toRestore(
             textBeforeCursor = content.textBeforeSelection,
-            cursor = if (content.offset >= 0) content.selection.start else -1,
+            cursor = cursorOf(content),
             isSelectionMode = content.selection.isSelectionMode,
             isComposingWord = content.currentWordText.isNotEmpty(),
         )
@@ -1406,33 +1384,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * kept: the point is to take back a word that was changed for you, not to undo your own keystroke.
      * A second backspace then deletes normally, because this only ever fires once.
      */
-    /**
-     * The boundary character standing after [correction]'s word, "" when there is none, or null when
-     * the editor no longer ends in the corrected word at all and nothing may be assumed about it.
-     *
-     * A correction is written as `word` on the punctuation path and as `word ` on the space path, and
-     * the cached text before the cursor is capped, so only the tail is compared — the same reasoning as
-     * in [undoSnippetExpansion].
-     */
+    /** What stands between [correction]'s word and the cursor, or null where it does not stand right before it. */
     private fun boundaryAfter(correction: AutoCorrection): String? {
         val content = editorInstance.activeContent
         if (content.selection.isSelectionMode) return null
-        val before = content.textBeforeSelection
-        val tail = correction.inserted.takeLast(TAIL_MATCH_LENGTH)
-        val boundary = when {
-            before.endsWith(tail) -> ""
-            before.length > correction.inserted.length && before.dropLast(1).endsWith(tail) -> before.takeLast(1)
-            else -> null
-        } ?: return null
-        // …and at the correction's own place (keyboards phase 4b): a cursor moved on to the same word, or the
-        // same word and space, further along the text is not at this correction.
-        if (correction.start >= 0 && content.offset >= 0 &&
-            content.selection.start != correction.start + correction.inserted.length + boundary.length
-        ) {
-            return null
-        }
-        return boundary
+        return correction.boundaryBefore(content.textBeforeSelection, cursorOf(content))
     }
+
+    /** Where in the editor the cursor stands, or -1 where the editor's place in its text is not known. */
+    private fun cursorOf(content: EditorContent): Int = if (content.offset >= 0) content.selection.start else -1
 
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
@@ -1449,6 +1409,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         lastWordCorrection = null
         val boundary = boundaryAfter(correction) ?: return false
         if (!writeTypedWord(correction, boundary)) return false
+        // A space the keyboard wrote behind the mark is still its own, and still goes when another mark follows; the
+        // editor reports this edit too, when it moved the cursor.
+        if (correction.replaced.length != correction.inserted.length) editorInstance.autoSpace.expectOneMoreUpdate()
         // The restored word is the user's own spelling again; nothing about the taps that produced it
         // still describes what is in the editor (issue #242).
         TouchTrace.reset()
@@ -1485,6 +1448,19 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (!holdsNameTogether(boundary, next) || !writeTypedWord(correction, boundary)) return
         lastWordCorrection = null
         learning.chainBroken()
+    }
+
+    /**
+     * The mark behind a corrected word is written: a space the keyboard put behind it belongs to the mark, so that a
+     * backspace still takes the correction back ([AutoCorrection.spaceAfterMark]). Told here and not asked at the
+     * backspace, by when the editor's reports have worn the [EditorInstance.autoSpace] state down.
+     */
+    private fun noteSpaceAfterMark() {
+        if (editorInstance.autoSpace.isInactive) return
+        pendingAutoCorrection = pendingAutoCorrection?.copy(spaceAfterMark = true)
+        lastWordCorrection = lastWordCorrection?.copy(spaceAfterMark = true)
+        // Two edits were made at this key, the word and the mark, and the editor reports both.
+        editorInstance.autoSpace.expectOneMoreUpdate()
     }
 
     /** Counts a correction that was taken back and whose restored word then stood (keyboards phase 4b). */
@@ -2822,8 +2798,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                             lastWordCorrection?.let { boundaryAfter(it) } == " "
                                         // Punctuation ends the word: correct it or learn it, then drop
                                         // the tap evidence (issues #242, #318).
-                                        endOfWord(text.singleOrNull())
+                                        val corrected = endOfWord(text.singleOrNull()) != null
                                         editorInstance.commitChar(text, spaceConfirmedCorrection)
+                                        if (corrected) noteSpaceAfterMark()
                                         // …and the word before it may be revised now (keyboards phase 6).
                                         applyPendingRevision()
                                     }
