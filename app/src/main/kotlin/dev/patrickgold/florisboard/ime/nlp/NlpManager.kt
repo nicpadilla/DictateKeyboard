@@ -59,9 +59,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.florisboard.lib.kotlin.guardedByLock
 import org.florisboard.lib.kotlin.collectLatestIn
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.properties.Delegates
 
 private const val BLANK_STR_PATTERN = "^\\s*$"
@@ -141,14 +139,12 @@ class NlpManager(context: Context) {
 
     private val clipboardSuggestionProvider = ClipboardSuggestionProvider(context)
     private val emojiSuggestionProvider = EmojiSuggestionProvider(context)
-    private val providers = guardedByLock {
-        mapOf(
-            LatinLanguageProvider.ProviderId to ProviderInstanceWrapper(LatinLanguageProvider(context)),
-            HanShapeBasedLanguageProvider.ProviderId to ProviderInstanceWrapper(HanShapeBasedLanguageProvider(context)),
-        )
-    }
-    // lock unnecessary because values constant
-    private val providersForceSuggestionOn = mutableMapOf<String, Boolean>()
+    private val preloader = ProviderPreloader(
+        providers = listOf(LatinLanguageProvider(context), HanShapeBasedLanguageProvider(context))
+            .associateBy { it.providerId },
+        emoji = emojiSuggestionProvider,
+        scope = scope,
+    )
 
     private val internalSuggestionsGuard = Mutex()
 
@@ -226,7 +222,7 @@ class NlpManager(context: Context) {
             assembleCandidates()
         }
         subtypeManager.activeSubtypeFlow.collectLatestIn(scope) { subtype ->
-            preload(subtype)
+            preloader.forKeyboard(subtype)
         }
         // The corrections taken back in earlier sessions (keyboards phase 4b): read only while learning is on, like
         // the learned words, and read again whenever the store changes.
@@ -262,29 +258,14 @@ class NlpManager(context: Context) {
         return keyboardManager.resources.punctuationRules.value[subtype.punctuationRule] ?: PunctuationRule.Fallback
     }
 
-    private suspend fun getSpellingProvider(subtype: Subtype): SpellingProvider {
-        return providers.withLock { it[subtype.nlpProviders.spelling] }?.provider as? SpellingProvider
-            ?: FallbackNlpProvider
-    }
+    private fun getSpellingProvider(subtype: Subtype): SpellingProvider =
+        preloader.provider(subtype.nlpProviders.spelling) as? SpellingProvider ?: FallbackNlpProvider
 
-    private suspend fun getSuggestionProvider(subtype: Subtype): SuggestionProvider {
-        return providers.withLock { it[subtype.nlpProviders.suggestion] }?.provider as? SuggestionProvider
-            ?: FallbackNlpProvider
-    }
+    private fun getSuggestionProvider(subtype: Subtype): SuggestionProvider =
+        preloader.provider(subtype.nlpProviders.suggestion) as? SuggestionProvider ?: FallbackNlpProvider
 
-    fun preload(subtype: Subtype) {
-        scope.launch {
-            emojiSuggestionProvider.preload(subtype)
-            providers.withLock { providers ->
-                subtype.nlpProviders.forEach { _, providerId ->
-                    providers[providerId]?.let { provider ->
-                        provider.createIfNecessary()
-                        provider.preload(subtype)
-                    }
-                }
-            }
-        }
-    }
+    /** Prepares spell checking in [subtype], which the spell checker service asks for as it learns its language. */
+    fun preloadForSpelling(subtype: Subtype) = preloader.forSpelling(subtype)
 
     /**
      * Spell wrapper helper which calls the spelling provider and returns the result. Coroutine management must be done
@@ -311,8 +292,11 @@ class NlpManager(context: Context) {
     suspend fun determineLocalComposing(
         textBeforeSelection: CharSequence, breakIterators: BreakIteratorGroup, localLastCommitPosition: Int
     ): EditorRange {
-        return getSuggestionProvider(subtypeManager.activeSubtype).determineLocalComposing(
-            subtypeManager.activeSubtype, textBeforeSelection, breakIterators, localLastCommitPosition
+        val subtype = subtypeManager.activeSubtype
+        val provider = preloader.providerForComposing(subtype.nlpProviders.suggestion) as? SuggestionProvider
+            ?: FallbackNlpProvider
+        return provider.determineLocalComposing(
+            subtype, textBeforeSelection, breakIterators, localLastCommitPosition
         )
     }
 
@@ -320,15 +304,12 @@ class NlpManager(context: Context) {
      * [SuggestionProvider.continuesWord] for the active subtype: may [char] be written into
      * [composingWord] without ending it (issue #318)?
      *
-     * Asked by the input path, which is neither a coroutine nor allowed to be slow, hence the
-     * `runBlocking` — the same trade [providerForcesSuggestionOn] makes, and a cheaper one, because this
-     * is only reached when a separator is pressed rather than on every keystroke. Uncached on purpose: a
-     * stale boolean is harmless, a stale provider instance is not.
+     * Asked by the input path, which is neither a coroutine nor allowed to be slow.
      */
     fun continuesWord(composingWord: String, char: Char): Boolean {
         if (composingWord.isEmpty()) return false
         val subtype = subtypeManager.activeSubtype
-        return runBlocking { getSuggestionProvider(subtype) }.continuesWord(composingWord, char)
+        return getSuggestionProvider(subtype).continuesWord(composingWord, char)
     }
 
     /**
@@ -339,25 +320,18 @@ class NlpManager(context: Context) {
     fun standaloneCapitalization(word: String): String? {
         if (word.isEmpty()) return null
         val subtype = subtypeManager.activeSubtype
-        return runBlocking { getSuggestionProvider(subtype) }.standaloneCapitalization(word, subtype)
+        return getSuggestionProvider(subtype).standaloneCapitalization(word, subtype)
             // …unless the user took this very capital back with the backspace (keyboards phase 4b).
             ?.takeUnless { isUndoneCorrection(word, it, subtype) }
     }
 
     /** See [LatinLanguageProvider.writtenSmallMidSentence]; nothing is written small without that provider. */
     suspend fun writtenSmallMidSentence(): (String) -> Boolean {
-        val latin = providers.withLock { it[LatinLanguageProvider.ProviderId] }?.provider as? LatinLanguageProvider
+        val latin = preloader.provider(LatinLanguageProvider.ProviderId) as? LatinLanguageProvider
         return latin?.writtenSmallMidSentence() ?: { false }
     }
 
-    fun providerForcesSuggestionOn(subtype: Subtype): Boolean {
-        // Using a cache because I have no idea how fast the runBlocking is
-        return providersForceSuggestionOn.getOrPut(subtype.nlpProviders.suggestion) {
-            runBlocking {
-                getSuggestionProvider(subtype).forcesSuggestionOn
-            }
-        }
-    }
+    fun providerForcesSuggestionOn(subtype: Subtype): Boolean = getSuggestionProvider(subtype).forcesSuggestionOn
 
     fun isSuggestionOn(): Boolean =
         prefs.suggestion.enabled.get()
@@ -1010,22 +984,6 @@ class NlpManager(context: Context) {
     fun clearDebugOverlay() {
         debugOverlaySuggestionsInfos.evictAll()
         debugOverlayVersion.update { it + 1 }
-    }
-
-    private class ProviderInstanceWrapper(val provider: NlpProvider) {
-        private var isInstanceAlive = AtomicBoolean(false)
-
-        suspend fun createIfNecessary() {
-            if (!isInstanceAlive.getAndSet(true)) provider.create()
-        }
-
-        suspend fun preload(subtype: Subtype) {
-            provider.preload(subtype)
-        }
-
-        suspend fun destroyIfNecessary() {
-            if (isInstanceAlive.getAndSet(true)) provider.destroy()
-        }
     }
 
     inner class ClipboardSuggestionProvider internal constructor(private val context: Context) : SuggestionProvider {
