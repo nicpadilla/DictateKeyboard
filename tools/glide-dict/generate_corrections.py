@@ -543,7 +543,7 @@ def main():
 
     # Read here: both modules read the sources with this one's functions.
     from generate_left_as_typed import read_table
-    from offensive import NEVER_WRITTEN
+    from app_words import NEVER_WRITTEN
     from word_evidence import name_lists, web_counts
 
     pairs, info = source_pairs(a.hold_out)

@@ -1773,7 +1773,7 @@ class LatinLanguageProvider internal constructor(
         val active = dictLangFor(subtype) ?: return false
         for (lang in acceptedDictLangs(subtype)) {
             if (lang == active) continue
-            if (lowerIndexForLang(lang).canonical[lower]?.first()?.isLowerCase() == true) return true
+            if (lowerIndexForLang(lang).canonical[lower]?.let { !hasCapital(it) } == true) return true
         }
         return false
     }
@@ -1806,7 +1806,7 @@ class LatinLanguageProvider internal constructor(
             }
             fun keepsCapital(w: String) = mixed.any { w in it } ||
                 langs.any { standaloneCapitalizationIn(w, it) != null || capitalAlsoUsualIn(w, it) } ||
-                spellingsOf(w).any { it.first().isUpperCase() }
+                spellingsOf(w).any { hasCapital(it) }
             // A possessive follows its name (`Chuck's`), and a compound its first word (`English-speaking`).
             val stem = lower.removeSuffix("'s").removeSuffix("’s").substringBefore('-')
             spellingsOf(lower).isNotEmpty() && !keepsCapital(lower) && (stem.isEmpty() || stem == lower || !keepsCapital(stem))
@@ -2309,6 +2309,10 @@ class LatinLanguageProvider internal constructor(
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
         userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase()) == true
 
+    /** Whether the personal dictionary holds [word] in just this spelling, capitals included. */
+    private suspend fun isStoredAsWritten(word: String, subtype: Subtype): Boolean =
+        isInUserDictionary(word, subtype) && userVocabularyFor(subtype)?.words.orEmpty().any { it.second == word }
+
     override val providerId = ProviderId
 
     override suspend fun create() {
@@ -2521,12 +2525,7 @@ class LatinLanguageProvider internal constructor(
         if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
 
         val wantCapitalized = word.first().isUpperCase()
-        fun cased(dictWord: String): String =
-            if (wantCapitalized && dictWord.firstOrNull()?.isLowerCase() == true) {
-                dictWord.replaceFirstChar { it.uppercaseChar() }
-            } else {
-                dictWord
-            }
+        fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)
 
         // Dedup by lowercase key, preserving order: German umlaut/ß restoration first (so it leads the
         // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
@@ -2873,11 +2872,16 @@ class LatinLanguageProvider internal constructor(
         // Deliberately hangs off the existing "Auto-capitalization" preference rather than adding its own:
         // anyone who types in all-lowercase on purpose has already turned that off, since it would otherwise
         // capitalise every sentence start too.
-        if (prefs.correction.autoCapitalization.get() && word.length >= 2 && word.none { it.isUpperCase() }) {
+        //
+        // English names, abbreviations and brands go the same way, capitals inside the word included
+        // ([takesCapitalsOf]). A Backspace takes such a capital back for the session only. Whoever always writes the
+        // word small says so by storing it that way in the personal dictionary.
+        if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
             val canonical = index.canonical[lower]
-            if (canonical != null && canonical.first().isUpperCase() && canonical != word &&
-                !isLowercaseWordInAnotherLanguage(lower, subtype)
+            if (canonical != null && takesCapitalsOf(word, canonical) &&
+                !isLowercaseWordInAnotherLanguage(lower, subtype) &&
+                !(index.lang == "en" && isStoredAsWritten(word, subtype))
             ) {
                 // Keep the typed spelling tappable and left-most so the capitalisation can be bypassed
                 // (issue #150). It shares its case-folded key with the capitalised form, so it goes in under
@@ -3561,7 +3565,7 @@ class LatinLanguageProvider internal constructor(
         if (apostrophes(fix) > apostrophes(word)) return false
         val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
         val fromList = index.canonical[index.fold(fix)]
-        return fromTable?.first()?.isUpperCase() == true || fromList?.first()?.isUpperCase() == true
+        return fromTable != null && hasCapital(fromTable) || fromList != null && hasCapital(fromList)
     }
 
     /** Whether [form], folded, is a contraction (`don't`, `I'm`, `what's`) and not a possessive or a name. */

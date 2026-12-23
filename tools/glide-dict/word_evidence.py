@@ -29,11 +29,13 @@ what it changes read. No source's text is copied into a table: they say how freq
   * Wiktionary's English entries, as wiktextract reads them (CC BY-SA 4.0): what kind of word each spelling is;
   * first names of England and Wales (ONS, Open Government Licence v3) and surnames of the US census of 2000 (public
     domain, FiveThirtyEight's copy, CC BY 4.0);
+  * the most read articles of the English Wikipedia, month by month (Wikimedia, CC0): the names of today, which every count
+    of text is too old for;
   * the misspellings of Wikipedia and codespell (generate_corrections.py).
 
 Standard library only, about 1 GB of memory.
 """
-import argparse, collections, csv, gzip, hashlib, io, json, os, re, sys, unicodedata, urllib.request, zipfile
+import argparse, collections, csv, gzip, hashlib, io, json, os, re, sys, time, unicodedata, urllib.request, zipfile
 from typing import NamedTuple
 
 import phone_slips
@@ -88,6 +90,36 @@ FILES = {
 }
 WIKTIONARY = "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz"  # of 30 October 2026
 WIKTIONARY_SHA256 = "4d03b6cba283744756c57ff661c2c6cbfe34fcf8ff513a966576cf7d97e91a99"
+
+# The thousand most read articles of each month of the English Wikipedia.
+VIEWS = "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access"
+VIEWS_SHA256 = {
+    "2024-12": "77a30b708218bb8a99268b4892a5f1ef568834c577eef08768646aba5fdf0314",
+    "2025-01": "c018d69d964059726034a354108df84dcfcef05e41700b470f03fda4c781cc99",
+    "2025-02": "97c2190bdfc7c6da9ef9ee9038251616e5c9ec62397a288cde56d0da8eeb954a",
+    "2025-03": "31fe4fe6676b2d0975714e9d14f1af45346befd50c34d23701261978faf1b927",
+    "2025-04": "acf344e69d5a6c4a014e1474f44fe0879c94ceddda5f09778cbca331fec27a96",
+    "2025-05": "2e969c916309bcfbdb63ba1ba366fd2c4e2a9a63f1a371137b613d8dec780746",
+    "2025-06": "0fcd1d04ace96c3638acc974794e67e31717f1fa1bdec1fe0e54fe5719467003",
+    "2025-07": "b7312cde4b36c0eaee5d665bdda1e8391ef87aa67267740cdb588cfba9a6844f",
+    "2025-08": "16805a2c08c6b8bb9b12ea96f4114983e0251b3eaee233f2f96571bd4cd705f6",
+    "2025-09": "d90d594a8ef982cfe8356f4c7056d3cf9e753070937fa4a3a0036d172db4c156",
+    "2025-10": "dccc7cfcbac57e328a6a7b852ceea3954179b37b6b1af4ba911eec9a7321aeef",
+    "2025-11": "e0c56ae2d3f2ef6ace592a44f813b6441808fafc19a99b9bc90b3a8f714282be",
+    "2025-12": "01a2562815d58f480ca0d4dd2a3ae8a983c516189cd8b664aad861e949e8b23a",
+    "2026-01": "ef46e08a1d240615aa05273b2415ec1ebf25d39cf9b1fc70159ef9e08b54f1b0",
+    "2026-02": "d4f0aaf07928e3dd573101d0c27854a150525d7d448ded5376030f6996dd33ca",
+    "2026-03": "b34b28975545001b279c6242c963b4aa27c13daac4e20f271e0faf5dbaaf3018",
+    "2026-04": "49e9f50564652de087d3c120198cd6f2e81dd400c3addfda740d48662eef731f",
+    "2026-05": "b31eb799cca7ecc065abe155612e5ccf99ba7feead9eedca7755f46619e5f467",
+    "2026-06": "9e44e9e0456ee7bb7a66b42a596a6fa5c1b9df2f5503874535d984b5c4d36495",
+    "2026-07": "7242c0a3686ba9bad3e0cdd0b53c31adb3445e5081ef4214c414e9e4c8415776",
+    "2026-08": "78284217bd772e8c1f160da21a0f749486e0dd544778779ee8788fbfa10da4f4",
+    "2026-09": "3fc71a3986ae966d637cc00e15fe671086f71c1b4ea2c2329eb65e351af27683",
+    "2026-10": "191d5eb9604fa30d69d3d9c1839d2f660aeeda408090dafecdae59f0bc7f6811",
+    "2026-11": "b30f795dd43036451671381207f85280daaf90430a3bdc97183720a1812e76c3",
+}
+VIEWS_PAUSE = 15  # seconds between two requests: the server refuses more
 
 # How often a slip of each kind (slips.py) is still there in tweets, per word that can take it, over the common words of
 # seven letters or more, whose slips are seldom words of their own (standing_rates). Two are set by hand. `last` counts
@@ -317,8 +349,17 @@ def kind_of(entry: dict, sense: dict) -> str:
     return "word"
 
 
+def written_small(entry: dict, sense: dict) -> bool:
+    """Whether [sense] is a word of its own that is written in small letters: `bob`, a haircut, but not `gmail`, which
+    Wiktionary has as another way of writing `Gmail`."""
+    others = sense.get("alt_of", []) + sense.get("form_of", [])
+    return entry["word"].islower() and kind_of(entry, sense) not in ("misspelling", "old", "name") and \
+        all(other.get("word", "").islower() for other in others)
+
+
 def wiktionary_kinds() -> dict:
-    """Spelling to the kinds of its senses. The extract is 3.4 GB unpacked and read once, into a small table beside it."""
+    """Spelling to the kinds of its senses, and "small" where one of them is written in small letters. The extract is
+    3.4 GB unpacked and read once, into a small table beside it."""
     small = os.path.join(CACHE, "wiktionary.tsv")
     if not os.path.isfile(small):
         kinds = collections.defaultdict(set)
@@ -327,7 +368,10 @@ def wiktionary_kinds() -> dict:
                 entry = json.loads(line)
                 word = folded(entry.get("word", ""))
                 if entry.get("lang_code") == "en" and SPELLING.fullmatch(word):
-                    kinds[word].update(kind_of(entry, sense) for sense in entry.get("senses", ()))
+                    for sense in entry.get("senses", ()):
+                        kinds[word].add(kind_of(entry, sense))
+                        if written_small(entry, sense):
+                            kinds[word].add("small")
         with open(small + ".tmp", "w", encoding="utf-8") as f:
             f.writelines(f"{w}\t{','.join(sorted(k))}\n" for w, k in sorted(kinds.items()) if k)
         os.replace(small + ".tmp", small)
@@ -354,6 +398,34 @@ def name_lists():
 def surnames() -> dict:
     with open(file_of("surnames.csv"), encoding="utf-8", newline="") as f:
         return {row["name"].lower(): int(row["count"]) for row in csv.DictReader(f) if row["count"].isdigit()}
+
+
+def names_in_the_news() -> dict:
+    """The words of the most read titles of the last two years, spelt as there, to how often articles with them were
+    read. Lists, films with a year and the like count without what stands in brackets."""
+    views = collections.Counter()
+    for month, sha256 in VIEWS_SHA256.items():
+        missing = not os.path.isfile(os.path.join(CACHE, "views", f"{month}.json"))
+        path = cached(f"views/{month}.json", sha256, download(f"{VIEWS}/{month.replace('-', '/')}/all-days"))
+        with open(path, encoding="utf-8") as f:
+            for article in json.load(f)["items"][0]["articles"]:
+                for word in words_of_title(article["article"]):
+                    views[word] += article["views"]
+        if missing:
+            time.sleep(VIEWS_PAUSE)
+    return dict(views)
+
+
+def words_of_title(title: str) -> set:
+    """The words of an article's title that start with a capital: `Zohran`, `Mamdani`. None for the encyclopedia's own
+    pages."""
+    if title.partition(":")[0] in OWN_PAGES:
+        return set()
+    words = (w.strip(",.!?'\":") for w in re.sub(r"_?\([^)]*\)$", "", title).split("_"))
+    return {w for w in words if SPELLING.fullmatch(w.lower()) and w.isascii() and w[0].isupper()}
+
+
+OWN_PAGES = {"Special", "Wikipedia", "Portal", "File", "Help", "Category", "Template", "User", "Talk", "Main_Page"}
 
 
 def words_abroad() -> dict:

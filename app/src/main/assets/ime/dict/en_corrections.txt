@@ -9,7 +9,7 @@
 #   codespell, codespell_lib/data/dictionary.txt at commit 0e4af6b3663d384c2388fa415b4bb1a115ba5c8c, by the codespell contributors.
 #     https://github.com/codespell-project/codespell
 #     License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
-# Filtered against the English word list (ime/dict/en.json, sha256 a5086cae782e7df5885baa66b62b76ea90cd60f07e95956625eab435ae3d5698) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
+# Filtered against the English word list (ime/dict/en.json, sha256 dea300e32fb1d02481fd6b6226f5d923551ec65ee8c74aa6187d9d658bda6d5c) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
 # Without what people write on purpose (ime/dict/en_left_as_typed.txt).
 # A misspelling that is a name as well is marked `lower`: the keyboard answers it only when typed in lower case. The
 # names are those that English web pages (FineWeb, Hugging Face, ODC-BY 1.0) or the Leipzig Corpora Collection's
@@ -1144,7 +1144,7 @@ acitvation	activation
 acitvations	activations
 acitve	active
 acitvely	actively
-acitvision	activision
+acitvision	Activision
 acitvities	activities
 acitvity	activity
 acivate	activate
@@ -1351,7 +1351,7 @@ acsending	ascending
 acsends	ascends
 acsension	ascension
 acsess	access
-acsii	ascii
+acsii	ASCII
 acssume	assume
 acssumed	assumed
 actal	actual
@@ -1411,7 +1411,7 @@ activisit	activist
 activisits	activists
 activistas	activists
 activistes	activists
-activistion	activision
+activistion	Activision
 activited	activated
 activiting	activating
 activition	activation
@@ -1420,7 +1420,7 @@ activitis	activities
 activitites	activities
 activitiy	activity
 activiy	activity
-activizion	activision
+activizion	Activision
 activley	actively
 activly	actively
 activste	activate
@@ -4155,7 +4155,7 @@ antagonstic	antagonist
 antarcitca	Antarctica
 antarctia	Antarctica
 antarctida	Antarctica
-antartic	antarctic
+antartic	Antarctic
 antecedant	antecedent
 anteena	antenna
 anteenas	antennas
@@ -4280,7 +4280,7 @@ anywere	anywhere
 anywya	anyway
 anywyas	anyways
 anyy	any
-aoache	apache
+aoache	Apache
 aobut	about
 aond	and
 aorund	around
@@ -4298,7 +4298,7 @@ aovoid	avoid
 aovoided	avoided
 aovoiding	avoiding
 aovoids	avoids
-apach	apache
+apach	Apache
 apacolypse	apocalypse
 apacolyptic	apocalyptic
 apapt	adapt
@@ -4332,7 +4332,7 @@ aparttment	apartment
 aparttments	apartments
 apauled	appalled
 apauling	appalling
-apche	apache
+apche	Apache
 apdat	adapt
 apdatation	adaptation
 apdatations	adaptations
@@ -4460,7 +4460,7 @@ apostropes	apostrophes
 apostrophie	apostrophe
 apostrophied	apostrophe
 apostrophies	apostrophes
-appache	apache
+appache	Apache
 appaer	appear
 appaered	appeared
 appaers	appears
@@ -5964,7 +5964,7 @@ asignmends	assignments
 asignment	assignment
 asignments	assignments
 asigns	assigns
-asii	ascii
+asii	ASCII
 asiprin	aspirin
 asiprins	aspirins
 asisst	assist
@@ -6019,7 +6019,7 @@ aspriation	aspiration
 aspriations	aspirations
 aspriin	aspirin
 aspriins	aspirins
-assagne	assange
+assagne	Assange
 assamble	assemble
 assasin	assassin
 assasinate	assassinate
@@ -6056,7 +6056,7 @@ assciating	associating
 assciation	association
 assciations	associations
 assciative	associative
-asscii	ascii
+asscii	ASCII
 asscociate	associate
 asscociated	associated
 asscociates	associates
@@ -14855,7 +14855,7 @@ crashees	crashes
 crashess	crashes
 crashign	crashing
 crashs	crashes
-cratashous	cretaceous
+cratashous	Cretaceous
 crationist	creationist
 crationists	creationists
 creaate	create
@@ -18080,7 +18080,7 @@ dispay	display
 dispayed	displayed
 dispayes	displays
 dispaying	displaying
-dispayport	displayport
+dispayport	DisplayPort
 dispays	displays
 dispbibute	distribute
 dispell	dispel
@@ -23454,7 +23454,7 @@ fowarding	forwarding
 fowards	forwards
 fowlling	following
 fprmat	format
-fpt	ftp
+fpt	FTP
 fracional	fractional
 fragement	fragment
 fragementation	fragmentation
@@ -24296,7 +24296,7 @@ giser	geyser
 gisers	geysers
 gitar	guitar
 gitars	guitars
-gitub	github
+gitub	GitHub
 giveing	giving
 givne	given
 givveing	giving
@@ -24370,7 +24370,7 @@ gometrically	geometrically
 gometries	geometries
 gometry	geometry
 gonig	going
-goole	google
+goole	Google
 gormay	gourmet
 gorry	gory
 gorup	group
@@ -25102,15 +25102,15 @@ hitsingles	hit singles
 hitted	hit
 hiygeine	hygiene
 hiygeinic	hygienic
-hmdi	hdmi
-hmtl	html
+hmdi	HDMI
+hmtl	HTML
 hnalder	handler
 hoeks	hoax
 hoever	however
 hokay	okay
 holf	hold
 holliday	holiday	lower
-hollowcost	holocaust
+hollowcost	Holocaust
 homapage	homepage
 homapages	homepages
 hombrew	homebrew
@@ -25223,7 +25223,7 @@ hting	thing
 htings	things
 htink	think
 htis	this
-htmp	html
+htmp	HTML
 htpt	http
 htpts	https
 htting	hitting
@@ -28614,7 +28614,7 @@ iserting	inserting
 isimilar	similar
 isloation	isolation
 ismas	isthmus
-isnpiron	inspiron
+isnpiron	Inspiron
 isnt	isn't
 isnt'	isn't
 isntalation	installation
@@ -28832,16 +28832,16 @@ japaneese	Japanese
 japanse	Japanese
 japanses	Japanese
 jaques	Jacques	lower
-javacript	javascript
-javascipt	javascript
-javasciript	javascript
-javascritp	javascript
-javascropt	javascript
-javasript	javascript
-javasrript	javascript
-javescript	javascript
-javscript	javascript
-javsscript	javascript
+javacript	JavaScript
+javascipt	JavaScript
+javasciript	JavaScript
+javascritp	JavaScript
+javascropt	JavaScript
+javasript	JavaScript
+javasrript	JavaScript
+javescript	JavaScript
+javscript	JavaScript
+javsscript	JavaScript
 jeapardy	jeopardy
 jekins	Jenkins
 jelous	jealous
@@ -28898,7 +28898,7 @@ jumo	jump
 jumoed	jumped
 jumpimng	jumping
 juni	June
-jupyther	jupyter
+jupyther	Jupyter
 juristiction	jurisdiction
 juristictions	jurisdictions
 jurnal	journal
@@ -29016,7 +29016,7 @@ kindom	kingdom
 kindoms	kingdoms
 kinf	kind
 kinfs	kinds
-kinnect	kinect
+kinnect	Kinect
 kiyack	kayak
 kiyacking	kayaking
 kiyacks	kayaks
@@ -29076,20 +29076,20 @@ kronicled	chronicled
 kronicler	chronicler
 kronicles	chronicles
 kronicling	chronicling
-kubenates	kubernetes
-kubenernetes	kubernetes
-kubenertes	kubernetes
-kubenetes	kubernetes
-kubenretes	kubernetes
-kuberenetes	kubernetes
-kuberentes	kubernetes
-kuberetes	kubernetes
-kubermetes	kubernetes
-kubernates	kubernetes
-kubernests	kubernetes
-kubernete	kubernetes
-kubernets	kubernetes
-kuberntes	kubernetes
+kubenates	Kubernetes
+kubenernetes	Kubernetes
+kubenertes	Kubernetes
+kubenetes	Kubernetes
+kubenretes	Kubernetes
+kuberenetes	Kubernetes
+kuberentes	Kubernetes
+kuberetes	Kubernetes
+kubermetes	Kubernetes
+kubernates	Kubernetes
+kubernests	Kubernetes
+kubernete	Kubernetes
+kubernets	Kubernetes
+kuberntes	Kubernetes
 kwno	know
 kwnoledge	knowledge
 kwnoledgeable	knowledgeable
@@ -29427,7 +29427,7 @@ libary	library
 libell	libel
 liberaries	libraries
 liberary	library
-liberoffice	libreoffice
+liberoffice	LibreOffice
 libguistic	linguistic
 libguistics	linguistics
 libitarianisn	libertarianism
@@ -29464,7 +29464,7 @@ libraties	libraries
 libraty	library
 libray	library
 librayr	library
-libreoffie	libreoffice
+libreoffie	LibreOffice
 libreries	libraries
 librery	library
 libries	libraries
@@ -29605,7 +29605,7 @@ linerly	linearly
 liness	lines
 linez	lines
 lingth	length
-linkdin	linkedin
+linkdin	LinkedIn
 linkely	likely
 linz	lines	lower
 liquify	liquefy
@@ -29790,7 +29790,7 @@ loggging	logging
 logial	logical
 logially	logically
 logicaly	logically
-logictech	logitech
+logictech	Logitech
 logitude	longitude
 logoic	logic
 logorithm	logarithm
@@ -30233,7 +30233,7 @@ masicer	massacre
 masiff	massif
 maskerading	masquerading
 maskeraid	masquerade
-masos	macos
+masos	macOS
 masquarade	masquerade
 masqueradin	masquerading
 masqurade	masquerade
@@ -30630,7 +30630,7 @@ mesenger	messenger
 mesengers	messengers
 meskeeto	mosquito
 meskeetoes	mosquitoes
-meskeetos	Mosquitos
+meskeetos	mosquitos
 mesmerizin	mesmerizing
 mesoneen	mezzanine
 messaes	messages
@@ -31013,7 +31013,7 @@ mispelling	misspelling
 misplacin	misplacing
 misquito	mosquito
 misquitoes	mosquitoes
-misquitos	Mosquitos
+misquitos	mosquitos
 missconfiguration	misconfiguration
 missconfigured	misconfigured
 missign	missing
@@ -31324,7 +31324,7 @@ momory	memory
 monarkey	monarchy
 monarkeys	monarchies
 monarkies	monarchies
-mondodb	mongodb
+mondodb	MongoDB
 monestaries	monasteries
 monestic	monastic
 monitary	monetary
@@ -31384,8 +31384,8 @@ morphlogy	morphology
 morpholgical	morphological
 morpholgy	morphology
 morroccan	Moroccan
-morrocco	morocco
-morroco	morocco
+morrocco	Morocco
+morroco	Morocco
 mortage	mortgage
 morter	mortar
 moslty	mostly
@@ -31694,7 +31694,7 @@ myslef	myself
 mysogynist	misogynist
 mysogyny	misogyny
 mysterous	mysterious
-mystql	mysql
+mystql	MySQL
 mystrow	maestro
 myu	my
 nadly	badly
@@ -32362,8 +32362,8 @@ neworks	networks
 newsans	nuisance
 newthon	Newton
 newtork	network
-ngix	nginx
-ngnix	nginx
+ngix	Nginx
+ngnix	Nginx
 niear	near
 niearest	nearest
 nieghbor	neighbor
@@ -35829,7 +35829,7 @@ posesses	possesses
 posessing	possessing
 posession	possession
 posessions	possessions
-posgresql	postgresql
+posgresql	PostgreSQL
 posibble	possible
 posibbly	possibly
 posibilities	possibilities
@@ -35953,13 +35953,13 @@ posssibilities	possibilities
 posssibility	possibility
 posssible	possible
 posssibly	possibly
-postgesql	postgresql
-postgresl	postgresql
-postgreslq	postgresql
-postgresq	postgresql
-postgress	postgresql
-postgressql	postgresql
-postgrsql	postgresql
+postgesql	PostgreSQL
+postgresl	PostgreSQL
+postgreslq	PostgreSQL
+postgresq	PostgreSQL
+postgress	PostgreSQL
+postgressql	PostgreSQL
+postgrsql	PostgreSQL
 posthomous	posthumous
 postifx	postfix
 postiion	position
@@ -36012,7 +36012,7 @@ potentielly	potentially
 potentiels	potentials
 potetinal	potential
 potetinals	potentials
-potgresql	postgresql
+potgresql	PostgreSQL
 potiential	potential
 potientially	potentially
 potientials	potentials
@@ -36028,7 +36028,7 @@ poverful	powerful
 poweful	powerful
 powerfull	powerful
 powerppc	powerpc
-powershel	powershell
+powershel	PowerShell
 pozitive	positive
 pozitively	positively
 pozitives	positives
@@ -36335,9 +36335,9 @@ preriod	period
 preriodic	periodic
 prersistent	persistent
 presance	presence
-presbaterian	presbyterian
+presbaterian	Presbyterian
 presbaterians	Presbyterians
-presbaterien	presbyterian
+presbaterien	Presbyterian
 presbateriens	Presbyterians
 prescibe	prescribe
 prescibed	prescribed
@@ -42808,7 +42808,7 @@ sliseshow	slideshow
 sloothing	sleuthing
 slooths	sleuths
 slowy	slowly
-slq	sql
+slq	SQL
 smae	same
 smal	small
 smaler	smaller
@@ -43105,7 +43105,7 @@ souvineer	souvenir
 souvineers	souvenirs
 souvinneer	souvenir
 souvinneers	souvenirs
-soveits	soviets
+soveits	Soviets
 sover	solver
 sovereignity	sovereignty
 soverign	sovereign
@@ -43694,7 +43694,7 @@ sqaure	square
 sqaured	squared
 sqaures	squares
 sqeuence	sequence
-sqllite	sqlite
+sqllite	SQLite
 squarin	squaring
 squashgin	squashing
 squattin	squatting
@@ -47431,7 +47431,7 @@ tyring	trying
 tyrrany	tyranny
 ubelieveble	unbelievable
 ubelievebly	unbelievably
-ubernetes	kubernetes
+ubernetes	Kubernetes
 ubiquitious	ubiquitous
 ubiquotous	ubiquitous
 ubiquoutous	ubiquitous
@@ -50064,7 +50064,7 @@ worbooks	workbooks
 worchester	Worcester
 wordl	world
 wordlwide	worldwide
-wordpres	wordpress
+wordpres	WordPress
 worfklow	workflow
 worfklows	workflows
 worflow	workflow
@@ -50129,7 +50129,7 @@ worloads	workloads
 worlwide	worldwide
 wornged	wronged
 worngs	wrongs
-worpress	wordpress
+worpress	WordPress
 worrried	worried
 worrries	worries
 worrry	worry
@@ -50314,7 +50314,7 @@ ymbol	symbol
 ymbolic	symbolic
 ymbols	symbols
 yoman	yeoman
-yotube	youtube
+yotube	YouTube
 youforic	euphoric
 youlogy	eulogy
 yourselfes	yourselves

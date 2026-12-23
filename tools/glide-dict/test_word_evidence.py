@@ -10,7 +10,8 @@ import unittest
 from phone_slips import PhoneSlips, count, held_out, missed_spaces, table, typed_words
 from slips import cuts, slips
 from web_counts import Counts
-from word_evidence import Evidence, folded, from_rank, joined_words, kind_of, read_cbpack, standing_slips
+from word_evidence import (Evidence, folded, from_rank, joined_words, kind_of, read_cbpack, standing_slips,
+                           written_small)
 
 
 class Slips(unittest.TestCase):
@@ -111,6 +112,14 @@ class Sources(unittest.TestCase):
         self.assertEqual("misspelling", kind_of({"pos": "noun"}, {"tags": ["alt-of", "misspelling"]}))
         self.assertEqual("old", kind_of({"pos": "name"}, {"tags": ["obsolete"]}))
         self.assertEqual("word", kind_of({"pos": "noun"}, {"tags": ["countable"]}))
+
+    def test_a_word_of_its_own_in_small_letters(self):
+        self.assertTrue(written_small({"word": "bob", "pos": "noun"}, {}))
+        self.assertFalse(written_small({"word": "Bob", "pos": "name"}, {}))
+        self.assertFalse(written_small({"word": "gmail", "pos": "verb"}, {"alt_of": [{"word": "Gmail"}]}))
+        self.assertFalse(written_small({"word": "iphones", "pos": "noun"}, {"form_of": [{"word": "iPhone"}]}))
+        self.assertTrue(written_small({"word": "bobs", "pos": "noun"}, {"form_of": [{"word": "bob"}]}))
+        self.assertFalse(written_small({"word": "teh", "pos": "article"}, {"tags": ["misspelling"]}))
 
     def test_slips_left_standing_add_up_over_the_words_they_come_from(self):
         both = standing_slips({"form": 1e-3, "farm": 1e-3}, wanted={"frm"})

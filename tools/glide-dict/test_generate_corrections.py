@@ -10,7 +10,7 @@ import collections, hashlib, os, tempfile, unittest
 from generate_corrections import (ASSETS, build_table, held_out, hunspell_forms, make_pairs, marked_lower, name_keys,
                                   parse_codespell, parse_wikipedia, prune_keys, refit, sightings, stem, write_table)
 from generate_left_as_typed import read_table
-from offensive import NEVER_WRITTEN
+from app_words import NEVER_WRITTEN
 
 WIKIPEDIA = """\
 Some prose about the list.

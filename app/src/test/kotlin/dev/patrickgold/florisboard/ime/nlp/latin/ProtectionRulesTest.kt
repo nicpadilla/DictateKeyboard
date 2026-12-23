@@ -262,11 +262,11 @@ class ProtectionRulesTest {
     fun `words the list before held are not changed into commoner ones`() {
         for ((prefix, word) in listOf(
             "My " to "grandad", "My " to "aunty", "Well " to "welp", "The " to "radii", "Two local " to "minima",
-            "A " to "notional", "The " to "lessee", "They were " to "marginalised", "She caught " to "covid",
-            "He moved to " to "Derbyshire", "They face " to "relegation",
+            "A " to "notional", "The " to "lessee", "They were " to "marginalised", "He moved to " to "Derbyshire", "They face " to "relegation",
         )) {
             assertNull(taken(prefix, word), word)
         }
+        assertEquals("COVID", taken("She caught ", "covid"), "but for its capitals")
     }
 
     @Test
@@ -337,12 +337,23 @@ class ProtectionRulesTest {
         assertEquals("not", taken("That is ", "nto"))
         assertEquals("had", taken("They ", "ahd"))
         // Other slips of so short a word stay as typed: too many abbreviations are one letter from a word.
-        for (word in listOf("idk", "smh", "btw", "omw", "tbh", "aws", "hdr", "nba")) {
+        for (word in listOf("idk", "smh", "btw", "omw", "tbh", "hdr")) {
             assertNull(taken("So ", word), word)
         }
+        // Not `was` and `and`: at most their own capitals.
+        assertEquals("AWS", taken("So ", "aws"))
+        assertEquals("NBA", taken("So ", "nba"))
     }
 
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `an abbreviation thumbs hit for a common word gets no capital`() {
+        // `and`, `my`, `up`, `it`, `do`: in capitals the slip would be put beyond repair.
+        for (slip in listOf("amd", "ny", "ip", "jt", "dk", "irs")) {
+            assertNotEquals(slip.uppercase(), taken("You ", slip), slip)
+        }
+    }
 
     @Test
     fun `names typed small get their capital, a possessive too`() {
@@ -350,6 +361,10 @@ class ProtectionRulesTest {
             assertEquals(name, taken("I like ", name.lowercase()))
         }
         assertEquals("John's", taken("This is ", "john's"))
+        for (brand in listOf("iPhone", "YouTube", "NASA", "WhatsApp", "McCarthy")) {
+            assertEquals(brand, taken("I like ", brand.lowercase()))
+            assertEquals(brand, taken("", brand.lowercase().replaceFirstChar { it.uppercaseChar() }))
+        }
     }
 
     // ── Rule 7: what waits for the word's real end ───────────────────────────────────────────────────────

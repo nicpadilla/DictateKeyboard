@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""
+Generate `en_added_capitals.tsv`: the words the English list writes small although people write them with a capital (`jess`,
+`nasa`, `ipad`), or with the wrong ones (`Wikileaks`), and how they are written. Puts them into en.json as well
+(add_words.py).
+
+    python web_counts.py                 # once; needs pyarrow
+    python generate_capitals.py [--explain WORD ...]
+
+The keyboard writes a word as the list spells it when it is typed all small, or with only the big first letter the
+keyboard may have set itself, so a wrong capital here is a wrong capital in everything people type. A word that is a name
+and something else too (`frank`, `bill`, `may`) stays small: there the word before decides (en_capitals.txt).
+
+Two witnesses, both counted by word_evidence.py: subtitles (many words, few brands, the start of a sentence counted like
+the rest) and web pages of today (only inside sentences). How often they may write a word small depends on whether
+Wiktionary has a word of its own in small letters: `bob` is a haircut and `carol` a song (ORDINARY), while whoever writes
+`iphone` or `javascript` was in a hurry (ONLY_A_NAME).
+  * Both write it with a capital: in, as the web writes it (`SEO`, `IoT`, where subtitles have `Seo`).
+  * The web alone, seen often enough (`LinkedIn`, `Xbox`): in, unless subtitles write it small more often than EVERYDAY:
+    `iso` and `dev` are capitals on the web and words in speech.
+  * Subtitles alone, where the web has it too seldom: in, if a list of names has it (`Zoey`).
+Never in, whatever they say:
+  * a spelling of chat (`omg`, `idk`), which people write small, and a swear word;
+  * what phone typists hit by mistake often enough, or that two words make with the space missed: with `AMD` in the list,
+    "you amd me" would be written with it, and nothing would put `and` in its place. People have to use the word HIT_COST
+    times as often as that, and SEEN_COST times as often as the phone study saw it as a slip.
+
+en_capitals_reviewed.txt overrides all of it: a spelling a line, small for a word that stays small, with the reason.
+A possessive goes with its name (`nasa's`).
+"""
+import argparse, collections, os, sys
+from typing import NamedTuple
+
+from add_words import CAPITALS, list_before, rewrite
+from app_words import CHAT_SPELLINGS, NEVER_WRITTEN
+from word_evidence import SPELLING, Evidence, Sources
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REVIEWED = os.path.join(HERE, "en_capitals_reviewed.txt")
+
+# How often each source has to hold a word before it says anything; the web more often where it is the only one.
+SPOKEN_LEAST, WEB_LEAST, WEB_ALONE_LEAST = 100, 20, 40
+
+
+class Small(NamedTuple):
+    """The share of a word's uses that may be small in each source."""
+    spoken: float
+    web: float
+    web_alone: float
+
+
+ORDINARY = Small(spoken=0.03, web=0.05, web_alone=0.03)
+# A capital nobody wants annoys about five times as much as one left out: one small in six is the most that can be borne.
+ONLY_A_NAME = Small(spoken=0.10, web=1 / 6, web_alone=1 / 6)
+EVERYDAY = 0.30
+
+HIT_COST, SEEN_COST = 3, 4
+# Subtitles shout: a name of this many letters that they have in capitals only is written like any other.
+SHOUTED = 5
+
+
+class Witness:
+    """How one source spells one word: how often it has it, which share of that small, and its commonest other spelling."""
+
+    def __init__(self, word: str, forms: dict):
+        self.seen = sum(forms.values())
+        self.small = forms.get(word, 0) / self.seen if self.seen else 0.0
+        self.capital = max((s for s in forms if s != word), key=lambda s: (forms[s], s), default="")
+
+    def says(self, least: int, small: float) -> str:
+        """The spelling with a capital, if this source is sure enough of it, or ""."""
+        return self.capital if self.seen >= least and self.small <= small else ""
+
+
+def spelling_of(word: str, spoken: Witness, web: Witness, e: Evidence) -> tuple[str, str]:
+    """(the spelling with its capitals or "", why) for [word], which the list writes small."""
+    if word in CHAT_SPELLINGS or word in NEVER_WRITTEN:
+        return "", "chat or a swear word"
+    may = ORDINARY if "small" in e.kinds else ONLY_A_NAME
+    said = spoken.says(SPOKEN_LEAST, may.spoken)
+    if said and web.says(WEB_LEAST, may.web):
+        return web.capital, "subtitles and web"
+    if said and web.seen < WEB_LEAST:
+        if not e.is_name:
+            return "", "subtitles alone, no name"
+        shouted = said.isupper() and len(word) >= SHOUTED and "abbreviation" not in e.kinds
+        return said.capitalize() if shouted else said, "subtitles, a name"
+    if web.says(WEB_ALONE_LEAST, may.web_alone):
+        if spoken.seen >= SPOKEN_LEAST and spoken.small > EVERYDAY:
+            return "", "small in subtitles"
+        return web.capital, "web"
+    return "", "small on the web" if said else "small, or too rare to tell"
+
+
+def has_more_capitals(spelling: str) -> bool:
+    """Whether there is more to [spelling] than a big first letter: `NASA`, `iPad`, `McCarthy`."""
+    return spelling[1:] != spelling[1:].lower()
+
+
+def hit_too_often(e: Evidence) -> bool:
+    """Whether phone typists hit the word by mistake too often for a capital: see the module's docstring."""
+    return e.used < HIT_COST * (e.hits + e.joined) or e.seen >= 2 and e.used < SEEN_COST * e.seen_share
+
+
+def recased(spelling: str, spoken: Witness, web: Witness) -> str:
+    """The spelling both sources have for a word the list writes with a big first letter only (`Wikileaks`), or ""."""
+    said = spoken.says(SPOKEN_LEAST, ONLY_A_NAME.spoken)
+    return said if said == web.says(WEB_LEAST, ONLY_A_NAME.web) and has_more_capitals(said) and not has_more_capitals(spelling) else ""
+
+
+def read_reviewed(path: str = REVIEWED) -> dict:
+    """Word in lower case to the spelling it is to have, from en_capitals_reviewed.txt: `spelling<TAB>reason`."""
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            spelling, _, reason = line.partition("\t")
+            if not reason or spelling.lower() in out:
+                raise SystemExit(f"error: {os.path.basename(path)}, line {number}: {line!r}")
+            out[spelling.lower()] = spelling
+    return out
+
+
+def choose(words: dict, sources, reviewed: dict) -> tuple[list, dict]:
+    """(rows of (spelling before, spelling now, why) in the list's order, why not to the words) for the list [words]."""
+    now, refused = {}, collections.defaultdict(list)
+    for before in words:
+        word = before.lower()
+        if word in reviewed:
+            if reviewed[word] != before:
+                now[before] = reviewed[word], "read by hand"
+            continue
+        if not SPELLING.fullmatch(word):
+            continue
+        spoken = Witness(word, sources.spoken.get(word, {}))
+        web = Witness(word, sources.web.get(word, (0, 0, {}))[2])
+        if before != word:
+            if spelling := recased(before, spoken, web):
+                now[before] = spelling, "subtitles and web"
+            continue
+        spelling, why = spelling_of(word, spoken, web, sources.of(word))
+        if spelling and hit_too_often(sources.of(word)):
+            spelling, why = "", f"hit by mistake: {spelling}"
+        if spelling:
+            now[before] = spelling, why
+        else:
+            refused[why.partition(":")[0]].append(word)
+    for before in words:  # a possessive follows its name
+        stem = before[:-2]
+        if before.endswith("'s") and before not in now and stem in now:
+            now[before] = now[stem][0] + "'s", "like " + now[stem][0]
+    return [(before, *now[before]) for before in words if before in now], refused
+
+
+HEADER = """\
+Capitals of words of the English list: spelling before, spelling now, which source says so. Written by
+generate_capitals.py; edit that, or en_capitals_reviewed.txt, not this file. add_words.py puts them into en.json.
+Counted in OpenSubtitles 2024 (OPUS) and FineWeb (ODC-BY 1.0); names by Wiktionary (CC BY-SA 4.0), the Office for
+National Statistics (Open Government Licence v3.0) and the US census. See ATTRIBUTION.md."""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--explain", nargs="+", default=[], help="say what the sources have for these words, write nothing")
+    ap.add_argument("--refused", action="store_true", help="also print what stays small although a source has a capital")
+    a = ap.parse_args()
+    words = list_before()
+    sources = Sources({w.lower(): value for w, value in words.items()}, more=(w.lower() for w in words))
+    rows, refused = choose(words, sources, read_reviewed())
+    if a.explain:
+        now = {before.lower(): (spelling, why) for before, spelling, why in rows}
+        because = {word: why for why, group in refused.items() for word in group}
+        for word in map(str.lower, a.explain):
+            said = [f"{name} {w.capital or '-'}, small {w.small:.0%} of {w.seen}" for name, w in
+                    (("subtitles", Witness(word, sources.spoken.get(word, {}))),
+                     ("web", Witness(word, sources.web.get(word, (0, 0, {}))[2])))]
+            print(f"{word}: {' '.join(now.get(word, ('stays', because.get(word, 'as it is'))))}; {'; '.join(said)}")
+        return
+    rewrite(CAPITALS, HEADER, rows)
+    for why, n in collections.Counter(why.partition(" ")[0] if why.startswith("like") else why for *_, why in rows).most_common():
+        sys.stderr.write(f"  {n:>6}  {why}\n")
+    for why, group in sorted(refused.items()):
+        sys.stderr.write(f"  {len(group):>6}  not: {why}\n")
+        if a.refused and why not in ("small, or too rare to tell",):
+            print(f"{why}: {' '.join(group)}")
+
+
+if __name__ == "__main__":
+    main()

@@ -39,6 +39,9 @@ miss (British place names, terms, everyday words such as "grandad") are kept, wi
 values, from the list the app shipped before, which comes from upstream FlorisBoard and was made
 from wordfreq data (github.com/rspeer/wordfreq, CC BY-SA 4.0);
 tools/glide-dict/en_kept_words.txt names them.
+How some 4,500 of its names, abbreviations and brands are written (Jess, NASA, iPhone) was counted in
+OPUS OpenSubtitles 2024 and in FineWeb, with the lists of names and the word data of section 15;
+tools/glide-dict/en_added_capitals.tsv names them.
 ime/dict/en_case_mixed.txt holds the words that corpus writes with a capital about as often as
 without, from the same count, and the list's newer words that may be names. The Croatian list had its names re-cased the same way
 from the Leipzig Croatian news corpus (hrv_news_2020_1M, cited in section 2 below), which also

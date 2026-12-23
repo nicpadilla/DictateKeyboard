@@ -16,6 +16,9 @@ thresholds were measured on.
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \\
         --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
 
+The step after this one is add_words.py: it puts in the words and the capitals these sources lack, from two tables of their
+own. en.json is then no longer what this wrote; `add_words.py --undo` gives that back.
+
 --hold-out takes a benchmark's split of Wikipedia's misspellings (generate_corrections.py), whose held-out pairs then do not
 shape the list. The list there is was made with one; none of the pairs it held out is a word of the list.
 

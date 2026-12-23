@@ -48,7 +48,7 @@ It is shared under CC BY-SA 4.0, because it is chosen with wordfreq's and Wiktio
 import argparse, collections, os, re, sys, zlib
 
 from generate_corrections import ASSETS
-from offensive import NEVER_WRITTEN
+from app_words import NEVER_WRITTEN
 from slips import NEAR
 from word_evidence import Evidence, Sources, load_list, read_pairs
 

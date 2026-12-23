@@ -10,7 +10,7 @@ import tempfile, unittest
 from generate_corrections import ASSETS
 from generate_left_as_typed import (COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, Listed, choose, read_reviewed,
                                     read_table, verdict, write)
-from offensive import NEVER_OFFERED, NEVER_WRITTEN, read_sets
+from app_words import NEVER_OFFERED, NEVER_WRITTEN, read_sets
 from word_evidence import Evidence, load_list
 
 WORDS = {"have": 240, "world": 220, "they'll": 200, "didn't": 215, "the": 255, "best": 230, "chilling": 160, "bigger": 200,

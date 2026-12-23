@@ -32,3 +32,25 @@ internal fun listKnowsCase(spellings: Collection<String>): Boolean {
     val capitals = spellings.count { it.firstOrNull()?.isUpperCase() == true }
     return capitals > 0 && capitals >= spellings.size * KNOWS_CASE_SHARE
 }
+
+/** Whether [spelling] has a capital anywhere: `Berlin`, `NASA`, and `iPhone`, which starts small. */
+internal fun hasCapital(spelling: String): Boolean = spelling.any { it.isUpperCase() }
+
+/**
+ * Whether [typed] is to be written as the word list writes it, [spelling]: typed all in small letters where the list
+ * has a capital (`nasa`, `ipad`, German `haus`), or with a big first letter where the list wants another form
+ * (`Nasa`, `Ipad`, `Mccarthy`). That first capital says nothing, since the keyboard sets it itself at the start of
+ * a sentence. Every other capital was typed on purpose, and stays.
+ */
+internal fun takesCapitalsOf(typed: String, spelling: String): Boolean = when {
+    typed == spelling || !hasCapital(spelling) -> false
+    !hasCapital(typed) -> true
+    else -> !hasCapital(typed.drop(1)) && typed.equals(spelling, ignoreCase = true)
+}
+
+/**
+ * [spelling] with a big first letter if [capitalized], as a word is written after a capital was typed. A spelling
+ * with a capital of its own is right as it stands: `iPhone`, never `IPhone`.
+ */
+internal fun withFirstCapital(spelling: String, capitalized: Boolean): String =
+    if (capitalized && !hasCapital(spelling)) spelling.replaceFirstChar { it.uppercaseChar() } else spelling

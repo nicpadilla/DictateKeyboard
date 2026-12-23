@@ -167,6 +167,19 @@ spelling is; none of their text is shipped:
 
 The table is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
 
+## Capitals (English)
+`english_words.py`'s sources leave many names and brands small, and never put a capital inside a word. `generate_capitals.py`
+counts how subtitles and web pages of today spell the words of `en.json` and lists some 4,500 that get another spelling in
+`en_added_capitals.tsv` (`jess` → `Jess`, `nasa` → `NASA`, `iphone` → `iPhone`); `add_words.py` puts them into the list.
+Read by hand, with the exceptions in `en_capitals_reviewed.txt`. Sources, each cited above: **OPUS** OpenSubtitles 2024 and
+**FineWeb** (the spellings), **Wiktionary** and the lists of names (whether a word is a name, and whether it is something else
+in small letters), **wordfreq**, **GloVe**'s order and the **ITE Typing dataset** (that phones do not hit it by mistake for a
+more frequent word).
+
+    python web_counts.py             # as above
+    python generate_capitals.py
+    python generate_corrections.py --refit
+
 ## Apostrophe pairs (English)
 Two tables ship beside `en.json` for the ten words that are words with and without their apostrophe (`were` and
 `we're`, `its` and `it's`, ...), which the keyboard revises once the next word is typed (keyboards project, apostrophe

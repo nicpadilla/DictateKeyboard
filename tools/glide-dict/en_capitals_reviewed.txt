@@ -1,0 +1,418 @@
+# How words of the English list are spelt where generate_capitals.py's counts say otherwise, read by hand: one spelling a
+# line, in small letters for a word that stays small, and the reason. Everything it gives a capital was read as well.
+idc	people write it small in chat, with another meaning than the abbreviation
+atp	people write it small in chat, with another meaning than the abbreviation
+dw	people write it small in chat, with another meaning than the abbreviation
+gm	people write it small in chat, with another meaning than the abbreviation
+gc	people write it small in chat, with another meaning than the abbreviation
+gcs	people write it small in chat, with another meaning than the abbreviation
+mf	people write it small in chat, with another meaning than the abbreviation
+tb	people write it small in chat, with another meaning than the abbreviation
+tx	people write it small in chat, with another meaning than the abbreviation
+xd	people write it small in chat, with another meaning than the abbreviation
+cx	people write it small in chat, with another meaning than the abbreviation
+fka	people write it small in chat, with another meaning than the abbreviation
+dh	people write it small in chat, with another meaning than the abbreviation
+qq	people write it small in chat, with another meaning than the abbreviation
+fwd	people write it small in chat, with another meaning than the abbreviation
+ic	people write it small in chat, with another meaning than the abbreviation
+aw	people write it small in chat, with another meaning than the abbreviation
+avi	people write it small in chat, with another meaning than the abbreviation
+soo	people write it small in chat, with another meaning than the abbreviation
+aww	people write it small in chat, with another meaning than the abbreviation
+omfg	people write it small in chat, with another meaning than the abbreviation
+omw	people write it small in chat, with another meaning than the abbreviation
+unc	people write it small in chat, with another meaning than the abbreviation
+tg	people write it small in chat, with another meaning than the abbreviation
+atm	people write it small in chat, with another meaning than the abbreviation
+cba	people write it small in chat, with another meaning than the abbreviation
+df	people write it small in chat, with another meaning than the abbreviation
+ims	people write it small in chat, with another meaning than the abbreviation
+iam	people write it small in chat, with another meaning than the abbreviation
+chad	an ordinary word, or a clipped one, beside the name
+kiki	an ordinary word, or a clipped one, beside the name
+bubba	an ordinary word, or a clipped one, beside the name
+mack	an ordinary word, or a clipped one, beside the name
+skinner	an ordinary word, or a clipped one, beside the name
+marquis	an ordinary word, or a clipped one, beside the name
+baroness	an ordinary word, or a clipped one, beside the name
+commodore	an ordinary word, or a clipped one, beside the name
+samaritan	an ordinary word, or a clipped one, beside the name
+grange	an ordinary word, or a clipped one, beside the name
+stig	an ordinary word, or a clipped one, beside the name
+phlox	an ordinary word, or a clipped one, beside the name
+walla	an ordinary word, or a clipped one, beside the name
+jean	an ordinary word, or a clipped one, beside the name
+yan	an ordinary word, or a clipped one, beside the name
+hana	an ordinary word, or a clipped one, beside the name
+chao	an ordinary word, or a clipped one, beside the name
+yee	an ordinary word, or a clipped one, beside the name
+tata	an ordinary word, or a clipped one, beside the name
+bev	an ordinary word, or a clipped one, beside the name
+lu	an ordinary word, or a clipped one, beside the name
+mosquitos	an ordinary word, or a clipped one, beside the name
+lucious	an ordinary word, or a clipped one, beside the name
+recep	an ordinary word, or a clipped one, beside the name
+captioned	an ordinary word, or a clipped one, beside the name
+st	a short form people write small as often
+rs	a short form people write small as often
+gs	a short form people write small as often
+fe	a short form people write small as often
+iso	a short form people write small as often
+soc	a short form people write small as often
+adm	a short form people write small as often
+univ	a short form people write small as often
+mdm	a short form people write small as often
+pst	a short form people write small as often
+cro	a short form people write small as often
+az	a short form people write small as often
+mun	a short form people write small as often
+rr	a short form people write small as often
+ria	a short form people write small as often
+neb	a short form people write small as often
+assoc	a short form people write small as often
+iv	a short form people write small as often
+dev	a short form people write small as often
+db	a short form people write small as often
+sudo	a short form people write small as often
+npm	a short form people write small as often
+addons	a short form people write small as often
+foss	a short form people write small as often
+dba	a short form people write small as often
+pwd	a short form people write small as often
+sfx	a short form people write small as often
+gk	a short form people write small as often
+nbs	one site's spelling, or a piece of a longer one
+hba	one site's spelling, or a piece of a longer one
+samsam	one site's spelling, or a piece of a longer one
+CIA	phones hit it by mistake less often than one sentence of the study makes it look
+Molly	phones hit it by mistake less often than one sentence of the study makes it look
+Jess	phones hit it by mistake less often than one sentence of the study makes it look
+Jonny	phones hit it by mistake less often than one sentence of the study makes it look
+Sox	phones hit it by mistake less often than one sentence of the study makes it look
+Holden	phones hit it by mistake less often than one sentence of the study makes it look
+Bach	phones hit it by mistake less often than one sentence of the study makes it look
+Dubois	phones hit it by mistake less often than one sentence of the study makes it look
+Gaston	phones hit it by mistake less often than one sentence of the study makes it look
+Jace	phones hit it by mistake less often than one sentence of the study makes it look
+NIST	phones hit it by mistake less often than one sentence of the study makes it look
+Beto	phones hit it by mistake less often than one sentence of the study makes it look
+Mahatma	phones hit it by mistake less often than one sentence of the study makes it look
+TBD	phones hit it by mistake less often than one sentence of the study makes it look
+Sandford	phones hit it by mistake less often than one sentence of the study makes it look
+Firth	phones hit it by mistake less often than one sentence of the study makes it look
+Brookings	phones hit it by mistake less often than one sentence of the study makes it look
+Lister	phones hit it by mistake less often than one sentence of the study makes it look
+Mina	phones hit it by mistake less often than one sentence of the study makes it look
+ANC	phones hit it by mistake less often than one sentence of the study makes it look
+TJ	phones hit it by mistake less often than one sentence of the study makes it look
+Howe	phones hit it by mistake less often than one sentence of the study makes it look
+Bennet	phones hit it by mistake less often than one sentence of the study makes it look
+Fett	phones hit it by mistake less often than one sentence of the study makes it look
+AWS	a brand or an abbreviation subtitles hardly know
+macOS	a brand or an abbreviation subtitles hardly know
+Redskins	a brand or an abbreviation subtitles hardly know
+BYU	a brand or an abbreviation subtitles hardly know
+SWOT	a brand or an abbreviation subtitles hardly know
+HDL	a brand or an abbreviation subtitles hardly know
+ITIN	a brand or an abbreviation subtitles hardly know
+PaaS	a brand or an abbreviation subtitles hardly know
+LSE	a brand or an abbreviation subtitles hardly know
+WebP	a brand or an abbreviation subtitles hardly know
+ATL	a brand or an abbreviation subtitles hardly know
+GLAAD	a brand or an abbreviation subtitles hardly know
+ASPCA	a brand or an abbreviation subtitles hardly know
+CORBA	a brand or an abbreviation subtitles hardly know
+DEFCON	a brand or an abbreviation subtitles hardly know
+Galactica	a name no list of names has
+Worf	a name no list of names has
+Centauri	a name no list of names has
+Cersei	a name no list of names has
+Nobu	a name no list of names has
+Weasley	a name no list of names has
+Jabba	a name no list of names has
+Hercule	a name no list of names has
+Torchwood	a name no list of names has
+Alipay	a name no list of names has
+Gryffindor	a name no list of names has
+Chewbacca	a name no list of names has
+Gamora	a name no list of names has
+Slytherin	a name no list of names has
+WeWork	a name no list of names has
+Lupita	a name no list of names has
+Inspiron	a name no list of names has
+Davros	a name no list of names has
+Lestat	a name no list of names has
+Zune	a name no list of names has
+Littlefinger	a name no list of names has
+Dunhill	a name no list of names has
+Azkaban	a name no list of names has
+Batgirl	a name no list of names has
+RuPaul	a name no list of names has
+Calrissian	a name no list of names has
+Quattroporte	a name no list of names has
+Miramax	a name no list of names has
+Lynley	a name no list of names has
+Gerrit	a name no list of names has
+Maurier	a name no list of names has
+Accutane	a name no list of names has
+Berlanti	a name no list of names has
+Pantene	a name no list of names has
+Protestantism	a name no list of names has
+Jhumpa	a name no list of names has
+Tamron	a name no list of names has
+Theranos	a name no list of names has
+Herve	a name no list of names has
+Bikram	a name no list of names has
+CBGB	a name no list of names has
+Draymond	a name no list of names has
+Jumanji	a name no list of names has
+Creuset	a name no list of names has
+Farfetch	a name no list of names has
+Nanjiani	a name no list of names has
+NuvaRing	a name no list of names has
+Avicii	a name no list of names has
+Neutrogena	a name no list of names has
+Emporio	a name no list of names has
+Delevingne	a name no list of names has
+Haredi	a name no list of names has
+Umayyad	a name no list of names has
+Orbitz	a name no list of names has
+Kalanick	a name no list of names has
+Pegg	a name no list of names has
+Alexie	a name no list of names has
+Ghraib	a name no list of names has
+Sharapova	a name no list of names has
+Datsun	a name no list of names has
+Altima	a name no list of names has
+Skyrim	a name, though many web pages write it small
+PUBG	a name, though many web pages write it small
+Juventus	a name, though many web pages write it small
+Dhoni	a name, though many web pages write it small
+Pogba	a name, though many web pages write it small
+Trivago	a name, though many web pages write it small
+Wonka	a name, though many web pages write it small
+SoundCloud	a name, though many web pages write it small
+Grayson	a name, though many web pages write it small
+Dolan	a name, though many web pages write it small
+Kashmir	a name, though many web pages write it small
+DiCaprio	a name, though many web pages write it small
+Messi	a name, though many web pages write it small
+Adderall	a name, though many web pages write it small
+GameCube	a name, though many web pages write it small
+Travers	a name, though many web pages write it small
+Phuket	a name, though many web pages write it small
+Arial	a name, though many web pages write it small
+Paloma	a name, though many web pages write it small
+fyi	people write it small in chat
+bff	people write it small in chat
+irl	people write it small in chat
+smh	people write it small in chat
+dm	people write it small in chat
+dms	people write it small in chat
+yolo	people write it small in chat
+fomo	people write it small in chat
+xyz	something else in small letters as often
+isa	something else in small letters as often
+cl	something else in small letters as often
+hr	something else in small letters as often
+id	something else in small letters as often
+ms	something else in small letters as often
+mac	something else in small letters as often
+Google	a name far more often than the word it is besides
+Twitter	a name far more often than the word it is besides
+Yahoo	a name far more often than the word it is besides
+Bob	a name far more often than the word it is besides
+Nick	a name far more often than the word it is besides
+Dan	a name far more often than the word it is besides
+Bobby	a name far more often than the word it is besides
+Robin	a name far more often than the word it is besides
+Terry	a name far more often than the word it is besides
+Carol	a name far more often than the word it is besides
+Graham	a name far more often than the word it is besides
+Potter	a name far more often than the word it is besides
+Turner	a name far more often than the word it is besides
+Heather	a name far more often than the word it is besides
+Theo	a name far more often than the word it is besides
+Griffin	a name far more often than the word it is besides
+Tanner	a name far more often than the word it is besides
+Wheeler	a name far more often than the word it is besides
+Jasper	a name far more often than the word it is besides
+Maddie	a name far more often than the word it is besides
+Felicity	a name far more often than the word it is besides
+Madeleine	a name far more often than the word it is besides
+Trey	a name far more often than the word it is besides
+Pandora	a name far more often than the word it is besides
+Bourne	a name far more often than the word it is besides
+Bree	a name far more often than the word it is besides
+Draper	a name far more often than the word it is besides
+Bullock	a name far more often than the word it is besides
+Derrick	a name far more often than the word it is besides
+Bowman	a name far more often than the word it is besides
+Celeste	a name far more often than the word it is besides
+Amir	a name far more often than the word it is besides
+Fong	a name far more often than the word it is besides
+Spicer	a name far more often than the word it is besides
+Angelica	a name far more often than the word it is besides
+Zak	a name far more often than the word it is besides
+Hanks	a name far more often than the word it is besides
+Tori	a name far more often than the word it is besides
+Taj	a name far more often than the word it is besides
+Springer	a name far more often than the word it is besides
+Nelly	a name far more often than the word it is besides
+Emery	a name far more often than the word it is besides
+Gibbons	a name far more often than the word it is besides
+Lexie	a name far more often than the word it is besides
+Lutz	a name far more often than the word it is besides
+Sutter	a name far more often than the word it is besides
+Schiller	a name far more often than the word it is besides
+Carney	a name far more often than the word it is besides
+Nunes	a name far more often than the word it is besides
+Silverman	a name far more often than the word it is besides
+Rhea	a name far more often than the word it is besides
+Hurst	a name far more often than the word it is besides
+Faber	a name far more often than the word it is besides
+Reddy	a name far more often than the word it is besides
+Bowles	a name far more often than the word it is besides
+Diggs	a name far more often than the word it is besides
+Freedman	a name far more often than the word it is besides
+Cline	a name far more often than the word it is besides
+Brant	a name far more often than the word it is besides
+Prasad	a name far more often than the word it is besides
+Bassett	a name far more often than the word it is besides
+Stroud	a name far more often than the word it is besides
+Davie	a name far more often than the word it is besides
+Thurston	a name far more often than the word it is besides
+Eggers	a name far more often than the word it is besides
+Mandel	a name far more often than the word it is besides
+Campos	a name far more often than the word it is besides
+Robles	a name far more often than the word it is besides
+Phan	a name far more often than the word it is besides
+Hidalgo	a name far more often than the word it is besides
+Anil	a name far more often than the word it is besides
+Hearn	a name far more often than the word it is besides
+Lanier	a name far more often than the word it is besides
+Coley	a name far more often than the word it is besides
+Palacio	a name far more often than the word it is besides
+Alcantara	a name far more often than the word it is besides
+Alexia	a name far more often than the word it is besides
+Nieto	a name far more often than the word it is besides
+Munger	a name far more often than the word it is besides
+Ana	a name far more often than the word it is besides
+Randy	a name far more often than the word it is besides
+Barbie	a name far more often than the word it is besides
+Lucifer	a name far more often than the word it is besides
+Bible	a name far more often than the word it is besides
+Congress	a name far more often than the word it is besides
+Thanksgiving	a name far more often than the word it is besides
+Holocaust	a name far more often than the word it is besides
+iOS	written with a capital more than nine times in ten
+PC	written with a capital more than nine times in ten
+HD	written with a capital more than nine times in ten
+IDs	written with a capital more than nine times in ten
+Kickstarter	written with a capital more than nine times in ten
+CPUs	written with a capital more than nine times in ten
+PowerPoint	written with a capital more than nine times in ten
+Afghan	written with a capital more than nine times in ten
+AOL	written with a capital more than nine times in ten
+Minecraft	written with a capital more than nine times in ten
+Myspace	written with a capital more than nine times in ten
+Chevy	written with a capital more than nine times in ten
+Protestant	written with a capital more than nine times in ten
+Protestants	written with a capital more than nine times in ten
+CrossFit	written with a capital more than nine times in ten
+DoD	written with a capital more than nine times in ten
+Soviets	written with a capital more than nine times in ten
+Riviera	written with a capital more than nine times in ten
+Emirates	written with a capital more than nine times in ten
+Serge	written with a capital more than nine times in ten
+Huckabee	written with a capital more than nine times in ten
+VW	written with a capital more than nine times in ten
+VII	written with a capital more than nine times in ten
+Latinos	written with a capital more than nine times in ten
+Neanderthals	written with a capital more than nine times in ten
+Medusa	written with a capital more than nine times in ten
+TiVo	written with a capital more than nine times in ten
+Naruto	written with a capital more than nine times in ten
+Spiderman	written with a capital more than nine times in ten
+Goldilocks	written with a capital more than nine times in ten
+Bastille	written with a capital more than nine times in ten
+Inca	written with a capital more than nine times in ten
+Ganga	written with a capital more than nine times in ten
+Colosseum	written with a capital more than nine times in ten
+Neverland	written with a capital more than nine times in ten
+ASCII	written with a capital more than nine times in ten
+Quidditch	written with a capital more than nine times in ten
+Columbine	written with a capital more than nine times in ten
+SSRIs	written with a capital more than nine times in ten
+Bolsheviks	written with a capital more than nine times in ten
+Tangier	written with a capital more than nine times in ten
+Curie	written with a capital more than nine times in ten
+Tetris	written with a capital more than nine times in ten
+Wuthering	written with a capital more than nine times in ten
+Rialto	written with a capital more than nine times in ten
+AfD	written with a capital more than nine times in ten
+Kors	written with a capital more than nine times in ten
+Holi	written with a capital more than nine times in ten
+Cretaceous	written with a capital more than nine times in ten
+Celts	written with a capital more than nine times in ten
+Telluride	written with a capital more than nine times in ten
+Poehler	written with a capital more than nine times in ten
+Saskatoon	written with a capital more than nine times in ten
+Blanchett	written with a capital more than nine times in ten
+Rhimes	written with a capital more than nine times in ten
+StarCraft	written with a capital more than nine times in ten
+Embarcadero	written with a capital more than nine times in ten
+Catwoman	written with a capital more than nine times in ten
+Menlo	written with a capital more than nine times in ten
+Fermi	written with a capital more than nine times in ten
+Dolomites	written with a capital more than nine times in ten
+CUNY	written with a capital more than nine times in ten
+ROK	written with a capital more than nine times in ten
+Excellency	written with a capital more than nine times in ten
+VCR	a name no list of names has
+VCRs	a name no list of names has
+Radiohead	a name no list of names has
+Benadryl	a name no list of names has
+GEICO	a name no list of names has
+Telemundo	a name no list of names has
+Westworld	a name no list of names has
+Gallifrey	a name no list of names has
+Twix	a name no list of names has
+Hufflepuff	a name no list of names has
+Snooki	a name no list of names has
+Winslet	a name no list of names has
+Klonopin	a name no list of names has
+Vitamix	a name no list of names has
+Univision	a name no list of names has
+Livestrong	a name no list of names has
+SoulCycle	a name no list of names has
+Pichai	a name no list of names has
+NSX	a name no list of names has
+AccuWeather	a name no list of names has
+Dwyane	a name no list of names has
+Gabbana	a name no list of names has
+Discworld	a name no list of names has
+Macklemore	a name no list of names has
+Ahsoka	a name no list of names has
+JCPenney	a name no list of names has
+Syfy	a name no list of names has
+Keras	a name no list of names has
+Seabiscuit	a name no list of names has
+Mockingjay	a name no list of names has
+Kudrow	a name no list of names has
+Arpaio	a name no list of names has
+Sedaris	a name no list of names has
+Taobao	a name no list of names has
+Berenstain	a name no list of names has
+Camaro	a name, though many web pages write it small
+Reddit	a name, though many web pages write it small
+Xanax	a name, though many web pages write it small
+WebMD	a name, though many web pages write it small
+Grindr	a name, though many web pages write it small
+Cialis	a name, though many web pages write it small
+Selleck	a name, though many web pages write it small
+OkCupid	a name, though many web pages write it small
+LIBOR	a name, though many web pages write it small
+bazar	an ordinary word, or a clipped one, beside the name
+ludo	an ordinary word, or a clipped one, beside the name
