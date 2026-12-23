@@ -2515,6 +2515,29 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    /**
+     * [content] with [word], the composing one, in small letters, where it is in capitals only because everything around it
+     * is ([isShouted]), or null. What would be done about it in small letters is then done, in capitals. English only.
+     */
+    private suspend fun inSmallLettersIfShouted(word: String, subtype: Subtype, content: EditorContent): EditorContent? {
+        if (!word.first().isUpperCase()) return null
+        val index = lowerIndexFor(subtype)
+        val before = content.textBeforeSelection.removeSuffix(word)
+        if (index.lang != "en" || !isShouted(word, before) { index.canonical[it] == it }) return null
+        val small = word.lowercase()
+        // The place of every letter in the text stays what it was.
+        if (small.length != word.length) return null
+        return content.copy(text = before + small + content.text.substring(before.length + word.length))
+    }
+
+    /** [candidate], found for the word [typed] in capitals as if it were in small letters. */
+    private fun inCapitals(candidate: SuggestionCandidate, typed: String): SuggestionCandidate {
+        if (candidate !is WordSuggestionCandidate) return candidate
+        val text = candidate.text.toString().uppercase()
+        // The capital of a name is there already.
+        return candidate.copy(text = text, isEligibleForAutoCommit = candidate.isEligibleForAutoCommit && text != typed)
+    }
+
     override suspend fun suggest(
         subtype: Subtype,
         content: EditorContent,
@@ -2527,6 +2550,10 @@ class LatinLanguageProvider internal constructor(
         val word = content.composingText
         // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
         if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
+        inSmallLettersIfShouted(word, subtype, content)?.let { quiet ->
+            return suggest(subtype, quiet, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
+                .map { inCapitals(it, word) }.distinctBy { it.text.toString() }
+        }
 
         val wantCapitalized = word.first().isUpperCase()
         fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)

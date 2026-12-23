@@ -362,6 +362,40 @@ class ProtectionRulesTest {
         assertEquals("auch", taken("Das ist ", "acuh", german))
     }
 
+    // ── A text all in capitals ───────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `in a text all in capitals a slip is put right, in capitals`() {
+        assertEquals("BIRTHDAY", taken("HAPPY ", "BIRHTDAY"))
+        assertEquals("BECAUSE", taken("I LEFT EARLY ", "BECUASE"))
+        assertEquals("DOESN'T", taken("SHE SAID IT ", "DOESNT"))
+        assertEquals("birthday", taken("HAPPY happy ", "birhtday"), "in small letters as ever")
+        val strip = suggestions("HAPPY ", "BIRHTDAY").map { it.text.toString() }
+        assertTrue("BIRHTDAY" in strip, "what was typed is there to be tapped: $strip")
+        assertEquals(strip.map { it.uppercase() }.distinct(), strip)
+    }
+
+    @Test
+    fun `in a text all in capitals nothing happens to a word that is right`() {
+        for ((prefix, word) in listOf(
+            "HAPPY " to "BIRTHDAY", "I LIVE IN " to "BERLIN", "WE SAW " to "NASA", "IM " to "TRYNA", "WE ARE " to "GONNA",
+            "I MET " to "ZOYA", "WHERE IS MY " to "IPHONE",
+        )) {
+            assertNull(taken(prefix, word), word)
+        }
+    }
+
+    @Test
+    fun `capitals of its own still protect a word`() {
+        // `birthday` in small letters around it, a row of abbreviations, a tag, a code.
+        assertNull(taken("Happy ", "BIRHTDAY"))
+        assertNull(taken("", "BIRHTDAY"))
+        assertNull(taken("HTML CSS ", "BIRHTDAY"))
+        assertNull(taken("HAPPY #", "BIRHTDAY"))
+        assertNull(taken("HAPPY ", "BIRHTDAY1"))
+        assertNull(taken("ICH DANKE DIR ", "FUR", german), "and in other languages all capitals do")
+    }
+
     // ── A word of three letters ──────────────────────────────────────────────────────────────────────────
 
     @Test
