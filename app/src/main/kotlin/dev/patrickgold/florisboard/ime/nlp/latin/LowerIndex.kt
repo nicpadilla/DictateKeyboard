@@ -10,6 +10,8 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import java.util.BitSet
+
 /**
  * Folded view of a language's dictionary for spell checking / correction: [freq] maps a folded word to
  * its frequency, [canonical] to the spelling to commit, and [alphabet] holds every letter the language
@@ -74,6 +76,8 @@ internal class LowerIndex(
             val freq = HashMap<String, Int>(data.size)
             val canonical = HashMap<String, String>(data.size)
             val alphabet = HashSet<Char>()
+            // Each letter is looked at once, not each of the half a million times the list writes one.
+            val seen = BitSet()
             // Only collected where the fold actually merges spellings, so nothing is paid for the
             // languages where every key has exactly one form anyway. Both folding languages need it:
             // it is what lets a typed ان or hote reach أن and hôte as a suggestion at all.
@@ -87,7 +91,11 @@ internal class LowerIndex(
                 forms?.getOrPut(key) { ArrayList(1) }?.add(word)
                 // Combining marks count: Devanagari, Bengali and Tamil write their vowels that way, and
                 // an alphabet without them cannot generate a correction that inserts or fixes one.
-                for (ch in key) if (DictFold.isWordChar(ch)) alphabet.add(ch)
+                for (ch in key) {
+                    if (seen[ch.code]) continue
+                    seen.set(ch.code)
+                    if (DictFold.isWordChar(ch)) alphabet.add(ch)
+                }
             }
             // Include the apostrophe so a missing-apostrophe typo of an unknown word can be corrected;
             // dictionary words like "what's"/"don't" carry it but isWordChar() drops it above. (The

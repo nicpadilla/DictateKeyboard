@@ -57,9 +57,6 @@ import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import org.florisboard.lib.android.readText
 import org.florisboard.lib.kotlin.guardedByLock
 import java.io.InputStream
@@ -867,7 +864,6 @@ class LatinLanguageProvider internal constructor(
     // <lang>.json maps a word to a frequency in [128,255]. What is kept by language here and below is for these lists
     // alone: one that ships is found in [packedWordsFor] with all of it.
     private val wordDataByLang = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
-    private val wordDataSerializer = MapSerializer(String.serializer(), Int.serializer())
 
     // Per-language word list sorted by frequency (descending), so prefix completion can scan the most
     // frequent words first and stop early. Built lazily from the word data and cached.
@@ -952,9 +948,7 @@ class LatinLanguageProvider internal constructor(
     private suspend fun wordDataForLang(lang: String): Map<String, Int> =
         packedWordsFor(lang)?.byWord ?: wordDataByLang.withLock { cache ->
             cache[lang] ?: run {
-                val loaded = runCatching {
-                    Json.decodeFromString(wordDataSerializer, host.dictText(lang))
-                }.getOrDefault(emptyMap())
+                val loaded = runCatching { WordListText.parse(host.dictText(lang)) }.getOrDefault(emptyMap())
                 cache[lang] = loaded
                 loaded
             }

@@ -64,6 +64,9 @@ import java.text.Normalizer
  * [LatinLanguageProvider.normalizeLang] lives in a companion object.
  */
 object DictFold {
+    private const val FIRST_BEYOND_ASCII = '\u0080'
+    private const val FIRST_COMBINING_MARK = '\u0300'
+
     /** Languages written in the Arabic script, using [foldArabic] instead of a plain lowercase. */
     private val ARABIC_SCRIPT = setOf("ar", "fa", "ur", "ckb")
     /**
@@ -116,14 +119,20 @@ object DictFold {
      * `tools/glide-dict/generate.py` (`fold_accents`) applies the same rule when it decides which
      * spellings of a Polish word belong in the dictionary; the two must agree.
      */
-    fun foldAccents(word: String): String = Normalizer.normalize(word, Normalizer.Form.NFD)
-        .asSequence()
-        .filter { it.category != CharCategory.NON_SPACING_MARK }
-        .joinToString("")
-        .lowercase()
-        .replace("œ", "oe")
-        .replace("æ", "ae")
-        .replace("ł", "l")
+    fun foldAccents(word: String): String {
+        // Most words have nothing to fold, and reading a language brings half a million of them.
+        if (word.all { it < FIRST_BEYOND_ASCII }) return word.lowercase()
+        val decomposed = Normalizer.normalize(word, Normalizer.Form.NFD)
+        val base = StringBuilder(decomposed.length)
+        for (ch in decomposed) {
+            if (ch < FIRST_COMBINING_MARK || ch.category != CharCategory.NON_SPACING_MARK) base.append(ch)
+        }
+        return base.toString()
+            .lowercase()
+            .replace("œ", "oe")
+            .replace("æ", "ae")
+            .replace("ł", "l")
+    }
 
     /**
      * Reduce an Arabic-script word to its lookup key. Also lowercases, because Arabic text is full of

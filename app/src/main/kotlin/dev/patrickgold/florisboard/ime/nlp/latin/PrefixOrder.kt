@@ -46,12 +46,22 @@ internal fun interface PrefixOrder {
  */
 internal class ListPrefixOrder(private val words: List<String>, private val keys: List<String>?) : PrefixOrder {
 
-    private val byKey: IntArray = words.indices.sortedWith { a, b -> compare(keyOf(a), keyOf(b)) }.toIntArray()
+    private val byKey: IntArray = run {
+        // Each word as it is compared, made once: the sort asks for every one of them some fifteen times.
+        val compared = Array(words.size) { rank -> keys?.get(rank) ?: withoutCase(words[rank]) }
+        words.indices.sortedWith { a, b -> compared[a].compareTo(compared[b]) }.toIntArray()
+    }
 
     private fun keyOf(rank: Int): String = keys?.get(rank) ?: words[rank]
 
     /** Fold keys are compared as they are, words without regard to case ([PrefixOrder.withoutCase]). */
     private fun unit(c: Char): Char = if (keys == null) PrefixOrder.withoutCase(c) else c
+
+    /** [word] with every [unit] in place, the same string where nothing changes, which is most of them. */
+    private fun withoutCase(word: String): String = when {
+        word.all { PrefixOrder.withoutCase(it) == it } -> word
+        else -> String(CharArray(word.length) { PrefixOrder.withoutCase(word[it]) })
+    }
 
     private fun compare(a: String, b: String): Int {
         val n = minOf(a.length, b.length)

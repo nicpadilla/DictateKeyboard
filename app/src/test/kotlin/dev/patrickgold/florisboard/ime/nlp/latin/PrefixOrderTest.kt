@@ -77,6 +77,15 @@ class PrefixOrderTest {
     }
 
     @Test
+    fun wordsAlikeButForCaseComeInTheOrderOfTheList() {
+        val words = listOf("Essen", "essen", "ESSEN", "Esse", "esst")
+        val order = ListPrefixOrder(words, keys = null)
+        for (prefix in listOf("ess", "ESSE", "essen", "")) {
+            assertEquals(oracle(words, null, prefix), order.ranksStartingWith(prefix, Int.MAX_VALUE)?.toList(), prefix)
+        }
+    }
+
+    @Test
     fun aCommonPrefixIsLeftToTheWalk() {
         val words = ranked("en.json")
         assertNull(ListPrefixOrder(words, null).ranksStartingWith("s", limit = 1024))

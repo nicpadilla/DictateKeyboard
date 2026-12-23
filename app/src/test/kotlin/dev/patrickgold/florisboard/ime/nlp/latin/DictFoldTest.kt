@@ -75,6 +75,23 @@ class DictFoldTest {
         assertEquals("zazolc gesla jazn", DictFold.foldKey("pl", "zażółć gęślą jaźń"))
     }
 
+    /** Words without an accent are not taken apart to find that out; the answer has to be the same. */
+    @Test
+    fun `the short way folds as the long one does`() {
+        fun theLongWay(word: String) = java.text.Normalizer.normalize(word, java.text.Normalizer.Form.NFD)
+            .filter { it.category != CharCategory.NON_SPACING_MARK }
+            .lowercase().replace("œ", "oe").replace("æ", "ae").replace("ł", "l")
+        val rng = kotlin.random.Random(20_261_223)
+        val letters = listOf(
+            '\u0000'..'\u007f', '\u0080'..'\u024f', '\u0300'..'\u036f', '\u0370'..'\u06ff', '\u1e00'..'\u2fff',
+        )
+        val random = List(20_000) { String(CharArray(1 + rng.nextInt(6)) { letters.random(rng).random(rng) }) }
+        val given = listOf("", "Jaime", "J'AIME", "\u00c9T\u00c9", "\u0130i", "\u03a3\u03a3", "\ud835\udc00")
+        for (word in random + given) {
+            assertEquals(theLongWay(word), DictFold.foldAccents(word), word.map { it.code.toString(16) }.toString())
+        }
+    }
+
     /** The `ł` rule must not re-key French or Afrikaans: neither writes the letter, so nothing moves. */
     @Test
     fun `adding polish leaves french and afrikaans keys alone`() {
