@@ -16,20 +16,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** [WordChance] on the shipped list and tables, against the figures of the offline script its limits were chosen with. */
+/** [WordChance] on the shipped tables, against the figures of the offline script its limits were chosen with. */
 class WordChanceTest {
-    private val list = EvalKeyboard.parseDict(EvalKeyboard.dictFile("en.json").readText())
-        .entries.sortedByDescending { it.value }.map { it.key.lowercase() }
-    private val places = HashMap<String, Int>().apply { list.forEachIndexed { place, word -> putIfAbsent(word, place) } }
-
     private fun table(name: String) = NgramIndex.parse(EvalKeyboard.dictFile(name).readText())
 
-    private val chance by lazy {
-        WordChance({ places[it] ?: -1 }, table("en_bigrams.txt"), table("en_trigrams.txt"), table("en_history_totals.txt"))
-    }
+    private fun chanceOf(places: Map<String, Int>) = WordChance(
+        { places[it] ?: -1 }, table("en_bigrams.txt"), table("en_trigrams.txt"), table("en_history_totals.txt"),
+    )
 
     @Test
     fun `the figures of the offline script`() {
+        // The places these words had in the list then. The list itself may gain and lose words, and the figures with it.
+        val chance = chanceOf(
+            mapOf(
+                "the" to 0, "you" to 2, "of" to 6, "be" to 20, "my" to 24, "from" to 38, "here" to 50, "it's" to 58,
+                "home" to 162, "form" to 718, "sunday" to 1521, "hone" to 17226, "od" to 22967, "tou" to 38040,
+                "thr" to 46331,
+            ),
+        )
         val expected = listOf(
             // Nothing before, and a word the list lacks.
             Triple("the", listOf(), -3.366028973),
@@ -66,6 +70,11 @@ class WordChanceTest {
 
     @Test
     fun `only the last two words count, and the chances of all words come to about one`() {
+        val list = EvalKeyboard.parseDict(EvalKeyboard.dictFile("en.json").readText())
+            .entries.sortedByDescending { it.value }.map { it.key.lowercase() }
+        val places = HashMap<String, Int>()
+        list.forEachIndexed { place, word -> places.putIfAbsent(word, place) }
+        val chance = chanceOf(places)
         assertEquals(chance.after(listOf("just", "got"))("home"), chance.after(listOf("we", "just", "got"))("home"))
         assertTrue(abs(list.toSet().sumOf { exp(chance.alone(it)) } - 0.93) < 0.02)
         // After a common word, what the tables left out is cut to what they could have left out.
