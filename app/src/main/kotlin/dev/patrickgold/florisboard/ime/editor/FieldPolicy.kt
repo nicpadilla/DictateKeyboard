@@ -8,7 +8,7 @@ package dev.patrickgold.florisboard.ime.editor
  * real apps send.
  */
 
-/** How far back [looksLikeCode] reads. */
+/** How far back [looksLikeCode] reads, which is as far as the keyboard keeps the text in front of the cursor. */
 private const val CODE_WINDOW = 256
 
 /** The longest hint that is read as the name of a field; a longer one is a sentence. */
@@ -59,30 +59,58 @@ private val IDENTIFIER_HINT = Regex(
 private const val WORD = "A-Za-z0-9_"
 
 /**
+ * Links and e-mail addresses, which hold most of the marks below and say nothing about the text around them: a link
+ * shared from an app ends in `?s=46&t=...` or `?utm_source=...&utm_medium=...`. Known by a scheme, by `www.`, or by a
+ * host with a path behind it (`youtu.be/...`). No address where a shell's prompt goes on behind it (`me@box.net:~$`).
+ */
+private val ADDRESS = Regex(
+    "(?:(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*://|(?<![$WORD])www\\.)\\S+" +
+        "|(?<![$WORD/.~@-])(?:[A-Za-z0-9-]+\\.)+[a-z]{2,}/\\S*" +
+        "|(?<![$WORD.+-])[$WORD.+-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}(?![$WORD.:-])",
+)
+
+/** What stands for an address once it is taken out: a word like any other. */
+private const val ADDRESS_WORD = "x"
+
+/**
  * Marks hardly any prose holds, so that one is enough: a line that starts as a comment, a tag, a script or a command
- * does, or an operator, a call without arguments, a closing tag.
+ * does, or an operator, a call without arguments, a closing tag. No command in `$ 20 for gas`.
  */
 private val STRONG_CODE_MARK = Regex(
-    "^[ \\t]*(?:#!/|#include\\b|//\\s|/\\*|<!|<\\?|sudo\\s|(?:[$WORD.-]+@[$WORD.-]+[$WORD:~/ .-]*)?\\$\\s)" +
-        "|&&|!=|=>|::|\\$\\{|\\$\\(|</[A-Za-z]|/>|[$WORD]\\(\\)|\\);[ \\t]*$",
+    "^[ \\t]*(?:#!/|#include\\b|//\\s|/\\*|<!|<\\?|sudo\\s|" +
+        "(?:[$WORD.-]+@[$WORD.-]+[$WORD:~/ .-]*)?\\$\\s(?!\\d))" +
+        "|!=|::|\\$\\{|\\$\\(|</[A-Za-z]|/>|[$WORD]\\(\\)|\\);[ \\t]*$",
     RegexOption.MULTILINE,
 )
 
-/** The arrow, a mark of [WEAK_CODE_MARK] that counts once however often it stands there: people draw with it. */
-private const val ARROW = "->"
+/**
+ * The marks of [WEAK_CODE_MARK] that count once however often they stand there, since people write whole notes with
+ * them: arrows, a list whose lines end in `;`, a list of words with their meaning (`leche = milk`), `me && you`.
+ */
+private val MARKS_COUNTED_ONCE = setOf("->", "=>", ";", "=", "&&")
+
+/** The endings people put in brackets behind a word: `laptop(s)`, `Kolleg(inn)en`. Everything else is a call. */
+private const val BRACKETED_ENDING = "(?:s|es|ies|e|en|n|nen|r|er|in|inn|innen|a|as|os|ne|ed|ing|ly|al)\\)"
+
+/** The kinds of file people name in a message (`report_final_v2.pdf`), and that code is not made of. */
+private const val DOCUMENT_ENDING =
+    "\\.(?:pdf|jpe?g|png|gif|heic|webp|docx?|xlsx?|pptx?|odt|txt|csv|zip|mp[34]|m4a|wav|mov)(?![$WORD])"
 
 /**
  * Marks that prose holds now and then, so that it takes two: `x(y`, a line that ends in `;` or an opening bracket,
- * `==`, `->`, `--option`, `-x`, `snake_case`, ` = `, `x="`, a path, `"key":`. No `snake_case` in a word that starts
- * with `@` or `#`: two handles do not make a message code.
+ * `==`, `->`, `=>`, `&&`, `--option`, `-x`, `snake_case`, ` = `, `x="`, a path, `"key":`. A `=` before a quote or a
+ * bracket is told from the one between two words by the space it takes with it. No `snake_case` in a word that starts
+ * with `@` or `#`, as two handles do not make a message code, nor in the name of a document or in `o_O`. And no `==` in
+ * a line drawn with it.
  */
 private val WEAK_CODE_MARK = Regex(
-    "[$WORD]\\((?=\\S)" +
-        "|[;\\{\\}\\[][ \\t]*$" +
-        "|==|<=|>=|$ARROW|\\+=|-=|:=" +
+    "[$WORD]\\((?=\\S)(?!$BRACKETED_ENDING)" +
+        "|;(?=[ \\t]*$)|[\\{\\}\\[][ \\t]*$" +
+        "|(?<!=)==(?!=)|<=|>=|[-=]>|&&|\\+=|-=|:=" +
         "|(?<=\\s)--[a-z][$WORD-]*|(?<=\\s)-[A-Za-z](?=\\s)" +
-        "|(?<![@#$WORD])[$WORD]*[A-Za-z0-9]_[A-Za-z0-9][$WORD]*" +
-        "|(?<=\\s)=(?=\\s)|[$WORD]=[\"'$WORD]" +
+        "|(?<![@#$WORD])(?![$WORD]_[$WORD](?![$WORD]))" +
+        "[$WORD]*[A-Za-z0-9]_[A-Za-z0-9][$WORD]*(?![$WORD]|$DOCUMENT_ENDING)" +
+        "|(?<=\\s)=\\s(?=[\"'\\[\\{])|(?<=\\s)=(?=\\s)|[$WORD]=[\"'$WORD]" +
         "|(?<!\\S)(?:~|\\.{1,2})?/[$WORD.]+/" +
         "|\"[$WORD-]+\"\\s*:",
     RegexOption.MULTILINE,
@@ -166,27 +194,35 @@ private fun namesIdentifier(hint: CharSequence?): Boolean =
 /**
  * Whether the text in front of a word reads as code: one mark hardly any prose holds, two that prose holds now and
  * then, or a backtick still open. Read from the last [CODE_WINDOW] characters, so that code quoted further up does
- * not count for what is written after it.
+ * not count for what is written after it, and with the addresses taken out ([ADDRESS]).
  *
- * Which marks count was settled on real text. True for about 0.1 % of the words of SMS and tweets and 0.7 % of those
- * of a programmers' forum, which do quote code; for nearly 80 % of the words of Python and shell scripts and 95 % of
- * JavaScript. `||` and camel case gave more false alarms than they found.
+ * Which marks count was settled on real text. True for about 0.1 % of the words of SMS and 0.7 % of those of a
+ * programmers' forum, which do quote code, whether links stand between them or not; for 95 % of the words of
+ * JavaScript, 80 % of shell scripts and, with its long comments, half of Python. `||` and camel case gave more false
+ * alarms than they found.
  */
 internal fun looksLikeCode(textBefore: CharSequence): Boolean {
-    val text = textBefore.takeLast(CODE_WINDOW).toString()
+    val text = withoutAddresses(textBefore.takeLast(CODE_WINDOW).toString())
     if (text.isBlank()) return false
     if (STRONG_CODE_MARK.containsMatchIn(text) || opensCodeSpan(text)) return true
+    val countedOnce = HashSet<String>()
     var marks = 0
-    var arrowCounted = false
     for (mark in WEAK_CODE_MARK.findAll(text)) {
-        if (mark.value == ARROW) {
-            if (arrowCounted) continue
-            arrowCounted = true
-        }
+        if (mark.value in MARKS_COUNTED_ONCE && !countedOnce.add(mark.value)) continue
         marks++
         if (marks == 2) return true
     }
     return false
+}
+
+/**
+ * [text] with a word in place of each address. As long as [CODE_WINDOW], it may begin in the middle of one, whose end
+ * no longer shows what it is, so its first word is left out as well.
+ */
+private fun withoutAddresses(text: String): String {
+    val firstSpace = if (text.length < CODE_WINDOW) -1 else text.indexOfFirst { it.isWhitespace() }
+    val whole = if (firstSpace < 0) text else ADDRESS_WORD + text.substring(firstSpace)
+    return ADDRESS.replace(whole, ADDRESS_WORD)
 }
 
 /** Whether [text] ends inside backticks: three that opened a block of code, or one on its last line. */
