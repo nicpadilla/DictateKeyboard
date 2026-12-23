@@ -62,6 +62,9 @@ class ReadAheadTest {
         /** Held closed, the reading of a word list waits here. */
         var gate = CountDownLatch(0)
 
+        /** And here that of the English misspellings, the first table after the words. */
+        var fixesGate = CountDownLatch(0)
+
         var failing = false
         var userDictionaryFailing = false
 
@@ -99,6 +102,9 @@ class ReadAheadTest {
 
         override fun openAsset(path: String): InputStream {
             log.add(path.substringAfterLast('/'))
+            if (path.endsWith("en_fixes.bin")) {
+                assertTrue(fixesGate.await(LONGEST_WAIT_S * 2, TimeUnit.SECONDS), "nobody let the fixes be read")
+            }
             if (failing) throw OutOfMemoryError("not now")
             return shipped.openAsset(path)
         }
@@ -273,19 +279,26 @@ class ReadAheadTest {
     }
 
     @Test
-    fun `a second language's list is read beside the English tables, not before them`() {
+    fun `a second language's list is read beside the English tables, not before or after them`() {
         val host = RecordingHost(ShippedHost(prefs).apply { subtypes = listOf(english, french) })
-            .apply { gate = CountDownLatch(1) }
+            .apply {
+                gate = CountDownLatch(1)
+                fixesGate = CountDownLatch(1)
+            }
         val provider = LatinLanguageProvider(host)
         runBlocking { prefs.suggestion.multilingualTyping.set(true) }
         try {
             background.launch { provider.warm(english, forTyping = true) }
-            host.awaitReads("fr words", "en_words.bin", "en_fixes.bin", "en_context.bin", "en_apostrophes.bin")
+            // Each is held while the other is asked for.
+            host.awaitReads("fr words", "en_words.bin", "en_fixes.bin")
+            host.fixesGate.countDown()
+            host.awaitReads("en_context.bin", "en_apostrophes.bin")
             assertFalse(provider.isWarm(english), "a word is looked up in both")
             host.gate.countDown()
             until("both are read") { provider.isWarm(english) }
         } finally {
             host.gate.countDown()
+            host.fixesGate.countDown()
             runBlocking { prefs.suggestion.multilingualTyping.set(false) }
         }
     }
