@@ -16,33 +16,39 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * does not underline it. It is never offered either, so a table this large (some 135,000 spellings, chosen by
  * tools/glide-dict/generate_left_as_typed.py) cannot put a wrong word in anybody's message.
  *
- * Two classes. Most are left [always]. Some are slips in plain English more often than they are meant (`habe` for
+ * Two classes of those. Most are left [always]. Some are slips in plain English more often than they are meant (`habe` for
  * `have`, `jus` for `just`, `neve` for `never`): those are left only [amongOddWords], in a German sentence or a message
  * full of slang ([isAmongOddWords]), and with a capital in mid-sentence, where `Neve` is somebody.
+ *
+ * And words the list has with other capitals (`IKEA`, `DuPont`, `NATO`) that are as right with a big first letter alone,
+ * when that is how they are typed ([withBigLetter]).
  *
  * Kept as the bytes of the file, a word a line and sorted, and searched in halves by the line ends: as strings in a set
  * it would take ten times the megabyte it does.
  *
- * [lines] is the file; the words of the first class stand from [first] up to [mark], those of the second from [odd] on.
+ * [lines] is the file, and [classes] says where in it the words of each class start and end, in the order of the file.
  */
-internal class LeftAsTyped private constructor(
-    private val lines: ByteArray,
-    private val first: Int,
-    private val mark: Int,
-    private val odd: Int,
-) {
+internal class LeftAsTyped private constructor(private val lines: ByteArray, private val classes: List<IntRange>) {
 
     /** Whether [folded], a word in lower case, is left as typed wherever it stands. */
-    fun always(folded: String): Boolean = holds(folded, first, mark)
+    fun always(folded: String): Boolean = holds(folded, ALWAYS)
 
     /** Whether [folded] is left as typed only where the text before is no plain English, or as a name. */
-    fun amongOddWords(folded: String): Boolean = holds(folded, odd, lines.size)
+    fun amongOddWords(folded: String): Boolean = holds(folded, AMONG_ODD_WORDS)
 
-    /** Whether [word] is one of the lines from [start] up to [end], each of which ends in [LINE_END]. */
-    private fun holds(word: String, start: Int, end: Int): Boolean {
-        if (word.isEmpty()) return false
-        var from = start
-        var until = end
+    /**
+     * Whether [folded], a word the list has with other capitals, is as right with a big first letter alone. [inSentence]:
+     * where the user typed that letter themselves; at the start of a sentence the keyboard did, and more words
+     * (`Nato`) get the list's capitals.
+     */
+    fun withBigLetter(folded: String, inSentence: Boolean): Boolean =
+        holds(folded, BIG_LETTER) || inSentence && holds(folded, BIG_LETTER_IN_SENTENCE)
+
+    /** Whether [word] is one of the lines of [kind], each of which ends in [LINE_END]. */
+    private fun holds(word: String, kind: Int): Boolean {
+        if (word.isEmpty() || classes.isEmpty()) return false
+        var from = classes[kind].first
+        var until = classes[kind].last + 1
         while (from < until) {
             // The line the middle falls into: back to its start.
             var line = (from + until) ushr 1
@@ -71,19 +77,32 @@ internal class LeftAsTyped private constructor(
         private const val LINE_END = '\n'.code.toByte()
         private const val COMMENT = '#'.code.toByte()
 
-        val EMPTY = LeftAsTyped(ByteArray(0), 0, 0, 0)
+        // The classes, in the order of the file.
+        private const val ALWAYS = 0
+        private const val AMONG_ODD_WORDS = 1
+        private const val BIG_LETTER = 2
+        private const val BIG_LETTER_IN_SENTENCE = 3
+        private const val CLASSES = 4
+
+        val EMPTY = LeftAsTyped(ByteArray(0), emptyList())
 
         /**
-         * Reads the table: some lines that start with `#`, the words left always, another line with `#`, and the words left
-         * among odd words, each class sorted. Empty where the bytes are anything else, a table cut short included.
+         * Reads the table: some lines that start with `#`, then the classes, each sorted, with another such line between
+         * two of them. Empty where the bytes are anything else, a table cut short included.
          */
         fun parse(bytes: ByteArray): LeftAsTyped {
             if (bytes.lastOrNull() != LINE_END) return EMPTY
-            var first = 0
-            while (first < bytes.size && bytes[first] == COMMENT) first = lineAfter(bytes, first)
-            var mark = first
-            while (mark < bytes.size && bytes[mark] != COMMENT) mark = lineAfter(bytes, mark)
-            return if (mark == bytes.size) EMPTY else LeftAsTyped(bytes, first, mark, lineAfter(bytes, mark))
+            var at = 0
+            while (at < bytes.size && bytes[at] == COMMENT) at = lineAfter(bytes, at)
+            val classes = ArrayList<IntRange>(CLASSES)
+            while (true) {
+                val start = at
+                while (at < bytes.size && bytes[at] != COMMENT) at = lineAfter(bytes, at)
+                classes.add(start until at)
+                if (at == bytes.size) break
+                at = lineAfter(bytes, at)
+            }
+            return if (classes.size == CLASSES) LeftAsTyped(bytes, classes) else EMPTY
         }
 
         private fun lineAfter(bytes: ByteArray, at: Int): Int {

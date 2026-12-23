@@ -49,7 +49,7 @@ left out before anything else, so that the table holds no case that benchmark sc
 
 When the word list only gains words or capitals (add_words.py; english_words.py --keep, --case-from), the table needs no new
 run: `--refit` spells the corrections of the table there is as the list now does, and drops the misspellings the list now
-holds and those of LEFT_OUT.
+holds, those of LEFT_OUT and those en_left_as_typed.txt always leaves as typed.
 
     python generate_corrections.py --refit
 
@@ -497,11 +497,11 @@ def write_table(table: dict, path: str, header: list, lower: set = frozenset()) 
     return len(data), hashlib.sha256(data).hexdigest()
 
 
-def refit(text: str, words_blob: bytes) -> tuple[str, int, int]:
+def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, int]:
     """
     The table [text] fitted to the list in [words_blob], which its header then names: every word of a correction spelled
-    as the list spells it, and no entry for a misspelling the list holds or LEFT_OUT names. With how many entries were
-    spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
+    as the list spells it, and no entry for a misspelling the list holds, LEFT_OUT names or the keyboard always leaves as
+    typed ([meant]). With how many entries were spelled anew and how many went. For a list with words added or spelled otherwise: a correction it lacks takes a
     whole run.
     """
     spelled = {w.lower(): w for w in json.loads(words_blob.decode("utf-8"))}
@@ -512,7 +512,7 @@ def refit(text: str, words_blob: bytes) -> tuple[str, int, int]:
                                 lambda m: m[1] + hashlib.sha256(words_blob).hexdigest(), line))
             continue
         typed, correction, *mark = line.split("\t")
-        if typed in spelled or typed in LEFT_OUT:
+        if typed in spelled or typed in LEFT_OUT or typed in meant:
             gone += 1
             continue
         if any(w not in spelled for w in correction.lower().split(" ")):
@@ -535,15 +535,16 @@ def main():
     a = ap.parse_args()
     words_blob = open(a.words, "rb").read()
 
+    # Read here: it reads the sources with this module's functions.
+    from generate_left_as_typed import read_table
+
     if a.refit:
-        text, changed, gone = refit(open(a.out, encoding="utf-8").read(), words_blob)
+        text, changed, gone = refit(open(a.out, encoding="utf-8").read(), words_blob, read_table()[0])
         with open(a.out, "wb") as f:
             f.write(text.encode("utf-8"))
         sys.stderr.write(f"  {changed} corrections spelled as the word list spells them, {gone} entries dropped\n")
         return
 
-    # Read here: both modules read the sources with this one's functions.
-    from generate_left_as_typed import read_table
     from app_words import NEVER_WRITTEN
     from word_evidence import name_lists, web_counts
 
@@ -551,8 +552,7 @@ def main():
     words = json.loads(words_blob.decode("utf-8"))
     hunspell, british = load_hunspell("en"), load_hunspell("en-GB")
     table, dropped = build_table(pairs, words, hunspell, british)
-    always, _ = read_table()
-    table, pruned = prune_keys(table, words, hunspell, british, always, NEVER_WRITTEN)
+    table, pruned = prune_keys(table, words, hunspell, british, read_table()[0], NEVER_WRITTEN)
     is_name = name_lists()
     lower = name_keys(table, {w: forms for w, (_, _, forms) in web_counts()[0].items()}, words, is_name)
     if a.corpus_case:

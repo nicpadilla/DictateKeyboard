@@ -40,26 +40,39 @@ listed words typed as one (`thebest`, `itis`), which would switch off the split 
 is what the source made of line breaks; and the possessive of a word that takes no plural, or spells it another way
 (`tonights`, `daddys`).
 
-en_left_reviewed.txt overrides all of it, a line a word with the reason: what people write today and no count shows, and
+**With a big first letter**: words the list has with other capitals that are as right with that letter alone, where they are
+typed so: `Dupont`, `Ikea` (generate_capitals.with_big_letter). Some of them only in mid-sentence, where the user typed the
+capital: at the start of a sentence, where the keyboard set it, `Nato` becomes `NATO`.
+
+en_left_reviewed.txt overrides the first two, a line a word with the reason: what people write today and no count shows, and
 what passes and should not. And the swear words and slurs the list leaves out (OffensiveWords.kt) are always left: the
-keyboard never brings one up, nor turns one into something else.
+keyboard never brings one up, nor turns one into something else. But one that phones hit by mistake more often than people
+write it is only among odd words, or the slip would stand in the message: `kike`, for "like". A run names them all, with
+those the word list has.
+
+Last, the words generate_added_words.py put into the list that are one letter from a common one (`yeet`, `movin`): the tables
+of which words follow which are older than they are, and know only the common one.
 
 The table must stay under LARGEST once packed. --without-names leaves out what only a list of names vouches for: 100 KB less.
 
 It is shared under CC BY-SA 4.0, because it is chosen with wordfreq's and Wiktionary's data.
 """
-import argparse, collections, os, re, sys, zlib
+import argparse, collections, json, os, re, sys, zlib
 
-from add_words import with_capitals
+from add_words import read_words, with_capitals
+from generate_capitals import Witness, has_more_capitals, with_big_letter
 from generate_corrections import ASSETS
 from app_words import NEVER_WRITTEN
 from slips import NEAR
-from word_evidence import Evidence, Sources, load_list, read_pairs
+from word_evidence import SPELLING, WEB_PAGES, Evidence, Sources, load_list, read_pairs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ASSETS, "en_left_as_typed.txt")
 REVIEWED = os.path.join(HERE, "en_left_reviewed.txt")
 ODD_MARK = "# among odd words"
+ANYWHERE_MARK = "# with a big first letter"
+IN_SENTENCE_MARK = "# with a big first letter in mid-sentence"
+MARKS = [ODD_MARK, ANYWHERE_MARK, IN_SENTENCE_MARK]
 
 IS_WORD, MAY_BE_WORD = 30, 5
 COST = 4
@@ -67,7 +80,10 @@ SEEN_LEAST, SEEN_COST = 2, 3
 USED_LEAST = 5e-7
 RARELY_HIT = 1e-8
 NAME_USED_LEAST, NAME_PAGES = 2e-8, 2
+WORD_USED_LEAST = 5e-8
 BORNE_LEAST = 2e-8  # 120 children, or 1,600 grown-ups
+# A name fewer children or grown-ups bear is, typed small, more likely a common word with the wrong vowel (`guiter`).
+WELL_KNOWN = 1000
 LARGEST = 400_000
 
 # A listed word at least this frequent draws slips that matter: what is one slip from it needs a place in the table.
@@ -76,7 +92,7 @@ COMMON_LEAST = 205
 # An ordinary word at least this frequent is misspelt often enough to be put right where nobody but a namesake is lost.
 MISSPELT_LEAST = 170
 
-LETTERS = "abcdefghijklmnopqrstuvwxyz"
+LETTERS, VOWELS = "abcdefghijklmnopqrstuvwxyz", "aeiouy"
 DRAWN_OUT = re.compile(r"(.)\1\1")  # the keyboard leaves three equal letters alone by itself
 
 # Nouns without a plural in `s`: with one, a possessive that lost its apostrophe.
@@ -126,17 +142,30 @@ class Listed:
         meant |= {word.removesuffix("e"), word + "e"} | ({word[:-2] + "y"} if word.endswith("ey") else set())
         return not self.ordinary.isdisjoint(meant)
 
+    def wrong_vowel(self, word: str) -> bool:
+        """Whether [word] is an ordinary word with one vowel for another: `guiter`, `trailor`, `cheak`."""
+        return any(word[:i] + v + word[i + 1:] in self.ordinary for i, c in enumerate(word) if c in VOWELS for v in VOWELS if v != c)
+
+    def misread(self, word: str) -> bool:
+        """Whether [word] is an ordinary word with an `i` where that has an `l`, as machines read subtitles: `iike`."""
+        parts = word.split("i")
+        return any("i".join(parts[:n]) + "l" + "i".join(parts[n:]) in self.ordinary for n in range(1, len(parts))) or \
+            "i" in word and "l".join(parts) in self.ordinary
+
     def rubbish(self, word: str, evidence: Evidence) -> str:
         """Which kind of non-word [word] is that the counts cannot tell from one, or ""."""
         if word in self.contractions:
             return "a contraction without its apostrophe, or its stem"
-        if word.startswith("nn") and word[2:] in self.words:
+        if word.startswith("nn") and word[2:] in self.words or word[0] == "n" and word[1:] in self.words and only_old_tweets(evidence):
             return "a line break and a word"
         noun = word[:-1] if word.endswith("s") else ""
         if noun in NO_PLURAL or noun in self.words and noun[-1] == "y" and noun[-2:-1] not in "aeiou" and not evidence.is_name:
             return "a possessive without its apostrophe"
         known = evidence.kinds & {"word", "name", "slang"} or evidence.is_name or evidence.abroad >= 3e-7
         dropped_g = word.endswith("in") and word + "g" in self.words
+        if not evidence.kinds and not evidence.is_name and not evidence.foreign and self.misread(word) and \
+                evidence.spoken > 3 * max(evidence.tweets, evidence.written, evidence.web):
+            return "read off the screen with an i for an l"
         if not known and not dropped_g and any((word[:i], word[i:]) in self.pairs for i in range(1, len(word))):
             return "two words typed as one"
         return ""
@@ -156,17 +185,21 @@ def rarely_hit(e: Evidence) -> bool:
     return e.hits + e.joined <= RARELY_HIT and not often_a_slip(e)
 
 
-def on_purpose(word: str, e: Evidence, fix: str) -> bool:
-    """Whether a spelling on a list of misspellings ([fix] its correction there, or "") is one people choose: a dropped g
-    (`gettin`), or what Wiktionary calls slang (`gud`)."""
-    return word.endswith("in") and fix == word + "g" or "slang" in e.kinds
+def on_purpose(word: str, e: Evidence, fix: str, listed: Listed) -> bool:
+    """Whether a spelling on a list of misspellings ([fix] its correction there, or "" where it has several) is one people
+    choose: a dropped g (`gettin`), or what Wiktionary calls slang (`gud`)."""
+    dropped_g = word.endswith("in") and word + "g" in listed.words and fix in ("", word + "g")
+    return dropped_g or "slang" in e.kinds
 
 
 def verdict(word: str, e: Evidence, listed: Listed, fix: str = "", names: bool = True) -> tuple[str, str]:
     """("always", "odd" or "", why) for [word], a spelling the list lacks."""
     where, why = by_the_counts(word, e, listed, fix, names)
-    if where == "always" and e.is_name and not e.kinds & {"word", "slang"} and not e.foreign and listed.misspelt(word):
-        return "odd", "a name, and a common word misspelt"
+    if where == "always" and e.is_name and not e.kinds & {"word", "slang"} and not e.foreign:
+        if listed.misspelt(word):
+            return "odd", "a name, and a common word misspelt"
+        if e.given < WELL_KNOWN and e.surname < WELL_KNOWN and e.most < USED_LEAST and listed.wrong_vowel(word):
+            return "odd", "a rare name, and a common word with the wrong vowel"
     return where, why
 
 
@@ -184,7 +217,7 @@ def by_the_counts(word: str, e: Evidence, listed: Listed, fix: str, names: bool)
         return "odd" if e.foreign else "", "two words with the space missed, more often than a word"
     sure = e.is_word(IS_WORD) and (e.most >= USED_LEAST or e.pages >= 5)
     many_bear_it = names and e.borne >= BORNE_LEAST
-    if e.misspelling and not (sure and worth_leaving(e) and on_purpose(word, e, fix)):
+    if e.misspelling and not (sure and worth_leaving(e) and on_purpose(word, e, fix, listed)):
         if many_bear_it:
             return "odd", "a misspelling, but a name many bear"
         return ("odd", "a misspelling, but a word abroad") if e.foreign and e.is_word(IS_WORD) else ("", "a misspelling")
@@ -199,6 +232,8 @@ def by_the_counts(word: str, e: Evidence, listed: Listed, fix: str, names: bool)
             return "always", "a name nobody hits by mistake"
         if "slang" in e.kinds and listed.beside(word):
             return "always", "slang nobody hits by mistake"
+        if {"word", "small"} <= e.kinds and e.english >= WORD_USED_LEAST and listed.beside(word):
+            return "always", "a word of a dictionary nobody hits by mistake"
     if e.is_word(MAY_BE_WORD) and e.most >= USED_LEAST:
         return "odd", "a word, but not surely, or one phones hit by mistake"
     return "", "too rare to tell from a slip"
@@ -223,8 +258,9 @@ def read_reviewed(path: str = REVIEWED) -> dict:
     return out
 
 
-def choose(sources, listed: Listed, reviewed: dict, fixes: dict, names: bool = True) -> tuple[set, set, dict]:
-    """(always, among odd words, why to how many) over everything [sources] knows. [fixes]: misspelling to correction."""
+def choose(sources, listed: Listed, reviewed: dict, fixes: dict, names: bool = True, added=()) -> tuple[set, set, dict]:
+    """(always, among odd words, why to how many) over everything [sources] knows. [fixes]: misspelling to correction.
+    [added]: the words generate_added_words.py put into the list."""
     always, odd, reasons = set(), set(), collections.Counter()
     for word in sorted(set(sources.spellings()) | listed.rare):
         if len(word) < 3 or word in listed.words or word in reviewed:
@@ -236,14 +272,37 @@ def choose(sources, listed: Listed, reviewed: dict, fixes: dict, names: bool = T
     for word, where in reviewed.items():
         if where != "never" and word not in listed.words:
             (always if where == "always" else odd).add(word)
-    # What the keyboard never offers it never takes away either (OffensiveWords.kt).
-    always |= {w for w in NEVER_WRITTEN if w not in listed.words and w not in reviewed}
+    # What the keyboard never offers it never takes away either (OffensiveWords.kt), unless it is nearly always a slip.
+    unlisted = {w for w in NEVER_WRITTEN if w not in listed.words and w not in reviewed}
+    slips = {w for w in unlisted if mostly_a_slip(sources.of(w))}
+    odd |= slips
+    always |= unlisted - slips
+    always -= slips
+    always |= {w for w in added if w.islower() and listed.beside(w)}
     return always, odd, reasons
+
+
+def mostly_a_slip(e: Evidence) -> bool:
+    """Whether phone typists hit it by mistake more often than anybody writes it."""
+    return e.used < max(e.hits + e.joined, e.seen_share if e.seen >= SEEN_LEAST else 0.0)
+
+
+def big_letters(spellings, sources) -> tuple[set, set]:
+    """Of [spellings], the word list, those as right with a big first letter alone, in lower case: anywhere, and only where
+    the user typed it."""
+    where = {"anywhere": set(), "in a sentence": set(), "": set()}
+    for spelling in spellings:
+        word = spelling.lower()
+        if has_more_capitals(spelling) and SPELLING.fullmatch(word):
+            spoken, web = Witness(word, sources.spoken.get(word, {})), Witness(word, sources.web.get(word, (0, 0, {}))[2])
+            where[with_big_letter(spelling, spoken, web, sources.of(word))].add(word)
+    return where["anywhere"], where["in a sentence"]
 
 
 HEADER = f"""\
 Spellings the English word list lacks that people mean: left as typed, never offered. After the line "{ODD_MARK}":
-left as typed only with a capital in mid-sentence, and where the words before are no plain English.
+left as typed only with a capital in mid-sentence, and where the words before are no plain English. After "{ANYWHERE_MARK}",
+and "{IN_SENTENCE_MARK}": words the list has with other capitals that are as right with that letter alone.
 Generated by tools/glide-dict/generate_left_as_typed.py; edit that, or en_left_reviewed.txt, not this file.
 
 Chosen with data from these sources; none of their text is in here:
@@ -261,9 +320,11 @@ This file is shared under CC BY-SA 4.0, https://creativecommons.org/licenses/by-
 Apache-2.0 license of the app's code."""
 
 
-def write(always: set, odd: set, path: str) -> int:
-    """Writes the table, and returns how large it is packed."""
-    lines = [f"# {h}".rstrip() for h in HEADER.split("\n")] + sorted(always) + [ODD_MARK] + sorted(odd - always)
+def write(classes: list, path: str) -> int:
+    """Writes the table, its four [classes] in the order of [MARKS], and returns how large it is packed."""
+    lines = [f"# {h}".rstrip() for h in HEADER.split("\n")] + sorted(classes[0])
+    for mark, words in zip(MARKS, classes[1:], strict=True):
+        lines += [mark, *sorted(words)]
     data = ("\n".join(lines) + "\n").encode("ascii")
     packed = len(zlib.compress(data, 9))
     if packed > LARGEST:
@@ -279,18 +340,17 @@ def read_rare() -> frozenset:
         return frozenset(w for w in (line.rstrip("\n") for line in f) if w.isascii() and w.isalpha() and w.islower())
 
 
-def read_table(path: str = OUT) -> tuple[set, set]:
-    """(always, among odd words) of the finished table."""
-    always, odd = set(), set()
-    here = always
+def read_table(path: str = OUT) -> list:
+    """The classes of the finished table: always, among odd words, with a big first letter, and that in mid-sentence."""
+    classes = [set()]
     with open(path, encoding="ascii") as f:
         for line in f:
             line = line.rstrip("\n")
-            if line == ODD_MARK:
-                here = odd
+            if line in MARKS:
+                classes.append(set())
             elif not line.startswith("#"):
-                here.add(line)
-    return always, odd
+                classes[-1].add(line)
+    return classes
 
 
 def main():
@@ -309,11 +369,16 @@ def main():
                 verdict(word, sources.of(word), listed, sources.fixes.get(word, ""), not a.without_names)
             print(f"{word}: {said[0] or 'neither'}: {said[1]}")
         return
-    always, odd, reasons = choose(sources, listed, reviewed, sources.fixes, not a.without_names)
+    always, odd, reasons = choose(sources, listed, reviewed, sources.fixes, not a.without_names, read_words())
     for (where, why), n in sorted(reasons.items(), key=lambda kv: -kv[1]):
         sys.stderr.write(f"  {n:>8}  {where}: {why}\n")
-    packed = write(always, odd, a.out)
-    sys.stderr.write(f"  wrote {a.out}: {len(always)} words always, {len(odd - always)} among odd words, {packed} bytes packed\n")
+    swearing = sorted(w for w in NEVER_WRITTEN if w not in always and mostly_a_slip(sources.of(w)))
+    sys.stderr.write(f"  swear words and slurs phones hit by mistake more often than people write them: {' '.join(swearing)}\n")
+    with open(os.path.join(ASSETS, "en.json"), encoding="utf-8") as f:
+        anywhere, in_sentence = big_letters(json.load(f), sources)
+    packed = write([always, odd - always, anywhere, in_sentence], a.out)
+    sys.stderr.write(f"  wrote {a.out}: {len(always)} words always, {len(odd - always)} among odd words, {len(anywhere)} and "
+                     f"{len(in_sentence)} with a big first letter, {packed} bytes packed\n")
 
 
 if __name__ == "__main__":

@@ -228,13 +228,10 @@ mac	something else in small letters as often
 Google	a name far more often than the word it is besides
 Twitter	a name far more often than the word it is besides
 Yahoo	a name far more often than the word it is besides
-Bob	a name far more often than the word it is besides
 Nick	a name far more often than the word it is besides
 Dan	a name far more often than the word it is besides
 Bobby	a name far more often than the word it is besides
-Robin	a name far more often than the word it is besides
 Terry	a name far more often than the word it is besides
-Carol	a name far more often than the word it is besides
 Graham	a name far more often than the word it is besides
 Potter	a name far more often than the word it is besides
 Turner	a name far more often than the word it is besides
@@ -337,7 +334,6 @@ VW	written with a capital more than nine times in ten
 VII	written with a capital more than nine times in ten
 Latinos	written with a capital more than nine times in ten
 Neanderthals	written with a capital more than nine times in ten
-Medusa	written with a capital more than nine times in ten
 TiVo	written with a capital more than nine times in ten
 Naruto	written with a capital more than nine times in ten
 Spiderman	written with a capital more than nine times in ten
@@ -374,7 +370,6 @@ Menlo	written with a capital more than nine times in ten
 Fermi	written with a capital more than nine times in ten
 Dolomites	written with a capital more than nine times in ten
 CUNY	written with a capital more than nine times in ten
-ROK	written with a capital more than nine times in ten
 Excellency	written with a capital more than nine times in ten
 VCR	a name no list of names has
 VCRs	a name no list of names has
@@ -422,3 +417,24 @@ OkCupid	a name, though many web pages write it small
 LIBOR	a name, though many web pages write it small
 bazar	an ordinary word, or a clipped one, beside the name
 ludo	an ordinary word, or a clipped one, beside the name
+robin	a bird as often as somebody
+bob	a haircut, and what a head does, beside the name
+medusa	a creature as often as the one
+viking	a people as often as the team
+carol	a song, `Christmas carol`, beside the name
+pmo	people write it small in chat, with another meaning than the abbreviation
+cpl	"couple" in chat, beside the rank
+nfs	people write it small in chat, with another meaning than the abbreviation
+insta	people write it small in chat
+kool	"cool" in chat, beside the brand
+hodge	`hodge podge`, beside the name
+bannister	a handrail misspelt, beside the name
+drs	"doctors" in chat
+muertos	Spanish, and small there
+paso	Spanish, and small there
+buenos	Spanish, and small there
+grupo	Spanish, and small there
+maison	French, and small there
+kleiner	German, and small there
+nesta	Portuguese, and small there
+edi	a name (Edi) as well as the abbreviation, and neither often

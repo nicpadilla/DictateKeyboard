@@ -31,6 +31,11 @@ class LeftAsTypedTest {
         # among odd words
         habe
         jus
+        # with a big first letter
+        dupont
+        liv
+        # with a big first letter in mid-sentence
+        nato
         """.trimIndent() + "\n",
     )
 
@@ -48,22 +53,35 @@ class LeftAsTypedTest {
 
     @Test
     fun `nothing else is, not the start of a word, a longer one or the head`() {
-        for (word in listOf("", "a", "abb", "abbas", "davidos", "aa", "tryn", "zzz", "# the head", "#", "the", "ünder")) {
-            assertFalse(table.always(word) || table.amongOddWords(word), word)
+        for (word in listOf("", "a", "dupon", "natos", "abb", "abbas", "davidos", "aa", "tryn", "zzz", "# the head", "#", "the", "ünder")) {
+            assertFalse(table.always(word) || table.amongOddWords(word) || table.withBigLetter(word, inSentence = true), word)
         }
     }
 
     @Test
-    fun `an empty class holds nothing`() {
-        val oneClass = parse("# head\nab\n# among odd words\n")
-        assertTrue(oneClass.always("ab"))
-        assertFalse(oneClass.amongOddWords("ab"))
-        assertTrue(parse("# head\n# head\nab\n# odd\n").always("ab"))
+    fun `a big first letter is right anywhere, or only where the user typed it`() {
+        for (word in listOf("dupont", "liv")) {
+            assertTrue(table.withBigLetter(word, inSentence = true) && table.withBigLetter(word, inSentence = false), word)
+            assertFalse(table.always(word) || table.amongOddWords(word), word)
+        }
+        assertTrue(table.withBigLetter("nato", inSentence = true))
+        assertFalse(table.withBigLetter("nato", inSentence = false))
+        assertFalse(table.withBigLetter("habe", inSentence = true) || table.withBigLetter("ab", inSentence = true))
     }
 
     @Test
-    fun `a file cut short or without its second class is no table`() {
-        for (text in listOf("", "\n", "# head\n", "# head\nab\n", "# head\nab\n# among odd words", "ab")) {
+    fun `an empty class holds nothing`() {
+        val oneClass = parse("# head\nab\n# among odd words\n# big\n# big in mid-sentence\n")
+        assertTrue(oneClass.always("ab"))
+        assertFalse(oneClass.amongOddWords("ab") || oneClass.withBigLetter("ab", inSentence = true))
+    }
+
+    @Test
+    fun `a file cut short or without all its classes is no table`() {
+        for (text in listOf(
+            "", "\n", "# head\n", "# head\nab\n", "# head\nab\n# among odd words\n", "# head\nab\n# b\n# c\n# d", "ab",
+            "# head\nab\n# b\n# c\n# d\n# e\n",
+        )) {
             assertFalse(parse(text).always("ab"), text)
         }
     }

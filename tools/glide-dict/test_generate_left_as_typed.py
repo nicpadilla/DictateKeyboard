@@ -7,14 +7,16 @@ what the finished table must and must not hold.
 """
 import tempfile, unittest
 
+from add_words import read_list, read_words
 from generate_corrections import ASSETS
-from generate_left_as_typed import (BORNE_LEAST, COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, Listed, choose, read_reviewed,
-                                    read_table, verdict, write)
+from generate_left_as_typed import (BORNE_LEAST, COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, WELL_KNOWN, WORD_USED_LEAST, Listed, big_letters,
+                                    choose, read_reviewed, read_table, verdict, write)
 from app_words import NEVER_OFFERED, NEVER_WRITTEN, read_sets
 from word_evidence import Evidence, load_list
 
 WORDS = {"have": 240, "world": 220, "they'll": 200, "didn't": 215, "the": 255, "best": 230, "chilling": 160, "bigger": 200,
-         "tonight": 215, "alarm": 200, "daddy": 180, "lucky": 200, "grieve": 175, "robyn": 175, "tally": 160}
+         "tonight": 215, "alarm": 200, "daddy": 180, "lucky": 200, "grieve": 175, "robyn": 175, "tally": 160, "guitar": 190,
+         "like": 230, "looking": 220, "yet": 220, "yeet": 140}
 LISTED = Listed(WORDS, {("the", "best"), ("have", "i")}, rare=frozenset({"wold", "modulo"}), capitals=frozenset({"robyn"}))
 
 
@@ -53,6 +55,18 @@ class Questions(unittest.TestCase):
         self.assertEqual("always", where("luccky", kinds=frozenset({"slang"}), surname=300, tweets=3e-6), "a word as well")
         self.assertEqual("always", where("alarme", surname=300, tweets=3e-6, abroad=1e-4), "one of another language as well")
 
+    def test_a_rare_name_that_is_a_common_word_with_the_wrong_vowel(self):
+        self.assertEqual("odd", where("guiter", surname=150, written=3e-8))
+        self.assertEqual("always", where("guiter", surname=WELL_KNOWN, written=3e-8), "a name many know")
+        self.assertEqual("always", where("tilly", surname=150, written=3e-8), "beside a rare word")
+
+    def test_a_word_of_a_dictionary_gets_in_where_nobody_hits_it_by_mistake(self):
+        known = {"kinds": frozenset({"word", "small"}), "hits": RARELY_HIT}
+        self.assertEqual("always", where("alarn", written=WORD_USED_LEAST, **known))
+        self.assertEqual("", where("alarn", written=0.9 * WORD_USED_LEAST, **known))
+        self.assertEqual("", where("alarn", tweets=WORD_USED_LEAST, **known), "tweets alone say too little")
+        self.assertEqual("", where("zorb", written=WORD_USED_LEAST, **known), "nothing would change it")
+
     def test_a_name_many_bear_is_a_word_whatever_texts_say(self):
         self.assertEqual("always", where("seren", borne=BORNE_LEAST, hits=BORNE_LEAST / COST))
         self.assertEqual("odd", where("neve", borne=BORNE_LEAST, hits=BORNE_LEAST / (COST - 1)), "a slip of `never`")
@@ -65,6 +79,8 @@ class Questions(unittest.TestCase):
         used = {"tweets": 3e-5, "misspelling": True}
         self.assertEqual("", where("recieve", "receive", **used))
         self.assertEqual("always", where("chillin", "chilling", **used))
+        self.assertEqual("always", where("lookin", **used), "the list has several corrections: `looking`, `look in`")
+        self.assertEqual("", where("lookin", "look in", **used))
         self.assertEqual("always", where("gud", "good", kinds=frozenset({"slang"}), **used))
         self.assertEqual("odd", where("oktober", "October", written=1e-7, abroad=1e-4, misspelling=True))
 
@@ -74,6 +90,10 @@ class Questions(unittest.TestCase):
         self.assertEqual("always", where("daddys", tweets=1e-3, surname=500), "a name for all that")
         self.assertEqual("always", where("thebest", tweets=1e-3, kinds=frozenset({"name"})))
         self.assertEqual("", where("heyyy", tweets=1e-3), "left alone without the table")
+        self.assertEqual("", where("nthe", tweets=1e-3), "a line break and a word")
+        self.assertEqual("always", where("nthe", tweets=1e-3, pages=9, web=1e-6), "the web has it too")
+        self.assertEqual("", where("iike", spoken=1e-5), "read off the screen with an i for an l")
+        self.assertEqual("always", where("iike", spoken=1e-5, tweets=1e-5))
 
     def test_a_word_that_is_far_more_often_two_with_the_space_missed(self):
         slang = {"kinds": frozenset({"slang"}), "written": 5e-7}
@@ -90,16 +110,42 @@ class Questions(unittest.TestCase):
             def spellings(self): return ["tryna", "hav", "arvo"]
             def of(self, word): return Evidence(tweets=3e-5)
 
-        always, odd, _ = choose(Known(), LISTED, {"hav": "never", "arvo": "odd", "yeet": "always", "have": "always"}, {})
-        self.assertLessEqual({"tryna", "yeet"}, always)
+        always, odd, _ = choose(Known(), LISTED, {"hav": "never", "arvo": "odd", "yoink": "always", "have": "always"}, {})
+        self.assertLessEqual({"tryna", "yoink"}, always)
         self.assertEqual({"arvo"}, odd)
         self.assertFalse({"hav", "have"} & always, "taken out, or in the list already")
         self.assertIn("cumshot", always, "never offered, so never taken away either")
 
+    def test_a_swear_word_that_is_nearly_always_a_slip_is_no_exception(self):
+        class Known:
+            def spellings(self): return []
+            def of(self, word): return Evidence(tweets=1e-6, hits=9e-6 if word == "kike" else 9e-7)
+
+        always, odd, _ = choose(Known(), LISTED, {}, {})
+        self.assertTrue("kike" in odd and "cumshot" not in odd)
+        self.assertTrue("cumshot" in always and "kike" not in always)
+
+    def test_a_word_put_into_the_list_stays_beside_a_common_one(self):
+        class Known:
+            def spellings(self): return []
+            def of(self, word): return Evidence()
+
+        always, _, _ = choose(Known(), LISTED, {}, {}, added={"yeet", "rizz", "Yett"})
+        self.assertEqual({"yeet"}, always & {"yeet", "rizz", "yett"})
+
+    def test_a_big_first_letter(self):
+        class Known:
+            spoken = {}
+            web = {"dupont": (90, 9, {"DuPont": 60, "Dupont": 30}), "nato": (90, 9, {"NATO": 85, "Nato": 5}), "nasa": (90, 9, {"NASA": 90})}
+            def of(self, word): return Evidence(surname=900 if word == "dupont" else 0)
+
+        self.assertEqual(({"dupont"}, {"nato"}), big_letters(["DuPont", "NATO", "NASA", "Berlin", "the", "O'Brien"], Known()))
+
     def test_written_and_read_back(self):
+        classes = [{"tryna", "arvo", "habe"}, {"jus"}, {"dupont"}, {"nato", "gb"}]
         with tempfile.NamedTemporaryFile() as f:
-            self.assertGreater(write({"tryna", "arvo", "habe"}, {"habe", "jus"}, f.name), 0)
-            self.assertEqual(({"arvo", "habe", "tryna"}, {"jus"}), read_table(f.name))
+            self.assertGreater(write(classes, f.name), 0)
+            self.assertEqual(classes, read_table(f.name))
 
 
 class FinishedTable(unittest.TestCase):
@@ -107,27 +153,39 @@ class FinishedTable(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.always, cls.odd = read_table()
+        cls.always, cls.odd, cls.anywhere, cls.in_sentence = read_table()
         cls.words = load_list()
 
-    def test_sorted_small_letters_no_word_twice_and_none_of_the_list(self):
+    def test_sorted_small_letters_and_no_word_twice(self):
         with open(ASSETS + "/en_left_as_typed.txt", encoding="ascii") as f:
             lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
-        always, odd = lines[:len(self.always)], lines[len(self.always):]
-        self.assertEqual((sorted(self.always), sorted(self.odd)), (always, odd))
+        self.assertEqual([w for words in (self.always, self.odd, self.anywhere, self.in_sentence) for w in sorted(words)], lines)
         self.assertTrue(all(w.isalpha() and w.islower() for w in lines))
-        self.assertFalse(self.always & self.odd)
-        self.assertEqual(set(), (self.always | self.odd) & self.words.keys())
+        self.assertEqual(len(lines), len(set(lines)))
+
+    def test_of_the_list_only_words_of_today_and_other_capitals(self):
+        self.assertEqual(set(), self.odd & self.words.keys())
+        self.assertLessEqual(self.always & self.words.keys(), {w for w in read_words() if w.islower()})
+        self.assertLessEqual({"yeet", "movin", "talkin", "comin"}, self.always)
+        spelt = {w.lower(): w for w in read_list()}
+        self.assertEqual([], [w for w in self.anywhere | self.in_sentence if spelt[w][1:] == spelt[w][1:].lower()])
+
+    def test_names_that_are_as_right_with_a_big_first_letter(self):
+        self.assertLessEqual(set("isis macdonald dupont demarco maclean lacroix leblanc mckenzie covid ikea".split()), self.anywhere)
+        self.assertLessEqual(set("nato ngo unesco".split()), self.in_sentence)
+        self.assertFalse(set("nasa ipad mccarthy youtube usb tv uk ai seo ceo".split()) & (self.anywhere | self.in_sentence))
 
     def test_frequent_slips_are_corrected(self):
         slips = """teh adn recieve wierd hte thier taht jsut becuase definately seperate alot untill wich waht whta
             hav yuo youu lovee tge tje uou yiu ahve hace wouls coulf promot proj conc toge confi brithday coffe favorit
-            tommorow tomorow freind beleive accidently eachother noone nigger iwas sucha""".split()
+            tommorow tomorow freind beleive accidently eachother noone nigger iwas sucha kike kikes nmy ncan nthe nget dowh wouid iike
+            iove wasent betther trailor guiter docters cheak samual morring todai beeter fransisco thf thg dhis""".split()
         self.assertEqual([], [w for w in slips if w in self.always])
 
     def test_what_people_mean_stays(self):
         meant = """tryna finna chillin gettin nothin lil thot davido khadija yeet yeeting gatekeep wya heyy yayy arvo feck
-            openai semaglutide pickleball neurodivergent zelensky tiktok nollywood""".split()
+            openai semaglutide pickleball neurodivergent zelensky tiktok nollywood lookin playin thinkin workin tryin sleepin
+            makin havin drivin livin grifting photogs doomer forgor carrd""".split()
         self.assertEqual([], [w for w in meant if w not in self.always and w not in self.words])
         names = "kaiden fynn zoya remi yeung saad hodnett".split()
         self.assertEqual([], [w for w in names if w not in self.always and w not in self.words])
@@ -146,7 +204,9 @@ class FinishedTable(unittest.TestCase):
 
     def test_a_swear_word_is_listed_or_left_alone(self):
         reviewed = read_reviewed()
-        self.assertEqual([], sorted(w for w in NEVER_WRITTEN if w not in self.words and w not in self.always and w not in reviewed))
+        known = self.words.keys() | self.always | reviewed.keys()
+        self.assertLess(len(NEVER_WRITTEN - known), 5, "and those are nearly always slips")
+        self.assertLessEqual(NEVER_WRITTEN - known, self.odd)
 
 
 class Offensive(unittest.TestCase):

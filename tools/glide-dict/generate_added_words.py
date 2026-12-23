@@ -30,7 +30,7 @@ import argparse, bisect, collections, math, os, statistics, sys
 
 from add_words import WORDS, list_before, rewrite, with_capitals
 from app_words import CHAT_SPELLINGS, NEVER_WRITTEN
-from generate_capitals import ONLY_A_NAME, Witness, spelling_of
+from generate_capitals import ONLY_A_NAME, Witness, as_often_a_name, spelling_of
 from generate_left_as_typed import Listed, rarely_hit, read_rare, read_reviewed, verdict, worth_leaving
 from word_evidence import SPELLING, Evidence, Sources, names_in_the_news, read_pairs
 
@@ -99,10 +99,10 @@ def used_enough(e: Evidence) -> bool:
 
 def usual_spelling(word: str, spoken: Witness, web: Witness, e: Evidence) -> str:
     """How [word] is written, by the rules for capitals or, where they have too little to go by, by what most of the few
-    sightings show. "" if they show both."""
+    sightings show. "" if they show both, or two things that are written otherwise (`IRA` and `Ira`)."""
     spelling = spelling_of(word, spoken, web, e)[0]
     if spelling:
-        return spelling
+        return "" if as_often_a_name(spelling, spoken, web, e) else spelling
     seen = spoken.seen + web.seen
     small = (spoken.small * spoken.seen + web.small * web.seen) / seen if seen else 0.0
     if "small" in e.kinds:

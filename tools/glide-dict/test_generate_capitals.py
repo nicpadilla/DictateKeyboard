@@ -10,7 +10,8 @@ import os, tempfile, unittest
 import add_words
 from app_words import CHAT_SPELLINGS, NEVER_OFFERED, read_chat
 from generate_capitals import (EVERYDAY, HIT_COST, ONLY_A_NAME, ORDINARY, SEEN_COST, SPOKEN_LEAST, WEB_ALONE_LEAST,
-                               WEB_LEAST, Witness, choose, hit_too_often, read_reviewed, spelling_of)
+                               WEB_LEAST, Witness, as_often_a_name, choose, hit_too_often, read_reviewed, spelling_of,
+                               with_big_letter)
 from word_evidence import Evidence
 
 SMALL = frozenset({"small", "word"})
@@ -74,6 +75,39 @@ class Rules(unittest.TestCase):
         self.assertTrue(hit_too_often(Evidence(web=4e-6, pages=9, joined=4e-6)), "or for two words")
         self.assertTrue(hit_too_often(Evidence(web=4e-6, pages=9, seen=2, seen_share=5e-6 / SEEN_COST)))
         self.assertFalse(hit_too_often(Evidence(web=4e-6, pages=9, seen=1, seen_share=5e-6 / SEEN_COST)))
+
+
+def both_ways(spelling: str, big_letter: int, other: int = 100) -> Witness:
+    """A source that has the word [other] times as [spelling], and [big_letter] times with that letter alone."""
+    return Witness(spelling.lower(), {spelling: other, spelling.capitalize(): big_letter})
+
+
+class TwoSpellings(unittest.TestCase):
+
+    def test_an_abbreviation_that_is_as_often_a_name(self):
+        spoken = both_ways("LIV", 900)
+        self.assertTrue(as_often_a_name("LIV", spoken, NOTHING, Evidence(given=400)))
+        self.assertFalse(as_often_a_name("LIV", both_ways("LIV", 90), NOTHING, Evidence(given=400)), "seldom, where people speak")
+        self.assertFalse(as_often_a_name("TJ", both_ways("TJ", 900), NOTHING, Evidence(given=400)), "initials")
+        self.assertTrue(as_often_a_name("LAN", spoken := both_ways("LAN", 900), both_ways("LAN", 30), Evidence(surname=2000)))
+        self.assertFalse(as_often_a_name("SEO", spoken, both_ways("SEO", 1), Evidence(surname=2000)), "hardly ever on the web")
+        self.assertFalse(as_often_a_name("DuPont", both_ways("DuPont", 900), both_ways("DuPont", 90), Evidence(surname=2000)),
+                         "one name either way")
+
+    def test_a_big_first_letter_alone_may_be_as_right(self):
+        self.assertEqual("anywhere", with_big_letter("IKEA", NOTHING, both_ways("IKEA", 20), Evidence()))
+        self.assertEqual("in a sentence", with_big_letter("NATO", NOTHING, both_ways("NATO", 5), Evidence()))
+        self.assertEqual("", with_big_letter("NASA", NOTHING, both_ways("NASA", 2), Evidence()))
+        self.assertEqual("", with_big_letter("NASA", NOTHING, both_ways("NASA", 2, other=8), Evidence()), "too few to tell")
+        self.assertEqual("in a sentence", with_big_letter("HUD", both_ways("HUD", 900), both_ways("HUD", 3), Evidence(surname=200)))
+        self.assertEqual("", with_big_letter("AI", both_ways("AI", 900), both_ways("AI", 5, other=900), Evidence(surname=200)))
+
+    def test_with_a_capital_inside_only_a_name_is_spelt_both_ways(self):
+        web = both_ways("DuPont", 30)
+        self.assertEqual("anywhere", with_big_letter("DuPont", NOTHING, web, Evidence(surname=900)))
+        self.assertEqual("", with_big_letter("BuzzFeed", NOTHING, both_ways("BuzzFeed", 30), Evidence()))
+        self.assertEqual("anywhere", with_big_letter("McKenzie", NOTHING, both_ways("McKenzie", 4), Evidence(given=5000)))
+        self.assertEqual("", with_big_letter("McCarthy", NOTHING, both_ways("McCarthy", 4), Evidence(surname=5000)))
 
 
 class FakeSources:
@@ -155,12 +189,12 @@ class Finished(unittest.TestCase):
 
     def test_names_brands_and_abbreviations(self):
         for word in """iPhone iPad iOS YouTube LinkedIn WhatsApp PayPal JavaScript GitHub NASA FBI TV AI DNA USB McCarthy McDonald
-                McDonald's NASA's Jess Zoey Kumar Google Twitter Gmail WordPress eBay LeBron WikiLeaks UNESCO SpongeBob kWh""".split():
+                McDonald's NASA's MacDonald DuPont NATO COVID ISIS Jess Zoey Kumar Google Twitter Gmail WordPress eBay LeBron WikiLeaks UNESCO SpongeBob kWh""".split():
             self.assertEqual(word, self.lower.get(word.lower()))
 
     def test_what_stays_small(self):
         for word in """amd ip ny jt bt yu dk ben irs may will mark bill frank god st iv id ok it us so am pm omg idk idc lol btw
-                atm irl dm tx cx mac jo rose hope grace""".split():
+                atm irl dm tx cx mac jo rose hope grace liv lan vin ira emi robin bob viking ocs asf pmo cpl medusa""".split():
             self.assertEqual(word, self.lower.get(word, word))
 
     def test_chat_and_swear_words(self):

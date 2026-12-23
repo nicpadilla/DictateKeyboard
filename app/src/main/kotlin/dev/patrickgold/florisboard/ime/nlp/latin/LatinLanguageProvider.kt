@@ -2228,7 +2228,19 @@ class LatinLanguageProvider internal constructor(
         val lowercase: Set<String>,
         /** Shortcut, lowercased → what is stored behind it, in storage order. */
         val shortcuts: Map<String, List<String>>,
-    )
+    ) {
+        /**
+         * How the user spells [word], whatever its case here: as it is, if they stored it so too. Null if they have stored
+         * neither it nor, for a possessive, the name in it.
+         */
+        fun spellingOf(word: String): String? {
+            if (word.lowercase() !in lowercase) {
+                return if (word.endsWith("'s")) spellingOf(word.dropLast(2))?.plus("'s") else null
+            }
+            val stored = words.filter { it.second.equals(word, ignoreCase = true) }.map { it.second }
+            return stored.lastOrNull { it == word } ?: stored.lastOrNull()
+        }
+    }
 
     private val userVocabularyByLocale = guardedByLock { mutableMapOf<String, UserVocabulary>() }
 
@@ -2315,10 +2327,6 @@ class LatinLanguageProvider internal constructor(
 
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
         userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase()) == true
-
-    /** Whether the personal dictionary holds [word] in just this spelling, capitals included. */
-    private suspend fun isStoredAsWritten(word: String, subtype: Subtype): Boolean =
-        isInUserDictionary(word, subtype) && userVocabularyFor(subtype)?.words.orEmpty().any { it.second == word }
 
     override val providerId = ProviderId
 
@@ -2910,14 +2918,22 @@ class LatinLanguageProvider internal constructor(
         //
         // English names, abbreviations and brands go the same way, capitals inside the word included
         // ([takesCapitalsOf]). A Backspace takes such a capital back for the session only. Whoever always writes the
-        // word small says so by storing it that way in the personal dictionary.
+        // word another way (`nasa`, or `Nasa`) says so by storing it that way in the personal dictionary. In English,
+        // the strip alone offers them where they do not belong ([mayTakeCapitals]), and for a word typed with a big
+        // first letter that is as good a spelling: `Dupont`, `Isis`.
         if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
-            val canonical = index.canonical[lower]
+            val listed = index.canonical[lower]
+            val own = if (index.lang == "en" && listed != null && hasCapital(listed)) {
+                userVocabularyFor(subtype)?.spellingOf(word)
+            } else null
+            val canonical = own ?: listed
             if (canonical != null && takesCapitalsOf(word, canonical) &&
-                !isLowercaseWordInAnotherLanguage(lower, subtype) &&
-                !(index.lang == "en" && isStoredAsWritten(word, subtype))
+                !isLowercaseWordInAnotherLanguage(lower, subtype)
             ) {
+                val asGood = wantCapitalized && own == null &&
+                    englishLeftAsTyped.withBigLetter(lower.removeSuffix("'s"), nameInSentence)
+                val belong = index.lang != "en" || !asGood && mayTakeCapitals(canonical, before) && !inCodeSpan(before)
                 // Keep the typed spelling tappable and left-most so the capitalisation can be bypassed
                 // (issue #150). It shares its case-folded key with the capitalised form, so it goes in under
                 // a key that no dictionary word can produce.
@@ -2940,7 +2956,7 @@ class LatinLanguageProvider internal constructor(
                     // folds onto Afrikaans) and proposes exactly what this block would. Counting that
                     // proposal against itself replaced it with one that could never be taken, so `france`
                     // and Afrikaans `engels` stayed lowercase while German `haus` became Haus.
-                    isEligibleForAutoCommit = autoCorrectOn && out.none { (key, candidate) ->
+                    isEligibleForAutoCommit = autoCorrectOn && belong && out.none { (key, candidate) ->
                         candidate.isEligibleForAutoCommit && !(key == lower && candidate.text.toString() == canonical)
                     },
                     sourceProvider = this,
@@ -2970,7 +2986,8 @@ class LatinLanguageProvider internal constructor(
                 out[lower] = WordSuggestionCandidate(
                     text = capital,
                     confidence = (index.freq[lower] ?: 0) / 255.0,
-                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE,
+                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE && mayTakeCapitals(capital, before) &&
+                        !inCodeSpan(before),
                     sourceProvider = this,
                     // v3 (phase 4a, rule 7): the word before speaks for this word only once the word has ended.
                     onlyAtWordEnd = true,
@@ -3185,6 +3202,8 @@ class LatinLanguageProvider internal constructor(
         val rankedKeys = rankedFoldKeysFor(subtype, ranked)
         val foldedPrefix = if (rankedKeys != null) index.fold(word) else ""
 
+        val ownWords = if (index.lang == "en") userVocabularyFor(subtype) else null
+
         /** Offers the dictionary word at [rank] if it extends the prefix; false once the strip is full. */
         fun offerCompletion(rank: Int, dictWord: String): Boolean {
             if (out.size >= completionCap) return false
@@ -3199,7 +3218,8 @@ class LatinLanguageProvider internal constructor(
             addPersonalDownTo(freq)
             addLearnedDownTo(freq)
             if (out.size >= completionCap) return false
-            val text = cased(dictWord)
+            // A name the user spells another way than the list goes by their spelling.
+            val text = cased(if (hasCapital(dictWord)) ownWords?.spellingOf(dictWord) ?: dictWord else dictWord)
             out.putIfAbsent(
                 text.lowercase(),
                 WordSuggestionCandidate(

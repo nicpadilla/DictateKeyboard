@@ -202,6 +202,10 @@ class Refit(unittest.TestCase):
         self.assertEqual(2, gone)
         self.assertEqual(["febuary\tFebruary\tlower"], text.splitlines()[1:])
 
+    def test_a_misspelling_left_as_typed_goes(self):
+        text, _, gone = refit(self.TABLE, b'{"a": 250, "lot": 240, "February": 200}', {"alot"})
+        self.assertEqual((1, ["febuary\tFebruary\tlower"]), (gone, text.splitlines()[1:]))
+
     def test_a_correction_the_list_lacks_takes_a_whole_run(self):
         with self.assertRaises(ValueError):
             refit(self.TABLE, b'{"a": 250, "lot": 240}')

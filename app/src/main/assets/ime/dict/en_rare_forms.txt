@@ -5,7 +5,7 @@
 #
 # Source: the en_US and en_GB dictionaries of wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab, from SCOWL
 # (http://wordlist.aspell.net), filtered against the English word list (ime/dict/en.json, sha256
-# 8195884d77289565c07f327ff1daf6b6a81845e715fbc8788ef93648cb9a639f). SCOWL's licence, with the notices of the works it draws on,
+# 5d70fd70088db64cca0f2dda5484f7511fea2c80796014e92c0250986d53fd79). SCOWL's licence, with the notices of the works it draws on,
 # is in license/scowl_en_us.txt. Its copyright and permission notice:
 #
 # Copyright 2000-2018 by Kevin Atkinson

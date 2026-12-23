@@ -26,6 +26,12 @@ Never in, whatever they say:
     "you amd me" would be written with it, and nothing would put `and` in its place. People have to use the word HIT_COST
     times as often as that, and SEEN_COST times as often as the phone study saw it as a slip.
 
+  * other capitals than a big first letter, where the word is a name written with that alone as often: `ira` is a savings
+    plan and somebody's name, `lan` a network and a family's. Which one is meant nobody can tell, so it stays as it was.
+
+And some words of the list that have other capitals are as right with a big first letter alone, if that is how they are typed
+(with_big_letter): `Dupont`, `Isis`, `Nato`. generate_left_as_typed.py puts those into its table.
+
 en_capitals_reviewed.txt overrides all of it: a spelling a line, small for a word that stays small, with the reason.
 A possessive goes with its name (`nasa's`), also with one the list writes right or generate_added_words.py added (`eu's`).
 """
@@ -59,14 +65,31 @@ HIT_COST, SEEN_COST = 3, 4
 # Subtitles shout: a name of this many letters that they have in capitals only is written like any other.
 SHOUTED = 5
 
+# A word with other capitals is as right with a big first letter alone (with_big_letter) where that is how so many of its
+# uses with a capital look: at the start of a sentence, where the keyboard set that letter, and inside one, where the user
+# did. Newspapers write `Nato`, one page in twenty. Fewer do where it is also a name that subtitles write so (`Hud`), but
+# whoever writes `Ai` means `AI`, for all the people of that name.
+AS_RIGHT, ALSO_RIGHT, ALSO_RIGHT_LEAST = 0.15, 0.04, 3
+NAME_ALSO_RIGHT = 0.01
+# With a capital inside, only a name may be spelt both ways (`DuPont`, `McKenzie`), and that often. `Youtube` is no name.
+SPELT_BOTH_WAYS = 0.12
+# So many children, or bearers of a surname, make it a name people write; two letters (`TJ`) are more often initials.
+CHILDREN, BEARERS = 100, 100
+
 
 class Witness:
     """How one source spells one word: how often it has it, which share of that small, and its commonest other spelling."""
 
     def __init__(self, word: str, forms: dict):
+        self.word, self.forms = word, forms
         self.seen = sum(forms.values())
         self.small = forms.get(word, 0) / self.seen if self.seen else 0.0
         self.capital = max((s for s in forms if s != word), key=lambda s: (forms[s], s), default="")
+
+    def with_big_letter(self, least: int) -> float:
+        """Which share of the uses with a capital have a big first letter and no other, if there are [least] or more of it."""
+        times = self.forms.get(self.word.capitalize(), 0)
+        return times / (self.seen - self.forms.get(self.word, 0)) if times >= least else 0.0
 
     def says(self, least: int, small: float) -> str:
         """The spelling with a capital, if this source is sure enough of it, or ""."""
@@ -96,6 +119,31 @@ def spelling_of(word: str, spoken: Witness, web: Witness, e: Evidence) -> tuple[
 def has_more_capitals(spelling: str) -> bool:
     """Whether there is more to [spelling] than a big first letter: `NASA`, `iPad`, `McCarthy`."""
     return spelling[1:] != spelling[1:].lower()
+
+
+def is_first_name(word: str, e: Evidence) -> bool:
+    return e.given >= CHILDREN and len(word) > 2
+
+
+def as_often_a_name(spelling: str, spoken: Witness, web: Witness, e: Evidence) -> bool:
+    """Whether [spelling], other capitals than a big first letter, stands for something else than a name of the same letters
+    that people write as often: `IRA`, `LIV`, `LAN`. Not `DuPont`: however it is written, it is one name."""
+    if not has_more_capitals(spelling) or spoken.with_big_letter(SPOKEN_LEAST) < 0.5:
+        return False
+    return is_first_name(spelling, e) or \
+        spelling.isupper() and e.surname >= BEARERS and web.with_big_letter(ALSO_RIGHT_LEAST) >= AS_RIGHT
+
+
+def with_big_letter(spelling: str, spoken: Witness, web: Witness, e: Evidence) -> str:
+    """Where [spelling], which has other capitals, is as right with a big first letter alone: "anywhere", "in a sentence",
+    that is where the user typed the capital themselves, or ""."""
+    said, on_web = spoken.with_big_letter(SPOKEN_LEAST), web.with_big_letter(ALSO_RIGHT_LEAST)
+    is_name = e.given > 0 or e.surname >= BEARERS
+    if not spelling.isupper():
+        return "anywhere" if is_first_name(spelling, e) or is_name and max(said, on_web) >= SPELT_BOTH_WAYS else ""
+    if on_web >= AS_RIGHT or is_first_name(spelling, e) and said >= 0.5:
+        return "anywhere"
+    return "in a sentence" if on_web >= (NAME_ALSO_RIGHT if is_name and said >= 0.5 else ALSO_RIGHT) else ""
 
 
 def hit_too_often(e: Evidence) -> bool:
@@ -139,10 +187,13 @@ def choose(words: dict, sources, reviewed: dict, added=()) -> tuple[list, dict]:
         spoken = Witness(word, sources.spoken.get(word, {}))
         web = Witness(word, sources.web.get(word, (0, 0, {}))[2])
         if before != word:
-            if spelling := recased(before, spoken, web):
+            spelling = recased(before, spoken, web)
+            if spelling and not as_often_a_name(spelling, spoken, web, sources.of(word)):
                 now[before] = spelling, "subtitles and web"
             continue
         spelling, why = spelling_of(word, spoken, web, sources.of(word))
+        if spelling and as_often_a_name(spelling, spoken, web, sources.of(word)):
+            spelling, why = "", f"as often a name: {spelling}"
         if spelling and hit_too_often(sources.of(word)):
             spelling, why = "", f"hit by mistake: {spelling}"
         if spelling:

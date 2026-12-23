@@ -163,3 +163,64 @@ eazy	always	Eazy-E, and `easy` on purpose
 lightyear	always	Buzz
 technics	always	the brand
 tigger	always	Pooh's friend
+kike	odd	a slur, but phones hit it for `like` and `kick` six times as often as people write it
+kikes	odd	as `kike`
+forgor	always	"forgot" in a meme of 2022
+doomer	always	somebody who thinks all is lost; `doomed` with a key beside is rarer
+terrifier	always	a series of films, one letter from `terrified`
+poaster	always	somebody who posts too much, written so on purpose
+poasters	always	as `poaster`
+poasting	always	as `poaster`
+cunty	always	slang of 2020; a coarse word is not turned into another
+carrd	always	a site for profiles; `card` with the `r` hit twice is rarer
+gottem	always	"got them" in a meme
+babby	always	"baby" in a meme
+haver	always	somebody who has, "an opinion haver"
+hbomb	always	short for a well-known name
+loicence	always	"licence" in a joke
+pawws	always	"paws" in chat
+goofs	always	a rare form, hit for `goods` seldom enough
+goron	always	a people in Zelda
+gorons	always	as `goron`
+hetman	always	a rank, in history and games
+michiel	always	a Dutch name, far more often than `Michael` misspelt
+scritch	always	what one does to a cat
+scritches	always	as `scritch`
+scritching	always	as `scritch`
+kidnappees	always	a word, one letter from `kidnappers`
+labeler	always	a word, one letter from `labeled`
+conmen	always	a word, two letters from `common`
+offshored	always	a word, one letter more than `offshore`
+moid	always	slang of 2020
+moids	always	as `moid`
+manglement	always	"management" in a joke
+pickme	always	slang of 2020, "a pickme girl"
+unhear	always	a word, one letter from `unheard`
+blaseball	always	a game of 2020
+genocider	always	a word, one letter more than `genocide`
+dooper	always	from "super dooper"
+awesomes	always	written so on purpose
+handfeel	always	how cloth feels, as one word
+greenscreen	always	written as one word as often
+yknow	always	"you know" in chat; nobody means `you now`
+naww	always	`naw` drawn out, not a line break and `aww`
+phasin	always	a protein, for all that a list of misspellings takes it for `phasing`
+workin	always	said without the g, as `lookin` and `playin`; five times as often written as hit for `working`
+samual	odd	a name, and `Samuel` misspelt
+amera	odd	a name, and `camera` without its first letter
+louve	odd	French, and a slip of `love`
+morring	odd	a name, and `morning` misspelt
+beeter	odd	a name, and `better` misspelt
+fransisco	odd	a name, and `Francisco` misspelt
+dto	odd	Spanish; in English a slip of `to`
+dhis	odd	"this" in dialect, and a slip of it
+thg	odd	an abbreviation, and a slip of `the` or `thing`
+thf	odd	an abbreviation, and a slip of `the`
+betther	never	"better" in Irish dialect, and far more often a slip of it
+dowh	never	a slip of `down`, for all that tweets of 2013 hold it
+wasent	never	`wasn't` misspelt
+nthe	never	what the source made of a line break and `the`; so are the next four
+nyou	never	a line break and `you`
+nwho	never	a line break and `who`
+nget	never	a line break and `get`
+nlets	never	a line break and `lets`
