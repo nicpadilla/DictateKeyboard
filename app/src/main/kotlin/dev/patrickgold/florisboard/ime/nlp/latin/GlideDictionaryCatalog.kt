@@ -28,8 +28,8 @@ data class GlideDict(
 /**
  * Catalog of downloadable glide-typing dictionaries, mirrored on the project's own GitHub release ([REL])
  * — same hosting pattern as the on-device Whisper models ([dev.patrickgold.florisboard.dictate.provider.LocalModelCatalog]).
- * English and German ship bundled in the APK ([ime/dict/en.json], [ime/dict/de.json]) and are always
- * available; every other language is downloaded on demand when its subtype is selected.
+ * English and German ship in the APK (packed, [PackedWords]) and are always available; every other language is
+ * downloaded on demand when its subtype is selected.
  *
  * Despite the name, this is not only glide typing's word list: word suggestions, autocorrect and the spell
  * checker all read the same file, and a language without one gets none of them (issue #265).
@@ -101,7 +101,7 @@ object GlideDictionaryCatalog {
         GlideDict("vi", "Vietnamese · Tiếng Việt", "$REL/vi.json", 202701, "3f1669574875da6491db36f6fe291d31827de4de95e0b4658be271b82db57c07"),
     )
 
-    /** Languages whose dictionary ships inside the APK (ime/dict/<lang>.json) and needs no download. */
+    /** Languages whose dictionary ships inside the APK ([PackedWords]) and needs no download. */
     val BUNDLED = setOf("en", "de")
 
     fun forLang(lang: String): GlideDict? =

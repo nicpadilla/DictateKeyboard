@@ -76,19 +76,22 @@ internal object EvalKeyboard {
 
     // ── Dictionaries ─────────────────────────────────────────────────────────────────────────────
 
+    /** A text table that ships: one of those the packs are made of, or one of the few that ship as text. */
     fun dictFile(name: String): File {
         // The working directory of a unit test is the module, but do not rely on it: walk up until the
-        // assets are found, so this also runs from the repository root or an IDE run configuration.
+        // file is found, so this also runs from the repository root or an IDE run configuration.
         var dir = File(".").absoluteFile
         repeat(5) {
-            val candidate = File(dir, "app/src/main/assets/ime/dict/$name")
-            if (candidate.isFile) return candidate
-            val here = File(dir, "src/main/assets/ime/dict/$name")
-            if (here.isFile) return here
+            for (folder in listOf(PACKED_FROM, "app/src/main/assets/ime/dict")) {
+                File(dir, "$folder/$name").let { if (it.isFile) return it }
+            }
             dir = dir.parentFile ?: return@repeat
         }
-        error("could not locate ime/dict/$name — run from the repository or the app module")
+        error("could not locate $name — run from the repository or the app module")
     }
+
+    /** Where the text is that `tools/glide-dict/pack_tables.py` packs. */
+    const val PACKED_FROM = "tools/glide-dict/bundled"
 
     /**
      * A bundled `<lang>.json` as a word→frequency map — English keyed in lowercase, the way the keyboard

@@ -170,14 +170,14 @@ class NameKeys(unittest.TestCase):
 
 
 class Refit(unittest.TestCase):
-    TABLE = "# (ime/dict/en.json, sha256 " + "0" * 64 + ") and Hunspell\nalot\ta lot\nfebuary\tfebruary\tlower\n"
+    TABLE = "# (en.json, sha256 " + "0" * 64 + ") and Hunspell\nalot\ta lot\nfebuary\tfebruary\tlower\n"
 
     def test_only_the_spelling_of_corrections_and_the_list_named_change(self):
         words = b'{"a": 250, "lot": 240, "February": 200}'
         text, changed, gone = refit(self.TABLE, words)
         self.assertEqual((1, 0), (changed, gone))
         self.assertEqual(["alot\ta lot", "febuary\tFebruary\tlower"], text.splitlines()[1:])
-        self.assertIn(f"(ime/dict/en.json, sha256 {hashlib.sha256(words).hexdigest()}) and", text)
+        self.assertIn(f"(en.json, sha256 {hashlib.sha256(words).hexdigest()}) and", text)
 
     def test_a_misspelling_the_list_holds_or_left_out_by_hand_goes(self):
         words = b'{"a": 250, "lot": 240, "February": 200, "alot": 130, "did": 250}'

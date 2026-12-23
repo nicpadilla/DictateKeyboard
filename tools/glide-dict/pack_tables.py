@@ -4,12 +4,12 @@ Pack the word lists and English tables that ship in the APK into the form the ke
 
     python3 tools/glide-dict/pack_tables.py
 
-No arguments and nothing but the standard library. Run it after every change to a text table below and commit what it
-writes: the app reads only the packs, and PackedTablesTest fails while they and the text tables disagree.
+No arguments and nothing but the standard library. Run it after every change to a text table in bundled/ and commit
+what it writes: the app reads only the packs, and PackedTablesTest fails while they and the text tables disagree.
 
-The text tables are what the generators write and what is reviewed. Read on the phone they had to be parsed into maps
-and lists: 45 MB of memory for English, and on a slow phone several seconds in which no slip was corrected. The packs
-are the arrays that PackedTables.kt searches, as they lie in memory, so reading one is copying it.
+The text tables are what the generators write and what is reviewed; they do not ship. Read on the phone they had to be
+parsed into maps and lists: 45 MB of memory for English, and on a slow phone several seconds in which no slip was
+corrected. The packs are the arrays that PackedTables.kt searches, as they lie in memory, so reading one is copying it.
 
     en_words.bin, de_words.bin   en.json, de.json
     en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt
@@ -29,7 +29,7 @@ import json, os, re, struct, sys, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
-SOURCES = PACKS
+SOURCES = os.path.join(HERE, "bundled")
 
 MAGIC = b"KBT1"
 # A value of the n-grams is a whole number of thousandths in 16 bits. ARPA writes -99 for "never", which does not fit.

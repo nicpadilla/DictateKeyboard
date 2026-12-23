@@ -30,7 +30,10 @@ follows its history rather than of the rows the table kept. For tables already b
 
     python3 generate_ngrams.py en --totals dist/en_bigrams_150k.txt dist/en_trigrams_100k.txt
 
-    python3 generate_ngrams.py en --capitals ../../app/src/main/assets/ime/dict/en.json
+The three English tables ship in the APK: copied to bundled/ as en_bigrams.txt, en_trigrams.txt and
+en_history_totals.txt, always all three of one run, and packed by pack_tables.py.
+
+    python3 generate_ngrams.py en --capitals bundled/en.json
 
 writes `<lang>_capitals.txt` instead (keyboards project, phase 3): for the words a language writes with a
 capital only in some meanings (`may` and `May`, `bill` and `Bill`), how often each word before is followed by

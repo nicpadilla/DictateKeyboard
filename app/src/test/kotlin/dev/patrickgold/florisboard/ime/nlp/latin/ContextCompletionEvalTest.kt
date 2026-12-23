@@ -73,8 +73,6 @@ class ContextCompletionEvalTest {
         return null
     }
 
-    private fun assetText(name: String): String = EvalKeyboard.dictFile(name).readText()
-
     @Test
     fun measureContextRankedCompletions() {
         val corpora = RUNS.mapNotNull { (label, path) -> repoFile(path)?.let { label to it } }
@@ -85,8 +83,8 @@ class ContextCompletionEvalTest {
         }
 
         val freq = EvalKeyboard.readDict("en.json")
-        val bigrams = NgramIndex.parse(assetText("en_bigrams.txt"))
-        val trigrams = NgramIndex.parse(assetText("en_trigrams.txt"))
+        val bigrams = NgramIndex.parse(EvalKeyboard.dictFile("en_bigrams.txt").readText())
+        val trigrams = NgramIndex.parse(EvalKeyboard.dictFile("en_trigrams.txt").readText())
 
         // The frequency walk, precomputed per prefix on demand: the dictionary sorted by frequency, and
         // for one prefix the first [STRIP] words that start with it. Same order the provider walks in.

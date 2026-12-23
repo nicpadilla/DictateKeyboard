@@ -8,7 +8,7 @@ the shipped file is one it would have written.
 import os
 import unittest
 
-from generate_apostrophes import ARPA_SHA256, ASSETS, ngram_file, rounded, rounded_line
+from generate_apostrophes import ARPA_SHA256, TABLES, ngram_file, rounded, rounded_line
 
 
 class Rounding(unittest.TestCase):
@@ -43,7 +43,7 @@ class File(unittest.TestCase):
              "\\3-grams:", "-5\ta b a", "", "\\end\\"], body)
 
     def test_the_shipped_file_is_one_of_these(self):
-        with open(os.path.join(ASSETS, "en_apostrophe_ngrams.txt"), encoding="utf-8") as f:
+        with open(os.path.join(TABLES, "en_apostrophe_ngrams.txt"), encoding="utf-8") as f:
             lines = f.read().splitlines()
         first = [lines.index(f"\\{order}-grams:") + 1 for order in (1, 2, 3)]
         sections = [lines[start:lines.index("", start)] for start in first]

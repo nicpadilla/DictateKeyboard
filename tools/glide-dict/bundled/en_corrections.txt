@@ -9,7 +9,7 @@
 #   codespell, codespell_lib/data/dictionary.txt at commit 0e4af6b3663d384c2388fa415b4bb1a115ba5c8c, by the codespell contributors.
 #     https://github.com/codespell-project/codespell
 #     License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
-# Filtered against the English word list (ime/dict/en.json, sha256 a5086cae782e7df5885baa66b62b76ea90cd60f07e95956625eab435ae3d5698) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
+# Filtered against the English word list (en.json, sha256 a5086cae782e7df5885baa66b62b76ea90cd60f07e95956625eab435ae3d5698) and Hunspell en_US and en_GB from wooorm/dictionaries at commit 8cfea406b505e4d7df52d5a19bce525df98c54ab.
 # Misspellings the Leipzig Corpora Collection's eng-com_web-public_2018_1M (CC BY) writes as a name are marked
 # `lower`: the keyboard answers them only when typed in lower case.
 # Pairs held out for the keyboard benchmark's scoring were left out: misspellings-split.tsv (sha256 b653ccb36b02135ef2da273b9d757b1eda83a8a3f3757ff8157d678aa03bb5b2).

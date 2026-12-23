@@ -359,7 +359,7 @@ class GlideAccentTest {
         println("lang  words  top-1    edge words  edge top-1  edge nothing  ms/swipe")
         for (lang in langs) {
             val dictFile = repoFile("tools/glide-dict/dist/${lang.code}.json")
-                ?: repoFile("app/src/main/assets/ime/dict/${lang.code}.json")
+                ?: repoFile("${EvalKeyboard.PACKED_FROM}/${lang.code}.json")
             if (dictFile == null) {
                 println("${lang.code.padEnd(5)} skipped: no dictionary")
                 continue

@@ -14,7 +14,10 @@ thresholds were measured on.
         --hold-out misspellings-split.tsv --top-k 0 --drop-junk --british \\
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \\
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \\
-        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
+        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out bundled/en.json
+
+The misspelling table and the rare forms are made to fit the list, and the app reads all of them packed: run
+generate_corrections.py, generate_rare_forms.py and pack_tables.py after it.
 
 --hold-out is required: the benchmark's held-out misspellings must neither shape the list nor be guessed at.
 

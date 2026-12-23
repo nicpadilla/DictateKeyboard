@@ -9,7 +9,8 @@ listed here runs on your device; none of them send audio or text anywhere.
 
 1. Word-frequency dictionaries (glide typing, autocorrect, spell check)
 -----------------------------------------------------------------------
-Files: ime/dict/<lang>.json  (bundled English; other languages downloaded on demand)
+Files: ime/dict/en_words.bin, ime/dict/de_words.bin  (bundled)
+       <lang>.json  (every other language, downloaded on demand)
 
 Derived from the OPUS OpenSubtitles frequency lists, made from subtitles from
 http://www.opensubtitles.org/.
@@ -51,16 +52,16 @@ decide which spellings without diacritics are words of their own.
 
 2. Word-pair and word-triple frequency data for context (autocorrect Tier 2, prediction)
 ----------------------------------------------------------------------------------------
-Files: ime/dict/<lang>_bigrams.txt   (bundled English; other languages downloaded on demand)
-       ime/dict/<lang>_trigrams.txt  (downloaded on demand, all languages)
+Files: ime/dict/en_context.bin       (bundled: the English word pairs and word triples, and how often each
+                                      word or word pair they condition on is followed by any word in
+                                      the same corpus)
+       <lang>_bigrams.txt, <lang>_trigrams.txt  (every other language, downloaded on demand)
        ime/dict/en_capitals.txt      (bundled: for words written with a capital in some meanings
                                       only, such as may and May, how often each word before is
                                       followed by the capital and by the lowercase form; the words
                                       are those the en_US dictionary from wooorm/dictionaries, from
                                       SCOWL, MIT and BSD licensed, lists both ways, used at build
                                       time only)
-       ime/dict/en_history_totals.txt (bundled: how often each word or word pair the English tables
-                                      condition on is followed by any word in the same corpus)
 
 Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
   - © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI
@@ -230,7 +231,7 @@ from English only, so a pair of two other languages is translated through Englis
 
 11. English misspelling table (autocorrect)
 -------------------------------------------
-File: ime/dict/en_corrections.txt  (bundled)
+File: ime/dict/en_fixes.bin  (bundled: the misspellings in it)
 
 Common English misspellings and the word each stands for, which autocorrect puts right when you
 type a space. Taken from two lists and kept only where the misspelling is not a word and the
@@ -245,13 +246,14 @@ Names and brands, as Hunspell en_US and en_GB spell them, were left out. Misspel
 Leipzig corpus in section 2 writes as names are answered only when typed in lower case.
 The table is an adaptation of both lists and is shared under CC BY-SA 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/), not under the Apache-2.0 license of the
-app's code. Its header names the exact sources. Regenerate it with
+app's code. The app holds it packed; as text, with a header that names the exact sources, it is
+tools/glide-dict/bundled/en_corrections.txt in the Dictate repository, written by
 tools/glide-dict/generate_corrections.py.
 
 
 12. Rare English words (autocorrect)
 ------------------------------------
-File: ime/dict/en_rare_forms.txt  (bundled)
+File: ime/dict/en_fixes.bin  (bundled: the rare words in it)
 
 English words of four letters or more that the en_US or the en_GB Hunspell dictionary accepts and
 the English word list in section 1 leaves out. Autocorrect changes one of seven letters or more only when a
@@ -287,18 +289,17 @@ licensed under the Apache License 2.0. Its NOTICE file reads:
 
 14. Missing apostrophes (autocorrect)
 -------------------------------------
-Files: ime/dict/en_apostrophe_windows.txt  (bundled)
-       ime/dict/en_apostrophe_ngrams.txt   (bundled)
+File: ime/dict/en_apostrophes.bin  (bundled)
 
 Ten English words are words with and without their apostrophe: were and we're, its and it's, your
 and you're, well and we'll, lets and let's, cant and can't, wont and won't, ill and I'll, hell and
 he'll, wed and we'd. Once the next word is typed, autocorrect puts the apostrophe back where the
 words around such a word favour the contraction, judged from two tables:
-  - en_apostrophe_windows.txt: how often each of the twenty forms stands beside the words around it,
+  - the windows: how often each of the twenty forms stands beside the words around it,
     counted from the Leipzig Corpora Collection's English packages eng_news_2024_1M, eng_web_2014_1M
     and eng-com_web-public_2018_1M, used under CC BY and cited in section 2 above. Only the counts
     are shipped.
-  - en_apostrophe_ngrams.txt: part of the Imagine AAC conversational language model
+  - the n-grams: part of the Imagine AAC conversational language model
     lm_mix_top3_3gram_abs-0.3 (https://aactext.org/imagine/), by Keith Vertanen and Per Ola
     Kristensson, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
     Please cite: K. Vertanen & P. O. Kristensson (2011), "The Imagination of Crowds: Conversational

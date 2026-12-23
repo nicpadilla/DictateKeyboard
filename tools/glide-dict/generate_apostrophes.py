@@ -9,6 +9,7 @@ the words around it, and puts the apostrophe back where the contraction leads by
 
     python generate_apostrophes.py windows         en_apostrophe_windows.txt, from the Leipzig sentences
     python generate_apostrophes.py ngrams --arpa FILE   en_apostrophe_ngrams.txt, from the Imagine AAC 3-gram model
+    python pack_tables.py                               the pack the app reads, from both
 
 windows: the window table. For each of the 20 forms, as the Leipzig packages eng_news_2024_1M, eng_web_2014_1M and
 eng-com_web-public_2018_1M write it, how often it stands with the word before it (`L`), with the words before and
@@ -25,7 +26,7 @@ read: every word of the vocabulary, the 2-grams that end or begin with a form, t
 3-gram (for their back-off weights), and the 3-grams that end in a form or hold one in the middle. The 3-grams that
 begin with a form, which only the word after the next one would read, are left out. An ARPA file, so any ARPA
 reader gives the same probabilities for what the keyboard asks; each section is sorted by its n-grams' words. The
-values are rounded to three decimals, which makes the file 30 % smaller in the APK and moved the weighing by at
+values are rounded to three decimals, which is what a pack holds in 16 bits and moved the weighing by at
 most 0.007 nats: one decision in 168,187 real uses of the twenty forms came out differently. Leaving out the
 n-grams that shorter ones nearly foretell would save more, but it changed more right words and brought back no more
 apostrophes.
@@ -44,7 +45,8 @@ import argparse, collections, decimal, gzip, hashlib, io, os, re, sys, tarfile, 
 from ngramcount import package_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
+# The text tables that ship, packed by pack_tables.py.
+TABLES = os.path.join(HERE, "bundled")
 
 PAIRS = [("were", "we're"), ("its", "it's"), ("your", "you're"), ("well", "we'll"), ("lets", "let's"),
          ("cant", "can't"), ("wont", "won't"), ("ill", "i'll"), ("hell", "he'll"), ("wed", "we'd")]
@@ -339,11 +341,11 @@ def main():
     w = sub.add_parser("windows", help="the window table, from the Leipzig sentences")
     w.add_argument("--train", nargs="+", default=TRAIN, help="the Leipzig packages counted")
     w.add_argument("--cache", default=os.path.join(HERE, "dist", "corpora"), help="where the packages are kept")
-    w.add_argument("--out", default=os.path.join(ASSETS, "en_apostrophe_windows.txt"))
+    w.add_argument("--out", default=os.path.join(TABLES, "en_apostrophe_windows.txt"))
     n = sub.add_parser("ngrams", help="the conversational n-grams, from the Imagine AAC 3-gram model")
     n.add_argument("--arpa", required=True, help=f"{ARPA_NAME}, as downloaded")
     n.add_argument("--any-model", action="store_true", help="build from another model than the one tuned with")
-    n.add_argument("--out", default=os.path.join(ASSETS, "en_apostrophe_ngrams.txt"))
+    n.add_argument("--out", default=os.path.join(TABLES, "en_apostrophe_ngrams.txt"))
     a = ap.parse_args()
     {"windows": cmd_windows, "ngrams": cmd_ngrams}[a.step](a)
 

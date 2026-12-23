@@ -196,6 +196,17 @@ class PackedTablesTest {
         }
     }
 
+    // ── What ships ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `nothing ships twice, as a pack and as text`() {
+        val shipped = packFile("en_words.bin").parentFile.list()!!.toSet()
+        val packed = EvalKeyboard.dictFile("en.json").parentFile.list()!!.toSet()
+        assertEquals(emptySet(), shipped intersect packed, "a pack's text belongs in ${EvalKeyboard.PACKED_FROM} alone")
+        assertEquals(emptyList(), shipped.filter { it.endsWith(".json") }, "a word list that ships is packed")
+        assertEquals(PackedTables.languagesOf(shipped), GlideDictionaryCatalog.BUNDLED, "none of them is downloaded")
+    }
+
     // ── Reading a pack ───────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
