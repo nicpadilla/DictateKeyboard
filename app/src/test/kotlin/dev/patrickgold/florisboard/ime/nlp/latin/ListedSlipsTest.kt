@@ -47,7 +47,7 @@ class ListedSlipsTest {
         val words = object : SlipOdds.Words {
             override val letters = ('a'..'z').toSet()
             override fun mayBeMeant(word: String) = word in places
-            override fun isContraction(word: String) = false
+            override fun contractionOf(letters: String): String? = null
         }
         val chance = WordChance(placeOf, NgramIndex.parse(pairs), NgramIndex.EMPTY, NgramIndex.parse(totals))
         return ListedSlips(words, placeOf, chance, keys)
@@ -265,6 +265,45 @@ class ListedSlipsTest {
         assertNull(atSpace("I love ur", 1 to 'e'), "a spelling of chat")
         // Words mixed up with one another wait for the next word.
         assertNull(atSpace("Yesterday I got a letter form"))
+    }
+
+    @Test
+    fun `Space reads a contraction that lost more than its apostrophe`() {
+        for ((text, meant) in listOf(
+            "I dknt" to "don't", "we sont" to "don't", "I didn" to "didn't", "she doesnr" to "doesn't",
+        )) {
+            assertEquals(meant, atSpace(text, 1 to 'o', 0 to 'd'), text)
+        }
+        // Where the corrector puts in the letters alone.
+        assertEquals("can't", atSpace("I cabt", 2 to 'n'))
+        // A word of its own by accident, as any other slip.
+        assertEquals("don't", atSpace("I dint", 1 to 'o'))
+        assertEquals("don't", atSpace("you font", 0 to 'd'))
+        assertNull(atSpace("I like the font"))
+    }
+
+    @Test
+    fun `a word the list lacks is only ever read as a contraction, and not where it may be meant`() {
+        // The corrector's own words stay the corrector's.
+        assertEquals("sent", atSpace("the letter was semt", 2 to 'n'))
+        assertEquals("it'd", atSpace("I think itd"), "another contraction")
+        assertNull(atSpace("I met Dknt", 1 to 'o'), "a name")
+        assertNull(atSpace("I DKNT", 1 to 'o'))
+        assertNull(atSpace("run `dknt", 1 to 'o'))
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        assertEquals("don't", atSpace("I dknt", 1 to 'o', on = on))
+        own.learned.promote("dknt", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(atSpace("I dknt", 1 to 'o', on = on))
+    }
+
+    @Test
+    fun `the strip marks a contraction at once where no longer word begins like that`() {
+        val fix = strip("I dknt", 1 to 'o').single { it.isEligibleForAutoCommit }
+        assertFalse(fix.mayStillGrow)
+        assertTrue(fix.onlyAtWordEnd, "an apostrophe may still follow")
+        assertTrue(strip("I dint", 1 to 'o').single { it.isEligibleForAutoCommit }.mayStillGrow)
     }
 
     @Test

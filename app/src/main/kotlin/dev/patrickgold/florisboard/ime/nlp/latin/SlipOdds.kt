@@ -42,8 +42,10 @@ internal object SlipOdds {
         /** Whether a typed word may be read as [word] at all: listed, and nothing that is never put in unasked. */
         fun mayBeMeant(word: String): Boolean
 
-        /** Whether [word], which has an apostrophe, is a contraction it lists: `I'd` and `she'll`, not `dog's`. */
-        fun isContraction(word: String): Boolean
+        /**
+         * The contraction it lists that is written with these [letters] alone: `I'd` for `id`, and nothing for `dogs`.
+         */
+        fun contractionOf(letters: String): String?
     }
 
     /**
@@ -78,13 +80,20 @@ internal object SlipOdds {
     /**
      * Everything [typed], a folded word of letters alone, may be a slip of, each word once with its likeliest way: one
      * slip away, or two or three letters away that each missed their key by a tap that leaves it in doubt (`toy` for
-     * `you`). [taps] as [TouchTrace.pointsFor] gives them; without them, or without [keys], what is typed has to do.
+     * `you`). A contraction is read by its letters alone as well, so the slip may be its apostrophe, or come on top of
+     * that (`dint` for `don't`). [taps] as [TouchTrace.pointsFor] gives them; without them, or without [keys], what is
+     * typed has to do.
      */
     fun readings(typed: String, taps: FloatArray?, keys: Keys?, words: Words): List<Reading> {
         val best = LinkedHashMap<String, Double>()
-        fun read(word: String, slip: Double) {
-            if (word != typed && words.mayBeMeant(word)) best[word] = maxOf(slip, best[word] ?: slip)
+        fun put(word: String, slip: Double) {
+            best[word] = maxOf(slip, best[word] ?: slip)
         }
+        fun read(word: String, slip: Double) {
+            if (word != typed && words.mayBeMeant(word)) put(word, slip)
+            words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
+        }
+        read(typed, 0.0)
         val letters = words.letters.filter { it.isLetter() }
         val missed = if (keys == null) emptyList() else missedKeys(typed, taps, keys)
         for (i in 0..typed.length) {
@@ -92,7 +101,6 @@ internal object SlipOdds {
             val tail = typed.substring(i)
             for (letter in letters) read(head + letter + tail, LEFT_OUT)
             if (tail.isEmpty()) break
-            if (i > 0) "$head'$tail".let { if (words.isContraction(it)) best[it] = APOSTROPHE }
             val rest = tail.substring(1)
             extraLetter(typed, i, keys)?.let { read(head + rest, it) }
             if (rest.isNotEmpty()) read(head + rest[0] + tail[0] + rest.substring(1), SWAPPED)

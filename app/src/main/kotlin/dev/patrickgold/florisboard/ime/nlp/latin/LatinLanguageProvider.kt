@@ -354,6 +354,9 @@ class LatinLanguageProvider internal constructor(
         // list does not hold: `o'clock` 178 and `ma'am` 153, but not `d'or` 138 for `dor` or `li'l` 128 for `lil`. A name
         // in `O'` (`O'Hare` 128) needs no such height: without its apostrophe it is nothing else.
         private const val APOSTROPHE_FORM_MIN_FREQ = 150
+        // The fewest letters of a word the list lacks to be read as a contraction with a slip in it: as few as the
+        // corrector asks for.
+        private const val UNLISTED_SLIP_MIN_LENGTH = 3
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
         // v3: the bundled table of common English misspellings, see [englishCorrections].
@@ -1366,7 +1369,7 @@ class LatinLanguageProvider internal constructor(
             if (!apostrophesDecide) return null
             apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
         } else {
-            listedSlipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next)
+            slipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next)
                 ?.let { spelledLike(typed, index.canonical[it.word] ?: it.word) }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
@@ -1374,11 +1377,14 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * What [typed], a word of the list after [textBefore], was a slip of ([ListedSlips]), and how far that leads it, or
-     * null where it is not enough to change the word. [taps] are where its taps landed. [next] is the next word, asked
-     * about at every letter of it, or null where nothing follows yet.
+     * What [typed], after [textBefore], was a slip of ([ListedSlips]), and how far that leads it, or null where it is
+     * not enough to change the word. [taps] are where its taps landed. [next] is the next word, asked about at every
+     * letter of it, or null where nothing follows yet.
+     *
+     * Of a word the list lacks, only whether it was a contraction (`dknt`): every other reading competes with that one
+     * here, but is the corrector's to put in ([CorrectionReaders.decide]).
      */
-    private suspend fun listedSlipOf(
+    private suspend fun slipOf(
         subtype: Subtype,
         index: LowerIndex,
         typed: String,
@@ -1386,7 +1392,7 @@ class LatinLanguageProvider internal constructor(
         textBefore: String,
         next: String?,
     ): ListedSlips.Lead? {
-        if (!mayBeListedSlip(subtype, index, typed, textBefore)) return null
+        if (!mayBeSlip(subtype, index, typed, textBefore)) return null
         val folded = index.fold(typed)
         val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
         val slips = listedSlipsOver(subtype, index)
@@ -1399,20 +1405,19 @@ class LatinLanguageProvider internal constructor(
             val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
             slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
         } ?: return null
+        if (folded !in index.freq && !isContraction(lead.word)) return null
         // Asked only for a change about to be made, a few in a hundred words.
         if (lead.nats <= limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore)) return null
         return lead.takeUnless { isMeantHere(slips, index, folded, it.word, textBefore) }
     }
 
-    /**
-     * What Space writes in place of a word that is one as typed ([slipAtSpace]), and how clearly it leads that word.
-     */
+    /** What Space writes in place of a word ([slipAtSpace]), and how clearly that leads the word as typed. */
     private class SlipAtSpace(val text: String, val nats: Double)
 
     /**
-     * What Space writes in place of [word], a word of the list typed between [before] and [after], the text behind the
-     * cursor: the word it was a slip of by where its taps landed and by the words before it ([ListedSlips]), or, for
-     * four plain words of the pairs, its contraction ([apostropheAtSpace]). Null where [word] stays.
+     * What Space writes in place of [word], typed between [before] and [after], the text behind the cursor: what it was
+     * a slip of by where its taps landed and by the words before it ([slipOf]), or, for four plain words of the pairs,
+     * its contraction ([apostropheAtSpace]). Null where [word] stays.
      *
      * Only a word typed letter by letter just now: a pasted, dictated or older one is not looked at because the cursor
      * stands behind it. Nor one whose letters go on behind the cursor. Where a word follows there on the same line, one
@@ -1435,20 +1440,27 @@ class LatinLanguageProvider internal constructor(
             }
             return contraction?.let { SlipAtSpace(it, Double.POSITIVE_INFINITY) }
         }
-        val slip = listedSlipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next) ?: return null
+        val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next) ?: return null
         return SlipAtSpace(spelledLike(word, index.canonical[slip.word] ?: slip.word), slip.nats)
     }
 
     /**
-     * Whether [word], typed after [before], may be taken for a slip of another word at all: a word of the list, which
-     * writes it in small letters, as the user did but for a first capital ([isCapitalOf]). Never one the user or another
-     * of their languages holds, a spelling of chat or a swear word, a part of a longer token (`log-on`), and nothing in
-     * code or in a field for addresses.
+     * Whether [word], typed after [before], may be taken for a slip of another word at all, written in small letters
+     * but for a first capital ([isCapitalOf]): a word the list writes so too, or one it lacks that is no rarer word
+     * either and no name. Never one the user or another of their languages holds, a spelling of chat or a swear word, a
+     * part of a longer token (`log-on`), and nothing in code or in a field for addresses.
      */
-    private suspend fun mayBeListedSlip(subtype: Subtype, index: LowerIndex, word: String, before: String): Boolean {
+    private suspend fun mayBeSlip(subtype: Subtype, index: LowerIndex, word: String, before: String): Boolean {
         val folded = index.fold(word)
-        if (index.canonical[folded] != folded || !folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded)) return false
+        if (!folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded)) return false
         if (word.drop(1) != folded.drop(1) || !standsAlone(before)) return false
+        if (folded in index.freq) {
+            if (index.canonical[folded] != folded) return false
+        } else {
+            if (word.length < UNLISTED_SLIP_MIN_LENGTH) return false
+            if (word.first().isUpperCase() && !startsSentence(before)) return false
+            if (isRareForm(word, before) || isUnlistedPlural(word, index)) return false
+        }
         if (inCodeSpan(before) || host.isAddressField()) return false
         return !isInUserDictionary(word, subtype) && (learnedSnapshotFor(subtype)?.scoreOfKey(folded) ?: 0.0) <= 0.0 &&
             !isLowercaseWordInAnotherLanguage(folded, subtype)
@@ -1495,7 +1507,7 @@ class LatinLanguageProvider internal constructor(
         words = object : SlipOdds.Words {
             override val letters get() = index.alphabet
             override fun mayBeMeant(word: String) = index.canonical[word] == word && !SlipOdds.isLeftAlone(word)
-            override fun isContraction(word: String) = word in index.freq && this@LatinLanguageProvider.isContraction(word)
+            override fun contractionOf(letters: String) = Contractions.of(letters)?.takeIf { it in index.freq }
         },
         placeOf = index::placeOf,
         chance = WordChance(index::placeOf, bigramsFor(subtype), trigramsFor(subtype), englishHistoryTotals),
@@ -3582,9 +3594,20 @@ class LatinLanguageProvider internal constructor(
         // looked at it. Space takes the other one here ([slipAtSpace]). The word ends only with the space, and half of
         // a longer word (`tou` of `touch`) reads like a slip as often as not, so the strip does not mark it before the
         // typing pauses, and keeps its first place as it is ([withSlipAtSpace]).
+        //
+        // And a word the list lacks that was a contraction (`dknt`, `cabt`). The corrector knows its letters alone
+        // (`cabt` as `cant`), or counts the apostrophe as a second slip, so its choice yields to the contraction where
+        // that leads every other reading. Not so a word of the user's own, a misspelling the table knows, or another
+        // contraction (`itd` is `it'd`).
         var strip: List<SuggestionCandidate> = out.values.toList()
-        if (index.lang == "en" && !untouchable && strip.none { it.isEligibleForAutoCommit }) {
+        val taken = strip.firstOrNull { it.isEligibleForAutoCommit }
+        val mayYield = taken == null ||
+            foldedWord !in index.freq && englishFix == null && !taken.isLearned && '\'' !in taken.text
+        if (index.lang == "en" && !untouchable && mayYield) {
             slipAtSpace(subtype, index, word, before, content.textAfterSelection)?.let { slip ->
+                val goesOn = strip.map { it.text.toString() }.any {
+                    it.length > word.length && it.startsWith(word, ignoreCase = true) && it != slip.text
+                }
                 val fix = WordSuggestionCandidate(
                     text = slip.text,
                     confidence = (index.freq[index.fold(slip.text)] ?: 0) / 255.0,
@@ -3593,9 +3616,9 @@ class LatinLanguageProvider internal constructor(
                     onlyAtWordEnd = true,
                     notAtFullStop = ListedSlips.staysAtFullStop(index.fold(word)),
                     notAtLineBreak = slip.nats < ListedSlips.ALONE_ON_ITS_LINE && isAloneOnItsLine(before),
-                    mayStillGrow = true,
+                    mayStillGrow = foldedWord in index.freq || goesOn,
                 )
-                strip = withSlipAtSpace(strip, word, fix)
+                strip = withSlipAtSpace(strip.map(::notTaken), word, fix)
             }
         }
 
@@ -3607,13 +3630,17 @@ class LatinLanguageProvider internal constructor(
         return candidates.map { candidate ->
             val text = candidate.text.toString()
             val stays = !untouchable && (text.equals(word, ignoreCase = true) || mayReplaceName(word, text, index))
-            if (!candidate.isEligibleForAutoCommit || stays) {
-                candidate
-            } else {
-                (candidate as? WordSuggestionCandidate)?.copy(isEligibleForAutoCommit = false) ?: candidate
-            }
+            if (stays) candidate else notTaken(candidate)
         }
     }
+
+    /** [candidate] as an offer of the strip that Space does not take. */
+    private fun notTaken(candidate: SuggestionCandidate): SuggestionCandidate =
+        if (!candidate.isEligibleForAutoCommit) {
+            candidate
+        } else {
+            (candidate as? WordSuggestionCandidate)?.copy(isEligibleForAutoCommit = false) ?: candidate
+        }
 
     /**
      * Whether [fix] may take the place of [word], a capitalised word in mid-sentence and so most likely a name

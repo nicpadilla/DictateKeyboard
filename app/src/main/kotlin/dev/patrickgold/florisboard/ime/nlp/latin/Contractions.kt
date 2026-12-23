@@ -1,0 +1,34 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+/**
+ * The contractions of English by their letters alone: `don't` for `dont`, `I'm` for `im`.
+ *
+ * One contraction in four is typed that way, so it is a form like any other word: a key can be missed in it (`dknt`,
+ * `cabt`) and a letter left out (`didn`), and what comes of it may be a word of its own (`dint`, `font`). [SlipOdds] reads
+ * it as one.
+ *
+ * A closed list, because the word list's own forms with an apostrophe are possessives and scraps as well (`don'ts`,
+ * `wan't`). Folded, as the list's keys are.
+ */
+internal object Contractions {
+    private val byLetters: Map<String, String> = listOf(
+        "i'm", "i've", "i'll", "i'd", "you're", "you've", "you'll", "you'd", "he's", "he'll", "he'd", "she's", "she'll",
+        "she'd", "it's", "it'll", "it'd", "we're", "we've", "we'll", "we'd", "they're", "they've", "they'll", "they'd",
+        "that's", "that'll", "that'd", "there's", "there'll", "here's", "what's", "who's", "where's", "how's", "let's",
+        "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't", "mustn't", "isn't", "aren't",
+        "wasn't", "weren't", "ain't", "haven't", "hasn't", "hadn't", "could've", "would've", "should've",
+    ).associateBy { it.replace("'", "") }
+
+    /** The contraction written with [letters] and an apostrophe, or null. */
+    fun of(letters: String): String? = byLetters[letters]
+}

@@ -22,11 +22,11 @@ import kotlin.test.assertTrue
 class SlipOddsTest {
     private val keys = SlipOdds.Keys(EvalKeyboard.layout)
 
-    private class Listed(vararg listed: String, private val contractions: Set<String> = emptySet()) : SlipOdds.Words {
+    private class Listed(vararg listed: String) : SlipOdds.Words {
         private val words = listed.toSet()
         override val letters = ('a'..'z').toSet() + '\''
         override fun mayBeMeant(word: String) = word in words
-        override fun isContraction(word: String) = word in contractions
+        override fun contractionOf(letters: String) = Contractions.of(letters)?.takeIf { it in words }
     }
 
     private fun readings(typed: String, vararg listed: String, taps: FloatArray? = null, keys: SlipOdds.Keys? = this.keys) =
@@ -149,9 +149,19 @@ class SlipOddsTest {
 
     @Test
     fun `an apostrophe is left out of contractions alone`() {
-        val listed = Listed("i'd", "dog's", contractions = setOf("i'd"))
-        assertEquals(ln(0.26 / 0.74), SlipOdds.readings("id", null, keys, listed).single().slip)
-        assertEquals(emptyList(), SlipOdds.readings("dogs", null, keys, listed))
+        assertEquals(mapOf("i'd" to ln(0.26 / 0.74)), readings("id", "i'd"))
+        assertEquals(emptyMap(), readings("dogs", "dog's"))
+        assertEquals(emptyMap(), readings("dont", "do"), "nor of one the list lacks")
+    }
+
+    @Test
+    fun `a slip in a contraction without its apostrophe is a slip on top of it`() {
+        val left = ln(0.26 / 0.74)
+        assertEquals(ln(0.0022) + left, readings("didn", "didn't").getValue("didn't"), 1e-9, "the last letter")
+        assertEquals(ln(0.0005) + left, readings("dotn", "don't").getValue("don't"), 1e-9, "two swapped")
+        // Where the letters are a word as well, both are read.
+        val read = readings("welk", "well", "we'll", taps = taps("welk", Triple(3, 'l', 0.45f)))
+        assertEquals(read.getValue("well") + left, read.getValue("we'll"), 1e-9, "the key beside, by its tap")
     }
 
     @Test

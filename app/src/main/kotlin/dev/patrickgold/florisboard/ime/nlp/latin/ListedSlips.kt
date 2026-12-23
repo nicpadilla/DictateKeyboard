@@ -31,6 +31,9 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
  * 20,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
  * more: whether the words before are English at all ([unknownShare]) and whether this user means the word ([isMeant]).
  *
+ * A word the list lacks can be asked about too, at the price of a word seen once in nine million. That is how a
+ * contraction with a slip in it is found (`dknt`), which the corrector for such words does not see through.
+ *
  * Pure over the list, the tables and the keys it is given, so that the tests and the replay run what the keyboard runs.
  */
 internal class ListedSlips(
