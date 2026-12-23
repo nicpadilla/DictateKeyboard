@@ -15,6 +15,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
@@ -313,6 +314,23 @@ class ListedSlipsTest {
         // A tap beside the key, or a sentence that has no other place for it.
         assertEquals("a", atSpace("it was s", 0 to 'a'))
         assertEquals("to", revised("I was going t be"))
+    }
+
+    @Test
+    fun `a word becomes no third one once a change of it was taken back`() {
+        val undone = UndoneCorrections()
+        val own = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+            override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+        }
+        val on = LatinLanguageProvider(own)
+        fun toM() = atSpace("it sone", 2 to 'm', on = on)
+        fun toD() = atSpace("it sone", 0 to 'd', on = on)
+        assertEquals("some" to "done", toM() to toD())
+        undone.note("en", "sone", "some", learningAllowed = true)
+        assertEquals(null to null, toM() to toD(), "wherever its taps land the next time")
+        assertNull(revised("it sone of", 0 to 'd', on = on))
+        undone.forget("en", "sone", "some")
+        assertEquals("done", toD(), "picked from the strip after all")
     }
 
     @Test

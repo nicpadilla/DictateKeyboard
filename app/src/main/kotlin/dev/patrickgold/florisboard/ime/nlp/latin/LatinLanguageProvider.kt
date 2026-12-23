@@ -30,6 +30,7 @@ import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
 import dev.patrickgold.florisboard.ime.nlp.LearnOutcome
@@ -139,6 +140,12 @@ class LatinLanguageProvider internal constructor(
 
         /** Records one sighting of [word], [key] folded, and returns its row as it now stands (issue #318). */
         suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry?
+
+        /**
+         * Whether the user took a change of [typed] back and kept it ([UndoneCorrections.tookBack]), so that it is no
+         * slip of any other word either.
+         */
+        fun tookBack(lang: String, typed: String): Boolean = false
 
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
@@ -250,6 +257,9 @@ class LatinLanguageProvider internal constructor(
         override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = LearnedWordsStore.snapshot(appContext, lang)
 
         override suspend fun learnedPairs(lang: String): Map<String, Int> = LearnedWordsStore.bigrams(appContext, lang)
+
+        override fun tookBack(lang: String, typed: String): Boolean =
+            UndoneCorrectionsStore.memory.tookBack(lang, typed, withStored = prefs.wordLearningIsOn)
 
         override suspend fun learnedPairsAfter(previous: String, lang: String): Map<String, Int> =
             LearnedWordsStore.bigramsAfter(appContext, previous, lang)
@@ -1412,8 +1422,9 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Whether [slip] leads [typed], after [textBefore], by enough to be written in its place: by the limit, which is
-     * higher after words nobody knows, and unless this user means the word. The last two are asked only of a change
-     * about to be made, a few in a hundred words.
+     * higher after words nobody knows, and unless this user means the word, having taken a change of it back or written
+     * it before. All but the limit is asked only of a change about to be made, a few in a hundred words. Where it is not
+     * enough the strip may still offer the word.
      */
     private suspend fun isEnough(
         subtype: Subtype,
@@ -1423,9 +1434,11 @@ class LatinLanguageProvider internal constructor(
         textBefore: String,
     ): Boolean {
         val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
-        return slip.nats > limit &&
-            slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
-            !isMeantHere(listedSlipsOver(subtype, index), index, index.fold(typed), slip.word, textBefore)
+        if (slip.nats <= limit) return false
+        val folded = index.fold(typed)
+        if (host.tookBack(index.lang, folded)) return false
+        return slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
+            !isMeantHere(listedSlipsOver(subtype, index), index, folded, slip.word, textBefore)
     }
 
     /**
@@ -3670,6 +3683,14 @@ class LatinLanguageProvider internal constructor(
                     else -> strip
                 }
             }
+        }
+
+        // A word the user kept from one change was meant, so it becomes no third word either, whatever made that likelier
+        // this time. A change of its case is still the same word.
+        fun becomesAnother(candidate: SuggestionCandidate) =
+            candidate.isEligibleForAutoCommit && !candidate.text.toString().equals(word, ignoreCase = true)
+        if (index.lang == "en" && strip.any(::becomesAnother) && host.tookBack(index.lang, word)) {
+            strip = strip.map { if (becomesAnother(it)) notTaken(it) else it }
         }
 
         val candidates = strip.take(maxCandidateCount)

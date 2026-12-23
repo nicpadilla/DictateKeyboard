@@ -78,10 +78,10 @@ internal class UndoneCorrections {
     }
 
     /**
-     * Whether any change of [typed] into another word was taken back in [lang], wherever [contains] looks: then the word
-     * was meant, and the next word is not asked again whether it was a slip of a third one (`thr`, kept from `the` at
-     * Space, is not to become `three` a word later). Only for a word the list holds. One it does not hold may be a slip
-     * all the same, of another word than the one refused.
+     * Whether any change of [typed] into another word was taken back in [lang], wherever [contains] looks. A change is
+     * only noted where the word put back then stood, so the word was meant, and becomes no third one either, at Space or
+     * once the next word is typed: `thr`, kept from `the`, is not to be `three` because its taps landed elsewhere the
+     * next time. Asked for English, where the taps have that much to say.
      */
     fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
         val word = typed.lowercase()
