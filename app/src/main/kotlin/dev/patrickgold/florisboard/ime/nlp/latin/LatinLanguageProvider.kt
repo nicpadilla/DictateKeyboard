@@ -109,7 +109,7 @@ class LatinLanguageProvider internal constructor(
 
         /**
          * The bytes of the bundled asset at [path], for a table read byte by byte rather than as text: the apostrophe
-         * pairs' n-grams ([BackoffModel]), 10.8 MB, which as a string would take twice that while it is read.
+         * pairs' n-grams ([BackoffModel]), 8.9 MB, which as a string would take twice that while it is read.
          * Throws when there is none.
          */
         fun assetBytes(path: String): ByteArray = assetText(path).toByteArray(Charsets.UTF_8)

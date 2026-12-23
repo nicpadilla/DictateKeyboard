@@ -151,7 +151,8 @@ pairs). `generate_apostrophes.py` writes both:
   Kristensson, **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): K. Vertanen and P. O. Kristensson,
   *The Imagination of Crowds: Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources*
   (EMNLP 2011). Changed from the original: only the n-grams the rule reads are kept, every word and the 2-grams and
-  3-grams that hold a form or stand before one; the file's header says so.
+  3-grams that hold a form or stand before one, and their values are rounded to three decimals; the file's header
+  says so.
 
 ## Bundled languages
 English (`en`) and German (`de`) ship inside the app; all other languages download on demand. English is

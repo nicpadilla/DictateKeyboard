@@ -333,7 +333,8 @@ class ApostrophePairsTest {
             worst = maxOf(worst, abs(leads.atSpace - s.atSpace), abs(leads.withNext - s.withNext))
         }
         println("worst difference: $worst")
-        assertTrue(worst < 1e-9, "the leads differ from the offline check's by up to $worst")
+        // The bundled n-grams are rounded to three decimals, the offline check's were not.
+        assertTrue(worst < 0.01, "the leads differ from the offline check's by up to $worst")
     }
 
     @Test

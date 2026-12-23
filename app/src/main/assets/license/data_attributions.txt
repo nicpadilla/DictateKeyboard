@@ -304,5 +304,6 @@ words around such a word favour the contraction, judged from two tables:
     Please cite: K. Vertanen & P. O. Kristensson (2011), "The Imagination of Crowds: Conversational
     AAC Language Modeling using Crowdsourcing and Large Data Sources", EMNLP 2011.
     Changed from the original: only the n-grams these ten pairs need are kept (every word, and the
-    two- and three-word sequences that hold one of the twenty forms or stand before one).
+    two- and three-word sequences that hold one of the twenty forms or stand before one), with their
+    values rounded to three decimals.
 Regenerate both with tools/glide-dict/generate_apostrophes.py.

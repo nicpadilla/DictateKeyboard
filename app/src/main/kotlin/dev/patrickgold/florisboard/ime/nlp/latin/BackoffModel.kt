@@ -16,7 +16,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * of a word after the words before it as the ARPA format defines it: the longest n-gram the model holds, plus the
  * back-off weights of the histories it backed off from.
  *
- * Kept small, since the bundled file holds some 380,000 n-grams in 10.8 MB of text: each word once, in one blob sorted
+ * Kept small, since the bundled file holds some 380,000 n-grams in 8.9 MB of text: each word once, in one blob sorted
  * by its UTF-8 bytes, an n-gram as its words' places in that order packed into one Long, and each value as the decimal
  * written in the file, packed into one Int ([pack]). Read back, a decimal is the double nearest to it, as any parser
  * of the text gives it, so the model computes what the offline check's reader of the same file computes
