@@ -294,9 +294,16 @@ class ListedSlipsTest {
         // Where the corrector puts in the letters alone.
         assertEquals("can't", atSpace("I cabt", 2 to 'n'))
         // A word of its own by accident, as any other slip.
-        assertEquals("don't", atSpace("I dint", 1 to 'o'))
         assertEquals("don't", atSpace("you font", 0 to 'd'))
         assertNull(atSpace("I like the font"))
+    }
+
+    @Test
+    fun `dint is offered as don't and never becomes it unasked`() {
+        // Many write `didn't` so, and the sentence would say the opposite.
+        for (text in listOf("I dint", "But i dint", "she dint")) assertNull(atSpace(text, 1 to 'o'), text)
+        assertNull(revised("I dint know", 1 to 'o'))
+        assertTrue(strip("I dint", 1 to 'o').take(3).any { it.text.toString() == "don't" })
     }
 
     @Test
@@ -314,6 +321,15 @@ class ListedSlipsTest {
         // A tap beside the key, or a sentence that has no other place for it.
         assertEquals("a", atSpace("it was s", 0 to 'a'))
         assertEquals("to", revised("I was going t be"))
+    }
+
+    @Test
+    fun `an age and a graphics card keep their two letters`() {
+        assertEquals("to", atSpace("I want ti", 1 to 'o'))
+        for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)
+        for (text in listOf("he is 55 yo", "a 30 yo")) assertNull(atSpace(text, 0 to 't'), text)
+        assertNull(revised("a 1050 ti with", 1 to 'o'))
+        assertEquals("on", atSpace("the last 73 ob", 1 to 'n') ?: revised("the last 73 ob the", 1 to 'n'), "other words do not")
     }
 
     @Test
@@ -354,7 +370,7 @@ class ListedSlipsTest {
         val fix = strip("I dknt", 1 to 'o').single { it.isEligibleForAutoCommit }
         assertFalse(fix.mayStillGrow)
         assertTrue(fix.onlyAtWordEnd, "an apostrophe may still follow")
-        assertTrue(strip("I dint", 1 to 'o').single { it.isEligibleForAutoCommit }.mayStillGrow)
+        assertTrue(strip("you font", 0 to 'd').single { it.isEligibleForAutoCommit }.mayStillGrow)
     }
 
     @Test
@@ -535,7 +551,7 @@ class ListedSlipsTest {
         }
         for (text in listOf(
             "Please fill in this form and", "First we eat and then we", "A cup of tea", "We went there for", "The weather is",
-            "It was worse than the", "I want to go", "They live in their own",
+            "It was worse than the", "I want to go", "They live in their own", "a new version of you", "still of the belief",
         )) {
             assertNull(revised(text), text)
         }
@@ -544,6 +560,17 @@ class ListedSlipsTest {
         assertEquals(listOf("from"), slips.mixUps("form", listOf("letter")).map { it.word })
         assertTrue(slips.mixUps("form", listOf("letter")).single().nats > slips.leads("form", null, listOf("letter")).single().nats)
         assertEquals(emptyList(), slips.mixUps("hone", listOf("letter")))
+    }
+
+    @Test
+    fun `of is have only after could, must and their like`() {
+        for (before in listOf("i could", "should", "he couldn't", "must not", "would never", "i'd")) {
+            assertEquals(listOf("have"), MixUps.meantBy("of", before.split(' ')), before)
+        }
+        for (before in listOf("version", "or not", "not", "can", "")) {
+            assertEquals(emptyList(), MixUps.meantBy("of", before.split(' ').filter { it.isNotEmpty() }), before)
+        }
+        assertEquals(listOf("from"), MixUps.meantBy("form", emptyList()))
     }
 
     @Test

@@ -63,7 +63,7 @@ internal class ListedSlips(
 
     /** The same for the words [typed] is mixed up with ([MixUps]): for [afterNextWord] alone, never at Space. */
     fun mixUps(typed: String, before: List<String>): List<Lead> =
-        leads(typed, before, MixUps.meantBy(typed).map { SlipOdds.Reading(it, MixUps.COST) })
+        leads(typed, before, MixUps.meantBy(typed, before).map { SlipOdds.Reading(it, MixUps.COST) })
 
     private fun leads(typed: String, before: List<String>, readings: List<SlipOdds.Reading>): List<Lead> {
         if (readings.isEmpty()) return emptyList()
@@ -158,6 +158,12 @@ internal class ListedSlips(
          * one, and two plain words of the apostrophe pairs, whose contraction ends no sentence ("She is old and ill.").
          */
         fun staysAtFullStop(word: String): Boolean = word.length == 1 || word in STAY_AT_FULL_STOP
+
+        /** Whether [word], after [before], is what is counted there, an age or a graphics card: "55 yo", "a 1050 ti". */
+        fun isAfterItsNumber(word: String, before: CharSequence): Boolean =
+            word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
+
+        private val COUNTED = setOf("yo", "ti")
 
         private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets")
 

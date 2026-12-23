@@ -1436,6 +1436,7 @@ class LatinLanguageProvider internal constructor(
         val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
         if (slip.nats <= limit) return false
         val folded = index.fold(typed)
+        if (Contractions.isUnclear(folded) || ListedSlips.isAfterItsNumber(folded, textBefore)) return false
         if (host.tookBack(index.lang, folded)) return false
         return slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
             !isMeantHere(listedSlipsOver(subtype, index), index, folded, slip.word, textBefore)

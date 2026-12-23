@@ -19,6 +19,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * All of them are common words, so [ListedSlips] weighs them only once the next word is typed, and the words around must
  * bring most of what the limit asks. In 2.4 million words of comments, everyday sentences, tweets and text messages that
  * changed 11 words, nine of them rightly; written for one another on purpose, one in nine to two in three are found.
+ * `of` for `have` is the one mix-up that needs a certain word before it: only `could`, `must` and their like are ever
+ * followed by it ([AUXILIARIES]), and two of nine changes elsewhere were wrong ("still of the belief", "a new version").
  *
  * Not every pair, nor both ways: the words around tell too badly whether `too` was written for `to`, `quite` for `quiet`,
  * or `whose` for `who's`, and `they're` is hardly ever found.
@@ -41,7 +43,19 @@ internal object MixUps {
      */
     const val COST = -2.0
 
-    fun meantBy(typed: String): List<String> = MEANT[typed].orEmpty()
+    /** The words after which `have` is heard as `of`, `not` between them or not: "could of been", "I'd of", "must not of". */
+    private val AUXILIARIES = setOf("could", "should", "would", "must", "might", "may")
 
-    fun isMixUp(typed: String, meant: String): Boolean = meant in meantBy(typed)
+    /** The words [typed], folded, may have been written for after [before], the words before it. */
+    fun meantBy(typed: String, before: List<String>): List<String> =
+        if (typed == "of" && !endsInAuxiliary(before)) emptyList() else MEANT[typed].orEmpty()
+
+    private fun endsInAuxiliary(before: List<String>): Boolean {
+        val last = if (before.lastOrNull() in NEGATIONS) before.getOrNull(before.size - 2) else before.lastOrNull()
+        return last != null && (last.removeSuffix("n't") in AUXILIARIES || last.endsWith("'d"))
+    }
+
+    private val NEGATIONS = setOf("not", "never")
+
+    fun isMixUp(typed: String, meant: String): Boolean = meant in MEANT[typed].orEmpty()
 }

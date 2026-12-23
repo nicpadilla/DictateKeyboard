@@ -14,7 +14,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * The contractions of English by their letters alone: `don't` for `dont`, `I'm` for `im`.
  *
  * One contraction in four is typed that way, so it is a form like any other word: a key can be missed in it (`dknt`,
- * `cabt`) and a letter left out (`didn`), and what comes of it may be a word of its own (`dint`, `font`). [SlipOdds]
+ * `cabt`) and a letter left out (`didn`), and what comes of it may be a word of its own (`font`, `hea`). [SlipOdds]
  * reads it as one.
  *
  * A closed list, because the word list's own forms with an apostrophe are possessives and scraps as well (`don'ts`,
@@ -28,6 +28,13 @@ internal object Contractions {
         "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't", "mustn't", "isn't",
         "aren't", "wasn't", "weren't", "ain't", "haven't", "hasn't", "hadn't", "could've", "would've", "should've",
     ).associateBy { it.replace("'", "") }
+
+    /**
+     * Whether [typed] reads as two contractions of which the likelier may turn a sentence into its opposite: a missed key
+     * makes `dint` of `don't`, and many write `didn't` so. Typed for `didn't` in comments, two in five became `don't`. So
+     * it is offered, and never put in unasked.
+     */
+    fun isUnclear(typed: String): Boolean = typed == "dint"
 
     /** The contraction written with [letters] and an apostrophe, or null. */
     fun of(letters: String): String? = byLetters[letters]
