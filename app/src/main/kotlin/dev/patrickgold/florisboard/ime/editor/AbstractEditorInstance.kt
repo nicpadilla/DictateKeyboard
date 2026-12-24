@@ -556,13 +556,9 @@ abstract class AbstractEditorInstance(context: Context) {
                         OperationUnit.CHARACTERS -> breakIterators.measureUChars(scopeText, n, locale)
                         OperationUnit.WORDS -> breakIterators.measureUWords(scopeText, n, locale)
                     }
-                    val selection = content.selection
-                    val newSelection = selection.translatedBy(length)
-                    val newContent = content.generateCopy(
-                        selection = newSelection,
-                        textAfterSelection = scopeText.drop(length),
-                    )
-                    expectedContentQueue.push(newContent)
+                    // The cursor stays where it is.
+                    val newContent = content.generateCopy(textAfterSelection = scopeText.drop(length))
+                    expectUnmoved(newContent)
                     ic.beginBatchEdit()
                     ic.finishComposingText()
                     ic.deleteSurroundingText(0, length)
@@ -636,18 +632,26 @@ abstract class AbstractEditorInstance(context: Context) {
                 selectedText = "",
             )
             // Composing was finished above, and nothing composes again until the next key.
-            val written = newContent.copy(localComposing = EditorRange.Unspecified)
-            val known = activeContentFlow.value
-            if (expectedContentQueue.peekNewestOrNull() == null && written.selection == known.selection &&
-                written.composing == known.composing
-            ) {
-                activeContent = written
-            } else {
-                expectedContentQueue.pushOver(written)
-            }
+            expectUnmoved(newContent.copy(localComposing = EditorRange.Unspecified))
         }
         updateLastCommitPosition()
         return true
+    }
+
+    /**
+     * Expects [content] of an edit that may have moved neither the cursor nor the composing region: the editor then
+     * reports nothing of it. It takes the place of the contents that wait for the same report
+     * ([ExpectedContentQueue.pushOver]), and is published at once where no report is to come at all.
+     */
+    private suspend fun expectUnmoved(content: EditorContent) {
+        val known = activeContentFlow.value
+        if (expectedContentQueue.peekNewestOrNull() == null && content.selection == known.selection &&
+            content.composing == known.composing
+        ) {
+            activeContent = content
+        } else {
+            expectedContentQueue.pushOver(content)
+        }
     }
 
     fun refreshComposing() {
