@@ -49,9 +49,8 @@ internal object SlipOdds {
     }
 
     /**
-     * The letter keys of [layout], each expected where this user's taps on it land ([TapOffsets.applyTo]), and measured
-     * in key pitches, from the middle of one key to the middle of the next: the layout's own unit is the visible key,
-     * a tenth less, and would make every tap look that much farther off.
+     * The letter keys of [layout], measured in key pitches, from the middle of one key to the middle of the next: the
+     * layout's own unit is the visible key, a tenth less, and would make every tap look that much farther off.
      *
      * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are twice as wide and their
      * rows no farther apart, and a finger scatters no more for it ([KeyProximityInfo.Layout.timesUpright]). Measured in
@@ -61,7 +60,7 @@ internal object SlipOdds {
         private val sqPitch: Double
 
         init {
-            val pitch = TapOffsets.keysOfLayout(layout).pitchX / layout.timesUpright
+            val pitch = layout.pitchX / layout.timesUpright
             sqPitch = (pitch * pitch).toDouble()
         }
 

@@ -239,10 +239,8 @@ object LearnedWordsStore {
         db(context).dao().deleteUnpromotedWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
-        // The corrections the user took back are observations too, kept beside these (keyboards phase 4b), and so is
-        // where their taps land (keyboards phase 8).
+        // The corrections the user took back are observations too, kept beside these (keyboards phase 4b).
         UndoneCorrectionsStore.forgetAll(context)
-        TapOffsetsStore.forgetAll(context)
     }
 
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
@@ -265,8 +263,7 @@ object LearnedWordsStore {
         db(context).dao().deleteAllWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
-        // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b). Where this user's
-        // taps land stays (phase 8): it is about this device and their fingers, not the words a backup brings.
+        // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b).
         UndoneCorrectionsStore.forgetAll(context)
     }
 

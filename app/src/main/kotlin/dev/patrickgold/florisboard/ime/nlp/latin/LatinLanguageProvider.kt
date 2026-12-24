@@ -29,7 +29,6 @@ import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
-import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
 import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
@@ -168,17 +167,6 @@ class LatinLanguageProvider internal constructor(
             pick: (LearnedWordEntry) -> Boolean,
         ): List<LearnedWordEntry>? = null
 
-        /** Where this user's taps land on the keys, as far as learned (keyboards project, phase 8), or null. */
-        fun tapOffsets(): TapOffsets?
-
-        /** Learns where the taps of [word], a word the user kept, landed on [layout]'s keys (phase 8). */
-        suspend fun noteTaps(
-            word: String,
-            points: FloatArray,
-            layout: KeyProximityInfo.Layout,
-            tuning: CorrectionReaders.Tuning,
-        )
-
         /**
          * Whether the field being typed in holds a web or email address (keyboards project, phase 7), where a word is
          * never read as two: no address can hold the space between them.
@@ -265,15 +253,6 @@ class LatinLanguageProvider internal constructor(
             sweep: String,
             pick: (LearnedWordEntry) -> Boolean,
         ): List<LearnedWordEntry>? = LearnedWordsStore.forgetOnce(appContext, lang, sweep, pick)
-
-        override fun tapOffsets(): TapOffsets = TapOffsetsStore.offsets(appContext)
-
-        override suspend fun noteTaps(
-            word: String,
-            points: FloatArray,
-            layout: KeyProximityInfo.Layout,
-            tuning: CorrectionReaders.Tuning,
-        ) = TapOffsetsStore.note(appContext, word, points, layout, tuning)
 
         override fun isAddressField(): Boolean = appContext.keyboardManager().value.activeState.keyVariation.let {
             it == KeyVariation.URI || it == KeyVariation.EMAIL_ADDRESS
@@ -1209,19 +1188,6 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * v3 (phase 8): the keys the decoder measures taps against, laid out as on screen ([KeyProximityInfo.snapshot]),
-     * each aimed where this user's taps on its group land once enough have been learned ([TapOffsets.applyTo]). In
-     * English only, as everything this project measured, and while word learning is on, as for the learned words;
-     * elsewhere, and on a floating or split keyboard, the key centres as before.
-     */
-    private fun tapLayout(lang: String): KeyProximityInfo.Layout? {
-        val layout = KeyProximityInfo.snapshot() ?: return null
-        if (lang != "en" || !tuning.tapOffsetsApplied || !layout.adaptable || !prefs.wordLearningIsOn) return layout
-        val offsets = runCatching { host.tapOffsets() }.getOrNull() ?: return layout
-        return offsets.applyTo(layout, tuning)
-    }
-
-    /**
      * How far two keys lie apart, squared: in English as on a phone held upright, however this one is held
      * ([KeyProximityInfo.Layout.heldUpright]).
      */
@@ -1266,7 +1232,7 @@ class LatinLanguageProvider internal constructor(
     /**
      * What English's corrector makes of [word], a word the list does not hold, after [before] ([CorrectionDecision]),
      * or null without a word list. [context] holds the words before that the tables pair, [contextScore] what they say,
-     * and [layout] the keys the taps are measured against ([tapLayout]).
+     * and [layout] the keys the taps are measured against.
      */
     private suspend fun decisionOn(
         subtype: Subtype,
@@ -1565,7 +1531,7 @@ class LatinLanguageProvider internal constructor(
         },
         placeOf = index::placeOf,
         chance = WordChance(index::placeOf, bigramsFor(subtype), trigramsFor(subtype), englishHistoryTotals),
-        keys = tapLayout(index.lang)?.let { SlipOdds.Keys(it) },
+        keys = KeyProximityInfo.snapshot()?.let { SlipOdds.Keys(it) },
     )
 
     /** The word judged last, by everything its leads were worked out from. */
@@ -2157,8 +2123,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Corrections decoded from where the user's fingers actually landed (see [CorrectionReaders.byTouch]) on the keys
-     * of [layout] ([tapLayout]), as folded keys, or null when that is not possible — no tap evidence for this exact
-     * word, no captured key geometry, or the beam found nothing.
+     * of [layout], as folded keys, or null when that is not possible — no tap evidence for this exact word, no
+     * captured key geometry, or the beam found nothing.
      */
     private suspend fun touchCorrectionsFor(
         word: String,
@@ -2560,7 +2526,6 @@ class LatinLanguageProvider internal constructor(
         // The two of them as English's corrector weighs them.
         if (lang == "en") ownWordsFor(subtype, lowerIndexFor(subtype))
         if (!prefs.wordLearningIsOn) return
-        runCatching { host.tapOffsets() }
         if (prefs.suggestion.nextWordPrediction.get()) runCatching { host.learnedPairs(lang) }
     }
 
@@ -3505,10 +3470,9 @@ class LatinLanguageProvider internal constructor(
                 val prevWord = previousWordOf(content, index)
                 bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
             }
-            // v3 (phase 8): the keys as this key press reads them, aimed where this user's taps land, once, so that the
-            // touch reading, the completions and the decision all measure against the same aims, in English as on a
-            // phone held upright.
-            val tapKeys = tapLayout(index.lang)?.let { if (english) it.heldUpright else it }
+            // The keys as this key press reads them, once, so that the touch reading, the completions and the decision
+            // all measure against the same ones, in English as on a phone held upright.
+            val tapKeys = KeyProximityInfo.snapshot()?.let { if (english) it.heldUpright else it }
             // English weighs them with the rest ([OwnWords]).
             val personalFixes = if (english) emptyList() else personalCorrectionsFor(word, subtype, index)
             // A restoration above (umlaut, spelling, apostrophe) that already claimed the slot keeps it:
@@ -4089,7 +4053,7 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         points: FloatArray,
     ): Pair<String, Float>? {
-        val layout = tapLayout(index.lang) ?: return null
+        val layout = KeyProximityInfo.snapshot() ?: return null
         val prefixIndex = prefixIndexFor(subtype) ?: return null
         val beam = TouchBeamDecoder.decode(points, word, prefixIndex, layout, CorrectionReaders.BEAM_CANDIDATES)
         var best: TouchBeamDecoder.Candidate? = null
@@ -4230,21 +4194,6 @@ class LatinLanguageProvider internal constructor(
         val next = word.trim()
         if (prev.isEmpty() || next.isEmpty()) return
         host.noteLearnedPair(prev, next, lang)
-    }
-
-    /**
-     * v3 (phase 8): where the taps of [word], a word the user typed and kept, landed on [layout]'s keys ([TapOffsets]).
-     * Learned while word learning is on, in any language, since the fingers are the same; the caller has already left
-     * out incognito fields and those that ask for no learning. Used in English only ([tapLayout]).
-     */
-    override suspend fun learnTaps(
-        subtype: Subtype,
-        word: String,
-        tapPoints: FloatArray,
-        layout: KeyProximityInfo.Layout,
-    ) {
-        if (!prefs.wordLearningIsOn || !layout.adaptable) return
-        host.noteTaps(word, tapPoints, layout, tuning)
     }
 
     override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {

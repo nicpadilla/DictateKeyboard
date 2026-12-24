@@ -105,16 +105,6 @@ class SlipOddsTest {
     }
 
     @Test
-    fun `the border lies where this user's taps say`() {
-        // A thumb that lands a fifth of a key to the left: a tap a third of the way from n to m was aimed at m.
-        val (xs, ys) = phone.layout.let { l -> List(l.size) { l.centreX(it) } to List(l.size) { l.centreY(it) } }
-        val aimed = SlipOdds.Keys(phone.layout.aimedAt(xs.map { it - 0.22f }.toFloatArray(), ys.toFloatArray()))
-        val taps = taps("hone", Triple(2, 'm', 0.3f))
-        assertEquals(0.0, readings("hone", "home", taps = taps, keys = aimed).getValue("home"), 0.05)
-        assertTrue(readings("hone", "home", taps = taps).getValue("home") < -2.5)
-    }
-
-    @Test
     fun `distances are measured from key to key, whatever the layout's unit`() {
         // The app's unit is the visible key, a tenth less than the way from one key to the next.
         val scaled = Board(1f, 1.455f)

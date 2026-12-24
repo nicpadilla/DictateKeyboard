@@ -130,8 +130,6 @@ class ReadAheadTest {
 
         override suspend fun learnedPairs(lang: String): Map<String, Int> = once("$lang learned pairs") { emptyMap() }
 
-        override fun tapOffsets(): TapOffsets = once("tap offsets") { TapOffsets() }
-
         /** Set up, it stands for the sweep of learned words, which takes its time in the database. */
         var sweep: (suspend () -> Unit)? = null
 
@@ -231,7 +229,7 @@ class ReadAheadTest {
         assertEquals(
             setOf(
                 "fr words", "fr bigrams", "fr trigrams",
-                "user's dictionary", "fr learned words", "fr learned pairs", "tap offsets",
+                "user's dictionary", "fr learned words", "fr learned pairs",
             ),
             host.reads().toSet(), "its own tables and no English ones",
         )
@@ -516,7 +514,7 @@ class ReadAheadTest {
         assertEquals(emptyList(), host.reads(), "there is no list yet")
         host.downloaded.add("pt")
         host.installedVersion.value++
-        host.awaitReads("pt words", "user's dictionary", "tap offsets", "pt learned pairs")
+        host.awaitReads("pt words", "user's dictionary", "pt learned pairs")
         assertTrue("casa" in provider.type("cas", portuguese))
         until("the rest is read once a letter is typed") { provider.isWarm(portuguese) }
         host.awaitReads("pt bigrams", "pt trigrams")

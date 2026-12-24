@@ -10,33 +10,16 @@
 
 package dev.patrickgold.florisboard.ime.nlp
 
-import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 
 /**
  * What the keyboard keeps to learn from the words it finishes (issue #318; keyboards project, phase 8): the pair a
- * typed word forms with the last one, and the taps of a word the user kept, both held until the next word ends.
+ * typed word forms with the last one, held until the next word ends.
  */
 class LearningTrackerTest {
-    private val layout = KeyProximityInfo.Layout(intArrayOf('a'.code), floatArrayOf(0f), floatArrayOf(0f))
-
-    private fun taps(word: String) = FloatArray(word.length * 2) { 0.1f }
-
-    /** [word] ended at [start] after [before], as typed unless [asTyped] is false; what the word before taught. */
-    private fun LearningTracker.end(
-        word: String,
-        before: String,
-        start: Int = before.length,
-        asTyped: Boolean = true,
-        endingChar: Char? = null,
-        revisingBefore: Boolean = false,
-        mayLearn: Boolean = true,
-    ) = wordEnded(word, start, before, asTyped, endingChar, taps(word), layout, revisingBefore, mayLearn)
-
     /**
      * [word] typed after [before] and ended with Space as the keyboard ends it: the word end, then the word as it
      * stood. Returns what the word before taught.
@@ -47,8 +30,9 @@ class LearningTrackerTest {
         wasTyped: Boolean = true,
         revisingBefore: Boolean = false,
         mayLearn: Boolean = true,
+        start: Int = before.length,
     ): LearningTracker.Kept? {
-        val kept = end(word, before, asTyped = wasTyped, revisingBefore = revisingBefore, mayLearn = mayLearn)
+        val kept = wordEnded(word, start, before, revisingBefore)
         stood(word, before, wasTyped, mayLearn)
         return kept
     }
@@ -113,12 +97,13 @@ class LearningTrackerTest {
     @Test
     fun `a word that ended where nothing may be learned teaches nothing, even once learning is allowed again`() {
         val tracker = LearningTracker()
-        tracker.type("Dear", "")
+        tracker.type("My", "")
+        tracker.type("dear", "My ")
         // Incognito switched on for one word, then off before the next word ends.
-        val dear = tracker.type("secret", "Dear ", mayLearn = false)
-        assertEquals("Dear", dear?.word, "the word before, typed where learning was allowed, is judged as ever")
-        assertNull(tracker.type("plans", "Dear secret "), "no taps, and no pair (Dear, secret)")
-        assertNull(tracker.type("today", "Dear secret plans ")?.pairBefore, "nor (secret, plans)")
+        val dear = tracker.type("secret", "My dear ", mayLearn = false)
+        assertEquals("My", dear?.pairBefore, "the word before, typed where learning was allowed, is judged as ever")
+        assertNull(tracker.type("plans", "My dear secret "), "no pair (dear, secret)")
+        assertNull(tracker.type("today", "My dear secret plans "), "nor (secret, plans)")
         // A pick in incognito pairs with nothing, and begins no pair either.
         tracker.type("see", "")
         tracker.picked("you", start = 4, textBefore = "see ", previous = "see", mayLearn = false)
@@ -127,53 +112,20 @@ class LearningTrackerTest {
     }
 
     @Test
-    fun `the taps of a word count once the next word ends with it still standing as typed`() {
-        val tracker = LearningTracker()
-        assertNull(tracker.end("Thank", ""), "nothing waited before the first word")
-        val kept = assertNotNull(tracker.end("you", "Thank ")?.taps)
-        assertEquals("Thank", kept.word)
-        assertEquals(0, kept.start)
-        assertSame(layout, kept.layout)
-        // After a mark and a space as well.
-        tracker.end("much", "Thank you so ")
-        assertEquals("much", tracker.end("See", "Thank you so much. ")?.taps?.word)
-    }
-
-    @Test
-    fun `no taps count of a word deleted, changed, moved away from or about to be revised`() {
-        val tracker = LearningTracker()
-        tracker.end("hello", "")
-        assertNull(tracker.end("there", "help "), "the word was changed before the next one ended")
-        tracker.end("hello", "")
-        assertNull(tracker.end("there", ""), "the word was deleted")
-        tracker.end("hello", "")
-        assertNull(tracker.end("there", "Ohello "), "it no longer stands as a whole word")
-        tracker.end("hello", "")
-        assertNull(tracker.end("there", "x hello ", start = 8), "the same word at another place")
-        tracker.end("i", "")
-        assertEquals("i", tracker.end("think", "I ")?.taps?.word, "a capital Space wrote is the same word")
-        tracker.end("hone", "I got ")
-        assertNull(tracker.end("from", "I got hone ", revisingBefore = true), "revised once this word ends")
-        tracker.end("home", "")
-        assertNull(tracker.end("again", "home", start = 4), "no space or mark between: still one word")
-    }
-
-    @Test
-    fun `only a word that stood as typed and ended for good leaves taps to judge`() {
-        val tracker = LearningTracker()
-        tracker.end("teh", "", asTyped = false)
-        assertNull(tracker.end("cat", "the "), "a corrected word leaves no taps")
-        tracker.end("well", "", endingChar = '-')
-        assertNull(tracker.end("known", "well-"), "a word may go on after a hyphen")
-        tracker.end("well", "")
-        // A Space after a mark ends no word, and leaves the word waiting.
-        assertNull(tracker.wordEnded("", 6, "well, ", true, null, null, layout, false, mayLearn = true))
-        assertEquals("well", tracker.end("then", "well, ")?.taps?.word)
-        // No taps, a hardware keyboard, or no layout: nothing to keep.
-        assertNull(tracker.wordEnded("one", 0, "", true, null, null, layout, false, mayLearn = true))
-        assertNull(tracker.end("two", "one "))
-        assertNull(tracker.wordEnded("one", 0, "", true, null, taps("one"), null, false, mayLearn = true))
-        assertNull(tracker.end("two", "one "))
+    fun `a pair is learned only where both words stand as they were typed`() {
+        fun afterThankYou(before: String, start: Int = before.length): LearningTracker.Kept? {
+            val tracker = LearningTracker()
+            tracker.type("Thank", "")
+            tracker.type("you", "Thank ")
+            return tracker.type("so", before, start = start)
+        }
+        assertEquals("Thank", afterThankYou("Thank you ")?.pairBefore)
+        assertEquals("Thank", afterThankYou("Thank you, ")?.pairBefore, "after a mark and a space as well")
+        assertEquals("Thank", afterThankYou("THANK YOU ")?.pairBefore, "in other capitals")
+        assertNull(afterThankYou("Thank xyou "), "it no longer stands as a whole word")
+        assertNull(afterThankYou("x Thank you ", start = 12), "the same words at another place")
+        assertNull(afterThankYou("Thank you"), "no space or mark between: still one word")
+        assertNull(afterThankYou("Thank, you "), "a mark went in between the two")
     }
 
     @Test
@@ -185,37 +137,35 @@ class LearningTrackerTest {
         val soon = assertNotNull(tracker.sent("see you soon "), "sent after a Space")
         assertEquals("soon", soon.word)
         assertEquals("you", soon.pairBefore)
-        assertNotNull(soon.taps)
         assertNull(tracker.sent("see you soon "), "once")
         // Sent right after the word, or after a mark.
         tracker.type("bye", "")
-        tracker.end("now", "bye ")
-        tracker.stood("now", "bye ", wasTyped = true, mayLearn = true)
+        tracker.type("now", "bye ")
         assertEquals("bye", tracker.sent("bye now")?.pairBefore)
-        tracker.type("thanks", "")
-        assertEquals("thanks", tracker.sent("thanks!")?.word)
+        tracker.type("many", "")
+        tracker.type("thanks", "many ")
+        assertEquals("thanks", tracker.sent("many thanks!")?.word)
         // Not a word changed or deleted before the send, nor one ended where nothing may be learned.
         tracker.type("got", "I ")
         tracker.type("hone", "I got ")
         assertNull(tracker.sent("I got home "))
         tracker.type("home", "I got ")
         assertNull(tracker.sent("I got "))
-        tracker.type("secret", "", mayLearn = false)
-        assertNull(tracker.sent("secret "))
+        tracker.type("my", "")
+        tracker.type("secret", "my ", mayLearn = false)
+        assertNull(tracker.sent("my secret "))
     }
 
     @Test
     fun `a pick ends the word before, holds its own pair, and a new field lets go`() {
         val tracker = LearningTracker()
-        tracker.type("see", "")
-        assertEquals("see", tracker.picked("you", 4, "see ", previous = "see", mayLearn = true)?.taps?.word)
-        val you = assertNotNull(tracker.type("soon", "see you "), "a picked word has no taps of its own, but a pair")
-        assertNull(you.taps)
-        assertEquals("see", you.pairBefore)
-        assertEquals("you", tracker.type("again", "see you soon ")?.pairBefore, "and the next word pairs with it")
-        tracker.type("bye", "")
+        tracker.type("I", "")
+        tracker.type("see", "I ")
+        assertEquals("I", tracker.picked("you", 6, "I see ", previous = "see", mayLearn = true)?.pairBefore)
+        assertEquals("see", tracker.type("soon", "I see you ")?.pairBefore)
+        assertEquals("you", tracker.type("again", "I see you soon ")?.pairBefore, "and the next word pairs with it")
         tracker.letGo()
-        assertNull(tracker.type("now", "bye "))
+        assertNull(tracker.type("bye", "I see you soon again "))
     }
 
     @Test

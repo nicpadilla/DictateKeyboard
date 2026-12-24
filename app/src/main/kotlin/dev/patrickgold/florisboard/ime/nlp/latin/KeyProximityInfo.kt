@@ -35,30 +35,13 @@ object KeyProximityInfo {
      * Immutable view of one keyboard layout, in key-width units. Primitive arrays throughout: this is a
      * per-keystroke hot path and the decoder queries it thousands of times per word.
      *
-     * A data class, so that one layout is built from another with [copy], [aimedAt] among them: every field it does
-     * not change, whoever added it, comes along (keyboards project, phases 7 and 8). Its equality is the arrays'
-     * identity, and nothing compares layouts anyway.
+     * A data class, so that one layout is built from another with [copy]: every field it does not change, whoever
+     * added it, comes along. Its equality is the arrays' identity, and nothing compares layouts anyway.
      */
     data class Layout(
         private val codes: IntArray,
         private val xs: FloatArray,
         private val ys: FloatArray,
-        /**
-         * Where taps on each key are expected to land, in the same units: its centre, unless this user's taps were
-         * learned to land elsewhere (keyboards project, phase 8, [TapOffsets.applyTo]). Only the distance from a tap
-         * to a key reads them; the distance between two keys stays the one between their centres.
-         */
-        private val aimXs: FloatArray = xs,
-        private val aimYs: FloatArray = ys,
-        /** The width of one unit in pixels, the key width everything is divided by, or 0 where it is not known. */
-        val unitPx: Float = 0f,
-        /** Whether the keyboard was laid out for a device held sideways (phase 8). */
-        val landscape: Boolean = false,
-        /**
-         * Whether taps on these keys may teach where this user's fingers land (phase 8): not on a floating keyboard,
-         * nor on one split in two halves.
-         */
-        val adaptable: Boolean = true,
         /** How many dp one unit is wide, which says how large the keys are to a finger, or 0 where it is not known. */
         val unitDp: Float = 0f,
         // What [heldUpright] measures by: how many times as far a tap's squared distance counts, and that of two rows.
@@ -74,12 +57,33 @@ object KeyProximityInfo {
         val size: Int get() = codes.size
 
         /**
+         * From the middle of one letter to the middle of the next, across and down, in the same units: a tenth more
+         * than a key is wide, for the gap between two.
+         */
+        val pitchX: Float get() = pitches.first
+        val pitchY: Float get() = pitches.second
+
+        private val pitches: Pair<Float, Float> by lazy {
+            val rows = ArrayList<MutableList<Int>>()
+            for (i in codes.indices.filter { Character.isLetter(codes[it]) }.sortedBy { ys[it] }) {
+                val row = rows.lastOrNull()?.takeIf { abs(ys[i] - ys[it.first()]) < SAME_ROW }
+                row?.add(i) ?: rows.add(mutableListOf(i))
+            }
+            val across = usual(rows.flatMap { row -> row.map { xs[it] }.sorted().zipWithNext { a, b -> b - a } }) ?: 1f
+            across to (usual(rows.map { ys[it.first()] }.zipWithNext { a, b -> b - a }) ?: across)
+        }
+
+        /** The one in the middle, so that a gap between two halves or a hint key does not count. */
+        private fun usual(gaps: List<Float>): Float? =
+            gaps.filter { it > 0f }.sorted().let { it.getOrNull(it.size / 2) }
+
+        /**
          * How many times as wide as on a phone held upright the keys are: about 2 held sideways or on a tablet, and 1
          * on every phone held upright, or where [unitDp] is not known. The width in dp says it, for a finger is as
          * large on either. The shape of a key does not: the user may make an upright keyboard low as well.
          */
         val timesUpright: Float by lazy {
-            val pitch = TapOffsets.keysOfLayout(this).pitchX * unitDp
+            val pitch = pitchX * unitDp
             if (pitch <= WIDEST_UPRIGHT_DP) 1f else pitch / UPRIGHT_DP
         }
 
@@ -94,8 +98,7 @@ object KeyProximityInfo {
          */
         val heldUpright: Layout by lazy {
             if (timesUpright == 1f) return@lazy this
-            val keys = TapOffsets.keysOfLayout(this)
-            copy(tapStretch = timesUpright, rowStretch = maxOf(1f, UPRIGHT_ROWS * keys.pitchX / keys.pitchY))
+            copy(tapStretch = timesUpright, rowStretch = maxOf(1f, UPRIGHT_ROWS * pitchX / pitchY))
         }
 
         /**
@@ -129,30 +132,20 @@ object KeyProximityInfo {
             val key = indexOf(letter)
             val bar = spaceBars.firstOrNull { xs[key] in it[0]..it[2] } ?: return null
             val row = (bar[1] + bar[3]) / 2 - ys[key]
-            // Whose taps land low on the letters hits the bar low too.
-            return 2 * (aimYs[key] - y) / row + 1
+            return 2 * (ys[key] - y) / row + 1
         }
 
         fun codeAt(index: Int): Int = codes[index]
 
-        /** The centre of the key at [index], in key-width units (phase 8). */
+        /** The centre of the key at [index], in key-width units. */
         fun centreX(index: Int): Float = xs[index]
 
         fun centreY(index: Int): Float = ys[index]
 
-        /**
-         * This layout with the taps on each key expected at [aimXs], [aimYs] rather than at its centre (phase 8), and
-         * every other field as it is.
-         */
-        fun aimedAt(aimXs: FloatArray, aimYs: FloatArray): Layout = copy(aimXs = aimXs, aimYs = aimYs)
-
-        /**
-         * Squared distance from the normalized point ([x], [y]) to the key at [index], in key-width²: to where taps on
-         * it are expected, its centre unless learned otherwise (phase 8).
-         */
+        /** Squared distance from the normalized point ([x], [y]) to the centre of the key at [index], in key-width². */
         fun sqDistance(index: Int, x: Float, y: Float): Float {
-            val dx = aimXs[index] - x
-            val dy = aimYs[index] - y
+            val dx = xs[index] - x
+            val dy = ys[index] - y
             return (dx * dx + dy * dy) * tapStretch
         }
 
@@ -222,7 +215,7 @@ object KeyProximityInfo {
         }
     }
 
-    /** How far apart two key centres may lie, in key widths, and still count as one row ([Layout.besideSpaceBar]). */
+    /** How far apart two key centres may lie, in key widths, and still count as one row. */
     private const val SAME_ROW = 0.25f
 
     /**
@@ -244,12 +237,10 @@ object KeyProximityInfo {
     private var keyWidthPx: Float = 0f
 
     /**
-     * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [landscape]
-     * and [adaptable] say how the keyboard is shown, for the learned tap offsets (keyboards project, phase 8): which
-     * way the device is held, and whether taps on these keys may teach them. [density] is how many pixels a dp has, or
-     * 0 where it is not known.
+     * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [density] is
+     * how many pixels a dp has, or 0 where it is not known.
      */
-    fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true, density: Float = 0f) {
+    fun update(keys: List<TextKey>, density: Float = 0f) {
         if (keys.isEmpty()) return
         var width = 0f
         for (k in keys) {
@@ -285,7 +276,6 @@ object KeyProximityInfo {
         keyWidthPx = width
         layout = Layout(
             codes.toIntArray(), xs.toFloatArray(), ys.toFloatArray(),
-            unitPx = width, landscape = landscape, adaptable = adaptable,
             unitDp = if (density > 0f) width / density else 0f, spaceBars = spaceBars,
         )
     }

@@ -129,10 +129,6 @@ class SpaceErrorsTest {
         assertEquals(1f, layout.heightAboveSpaceBar('B', 2 * row)!!, 1e-4f)
         assertNull(layout.heightAboveSpaceBar('x', 2 * row), "`x` has no space bar below it")
         assertNull(EvalKeyboard.layout.heightAboveSpaceBar('b', 2 * row))
-        // Somebody whose taps land low on every key hits the space bar low too.
-        val xs = FloatArray(layout.size) { layout.centreX(it) }
-        val low = layout.aimedAt(xs, FloatArray(layout.size) { layout.centreY(it) + 0.2f })
-        assertEquals(1f, low.heightAboveSpaceBar('b', 2 * row + 0.2f)!!, 1e-4f)
     }
 
     @Test

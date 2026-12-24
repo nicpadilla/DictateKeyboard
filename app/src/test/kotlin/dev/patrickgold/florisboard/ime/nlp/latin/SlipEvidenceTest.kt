@@ -203,10 +203,10 @@ class SlipEvidenceTest {
             }
         }
         try {
-            KeyProximityInfo.update(keys, landscape = true, density = 3f)
+            KeyProximityInfo.update(keys, density = 3f)
             assertEquals(85f, KeyProximityInfo.snapshot()!!.unitDp)
             assertEquals(89 / 39.1f, KeyProximityInfo.snapshot()!!.timesUpright, 0.01f)
-            KeyProximityInfo.update(keys, landscape = true)
+            KeyProximityInfo.update(keys)
             assertEquals(1f, KeyProximityInfo.snapshot()!!.timesUpright, "no density, no size")
         } finally {
             KeyProximityInfo.reset()

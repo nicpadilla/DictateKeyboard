@@ -954,19 +954,10 @@ class DevSetReplayTest {
 
     // ── Learning from a history (keyboards project, phase 8) ───────────────────────────────────────────────
 
-    /** What the learning replay learned before the cases, and whether it used the tap offsets. */
-    private enum class LearnedState(
-        val label: String,
-        val history: Boolean,
-        /** Whether the tap offsets are used, or null where the tuning decides, as it ships. */
-        val offsets: Boolean?,
-    ) {
-        NONE("nothing learned", false, true),
-        TODAY("today's learning only", true, false),
-        OFFSETS("plus tap offsets", true, true),
-
-        /** The history learned and the cases typed with the offsets as the build ships them; asked for by name only. */
-        SHIPPED("as shipped", true, null),
+    /** What the learning replay learned before the cases. */
+    private enum class LearnedState(val label: String, val history: Boolean) {
+        NONE("nothing learned", false),
+        LEARNED("a history learned", true),
     }
 
     /** How the learning replay types the cases: the person's taps or the key map's points; words before or not. */
@@ -1002,15 +993,12 @@ class DevSetReplayTest {
         val promoted: Int,
         val pairsLearned: Int,
         val pairChances: Int,
-        val keptWords: Int,
-        val taps: Int,
         val wordRows: Int,
         val wordRowsSuggested: Int,
         val pairRows: Int,
         val pairRowsTwice: Int,
         /** Of the typos whose pair the history holds, how many have it learned once or more, twice, three times. */
         val typoPairs: IntArray,
-        val groups: List<TapOffsets.Group>,
     )
 
     /** One person in one state: the cases by condition, as typed, with results; the correct text; what was learned. */
@@ -1030,11 +1018,8 @@ class DevSetReplayTest {
      * ([LearnedState]):
      *
      *  - **nothing learned;**
-     *  - **today's learning only:** a history typed first, learning as the keyboard does in a field that allows it
-     *    ([DevSetReplay.learning]): words and pairs as before this phase, and the taps, learned but not used;
-     *  - **plus tap offsets:** the same with where the taps land ([TapOffsets]) used, while the history is typed too,
-     *    as a build with them would;
-     *  - **as shipped**, asked for by name only (`shipped`): the same with the offsets used as the tuning ships them.
+     *  - **a history learned:** a history typed first, learning as the keyboard does in a field that allows it
+     *    ([DevSetReplay.learning]).
      *
      * The history is `replay.history` (default `history`): the person's `<history>.jsonl`, each sentence typed into a
      * fresh field word by word with its taps, each tap typing the letter of the key it lands on
@@ -1046,8 +1031,7 @@ class DevSetReplayTest {
      * scores it.
      *
      * Optional: `replay.users`, `replay.states` and `replay.conditions` (comma lists of names, `clean` among the
-     * conditions); `replay.tuning` (`name=value,…` of [CorrectionReaders.Tuning]'s phase 8 numbers, for the learned
-     * states); `replay.pairs` (the history's `…-en-US.json`, for the typos whose pair it holds; by default the one
+     * conditions); `replay.pairs` (the history's `…-en-US.json`, for the typos whose pair it holds; by default the one
      * beside the history); `replay.compare` (a phase 6 `dev2/results.jsonl`: with nothing learned, the cases at the key
      * map's points must read the same). Writes `report.md` and `<state>/<condition>.jsonl`, every case of every
      * person, to `replay.out`.
@@ -1070,7 +1054,7 @@ class DevSetReplayTest {
         val users = names("replay.users")
             ?: learningDir.listFiles().orEmpty().filter { File(it, "cases.jsonl").isFile }.map { it.name }.sorted()
         val states = names("replay.states")?.map { name -> LearnedState.entries.first { it.name.equals(name, true) } }
-            ?: (LearnedState.entries - LearnedState.SHIPPED)
+            ?: LearnedState.entries
         val conditionNames = names("replay.conditions")
         val conditions = conditionNames?.filter { !it.equals("clean", true) }
             ?.map { name -> LearnedCondition.entries.first { it.name.equals(name.replace('-', '_'), true) } }
@@ -1099,8 +1083,6 @@ class DevSetReplayTest {
 
         DevSetReplay(keyMap, prefs).use { replay ->
             replay.type("we read ", "tge") // the word list and tables load on the first suggestion
-            val shipped = replay.provider.tuning
-            val learnedTuning = tunedForLearning(shipped, System.getProperty("replay.tuning"))
             var centreNothingLearned: Map<LearnedCondition, Map<String, DevSetReplay.Result>>? = null
 
             for (user in users) {
@@ -1116,13 +1098,6 @@ class DevSetReplayTest {
                 ) to casePlan.filterValues { taps -> taps.any { (x, y) -> replay.letterAt(x, y) == null } }.keys
                 for (state in states) {
                     forgetEverything(replay)
-                    replay.provider.tuning = if (state == LearnedState.NONE) {
-                        shipped
-                    } else {
-                        learnedTuning.copy(
-                            tapOffsetsApplied = state.offsets ?: learnedTuning.tapOffsetsApplied,
-                        )
-                    }
                     val learned = if (state.history) learnHistory(replay, historyPlan, typoGroups) else null
 
                     val typed = LinkedHashMap<LearnedCondition, List<Case>>()
@@ -1157,9 +1132,7 @@ class DevSetReplayTest {
                     println("phase 8 · $user · ${state.label}: done")
                 }
             }
-            timing = timeLearnedState(
-                replay, users.first(), learningDir, history, typoGroups, cases, shipped, learnedTuning,
-            )
+            timing = timeLearnedState(replay, users.first(), learningDir, history, typoGroups, cases)
             contextReads = replay.host.contextReads
         }
         val seconds = (System.nanoTime() - began) / 1e9
@@ -1167,7 +1140,7 @@ class DevSetReplayTest {
         val reference = System.getProperty("replay.compare")?.let(::File)?.takeIf { it.isFile }
         val report = learningReport(
             history, users, states, conditions, runs, typoGroups?.first, reference, offPlans, contextReads, seconds,
-            timing, System.getProperty("replay.tuning"),
+            timing,
         )
         println()
         println(report)
@@ -1200,23 +1173,6 @@ class DevSetReplayTest {
         assertEquals(
             0, contextReads, "a read went around LatinLanguageProvider.Host, so the replay saw it fail as empty data",
         )
-    }
-
-    /** [base] with the phase 8 numbers `replay.tuning` names (`name=value,…`) moved. */
-    private fun tunedForLearning(base: CorrectionReaders.Tuning, spec: String?): CorrectionReaders.Tuning {
-        var tuning = base
-        for (part in spec.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
-            val (name, value) = part.split('=', limit = 2).map { it.trim() }
-            tuning = when (name) {
-                "tapOffsetMemory" -> tuning.copy(tapOffsetMemory = value.toInt())
-                "tapOffsetMinTaps" -> tuning.copy(tapOffsetMinTaps = value.toInt())
-                "tapOffsetCap" -> tuning.copy(tapOffsetCap = value.toDouble())
-                "tapOffsetScale" -> tuning.copy(tapOffsetScale = value.toDouble())
-                "tapOffsetKeyPrior" -> tuning.copy(tapOffsetKeyPrior = value.toDouble())
-                else -> error("replay.tuning: `$name` is none of the phase 8 numbers")
-            }
-        }
-        return tuning
     }
 
     /** A tap plan's records, `{"index"|"case_id", "sentence"?, "tap_offsets"}`, one per line. */
@@ -1308,7 +1264,6 @@ class DevSetReplayTest {
                 for (k in 0 until 3) if (count >= k + 1) typoPairs[k]++
             }
         }
-        val layout = KeyProximityInfo.snapshot()
         return LearnedTally(
             sentences = plan.size,
             wordEnds = learning.wordEnds,
@@ -1317,14 +1272,11 @@ class DevSetReplayTest {
             promoted = learning.promoted,
             pairsLearned = learning.pairs,
             pairChances = pairChances,
-            keptWords = learning.keptWords,
-            taps = memory.tapsLearned,
             wordRows = words.size,
             wordRowsSuggested = words.count { it.count >= WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS },
             pairRows = pairs.size,
             pairRowsTwice = pairs.count { it.count >= WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS },
             typoPairs = typoPairs,
-            groups = layout?.let { memory.taps.groups(it, replay.provider.tuning) }.orEmpty(),
         )
     }
 
@@ -1361,14 +1313,13 @@ class DevSetReplayTest {
     }
 
     /**
-     * How long the keyboard's work takes with nothing learned, once [user]'s history is learned with the tap offsets
-     * used, and with the store full — ten thousand words, twenty thousand pairs, offsets on every group — without and
-     * with them used: per key press, the suggestion for the first 300 noisy cases' words; per Space, the learning
-     * at each word end of the history, and of its first [FULL_STORE_SENTENCES] sentences typed on the full store.
+     * How long the keyboard's work takes with nothing learned, once [user]'s history is learned, and with the store
+     * full — ten thousand words, twenty thousand pairs: per key press, the suggestion for the first 300 noisy cases'
+     * words; per Space, the learning at each word end of the history, and of its first [FULL_STORE_SENTENCES] sentences
+     * typed on the full store.
      *
      * On the full store, the store is written before each word, as the learning at every word end writes it, so that
-     * each word reads it afresh as on the device (`LearnedWordsStore` drops what it worked out on every write); and
-     * the two states take [FULL_STORE_ROUNDS] turns each, so that whatever else the PC is doing weighs on both alike.
+     * each word reads it afresh as on the device (`LearnedWordsStore` drops what it worked out on every write).
      */
     private fun timeLearnedState(
         replay: DevSetReplay,
@@ -1377,8 +1328,6 @@ class DevSetReplayTest {
         history: String,
         typoGroups: Pair<Map<String, List<String>>, Map<String, String>>?,
         cases: List<Case>,
-        shipped: CorrectionReaders.Tuning,
-        learnedTuning: CorrectionReaders.Tuning,
     ): List<String> {
         val folder = File(learningDir, user)
         val casePlan = readPlan(File(folder, "cases.jsonl")).associate { it.id to it.taps }
@@ -1401,42 +1350,27 @@ class DevSetReplayTest {
             )
         }
         fun perSpace(tally: LearnedTally) = tally.learnNanos / 1e3 / tally.wordEnds.coerceAtLeast(1)
-        val partsOff = learnedTuning.copy(tapOffsetsApplied = false)
-        // Whatever the tuning ships with: what they cost is the question.
-        val partsOn = learnedTuning.copy(tapOffsetsApplied = true)
         val historyPlan = readPlan(File(folder, "$history.jsonl"))
         // Once through first, so that the JIT has compiled what every state below runs.
         forgetEverything(replay)
-        replay.provider.tuning = shipped
         perKeyPress()
         val none = perKeyPress()
-        replay.provider.tuning = partsOn
         val learned = learnHistory(replay, historyPlan, typoGroups)
         val afterHistory = perKeyPress()
         fillStore(replay)
-        val fullOff = ArrayList<Double>()
-        val fullOn = ArrayList<Double>()
-        repeat(FULL_STORE_ROUNDS) {
-            replay.provider.tuning = partsOff
-            fullOff += perKeyPress(written = true)
-            replay.provider.tuning = partsOn
-            fullOn += perKeyPress(written = true)
-        }
+        val full = perKeyPress(written = true)
         val onFullStore = learnHistory(replay, historyPlan.take(FULL_STORE_SENTENCES), typoGroups)
         forgetEverything(replay)
-        replay.provider.tuning = shipped
         return listOf(
             "Suggestion time per key press, in µs, on the PC, for $user's first ${sample.size} noisy case words. " +
-                "The full store holds 10,000 learned words, 20,000 learned pairs and offsets on every group, and is " +
-                "written before each word, as every word end's learning writes it; its two rows take " +
-                "$FULL_STORE_ROUNDS turns each. The offsets' cost is the last row against the one before.",
+                "The full store holds 10,000 learned words and 20,000 learned pairs, and is written before each word, " +
+                "as every word end's learning writes it.",
             "",
             "| Learned state | Key presses | Mean | p50 | p90 | p99 |",
             "| --- | ---: | ---: | ---: | ---: | ---: |",
             line("nothing learned", none),
-            line("$user's history, tap offsets used", afterHistory),
-            line("full store, tap offsets off", fullOff),
-            line("full store, tap offsets used", fullOn),
+            line("$user's history", afterHistory),
+            line("full store", full),
             "",
             fmt(
                 "Learning at a word end (the learner's own work, Space's share), on average: %.1f µs over the %d " +
@@ -1448,7 +1382,7 @@ class DevSetReplayTest {
 
     /**
      * Fills the replay's store as far as `LearnedWordsStore` lets it grow: ten thousand learned words, twenty thousand
-     * learned pairs, a quarter of them after the commonest words, and taps on every key, for the timing.
+     * learned pairs, a quarter of them after the commonest words, for the timing.
      */
     private fun fillStore(replay: DevSetReplay) {
         val memory = replay.host.learned
@@ -1462,16 +1396,6 @@ class DevSetReplayTest {
         repeat(20_000) { i ->
             val prev = if (i % 4 == 0) common[random.nextInt(common.size)] else word(3 + random.nextInt(6))
             memory.notePair(prev, word(3 + random.nextInt(6)), "en")
-        }
-        val layout = KeyProximityInfo.snapshot() ?: return
-        val points = FloatArray(2)
-        for (i in 0 until layout.size) {
-            val code = layout.codeAt(i)
-            if (!Character.isLetter(code)) continue
-            points[0] = layout.centreX(i) + 0.1f
-            points[1] = layout.centreY(i) + 0.2f
-            val letter = code.toChar().toString()
-            repeat(200) { memory.tapsLearned += memory.taps.learn(letter, points, layout, replay.provider.tuning) }
         }
     }
 
@@ -1488,7 +1412,6 @@ class DevSetReplayTest {
         contextReads: Int,
         seconds: Double,
         timing: List<String>,
-        tuningSpec: String?,
     ): String = buildString {
         appendLine("=== keyboards phase 8 · learning from a history ===")
         appendLine()
@@ -1498,8 +1421,6 @@ class DevSetReplayTest {
                 history, users.size, users.joinToString(), states.joinToString { it.label }, seconds,
             ),
         )
-        val moved = tuningSpec?.takeIf { it.isNotBlank() } ?: "none"
-        appendLine("- Phase 8 numbers moved for the learned states: $moved.")
         val off = offPlans.values.map { it.first }
         appendLine(
             "- Taps that land on no letter key (Shift or Delete on a device), typed as the meant letter: " +
@@ -1538,14 +1459,14 @@ class DevSetReplayTest {
             appendLine()
             appendLine(
                 "| State | Typos fixed | Missed | Wrong word | Harmed | Noisy slip kept | Wrong + harmed | " +
-                    "Fixed, against today | Wrong + harmed, against today |",
+                    "Fixed, against none | Wrong + harmed, against none |",
             )
             appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-            val today = tally(runs.filter { it.state == LearnedState.TODAY }, condition)
+            val nothing = tally(runs.filter { it.state == LearnedState.NONE }, condition)
             for (state in states) {
                 val t = tally(runs.filter { it.state == state }, condition) ?: continue
-                val delta = if (today != null && state != LearnedState.TODAY) {
-                    fmt("%+d | %+d", t.getValue("fixed") - today.getValue("fixed"), t.bad() - today.bad())
+                val delta = if (nothing != null && state != LearnedState.NONE) {
+                    fmt("%+d | %+d", t.getValue("fixed") - nothing.getValue("fixed"), t.bad() - nothing.bad())
                 } else {
                     "— | —"
                 }
@@ -1561,7 +1482,7 @@ class DevSetReplayTest {
             appendLine("### Correct text, with each person's taps")
             appendLine()
             appendLine(
-                "| State | Words | Damaged | Per 100 words | Per 1,000, against today | Put right | Slips kept | " +
+                "| State | Words | Damaged | Per 100 words | Per 1,000, against none | Put right | Slips kept | " +
                     "Slip to another wrong word |",
             )
             appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
@@ -1570,14 +1491,14 @@ class DevSetReplayTest {
                 val words = cleans.sumOf { it.words }
                 return if (words == 0) null else cleans.sumOf { it.damaged } * 1000.0 / words
             }
-            val today = perThousand(LearnedState.TODAY)
+            val nothing = perThousand(LearnedState.NONE)
             for (state in states) {
                 val cleans = runs.filter { it.state == state }.mapNotNull { it.clean }
                 if (cleans.isEmpty()) continue
                 val words = cleans.sumOf { it.words }
                 val damaged = cleans.sumOf { it.damaged }
-                val against = perThousand(state)?.takeIf { state != LearnedState.TODAY }
-                    ?.let { rate -> today?.let { fmt("%+.2f", rate - it) } } ?: "—"
+                val against = perThousand(state)?.takeIf { state != LearnedState.NONE }
+                    ?.let { rate -> nothing?.let { fmt("%+.2f", rate - it) } } ?: "—"
                 appendLine(
                     fmt(
                         "| %s | %d | %d | %.3f | %s | %d | %d | %d |", state.label, words, damaged,
@@ -1657,39 +1578,20 @@ class DevSetReplayTest {
             appendLine(
                 "Per person and state: words learned (rows; at two sightings or more; promoted), pairs learned " +
                     "against the word pairs the history holds (the rest dropped because a word did not stand as " +
-                    "typed), learned pair rows (at two sightings or more), typos whose pair was learned once / " +
-                    "twice / three times, and the words and taps the offsets learned from.",
+                    "typed), learned pair rows (at two sightings or more), and typos whose pair was learned once / " +
+                    "twice / three times.",
             )
             appendLine()
             appendLine(
-                "| Person | State | Words | Pairs learned / held | Dropped | Pair rows | Typo pairs ≥1/≥2/≥3 | " +
-                    "Kept words | Taps |",
+                "| Person | State | Words | Pairs learned / held | Dropped | Pair rows | Typo pairs ≥1/≥2/≥3 |",
             )
-            appendLine("| --- | --- | --- | ---: | ---: | --- | --- | ---: | ---: |")
+            appendLine("| --- | --- | --- | ---: | ---: | --- | --- |")
             for (run in learned) {
                 val l = run.learned!!
                 appendLine(
                     "| ${run.user} | ${run.state.label} | ${l.wordRows}; ${l.wordRowsSuggested}; ${l.promoted} | " +
                         "${l.pairsLearned} / ${l.pairChances} | ${l.pairChances - l.pairsLearned} | " +
-                        "${l.pairRows} (${l.pairRowsTwice}) | ${l.typoPairs.joinToString("/")} | " +
-                        "${l.keptWords} | ${l.taps} |",
-                )
-            }
-            appendLine()
-            appendLine(
-                "Learned mean offset per group of keys, across / down in key pitches (weight), state " +
-                    "`${learned.last().state.label}`:",
-            )
-            appendLine()
-            val shown = learned.filter { it.state == learned.last().state }
-            val groupNames = shown.first().learned!!.groups.map { it.letters }
-            appendLine("| Person | " + groupNames.joinToString(" | ") + " |")
-            appendLine("| --- |" + " ---: |".repeat(groupNames.size))
-            for (run in shown) {
-                appendLine(
-                    "| ${run.user} | " + run.learned!!.groups.joinToString(" | ") { g ->
-                        if (g.weight <= 0.0) "—" else fmt("%+.2f / %+.2f (%.0f)", g.x, g.y, g.weight)
-                    } + " |",
+                        "${l.pairRows} (${l.pairRowsTwice}) | ${l.typoPairs.joinToString("/")} |",
                 )
             }
         }
@@ -2390,7 +2292,6 @@ class DevSetReplayTest {
         )
 
         /** The learning replay's timing on the full store: turns of each state, and history sentences typed on it. */
-        const val FULL_STORE_ROUNDS = 3
         const val FULL_STORE_SENTENCES = 100
 
         val OUTCOMES = listOf(

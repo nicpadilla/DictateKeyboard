@@ -11,13 +11,12 @@
 package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
-import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 
 /**
  * What the keyboard keeps to learn from the words it finishes (issue #318; keyboards project, phase 8): the last word
- * typed, for the pair it forms with the next one, and the last word that ended, with its taps and the pair it closed,
- * until the next word ends and shows whether the user kept it. One class for the keyboard and the development replay,
- * so that the replay learns by the keyboard's own rules.
+ * typed, for the pair it forms with the next one, and the last word that ended, with the pair it closed, until the
+ * next word ends and shows whether the user kept it. One class for the keyboard and the development replay, so that the
+ * replay learns by the keyboard's own rules.
  *
  * Every word is judged by whether learning was allowed where it ended (`mayLearn`): a word typed in an incognito
  * field teaches nothing, even when the next word ends after incognito was switched off.
@@ -26,17 +25,11 @@ internal class LearningTracker {
     /** A word that ended, as word learning takes it at once: [origin] says if every letter came from a key press. */
     class Stood(val word: String, val origin: WordOrigin)
 
-    /** The taps of [word], typed at [start] in the editor (-1 where that is not known), on [layout]'s keys. */
-    class Taps(val word: String, val start: Int, val points: FloatArray, val layout: KeyProximityInfo.Layout)
+    /** What a word teaches once the next one has ended with it still standing: the pair [pairBefore] then [word]. */
+    class Kept(val word: String, val pairBefore: String)
 
-    /**
-     * What a word teaches once the next one has ended with it still standing (phase 8): its [taps], and the pair it
-     * closed, [pairBefore] then [word], when it formed one.
-     */
-    class Kept(val word: String, val taps: Taps?, val pairBefore: String?)
-
-    /** The last word that ended, at [start], until the next word ends: its taps and the pair it closed, if any. */
-    private class Pending(val word: String, val start: Int, val taps: Taps?, var pairBefore: String?)
+    /** The last word that ended, at [start], until the next word ends: with the pair it closed, if any. */
+    private class Pending(val word: String, val start: Int, var pairBefore: String?)
 
     /**
      * The last word this keyboard saw finished that was genuinely typed where learning was allowed, so the pair it
@@ -79,52 +72,31 @@ internal class LearningTracker {
 
     /**
      * [word] was taken from the strip in place of the word being typed, at [start] after [textBefore], with [previous]
-     * the word in front of it ("" for none): it ends the word before, whose taps and pair are returned when that one
-     * stood ([wordEnded]); its own pair with [previous] is held until the next word ends; and the next word pairs
-     * with it. Only where learning is allowed ([mayLearn]), and only with a [previous] that was itself typed or picked
-     * here: a word dictated, pasted or there before teaches nothing, as [stood] has it.
+     * the word in front of it ("" for none): it ends the word before, whose pair is returned when that one stood
+     * ([wordEnded]); its own pair with [previous] is held until the next word ends; and the next word pairs with it.
+     * Only where learning is allowed ([mayLearn]), and only with a [previous] that was itself typed or picked here: a
+     * word dictated, pasted or there before teaches nothing, as [stood] has it.
      */
     fun picked(word: String, start: Int, textBefore: CharSequence, previous: String, mayLearn: Boolean): Kept? {
         val kept = pending?.keptBefore(textBefore, start)
         val pairBefore = previous.takeIf { mayLearn && it.isNotEmpty() && it.equals(lastTypedWord, ignoreCase = true) }
-        pending = Pending(word, start, taps = null, pairBefore = pairBefore)
+        pending = Pending(word, start, pairBefore)
         lastTypedWord = word.takeIf { mayLearn }
         return kept
     }
 
     /**
-     * A word ended (phase 8): [word] at [start] after [textBefore], the field before it, at [endingChar] (null for
-     * Space). Returns what the word that ended before it teaches, when the user kept that one: it still stands right
-     * before this one as it was typed, at its own place, and is not about to be revised ([revisingBefore], phase 6) —
-     * so it was not undone, restored, deleted or revised before this word ended. Then holds this word until the next
-     * word end, with its taps when it stands as typed ([asTyped]: no correction taken, every letter from a key press),
-     * every character has its tap ([points], `TouchTrace.pointsFor`), it ended where a word cannot go on, not at an
-     * apostrophe or a hyphen, and learning is allowed here ([mayLearn]). A word before that is about to be revised
-     * pairs with nothing either.
+     * A word ended (phase 8): [word] at [start] after [textBefore], the field before it. Returns what the word that
+     * ended before it teaches, when the user kept that one: it still stands right before this one as it was typed, at
+     * its own place, and is not about to be revised ([revisingBefore], phase 6) — so it was not undone, restored,
+     * deleted or revised before this word ended. Then holds this word until the next word end. A word before that is
+     * about to be revised pairs with nothing either.
      */
-    fun wordEnded(
-        word: String,
-        start: Int,
-        textBefore: CharSequence,
-        asTyped: Boolean,
-        endingChar: Char?,
-        points: FloatArray?,
-        layout: KeyProximityInfo.Layout?,
-        revisingBefore: Boolean,
-        mayLearn: Boolean,
-    ): Kept? {
+    fun wordEnded(word: String, start: Int, textBefore: CharSequence, revisingBefore: Boolean): Kept? {
         if (word.isEmpty()) return null
         val kept = pending?.takeIf { !revisingBefore }?.keptBefore(textBefore, start)
         if (revisingBefore) lastTypedWord = null
-        val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
-        val taps = if (mayLearn && asTyped && !goesOn && points != null && layout != null &&
-            points.size == 2 * word.length
-        ) {
-            Taps(word, start, points, layout)
-        } else {
-            null
-        }
-        pending = Pending(word, start, taps, pairBefore = null)
+        pending = Pending(word, start, pairBefore = null)
         return kept
     }
 
@@ -148,12 +120,11 @@ internal class LearningTracker {
         /**
          * What [Pending] teaches when it still stands right before a word that starts at [start] after [textBefore]:
          * the text ends in it, as a whole word, with nothing but marks and spaces after it — at least one where
-         * [gapNeeded], as between two words — at its own place where both are known; and its pair, when the word it
-         * closed still stands right before it, with only spaces between. Null when it no longer stands, or has
-         * nothing to teach.
+         * [gapNeeded], as between two words — at its own place where both are known; and the first word of its
+         * pair right before it, with only spaces between. Null when either no longer stands, or there is no pair.
          */
         private fun Pending.keptBefore(textBefore: CharSequence, start: Int, gapNeeded: Boolean = true): Kept? {
-            if (taps == null && pairBefore == null) return null
+            val before = pairBefore ?: return null
             val gap = textBefore.takeLastWhile { !isWordChar(it) }
             if (gap.isEmpty() && gapNeeded) return null
             val body = textBefore.subSequence(0, textBefore.length - gap.length)
@@ -161,12 +132,10 @@ internal class LearningTracker {
             val head = body.subSequence(0, body.length - word.length)
             if (head.lastOrNull()?.let(::isWordChar) == true) return null
             if (this.start >= 0 && start >= 0 && this.start + word.length + gap.length != start) return null
-            val pair = pairBefore?.takeIf { before ->
-                val words = head.trimEnd()
-                head.length > words.length && words.endsWith(before, ignoreCase = true) &&
-                    words.getOrNull(words.length - before.length - 1)?.let(::isWordChar) != true
-            }
-            return if (taps == null && pair == null) null else Kept(word, taps, pair)
+            val words = head.trimEnd()
+            val isPair = head.length > words.length && words.endsWith(before, ignoreCase = true) &&
+                words.getOrNull(words.length - before.length - 1)?.let(::isWordChar) != true
+            return if (isPair) Kept(word, before) else null
         }
 
         private fun isWordChar(c: Char) = DictFold.isWordChar(c) || c == '\'' || c == '’'

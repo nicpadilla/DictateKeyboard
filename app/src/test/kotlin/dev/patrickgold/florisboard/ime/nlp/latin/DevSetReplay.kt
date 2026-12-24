@@ -217,29 +217,24 @@ internal class DevSetReplay(
         var promoted = 0
             private set
 
-        /** Words whose taps were handed to the learner, kept until the next word ended. */
-        var keptWords = 0
-            private set
-
         /** How long the learning took at the word ends, in nanoseconds, and how many word ends there were. */
         var nanos = 0L
             private set
         var wordEnds = 0
             private set
 
-        /** [word] ended at [start] after [textBefore], at [endingChar], Space having taken [taken] or nothing. */
+        /** [word] ended at [start] after [textBefore], Space having taken [taken] or nothing. */
         internal fun wordEnded(
             word: String,
             start: Int,
             textBefore: String,
             fullyTyped: Boolean,
             taken: String?,
-            endingChar: Char?,
             revisingBefore: Boolean,
         ) {
             val began = System.nanoTime()
             try {
-                learnAt(word, start, textBefore, fullyTyped, taken, endingChar, revisingBefore)
+                learnAt(word, start, textBefore, fullyTyped, taken, revisingBefore)
             } finally {
                 nanos += System.nanoTime() - began
                 wordEnds++
@@ -252,14 +247,10 @@ internal class DevSetReplay(
             textBefore: String,
             fullyTyped: Boolean,
             taken: String?,
-            endingChar: Char?,
             revisingBefore: Boolean,
         ) {
             val points = TouchTrace.pointsFor(word)
-            tracker.wordEnded(
-                word, start, textBefore, taken == null && fullyTyped, endingChar, points, KeyProximityInfo.snapshot(),
-                revisingBefore, mayLearn = true,
-            )?.let(::learnKept)
+            tracker.wordEnded(word, start, textBefore, revisingBefore)?.let(::learnKept)
             if (taken != null) {
                 tracker.chainBroken()
                 return
@@ -288,16 +279,10 @@ internal class DevSetReplay(
             }
         }
 
-        /** What a word that stood teaches (`KeyboardManager.learnKept`): its taps, and the pair it closed. */
+        /** What a word that stood teaches (`KeyboardManager.learnKept`): the pair it closed. */
         private fun learnKept(kept: LearningTracker.Kept) {
-            kept.taps?.let { taps ->
-                runBlocking { provider.learnTaps(subtype, taps.word, taps.points, taps.layout) }
-                keptWords++
-            }
-            kept.pairBefore?.let { previous ->
-                runBlocking { provider.learnWordPair(subtype, previous, kept.word) }
-                pairs++
-            }
+            runBlocking { provider.learnWordPair(subtype, kept.pairBefore, kept.word) }
+            pairs++
         }
     }
 
@@ -586,7 +571,7 @@ internal class DevSetReplay(
                             val fullyTyped = TouchTrace.wasFullyTyped(word)
                             val fix = autoCommitCandidate(text, word, endingChar = ch)
                             finished(word, fullyTyped, fix, endingChar = ch)
-                            learn(word, fullyTyped, fix, endingChar = ch)
+                            learn(word, fullyTyped, fix)
                             fix?.let {
                                 earlier.add("$word→$it")
                                 text = text.dropLast(word.length) + it
@@ -618,7 +603,7 @@ internal class DevSetReplay(
             val decision = lastDecision
             val stripFirst = lastStripFirst
             finished(word, fullyTyped, taken, endingChar = null)
-            learn(word, fullyTyped, taken, endingChar = null)
+            learn(word, fullyTyped, taken)
             TouchTrace.wordEnded()
             val written = taken ?: capital ?: word
             text = text.dropLast(word.length) + written + " "
@@ -659,7 +644,7 @@ internal class DevSetReplay(
          * revision, before a correction is written over the word, and with the revision of the word before it known.
          * Also for no word at all, a Space after a mark: the keyboard ends the pair there too.
          */
-        private fun learn(word: String, fullyTyped: Boolean, taken: String?, endingChar: Char?) {
+        private fun learn(word: String, fullyTyped: Boolean, taken: String?) {
             val learning = learning ?: return
             learning.wordEnded(
                 word = word,
@@ -667,7 +652,6 @@ internal class DevSetReplay(
                 textBefore = text.dropLast(word.length),
                 fullyTyped = fullyTyped,
                 taken = taken,
-                endingChar = endingChar,
                 revisingBefore = tracker.pending != null,
             )
         }
@@ -883,17 +867,6 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
     /** `LearnedWordsStore.prune` drops only words months old and stores of ten thousand: none in a replay. */
     override suspend fun pruneLearned(lang: String) = Unit
 
-    override fun tapOffsets(): TapOffsets = learned.taps
-
-    override suspend fun noteTaps(
-        word: String,
-        points: FloatArray,
-        layout: KeyProximityInfo.Layout,
-        tuning: CorrectionReaders.Tuning,
-    ) {
-        learned.tapsLearned += learned.taps.learn(word, points, layout, tuning)
-    }
-
     /** Whether the field holds an address (keyboards project, phase 7): the benchmark types into a plain text field. */
     var addressField = false
 
@@ -928,11 +901,10 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
 /**
  * What the keyboard learns, kept in memory for the replay (keyboards project, phase 8): the learned words and pairs by
- * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
- * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
- * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
- * built again after each write, as the store's caches are: every write drops the whole table of pairs, and a write of
- * words the words.
+ * `LearnedWordsDao`'s rules, and the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`).
+ * A word is one row per folded key, its count rising by each sighting's weight and its spelling the latest; a pair
+ * rises by one a sighting. What the provider reads is built again after each write, as the store's caches are: every
+ * write drops the whole table of pairs, and a write of words the words.
  */
 internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val words = LinkedHashMap<String, LearnedWordEntry>()
@@ -942,10 +914,6 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val pairMaps = HashMap<String, Map<String, Int>>()
 
     private var nextId = 1L
-
-    /** Where the taps land, learned from the words kept, and how many taps it has learned. */
-    val taps = TapOffsets()
-    var tapsLearned = 0
 
     val hasPersonalWords: Boolean get() = personal.isNotEmpty()
 
@@ -1025,8 +993,6 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         wordPairs.clear()
         personal.clear()
         written()
-        taps.clear()
-        tapsLearned = 0
         version++
     }
 }

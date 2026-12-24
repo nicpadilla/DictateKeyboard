@@ -493,7 +493,7 @@
     <string name="settings__learned__sightings" comment="How often a word has been seen. The placeholder inserts a count.">{count}× gesehen</string>
     <string name="settings__learned__forget" comment="Button that removes one learned word">Vergessen</string>
     <string name="settings__learned__forget_all" comment="Button that removes every learned word">Alles vergessen</string>
-    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words, the autocorrections the user took back, and where their taps tend to land on the keys">Alle gelernten Wörter vergessen, jede Korrektur, die du zurückgenommen hast, und wo du die Tasten meist triffst? Wörter, die schon im Wörterbuch stehen, bleiben dort.</string>
+    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words and the autocorrections the user took back">Alle gelernten Wörter vergessen und jede Korrektur, die du zurückgenommen hast? Wörter, die schon im Wörterbuch stehen, bleiben dort.</string>
     <string name="settings__learned__tier_remembered" comment="Short name of the first learning stage, used as a folder title">Bemerkt</string>
     <string name="settings__learned__tier_suggested" comment="Short name of the second learning stage, used as a folder title">Vorgeschlagen</string>
     <string name="settings__learned__tier_promoted" comment="Short name of the third learning stage, used as a folder title">Im Wörterbuch</string>

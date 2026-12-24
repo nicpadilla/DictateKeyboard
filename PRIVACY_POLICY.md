@@ -177,8 +177,6 @@ default**, and you can switch it off under Settings → Typing → User dictiona
   language. Nothing longer than two words is kept, and no numbers.
 - **Corrections you took back**: the word you typed and the word autocorrect had
   put in its place.
-- **Where you tend to touch the keys**: averages of how far beside a key's centre
-  your taps land. No words and no single taps are kept.
 
 Nothing is learned in password fields, in incognito mode or from dictation, and
 your sentences and messages are never stored. None of this is sent to us, to your AI

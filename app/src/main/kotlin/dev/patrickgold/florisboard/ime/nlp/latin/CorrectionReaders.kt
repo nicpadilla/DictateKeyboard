@@ -538,22 +538,6 @@ internal object CorrectionReaders {
         val splitMinPair: Double = 4.5,
         val weighSplits: Boolean = true,
         /**
-         * Where this user's taps land ([TapOffsets], keyboards project, phase 8): used at all ([tapOffsetsApplied]); a
-         * tap [tapOffsetMemory] taps back keeps 1/e of its weight; a group of keys moves its keys once
-         * [tapOffsetMinTaps] taps' worth of weight stands behind it, by its mean offset times [tapOffsetScale], at most
-         * [tapOffsetCap] key pitches across and down; a key's own taps count against [tapOffsetKeyPrior] taps of its
-         * group's mean (infinite: the group's mean alone). Chosen on the learning replay (16 TSI people): a cap of 0.3
-         * fixed as much with noisy taps, but six times turned a word typed at the key centres into another word. The
-         * habit shows after a few sentences: on 13,900 words typed with those people's own taps, waiting for 100 taps
-         * instead of 25 fixes eight slips fewer and spares nothing, and a prior of 20 changes nothing.
-         */
-        val tapOffsetsApplied: Boolean = true,
-        val tapOffsetMemory: Int = 2000,
-        val tapOffsetMinTaps: Int = 25,
-        val tapOffsetCap: Double = 0.2,
-        val tapOffsetScale: Double = 1.0,
-        val tapOffsetKeyPrior: Double = Double.POSITIVE_INFINITY,
-        /**
          * Missing apostrophes that leave a real word ([ApostrophePairs], keyboards project, apostrophe pairs): used at
          * all ([apostrophePairs]). Once the next word is typed, a plain word becomes its contraction where the
          * contraction leads by more than its pair's limit below, in nats of both tables together, rounded to four places

@@ -188,7 +188,7 @@ fun LearnedWordsScreen() = FlorisScreen {
                 text = stringRes(R.string.settings__learned__empty),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            // Word pairs, corrections taken back and where the taps land are stored without any word listed here.
+            // Word pairs and corrections taken back are stored without any word listed here.
             ForgetEverythingButton()
             return@content
         }
