@@ -129,9 +129,19 @@ internal class ListedSlips(
         val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
         if (near.isEmpty()) return emptyList()
         val asTyped = nextAfter(typed)
-        return near.map { it.with(next = nextAfter(it.word) - asTyped) }
-            .filter { it.nats > limit }.sortedByDescending { it.nats }
+        return near.map { lead ->
+            val twice = if (next != null && isLastLetterTwice(typed, lead.word)) LAST_LETTER_TWICE else 0.0
+            lead.with(next = nextAfter(lead.word) - asTyped + twice)
+        }.filter { it.nats > limit }.sortedByDescending { it.nats }
     }
+
+    /**
+     * Whether [typed] is [word], one of the commonest, with its last letter hit twice, and a rare word besides: `thee`,
+     * `inn`, `bee`, `wee`. `soo` is drawn out on purpose.
+     */
+    private fun isLastLetterTwice(typed: String, word: String): Boolean =
+        typed.length == word.length + 1 && typed.startsWith(word) && typed.last() == word.last() &&
+            placeOf(word) in 0 until VERY_COMMON && placeOf(typed) >= RARE && typed != "soo"
 
     /**
      * The reading that leads [typed] most at Space, of the [leads] it had, or null when none leads by more than
@@ -275,6 +285,18 @@ internal class ListedSlips(
         )
 
         private const val MOST_A_NEXT_WORD_SAYS = 12.0
+
+        /**
+         * How much less has to speak for one of the commonest words whose last letter was hit twice, once the next word
+         * is there ([isLastLetterTwice]). Such a slip is seldom, and so much has to speak for it that two in ten were
+         * put right; with this it is nearly seven. Of 270 places where people meant the rare word two are changed by
+         * it, both of them "thee". The same at Space already would change over thirty.
+         */
+        private const val LAST_LETTER_TWICE = 3.0
+
+        /** How far down the list the commonest words go here, and from where on a word is rare. */
+        private const val VERY_COMMON = 100
+        private const val RARE = 5000
 
         /** The lead of the other word from which on a place speaks for a slip there. */
         private const val SPOKEN_AGAINST = 1.0

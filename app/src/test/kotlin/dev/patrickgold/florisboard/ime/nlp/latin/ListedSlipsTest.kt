@@ -944,6 +944,26 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `a last letter hit twice that makes a rare word is taken back once the next word is there`() {
+        for ((text, meant) in listOf(
+            "shouting it from thee rooftops" to "the", "he left thee house" to "the", "It should bee up" to "be",
+            "I'm not going to bee there" to "be", "there may be truth inn the" to "in", "every day wee hit" to "we",
+            "didn't you see them att dinner" to "at", "I want to doo that" to "do",
+        )) {
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "I love thee with", "not for thee but", "I shall not leave thee alone", "a bee stung", "the queen bee and",
+            "busy as a bee today", "we stayed at an inn near", "the inn was", "a wee bit", "the wee man", "a wee dram",
+            "black goo on", "a hiss of", "it is soo good", "we have too many", "he took off the",
+        )) {
+            assertNull(revised(text), text)
+        }
+        // Not at Space, where nothing tells yet what follows.
+        for (text in listOf("I love thee", "to thee", "a bee", "the inn", "just wee")) assertNull(atSpace(text), text)
+    }
+
+    @Test
     fun `right words stay, near misses among them`() {
         for (text in listOf(
             "Let's go hiking on Sunday", "I put it in the", "We are not spending our money", "He had a good time",
