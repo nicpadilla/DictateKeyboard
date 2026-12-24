@@ -168,7 +168,7 @@ internal object CorrectionOdds {
     const val NEXT_WORD = 0.8
 
     /** How much surer than at Space a word has to be to be changed then, while the user is a word further on. */
-    const val NEXT_WORD_LEAD = 0.6
+    const val NEXT_WORD_LEAD = 0.2
 
     /**
      * Word learning remembers a word only while the odds that another was meant are below this
