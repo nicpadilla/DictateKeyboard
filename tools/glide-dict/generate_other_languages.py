@@ -11,7 +11,9 @@ A line for each language: its code, a tab, and its words, the commonest first. T
 and Zipf's law it knows how common a word is in each. Written as on an English keyboard, without accents and with none
 twice, in small letters. Of English the first ENGLISH words of the word list, of every other language its first WORDS.
 One letter alone says nothing about a language and is left out, and so are the numbers, and of the other languages what
-the English list writes with a capital: `Tom` and "Rio de Janeiro" are names in any of them.
+the English list writes with a capital: `Tom` and "Rio de Janeiro" are names in any of them. A few of those are ordinary
+words there all the same (WORDS_THERE): they are in the table with a capital and do not count, and the app gives them none
+in the middle of a sentence of that language.
 
 The other languages' words are wordfreq's, whose data is CC BY-SA 4.0, and so is the table then. Hindi and Urdu are
 seldom written in Latin letters in what wordfreq counts, and very often on phones: other_romanised.txt, by hand.
@@ -31,6 +33,11 @@ WORDS = 400
 # Those rarer than the 2,000th are no sign of English: other languages borrow them.
 ENGLISH = 2000
 
+# Names and abbreviations to the English list, and everyday words of the languages that have them among their commonest.
+WORDS_THERE = set("""ada ai amor anders cara cinco dan deus donna eben ecco ella elle essen eu fosse guerra hal han hari
+hindi ilan ito jalan jen kay laban lange lassen len mae mahal moet nelle nome nord notre sana sao segundo sen sila sina sui
+sulla tao uber vida volta weil""".split())
+
 HEAD = """\
 # The commonest words of English and of other languages, the commonest first, as written on an English keyboard: what tells
 # the English corrector that a text is in another language, so that it leaves it alone. Never offered.
@@ -45,14 +52,19 @@ HEAD = """\
 
 
 def commonest(words, most: int, names=frozenset()) -> list:
-    """The first [most] of [words], the commonest first, as they are written without accents, each once and no [names]."""
-    kept = {}
+    """The first [most] of [words], the commonest first, as they are written without accents, each once and no [names]. Those
+    of them that are WORDS_THERE stand between the others with a big first letter, one more each."""
+    kept, count = {}, 0
     for word in words:
         key = folded(word)
-        if len(key) > 1 and key.isascii() and key.isalpha() and key not in names:
-            kept.setdefault(key)
-            if len(kept) == most:
-                break
+        if len(key) > 1 and key.isascii() and key.isalpha() and key not in kept:
+            if key not in names:
+                kept[key] = None
+                count += 1
+                if count == most:
+                    break
+            elif key in WORDS_THERE:
+                kept[key.capitalize()] = None
     return list(kept)
 
 

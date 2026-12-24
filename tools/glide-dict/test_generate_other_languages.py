@@ -8,7 +8,7 @@ table as it ships.
 import json, os, unittest
 
 from generate_corrections import TABLES
-from generate_other_languages import ASSETS, ENGLISH, HEAD, WORDS, commonest, names_in
+from generate_other_languages import ASSETS, ENGLISH, HEAD, WORDS, WORDS_THERE, commonest, names_in
 
 
 class Commonest(unittest.TestCase):
@@ -22,6 +22,10 @@ class Commonest(unittest.TestCase):
     def test_what_english_has_as_a_name_is_left_out(self):
         self.assertEqual({"tom", "rio"}, names_in(["the", "Tom", "Rio", "Will", "will"]))
         self.assertEqual(["de", "will"], commonest(["rio", "de", "will"], 9, {"tom", "rio"}))
+
+    def test_but_what_is_an_everyday_word_there_has_a_capital_and_does_not_count(self):
+        self.assertEqual(["Dan", "yang", "di"], commonest(["dan", "yang", "dan", "tom", "di", "ini"], 2, {"tom", "dan"}))
+        self.assertEqual(["dan", "yang"], commonest(["dan", "yang", "di"], 2))
 
 
 class Shipped(unittest.TestCase):
@@ -41,9 +45,12 @@ class Shipped(unittest.TestCase):
         for language, line in self.languages.items():
             words = line.split(" ")
             self.assertEqual(len(words), len(set(words)), language)
-            self.assertTrue(all(w.isalpha() and w.islower() and len(w) > 1 for w in words), language)
+            self.assertTrue(all(w.isalpha() and w[1:].islower() for w in words), language)
+            self.assertEqual(set(), {w for w in words if not w.islower()} - {w.capitalize() for w in WORDS_THERE}, language)
             if language not in ("en", "hi"):
-                self.assertEqual(WORDS, len(words), language)
+                self.assertEqual(WORDS, sum(w.islower() for w in words), language)
+        self.assertEqual("Dan", self.languages["id"].split(" ")[1])
+        self.assertTrue(self.languages["en"].islower())
 
 
 if __name__ == "__main__":

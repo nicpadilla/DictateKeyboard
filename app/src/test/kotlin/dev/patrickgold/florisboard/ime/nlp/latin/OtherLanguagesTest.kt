@@ -88,6 +88,17 @@ class OtherLanguagesTest {
     }
 
     @Test
+    fun `a name in English is an everyday word there only while it is asked about`() {
+        val names = OtherLanguages.parse("en\tthe to you and\nid\tyang Dan di ini\npt\tde que Eu\n")
+        assertTrue(names.isOneOfThem("dan", "ini "))
+        assertTrue(names.isOneOfThem("eu", "o que "))
+        assertFalse(names.isOneOfThem("dan", ""))
+        assertFalse(names.isOneOfThem("dan", "you and "))
+        assertFalse(names.isOneOfThem("DAN", "ini "))
+        assertFalse(names.isOneOfThem("word", "ini dan "), "the name of somebody before says nothing")
+    }
+
+    @Test
     fun `anything but the table is none`() {
         for (text in listOf("", "# head\n", "de\tder die das\n", "en\tthe to\nder die das\n")) {
             assertSame(OtherLanguages.EMPTY, OtherLanguages.parse(text), text)
@@ -140,6 +151,20 @@ class OtherLanguagesTest {
         assertEquals("I'm", written("I think ", "im"))
         assertEquals("don't", written("I really ", "dont"))
         assertEquals("I", written("yes ", "i"))
+    }
+
+    @Test
+    fun `nor does a word get the capital of an English name or abbreviation there`() {
+        assertEquals("eu", written("o que ", "eu"))
+        assertEquals("ada", written("tidak ", "ada"))
+        assertEquals("elle", written("mais ", "elle"))
+        assertEquals("los", written("hoy a ", "los"))
+        for ((before, word, meant) in listOf(
+            Triple("trade with the ", "eu", "EU"), Triple("I told ", "dan", "Dan"), Triple("we asked ", "ella", "Ella"),
+            Triple("went to Rio de ", "janeiro", "Janeiro"), Triple("the Tour de ", "france", "France"),
+        )) {
+            assertEquals(meant, written(before, word), "$before$word")
+        }
     }
 
     @Test

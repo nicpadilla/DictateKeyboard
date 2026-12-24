@@ -23,9 +23,14 @@ import kotlin.math.ln
  * and `the` speaks against all of them.
  *
  * [places] says of each word how common it is in which languages: the place in the list of one, as the language's
- * number times [LANGUAGE] plus the place. English is number 0, and [count] says how many there are.
+ * number times [LANGUAGE] plus the place. English is number 0, and [count] says how many there are. [names] says the
+ * same of words that are names in English: `dan` is Indonesian for "and", and `eu` Portuguese for "I".
  */
-internal class OtherLanguages private constructor(private val places: Map<String, IntArray>, private val count: Int) {
+internal class OtherLanguages private constructor(
+    private val places: Map<String, IntArray>,
+    private val names: Map<String, IntArray>,
+    private val count: Int,
+) {
 
     /**
      * Whether [word] and the text [before] it are in another language: at least [WITNESSES] different words are, all of
@@ -33,7 +38,8 @@ internal class OtherLanguages private constructor(private val places: Map<String
      * is English again ("the coup d'etat was").
      *
      * [word] itself says less than the others. It may be the slip that this is asked about, and many a slip is a word
-     * somewhere: `teh`, `si`, `ot`.
+     * somewhere: `teh`, `si`, `ot`. But it alone may be a name in English and still speak for another language, so that
+     * it gets no capital in the middle of one. As one of the words before a name says nothing: any language has it.
      */
     fun isOneOfThem(word: String, before: CharSequence): Boolean {
         if (count == 0) return false
@@ -41,13 +47,13 @@ internal class OtherLanguages private constructor(private val places: Map<String
         val witnesses = IntArray(count)
         val last = DoubleArray(count)
         val seen = HashSet<String>()
-        fun hear(spelling: String, most: Double) {
+        fun hear(spelling: String, most: Double, isAsked: Boolean = false) {
             // In capitals it is an abbreviation: "the EU" holds no Portuguese "I", and "8 pm ET" no French "and".
             if (spelling.none { it.isLowerCase() }) return
             val key = keyOf(spelling)
             if (key.length < 2 || key in ChatSpellings) return
             val isNew = seen.add(key)
-            val found = places[key]
+            val found = names[key]?.takeIf { isAsked }?.let { it + (places[key] ?: IntArray(0)) } ?: places[key]
             val placeInEnglish = found?.firstOrNull { it < LANGUAGE }
             val inEnglish = placeInEnglish?.let(::chanceAt)
             val isWitness = isNew && (placeInEnglish == null || placeInEnglish >= EVERYDAY)
@@ -65,7 +71,7 @@ internal class OtherLanguages private constructor(private val places: Map<String
             }
         }
         for (earlier in wordsBack(before).take(WORDS_ASKED)) hear(earlier.text, MOST)
-        hear(word, MOST_BY_ITSELF)
+        hear(word, MOST_BY_ITSELF, isAsked = true)
         return (1 until count).any { witnesses[it] >= WITNESSES && nats[it] >= ENOUGH && last[it] > 0.0 }
     }
 
@@ -98,7 +104,7 @@ internal class OtherLanguages private constructor(private val places: Map<String
         /** ln P of an English word that other languages have as often, borrowed or as a name, and that says nothing. */
         private val UNCOMMON = ln(2e-5)
 
-        val EMPTY = OtherLanguages(emptyMap(), count = 0)
+        val EMPTY = OtherLanguages(emptyMap(), emptyMap(), count = 0)
 
         /** ln P of a language's word at [place] of its list, the commonest at 0, by Zipf's law ([WordChance.alone]). */
         private fun chanceAt(place: Int): Double = ln(0.14) - 1.07 * ln(place + 1 + 2.7)
@@ -108,19 +114,24 @@ internal class OtherLanguages private constructor(private val places: Map<String
 
         /**
          * Reads the table: lines that start with `#`, then one for each language, English first: its code, a tab, and
-         * its commonest words in order. [EMPTY] where [text] is anything else.
+         * its commonest words in order, with a capital what is a name in English. Those are not counted: the place of a
+         * name is that of the word after it. [EMPTY] where [text] is anything else.
          */
         fun parse(text: String): OtherLanguages {
             val languages = text.lineSequence().filter { it.isNotEmpty() && it[0] != '#' }.toList()
             if (languages.firstOrNull()?.startsWith("en\t") != true || languages.any { '\t' !in it }) return EMPTY
             val places = HashMap<String, IntArray>()
+            val names = HashMap<String, IntArray>()
             languages.forEachIndexed { number, line ->
-                line.substringAfter('\t').splitToSequence(' ').forEachIndexed { place, word ->
-                    val here = number * LANGUAGE + place
-                    places[word] = places[word]?.plus(here) ?: intArrayOf(here)
+                var here = number * LANGUAGE
+                for (word in line.substringAfter('\t').splitToSequence(' ')) {
+                    val isName = word.first().isUpperCase()
+                    val into = if (isName) names else places
+                    into.merge(word.lowercase(), intArrayOf(here), IntArray::plus)
+                    if (!isName) here++
                 }
             }
-            return OtherLanguages(places, languages.size)
+            return OtherLanguages(places, names, languages.size)
         }
     }
 }
