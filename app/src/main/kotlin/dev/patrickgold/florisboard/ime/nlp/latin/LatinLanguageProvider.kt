@@ -1630,7 +1630,7 @@ class LatinLanguageProvider internal constructor(
         if (!mayBeSlip(subtype, index, word, before) || host.tookBack(index.lang, folded)) return emptyList()
         val isTyped = TouchTrace.wasFullyTyped(word)
         val taps = if (isTyped) TouchTrace.pointsFor(word) else null
-        val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val context = placeAfter(before, index)
         val slips = listedSlipsOver(subtype, index)
         val next = wordBehind(after)?.let { index.fold(it) }
         fun List<ListedSlips.Lead>.offered() =
