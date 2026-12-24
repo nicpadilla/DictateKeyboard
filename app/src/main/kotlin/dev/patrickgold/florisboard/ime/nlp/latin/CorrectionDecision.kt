@@ -227,12 +227,16 @@ internal object CorrectionDecision {
         val folded = typed.folded
         val chanceHere = chance.after(before)
         var readings = readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, checkCancelled)
-        // Not while the letters begin a word, most often one cut short: `butto` is no "but to".
-        if (splitContext != null && words.index.rangeOf(folded) < 0) {
+        // Not while the letters begin a word, most often one cut short: `butto` is no "but to". But few words begin
+        // with a capital I, and the pronoun always does: `Ican` is not the start of `ICANN`.
+        val beginsWord = words.index.rangeOf(folded) >= 0
+        val mayBeginWithPronoun = typed.word.length > 2 && typed.word[0] == 'I' && typed.word[1].isLowerCase()
+        if (splitContext != null && (!beginsWord || mayBeginWithPronoun)) {
             fun chanceOf(split: CorrectionReaders.Split) =
                 chanceHere(split.first) + chance.after(before + split.first)(split.second)
-            readings = (readings + splitsOf(typed, words, ::chanceOf, rules, splitContext, tuning))
-                .sortedByDescending { it.odds }
+            val splits = splitsOf(typed, words, ::chanceOf, rules, splitContext, tuning)
+                .filter { !beginsWord || it.split?.first == "i" }
+            readings = (readings + splits).sortedByDescending { it.odds }
         }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.

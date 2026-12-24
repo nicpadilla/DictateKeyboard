@@ -1202,8 +1202,9 @@ class LatinLanguageProvider internal constructor(
         before: CharSequence,
         context: List<String>,
     ): ((String) -> (String) -> Double)? {
-        if (!tuning.weighSplits || (prefixIndexFor(subtype)?.rangeOf(index.fold(word)) ?: 0L) >= 0L ||
-            standsBefore(word, before) || isRareForm(word, before) || inCodeSpan(before) || host.isAddressField()
+        val beginsWord = (prefixIndexFor(subtype)?.rangeOf(index.fold(word)) ?: 0L) >= 0L
+        if (!tuning.weighSplits || beginsWord && word[0] != 'I' || standsBefore(word, before) ||
+            isRareForm(word, before) || inCodeSpan(before) || host.isAddressField()
         ) {
             return null
         }
@@ -2766,7 +2767,7 @@ class LatinLanguageProvider internal constructor(
             // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
             untouchable -> index.lang == "en" && !isTag(before) && !inCodeSpan(before) &&
                 (OwnWords.hasCapitalsOf(fix, word) || isShiftHitFor(fix, word))
-            nameInSentence -> isOwn || mayReplaceName(word, fix, index)
+            nameInSentence -> isOwn || isPronounAndWord(word, fix) || mayReplaceName(word, fix, index)
             else -> true
         }
         // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
@@ -3497,7 +3498,8 @@ class LatinLanguageProvider internal constructor(
                     mayBecome = { reading ->
                         val isFree = !untouchable && !nameInSentence
                         isFree || reading.split == null && (mayReplace(written(reading), reading.own != null) ||
-                            !untouchable && !addsApostrophe(word, reading.text))
+                            !untouchable && !addsApostrophe(word, reading.text)) ||
+                            !untouchable && isPronounAndWord(word, reading.text)
                     },
                     isNamesSpelling = { mayReplace(written(it), it.own != null) },
                     isContractionInS = { it.text.endsWith("'s") && isContraction(it.text) },
@@ -3857,6 +3859,10 @@ class LatinLanguageProvider internal constructor(
         val fromTable = englishCorrections.fixes[word.lowercase()]?.takeIf { it.equals(fix, ignoreCase = true) }
         return fromTable != null && hasCapital(fromTable) || isListedName(index.fold(fix), index)
     }
+
+    /** Whether [fix] is [word] with a space behind the pronoun it begins with, whose capital it has: `Iget`. */
+    private fun isPronounAndWord(word: String, fix: String): Boolean =
+        word.startsWith('I') && fix.startsWith("i ", ignoreCase = true)
 
     /** Whether the list writes [folded] with a capital. */
     private fun isListedName(folded: String, index: LowerIndex): Boolean =

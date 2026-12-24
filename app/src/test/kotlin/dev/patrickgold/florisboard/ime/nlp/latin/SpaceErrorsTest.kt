@@ -270,6 +270,18 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `the pronoun and the next word are parted in mid-sentence too`() {
+        for ((prefix, word, meant) in listOf(
+            Triple("", "Ican", "I can"), Triple("Tell me when ", "Ican", "I can"),
+            Triple("The sooner ", "Iget", "I get"), Triple("Last year ", "Imade", "I made"),
+        )) assertEquals(meant, taken(prefix, word), prefix + word)
+        // A name that begins so, and one the letters only begin.
+        for ((prefix, word) in listOf("I talked to " to "Iman", "We flew to " to "Icelan", "I met " to "Isha")) {
+            assertFalse(taken(prefix, word).orEmpty().contains(' '), word)
+        }
+    }
+
+    @Test
     fun `a letter is read as the space only where it sits beside the space bar`() {
         KeyProximityInfo.install(EvalKeyboard.layout)
         assertNotEquals("this is", taken("Look over here, ", "thisbis"), "a layout without a space bar")
