@@ -408,6 +408,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
                 ?.takeUnless { nlpManager.isUndoneCorrection(content.composingText, it) }
 
+        override fun notePicked(typed: String, picked: String) = notePickedOver(typed, picked)
+
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             pendingUndo.hold(undo, isWordOpen)?.let(::confirmUndo)
         }
@@ -416,6 +418,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         override val writesSpaces get() = subtypeManager.activeSubtype.primaryLocale.supportsAutoSpace
         override val punctuation get() = nlpManager.getActivePunctuationRule()
         override val tightensSpaces get() = prefs.correction.tightenPunctuationSpacing.get()
+        override val deletesGlidesWhole get() = prefs.glide.immediateBackspaceDeletesWord.get()
     })
 
     /** Every open field closed — before a panel takes the keyboard, a new app field, or a hidden window. */
@@ -490,6 +493,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // retired the way the app's chip is once taken — before the strip is rebuilt for the new text.
             runBlocking { candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate) }
             current.insert(textForField(field, candidate.clipboardItem.stringRepresentation()))
+        } else if (field == InternalField.TRANSLATE) {
+            barTyping.pick(current, candidate.text.toString(), isWord = candidate is WordSuggestionCandidate)
         } else {
             val picked = candidate.text.toString()
             val word = fieldCandidatesFor?.takeIf { it.field == current }?.word.orEmpty()
@@ -1142,17 +1147,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // before the cursor ends in the word we just wrote. Same rule the provider uses for its own
             // context, kept deliberately narrow: letters and an apostrophe, nothing else.
             val picked = candidate.text.toString()
-            // Picking the very correction that was once taken back says it was wanted after all, so it is no
-            // longer kept from Space (keyboards phase 4b).
-            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { typed ->
-                nlpManager.forgetUndoneCorrection(typed, picked)
-                // And picking the typed word while Space would have changed it says that spelling was meant: the same
-                // as taking the change back afterwards.
-                val marked = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
-                if (marked?.sourceProvider?.forcesSuggestionOn != true) {
-                    turnedDown(picked, typed, marked?.text?.toString())?.let(::confirmUndo)
-                }
-            }
+            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { notePickedOver(it, picked) }
             val content = editorInstance.activeContent
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val previous = textBefore.trimEnd().takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
@@ -1190,6 +1185,19 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     if (candidate is WordSuggestionCandidate) notePickedWord(candidate.text.toString())
                 }
             }
+        }
+    }
+
+    /** What a tap on [picked] in the strip says about [typed], the word it is written over. */
+    private fun notePickedOver(typed: String, picked: String) {
+        // Picking the very correction that was once taken back says it was wanted after all, so it is no
+        // longer kept from Space (keyboards phase 4b).
+        nlpManager.forgetUndoneCorrection(typed, picked)
+        // And picking the typed word while Space would have changed it says that spelling was meant: the same
+        // as taking the change back afterwards.
+        val marked = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
+        if (marked?.sourceProvider?.forcesSuggestionOn != true) {
+            turnedDown(picked, typed, marked?.text?.toString())?.let(::confirmUndo)
         }
     }
 
@@ -1330,7 +1338,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val field = activeInternalField() ?: return false
         val current = fieldText(field) ?: return false
         val before = current.text.substring(0, current.cursor)
-        setFieldText(field, current.insert(if (before.isEmpty() || before.last().isWhitespace()) text else " $text"))
+        setFieldText(
+            field,
+            when {
+                field == InternalField.TRANSLATE -> barTyping.glide(current, text)
+                before.isEmpty() || before.last().isWhitespace() -> current.insert(text)
+                else -> current.insert(" $text")
+            },
+        )
         reevaluateInputShiftState()
         // The glide's alternatives are already in the strip; the field changing under them must not
         // replace them with suggestions for the word they are alternatives to.

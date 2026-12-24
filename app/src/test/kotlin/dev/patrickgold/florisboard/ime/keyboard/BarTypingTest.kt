@@ -41,6 +41,7 @@ class BarTypingTest {
         override var convertsInput = false
         override var writesSpaces = true
         override var tightensSpaces = false
+        override var deletesGlidesWhole = false
         override val punctuation = PunctuationRule.Fallback.copy(id = "test", symbolsTighteningSpace = ".,?!:;")
 
         override fun contentOf(field: FieldText): EditorContent {
@@ -58,6 +59,7 @@ class BarTypingTest {
             return corrections[word.lowercase()]
         }
 
+        override fun notePicked(typed: String, picked: String) = Unit
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             held.hold(undo, isWordOpen)?.let { meant += it.replaced }
         }
@@ -82,6 +84,8 @@ class BarTypingTest {
 
         /** One key that writes all of [text]. */
         fun key(text: String) = apply { press(text.codePointAt(0)) { typing.type(field, text) } }
+        fun pick(word: String, isWord: Boolean = true) = apply { field = typing.pick(field, word, isWord) }
+        fun glide(word: String) = apply { field = typing.glide(field, word) }
         fun at(cursor: Int) = apply { field = FieldText(field.text, cursor) }
     }
 
@@ -180,5 +184,44 @@ class BarTypingTest {
         bar.typing.otherKey()
         assertEquals("so the|", bar.type("<").text)
         assertEquals("so the|", bar("so teh ").at(2).also { it.typing.cursorMoved() }.at(7).type("<").text)
+    }
+
+    // The space behind a picked word
+
+    @Test
+    fun `the space behind a picked word is the one typed next`() {
+        assertEquals("so hello |", bar("so hel").pick("hello").type(" ").text)
+        assertEquals("so hello  |", bar("so hel").pick("hello").type("  ").text)
+        assertEquals("so hello you|", bar("so hel").pick("hello").type("you").text)
+        assertEquals("so hello |end", bar("so hel end").at(6).pick("hello").type(" ").text)
+    }
+
+    @Test
+    fun `a mark takes the space behind a picked word`() {
+        assertEquals("so hello,|", bar("so hel").pick("hello").type(",").text)
+        assertEquals("so hello)|", bar("so hel").pick("hello").type(")").text)
+        assertEquals("so hello\n|", bar("so hel").pick("hello").type("\n").text)
+        assertEquals("so hello $|", bar("so hel").pick("hello").type("$").text)
+        assertEquals("so hello,| end", bar("so hel end").at(6).pick("hello").type(",").text)
+        assertEquals("so hello ,|", bar("so hel").pick("hello").type(" ,").text, "but not the user's own")
+    }
+
+    @Test
+    fun `a picked word replaces the word at the cursor and no more`() {
+        assertEquals("so hello |", bar("so hexlo").at(5).pick("hello").text)
+        assertEquals("well-known |", bar("well-knwon").pick("known").text)
+        assertEquals("just |call", bar("call").at(0).type("jus").pick("just").text)
+        assertEquals("a receipt|?", bar("a recie?").at(7).pick("receipt").text)
+        assertEquals("a receipt x|?", bar("a recie?").at(7).pick("receipt").type("x").text)
+    }
+
+    @Test
+    fun `a glided word is followed by a space and not corrected`() {
+        assertEquals("hello you|", Bar().glide("hello").type("you").text)
+        assertEquals("teh, |", Bar().glide("teh").type(", ").text)
+        assertEquals("teh cat|", Bar().glide("teh").glide("cat").text)
+        assertEquals("hell|", Bar().glide("hello").type("<").text)
+        val whole = Bar().apply { deletesGlidesWhole = true }
+        assertEquals("so |", whole.type("so").glide("hello").type("<").text)
     }
 }
