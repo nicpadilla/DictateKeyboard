@@ -74,8 +74,8 @@ internal object CorrectionOdds {
     /**
      * How much likelier than everything else together a correction must be before Space takes it. Set by hand, since
      * right words nobody lists come in more kinds than the fit knows. In some 300,000 words people typed or wrote, the
-     * last step down to Balanced puts five slips right for every right word it changes, which is what one is worth, and
-     * the next would put three. Down to Cautious it is about twenty, and beyond Aggressive one.
+     * last step down to Balanced puts six slips right for every right word it changes, where one is worth five, and the
+     * next would put three. Down to Cautious it is about nine, and beyond Aggressive one.
      */
     private const val CAUTIOUS_BAR = 1.4
     private const val BALANCED_BAR = 0.4

@@ -41,8 +41,8 @@ internal class WordChance(
     }
 
     /**
-     * ln P of a word as the first of a sentence, or of what people begin as they begin one. They do so with a few words,
-     * and "hi", "sorry" or "thanks" is there some ten times as common as elsewhere. Mixed with the word's own
+     * ln P of a word as the first of a sentence, or of what people begin as they begin one. They do so with a few
+     * words, and "hi", "sorry" or "thanks" is there some ten times as common as elsewhere. Mixed with the word's own
      * frequency, since the conversations that were counted lack most names.
      */
     private fun first(): (String) -> Double {

@@ -166,8 +166,8 @@ def read(path, model):
             lead = max(range(1, len(odds)), key=odds.__getitem__)
             if abs(confidence(odds, lead) - row["decision"]["confidence"]) > 1e-4:
                 sys.exit(f"{row['id']}: the keyboard was {row['decision']['confidence']:.4f} sure, this script would "
-                         f"be {confidence(odds, lead):.4f}. CorrectionOdds.kt has changed since the evidence was written "
-                         f"down, or its sums have and as_typed() or reading() have not.")
+                         f"be {confidence(odds, lead):.4f}. CorrectionOdds.kt has changed since the evidence was "
+                         f"written down, or its sums have and as_typed() or reading() have not.")
             meant = row["meant"].lower().replace("’", "'")
             texts = [None] + [r["text"] for r in rivals]
             keep = [i for i, o in enumerate(odds) if i in (0, lead) or texts[i] == meant or o > max(odds) - WITHIN]

@@ -2946,8 +2946,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * [content] with [word], the composing one, in small letters, where it is in capitals only because everything
-     * around it is ([isShouted]) or because it is stressed ([isStressed]), or null. What would be done about it in small
-     * letters is then done, in capitals. English only.
+     * around it is ([isShouted]) or because it is stressed ([isStressed]), or null. What would be done about it in
+     * small letters is then done, in capitals. English only.
      */
     private suspend fun inSmallLettersIfShouted(
         word: String,
@@ -4308,8 +4308,8 @@ class LatinLanguageProvider internal constructor(
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
         if (index.lang != "en") return false
         val folded = index.fold(word)
-        // The possessive of a plural, that of a name nobody listed, and "I think Theo'll", whose capital says that it is
-        // no slip of "they'll".
+        // The possessive of a plural, that of a name nobody listed, and "I think Theo'll", whose capital says that it
+        // is no slip of "they'll".
         if (folded.endsWith("s'") && index.freq.containsKey(folded.dropLast(1))) return true
         if (hasCapitalInSentence(word, before)) {
             val ending = NAME_ENDINGS.firstOrNull { folded.endsWith(it) }
