@@ -440,6 +440,38 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `every word for a time or a parent gets that apostrophe, however common its plural is`() {
+        for (times in MixUps.TIMES) for (before in listOf("this", "last", "next", "in last", "compared to last")) {
+            for (next in listOf("news", "headlines", "episode", "rent")) {
+                assertEquals(times.dropLast(1) + "'s", revised("$before $times $next"), "$before $times $next")
+            }
+        }
+        for (parents in MixUps.PARENTS) for (before in listOf("my", "your", "at his", "I like her")) {
+            for (next in listOf("car", "house", "old", "birthday")) {
+                assertEquals(parents.dropLast(1) + "'s", revised("$before $parents $next"), "$before $parents $next")
+            }
+            assertEquals(parents.dropLast(1) + "'s", revised("$before $parents a"), "$before $parents a nurse")
+        }
+    }
+
+    @Test
+    fun `none of them does where the plural is meant`() {
+        for (times in MixUps.TIMES) for (text in listOf(
+            "I wrote this $times ago", "I said this $times before", "over the last $times we", "the next $times will",
+            "it can last $times without", "it may last $times longer", "these last $times it", "his last $times with",
+            "last $times I", "this $times old", "in last $times the", "it is meant to last $times in",
+            "it only has to last $times rather",
+        )) {
+            assertNull(revised(text), text)
+        }
+        for (parents in MixUps.PARENTS) for (text in listOf(
+            "my $parents are", "my $parents and", "their $parents car", "the $parents group", "your $parents were",
+        )) {
+            assertNull(revised(text), text)
+        }
+    }
+
+    @Test
     fun `an age, a graphics card and a unit stay as they are after their number`() {
         assertEquals("to", atSpace("I want ti", 1 to 'o'))
         for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)

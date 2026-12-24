@@ -66,7 +66,8 @@ internal class ListedSlips(
      * at Space.
      */
     fun mixUps(typed: String, before: List<String>, next: String): List<Lead> =
-        leads(typed, before, MixUps.readings(typed, before, next))
+        MixUps.ownerOf(typed, before, next)?.let { listOf(Lead(it, MixUps.OWNER_LEADS)) }
+            ?: leads(typed, before, MixUps.readings(typed, before, next))
 
     /** The same for every word the strip offers beside [typed] for being mixed up with it ([MixUps.offeredFor]). */
     fun offeredMixUps(typed: String, before: List<String>): List<Lead> =

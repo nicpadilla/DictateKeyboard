@@ -88,10 +88,27 @@ internal object MixUps {
             // better, would change.
             typed == "passed" && isCounted(next) ->
                 if (last != null && (last in BEFORE_PAST || isCounted(last))) sure("past") else emptyList()
-            typed.endsWith('s') && isOwner(typed, before) && next !in NO_THING -> sure(typed.dropLast(1) + "'s")
             else -> meantBy(typed, before).map { SlipOdds.Reading(it, COST) }
         }
     }
+
+    /**
+     * [typed], folded, a plural after [before], as the one who owns what comes [next], where no plural can stand:
+     * "this mornings news", "my mums car". Else null.
+     */
+    fun ownerOf(typed: String, before: List<String>, next: String): String? =
+        if (isOwner(typed, before) && next !in NO_THING && !(typed in TIMES && next in NO_THING_OF_A_TIME)) {
+            typed.dropLast(1) + "'s"
+        } else {
+            null
+        }
+
+    /**
+     * How far such an owner leads its plural, whatever the list has more of. Most plurals are far commoner than their
+     * possessive (`months` fifteen times, `mums` twice), but in other places than behind "this" and "my mum", and of
+     * neither do the tables know what follows. Only the next word may still speak for the plural.
+     */
+    const val OWNER_LEADS = 6.0
 
     /**
      * Whether only the next word tells what [typed] is: "o well" begins as "I think" does, "id say" as "is that", "the
@@ -149,8 +166,8 @@ internal object MixUps {
 
     /**
      * Whether [typed] after [before] is one whose own the next word names, and lacks its apostrophe: "this years team",
-     * "last nights game", "my moms car". The plural is said in "the last weeks" and "his last years", and some say "my
-     * moms took me", of one or of two.
+     * "last nights game", "my moms car". The plural is said in "the last weeks" and "his last years", behind what may
+     * "last months", and some say "my moms took me", of one or of two.
      */
     private fun isOwner(typed: String, before: List<String>): Boolean = when (before.lastOrNull()) {
         "this" -> typed in TIMES
@@ -159,19 +176,33 @@ internal object MixUps {
         else -> false
     }
 
-    private val TIMES = setOf("years", "weeks", "months", "nights", "mornings", "seasons")
-    private val PARENTS = setOf("moms", "mums", "dads")
+    val TIMES: Set<String> = setOf("years", "weeks", "months", "nights", "mornings", "seasons")
+    val PARENTS: Set<String> = setOf("moms", "mums", "dads")
+
+    /** What stands before a plural, the verb of "it may last months" among it. */
     private val BEFORE_LAST_TIMES = setOf(
-        "the", "my", "your", "his", "her", "its", "our", "their", "these", "those", "in", "of", "few",
+        "the", "my", "your", "his", "her", "its", "our", "their", "these", "those", "few", "two", "couple", "will",
+        "can", "could", "may", "might", "should", "would", "must", "won't", "can't", "don't", "doesn't", "didn't",
+        "batteries", "usually", "often", "easily",
     )
 
-    /** What names nothing they could own, and stands behind the plural. */
+    /** What names nothing they could own, and stands behind the plural, or behind a slip of the singular. */
     private val NO_THING = setOf(
-        "of", "and", "or", "in", "at", "on", "to", "for", "with", "that", "who", "when", "ago", "both", "just",
-        "always", "never", "still", "really", "is", "are", "was", "were", "have", "had", "has", "do", "does", "did",
-        "will", "would", "can", "could", "should", "might", "dont", "don't", "didnt", "didn't", "wont", "won't", "say",
+        "of", "and", "or", "but", "in", "at", "on", "to", "for", "with", "without", "from", "by", "about", "as", "than",
+        "that", "who", "when", "where", "while", "if", "because", "until", "unless", "since", "so", "before", "after",
+        "ago", "later", "earlier", "longer", "both", "just", "always", "never", "still", "really", "already",
+        "instead", "depending", "i", "i'm", "i've", "i'd", "i'll", "you", "he", "she", "it", "it's", "we", "we're",
+        "we've", "they", "is", "are", "was", "were", "am", "be", "have", "had", "has", "do", "does", "did", "will",
+        "would", "can", "could", "should", "might", "may", "dont", "don't", "didnt", "didn't", "wont", "won't", "say",
         "said", "says", "tell", "told", "get", "got", "take", "took", "make", "made", "give", "gave", "go", "went",
-        "come", "came", "want", "wanted", "love", "loved", "like", "liked", "let", "used",
+        "come", "came", "want", "wanted", "love", "loved", "like", "liked", "let", "used", "seem", "seems",
+    )
+
+    /** And behind a time alone: "my mums a nurse" and "my dads old car" lack an apostrophe, "this months old" none. */
+    private val NO_THING_OF_A_TIME = setOf(
+        "old", "a", "an", "the", "these", "my", "our", "their", "some", "many", "more", "all", "there", "rather",
+        "beyond", "past", "under", "between", "through", "during", "though", "although", "maybe", "perhaps", "given",
+        "assuming",
     )
 
     fun isMixUp(typed: String, meant: String): Boolean = meant in MEANT[typed].orEmpty()
