@@ -207,18 +207,21 @@ internal object CorrectionOdds {
     /** What speaks for [reading] being what was meant. */
     fun reading(reading: Reading): Double {
         var sum = FREQUENCY * TouchScoring.lmPrior(reading.freq) + CHANCE * reading.chance
+        val slips = reading.slips
+        var mistakes = slips.mistakes
         if (reading.split != null) {
             sum += TWO_WORDS
             if (reading.spaceHeight != null) sum += SPACE_MISSED + SPACE_MISSED_HEIGHT * reading.spaceHeight
-            return sum
+            if (mistakes == 0) return sum
+            // The missed space is a slip of its own.
+            mistakes++
         }
         if (reading.isSmallForName) sum += SMALL_FOR_NAME
-        val slips = reading.slips
-        sum += MIS_HIT * (slips.misHit - max(slips.mistakes - 1, 0)) + TAP_COST * slips.tapCost +
+        sum += MIS_HIT * (slips.misHit - max(mistakes - 1, 0)) + TAP_COST * slips.tapCost +
             MISSPELT * (slips.misspelt + slips.strayBeside) + FAR_OFF * (slips.farOff + slips.stray) +
             LEFT_OUT * (slips.leftSingle + slips.leftOut + slips.swapped) + TYPED_TWICE * slips.typedTwice +
-            (if (slips.mistakes == 0) UNMARKED else UNMARKED_TOO) * slips.unmarked
-        if (reading.own != null && slips.unmarked > 0 && slips.mistakes == 0) sum += OWN_UNMARKED
+            (if (mistakes == 0) UNMARKED else UNMARKED_TOO) * slips.unmarked
+        if (reading.own != null && slips.unmarked > 0 && mistakes == 0) sum += OWN_UNMARKED
         if (slips.tapsAgree) sum += TAPS_AGREE
         if (reading.losesItsS) sum += LOSES_ITS_S
         return sum

@@ -53,6 +53,23 @@ internal data class Slips(
     /** The [edits] nobody makes on purpose. */
     val mistakes: Int
         get() = misHit + misspelt + farOff + leftSingle + leftOut + typedTwice + strayBeside + stray + swapped
+
+    /** The slips of two words typed as one, each with its own. */
+    operator fun plus(other: Slips) = Slips(
+        misHit = misHit + other.misHit,
+        tapCost = tapCost + other.tapCost,
+        misspelt = misspelt + other.misspelt,
+        farOff = farOff + other.farOff,
+        leftSingle = leftSingle + other.leftSingle,
+        leftOut = leftOut + other.leftOut,
+        unmarked = unmarked + other.unmarked,
+        typedTwice = typedTwice + other.typedTwice,
+        strayBeside = strayBeside + other.strayBeside,
+        stray = stray + other.stray,
+        swapped = swapped + other.swapped,
+        tapsAgree = (tapsAgree || edits == 0) && (other.tapsAgree || other.edits == 0) && edits + other.edits > 0,
+        cost = cost + other.cost,
+    )
 }
 
 /**

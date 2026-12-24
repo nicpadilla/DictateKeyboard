@@ -538,9 +538,9 @@ internal object CorrectionReaders {
 
     /**
      * Two words typed as one, as [splits] reads them (keyboards project, phase 7): [first] and [second], with the space
-     * between them left out, or typed as [spaceTypedAs].
+     * between them left out, or typed as [spaceTypedAs], the letter at [at].
      */
-    class Split(val first: String, val second: String, val spaceTypedAs: Char? = null) {
+    class Split(val first: String, val second: String, val spaceTypedAs: Char? = null, val at: Int = first.length) {
         /** Both words with the space between them, as the decision names the reading. */
         val text: String get() = "$first $second"
 
@@ -574,24 +574,43 @@ internal object CorrectionReaders {
      * Nor is the second word `or` or a lone `i`: in the four Leipzig packages, a word that ends so was far more often
      * written as one on purpose than typed for two. `payor`, `offeror` and `acceptor` end as agent nouns do, and `tipi`
      * and `sitesi` are no "tip I" or "sites I".
+     *
+     * A letter whose tap landed close to the space bar ([isNearSpace], by its place in [folded]) may begin a word all
+     * the same (`whenbit`), and stand between rarer ones (`thebmoat`): there the tap says what the letters cannot.
      */
-    fun splits(folded: String, freq: Map<String, Int>, besideSpace: Set<Char>, minFreq: Int): List<Split> {
-        fun isWord(part: String) = (part.length >= 2 || part == "a" || part == "i") && (freq[part] ?: 0) >= minFreq
+    fun splits(
+        folded: String,
+        freq: Map<String, Int>,
+        besideSpace: Set<Char>,
+        minFreq: Int,
+        isNearSpace: (Int) -> Boolean = { false },
+    ): List<Split> {
+        fun isWord(part: String, min: Int = minFreq) =
+            (part.length >= 2 || part == "a" || part == "i") && (freq[part] ?: 0) >= min
+        fun isRarerWord(part: String) = isWord(part, if (part.length > 2) minOf(minFreq, RARER) else minFreq)
         fun mayEnd(second: String) = second != "or" && second != "i"
         val out = ArrayList<Split>()
         for (i in 1 until folded.length) {
             val first = folded.substring(0, i)
-            if (!isWord(first)) continue
             val rest = folded.substring(i)
+            val afterLetter = rest.substring(1)
+            if (folded[i] in besideSpace && isNearSpace(i)) {
+                if (isRarerWord(first) && isRarerWord(afterLetter)) out.add(Split(first, afterLetter, folded[i]))
+                if (isWord(first) && isWord(rest) && mayEnd(rest)) out.add(Split(first, rest))
+                continue
+            }
+            if (!isWord(first)) continue
             val restIsWord = isWord(rest)
             if (restIsWord && mayEnd(rest)) out.add(Split(first, rest))
-            val afterLetter = rest.substring(1)
             if (folded[i] in besideSpace && !restIsWord && isWord(afterLetter) && mayEnd(afterLetter)) {
                 out.add(Split(first, afterLetter, folded[i]))
             }
         }
         return out
     }
+
+    /** The least frequency of a word beside a letter whose tap was meant for the space bar. */
+    private const val RARER = 150
 
     /**
      * Whether [folded] is [word] with another word typed onto its front, which reading it as [word] would lose:

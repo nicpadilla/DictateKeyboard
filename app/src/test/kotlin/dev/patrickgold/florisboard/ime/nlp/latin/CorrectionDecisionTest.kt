@@ -339,6 +339,29 @@ class CorrectionDecisionTest {
         assertEquals("code path", decide("codepath", words, splits = 6.0).decision?.lead)
     }
 
+    @Test
+    fun `beside a letter tapped close to the space bar each of two words may have a slip`() {
+        val words = dictionary("the" to 255, "window" to 233, "windows" to 236, "very" to 250, "greasy" to 190)
+        val bar = floatArrayOf(3f, 3 * EvalKeyboard.ROW_HEIGHT - 0.5f, 7f, 3 * EvalKeyboard.ROW_HEIGHT + 0.5f)
+        val layout = EvalKeyboard.layout.copy(spaceBars = listOf(bar))
+        fun lead(typed: String, at: Int, height: Float) = CorrectionDecision.decide(
+            typed = UnlistedWord(
+                typed, typed,
+                EvalKeyboard.tapsFor(typed).apply { this[2 * at + 1] += (1 - height) / 2 * EvalKeyboard.ROW_HEIGHT },
+                layout, hasContext = false,
+            ),
+            words = words,
+            sqDistance = ::keySq,
+            contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(words.freq),
+            splitContext = everyPairAt(5.0, words),
+        ).readings.firstOrNull { it.split != null }?.text
+        // `j` for h in the first word, and nothing wrong with the second.
+        assertEquals("the window", lead("tjebwindow", at = 3, height = 0.1f))
+        assertEquals("the window", lead("tjebwinfow", at = 3, height = 0.1f), "one in each")
+        assertNull(lead("tjebwindow", at = 3, height = 1f), "the `b` was meant")
+    }
+
     private companion object {
         /** What the whole English list says about how letters follow each other. */
         val letters by lazy { LetterModel(EvalKeyboard.readDict("en.json").keys) }

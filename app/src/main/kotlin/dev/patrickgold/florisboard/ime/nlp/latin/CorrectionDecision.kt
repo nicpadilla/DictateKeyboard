@@ -234,7 +234,7 @@ internal object CorrectionDecision {
         if (splitContext != null && (!beginsWord || mayBeginWithPronoun)) {
             fun chanceOf(split: CorrectionReaders.Split) =
                 chanceHere(split.first) + chance.after(before + split.first)(split.second)
-            val splits = splitsOf(typed, words, ::chanceOf, rules, splitContext, tuning)
+            val splits = splitsOf(typed, words, ::chanceOf, rules, splitContext, sqDistance, tuning)
                 .filter { !beginsWord || it.split?.first == "i" }
             readings = (readings + splits).sortedByDescending { it.odds }
         }
@@ -308,13 +308,21 @@ internal object CorrectionDecision {
         chance: (CorrectionReaders.Split) -> Double,
         rules: Rules,
         splitContext: (first: String) -> (second: String) -> Double,
+        sqDistance: (Char, Char) -> Float?,
         tuning: CorrectionReaders.Tuning,
     ): List<Reading> {
+        val folded = typed.folded
         val besideSpace = typed.layout?.besideSpaceBar.orEmpty()
-        val splits = CorrectionReaders.splits(typed.folded, words.freq, besideSpace, tuning.splitMinFreq)
-        return splits.mapNotNull { split ->
-            val at = 2 * split.first.length + 1
-            val tap = if (split.spaceTypedAs == null) null else typed.points?.getOrNull(at)
+        fun tapAt(i: Int) = typed.points?.getOrNull(2 * i + 1)
+        fun isNearSpace(i: Int): Boolean {
+            if (folded[i] !in besideSpace) return false
+            val height = tapAt(i)?.let { typed.layout?.heightAboveSpaceBar(folded[i], it) } ?: return false
+            return height < NEAR_SPACE
+        }
+        val splits = CorrectionReaders.splits(folded, words.freq, besideSpace, tuning.splitMinFreq, ::isNearSpace)
+            .map { it to Slips() } + slippedSplits(typed, words, sqDistance, tuning.splitMinFreq, ::isNearSpace)
+        return splits.mapNotNull { (split, slips) ->
+            val tap = if (split.spaceTypedAs == null) null else tapAt(split.at)
             // Picked from the popup, the letter was meant.
             if (tap?.isNaN() == true) return@mapNotNull null
             val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
@@ -323,10 +331,65 @@ internal object CorrectionDecision {
             ) {
                 return@mapNotNull null
             }
-            Reading(split.text, words.freq[split.first] ?: 0, split = split, spaceHeight = height)
+            Reading(split.text, words.freq[split.first] ?: 0, slips, split = split, spaceHeight = height)
                 .apply { weighFor(typed, rules, chance(split)) }
         }
     }
+
+    /**
+     * The same with a slip in one of the two words, or one in each (`tjrbwindow`, `cerybgreasy`): only around a letter
+     * whose tap landed close to the space bar ([isNearSpace]), as nearly every string holds two words with a slip.
+     */
+    private fun slippedSplits(
+        typed: UnlistedWord,
+        words: Words,
+        sqDistance: (Char, Char) -> Float?,
+        minFreq: Int,
+        isNearSpace: (Int) -> Boolean,
+    ): List<Pair<CorrectionReaders.Split, Slips>> {
+        val folded = typed.folded
+        fun halvesOf(from: Int, until: Int) = halves(typed, from, until, words, sqDistance, minFreq)
+        return (1..folded.length - 2).filter(isNearSpace).flatMap { at ->
+            val firsts = halvesOf(0, at)
+            val seconds = if (firsts.isEmpty()) emptyList() else halvesOf(at + 1, folded.length)
+            firsts.flatMap { (first, slip) ->
+                seconds.filter { slip.edits + it.second.edits > 0 }.map { (second, other) ->
+                    CorrectionReaders.Split(first, second, folded[at], at) to slip + other
+                }
+            }
+        }
+    }
+
+    /** The likeliest words the letters of [typed] from [from] until [until] stand for, with a slip at most. */
+    private fun halves(
+        typed: UnlistedWord,
+        from: Int,
+        until: Int,
+        words: Words,
+        sqDistance: (Char, Char) -> Float?,
+        minFreq: Int,
+    ): List<Pair<String, Slips>> {
+        val half = typed.folded.substring(from, until)
+        fun freqOf(word: String) = words.freq[word] ?: 0
+        val isWord = half == "a" || half == "i" || half.length > 1 && freqOf(half) >= minFreq
+        val asTyped = if (isWord) listOf(half to Slips()) else emptyList()
+        if (half.length < SLIPPED_HALF_FROM) return asTyped
+        val evidence = SlipEvidence(half, typed.points?.copyOfRange(2 * from, 2 * until), typed.layout, sqDistance)
+        return asTyped + EditDistance.edits1(half, words.alphabet)
+            .filter { it != half && it.length > 1 && freqOf(it) >= minFreq }
+            .mapNotNull { word -> evidence.of(word)?.let { word to it } }
+            .sortedByDescending { (word, slips) -> ROUGH_FREQUENCY * TouchScoring.lmPrior(freqOf(word)) - slips.cost }
+            .take(HALVES)
+    }
+
+    /** How high above the space bar a tap is still likelier meant for it than for the letter it typed. */
+    private const val NEAR_SPACE = 0.6
+
+    /** Two letters with a slip are any two. */
+    private const val SLIPPED_HALF_FROM = 3
+
+    /** How many readings of each half are weighed with those of the other. */
+    private const val HALVES = 4
 
     /** The likeliest of [readings] that may take the word's place, and how much likelier it is than everything else. */
     private fun leadOf(typed: UnlistedWord, readings: List<Reading>, asTyped: Double): AutoCommitGate.Decision? {

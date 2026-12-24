@@ -105,6 +105,17 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a letter tapped close to the space bar may be the space all the same`() {
+        val cvbn = setOf('c', 'v', 'b', 'n')
+        fun near(typed: String, at: Int) = CorrectionReaders.splits(typed, freq, cvbn, 200) { it == at }
+            .filter { it.spaceTypedAs != null }.map { it.text }
+        assertEquals(listOf("wide and"), near("wideband", 4), "though `band` is a word")
+        assertEquals(emptyList(), near("wideband", 5), "the letter in question, no other")
+        assertEquals(listOf("the rare"), near("thebrare", 3), "and though one of the two is rarer")
+        assertEquals(emptyList(), near("thebna", 3).filter { it.endsWith("n") }, "never a part that is no word")
+    }
+
+    @Test
     fun `neither or nor a lone i is the second word`() {
         assertEquals(emptyList(), splits("payor"), "no \"pay or\": `-or` ends agent nouns")
         assertEquals(emptyList(), splits("offeror"))
@@ -293,6 +304,13 @@ class SpaceErrorsTest {
         for ((prefix, word) in listOf("I talked to " to "Iman", "We flew to " to "Icelan", "I met " to "Isha")) {
             assertFalse(taken(prefix, word).orEmpty().contains(' '), word)
         }
+    }
+
+    @Test
+    fun `next to a space that came out as a letter a word may have a slip`() {
+        assertEquals("the window", tapped("Open ", "thebwindow", 'b', height = 0.1f))
+        assertEquals("the window", tapped("Open ", "tjebwindow", 'b', height = 0.1f))
+        assertNotEquals("the window", tapped("Open ", "tjebwindow", 'b', height = 1f))
     }
 
     @Test
