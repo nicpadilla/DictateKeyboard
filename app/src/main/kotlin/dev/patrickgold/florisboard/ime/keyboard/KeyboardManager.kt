@@ -175,9 +175,13 @@ internal fun mayLookForSuggestions(
     isSuggestionOn: Boolean,
 ): Boolean = keyVariation != KeyVariation.PASSWORD && (isComposingEnabled || isSuggestionOn)
 
-/** Whether the Shift pressed for one letter at [pressedAt] still waits for it, the cursor of [content] being there. */
+/**
+ * Whether the Shift pressed for one letter at [pressedAt] still waits for it, the cursor of [content] being there: for
+ * a capital, or for the small letter somebody wants where a sentence begins.
+ */
 internal fun isShiftUnused(state: InputShiftState, pressedAt: EditorRange, content: EditorContent): Boolean =
-    state == InputShiftState.SHIFTED_MANUAL && content.selection == pressedAt
+    (state == InputShiftState.SHIFTED_MANUAL || state == InputShiftState.UNSHIFTED) &&
+        pressedAt.isValid && content.selection == pressedAt
 
 /**
  * An undo held back until the next key shows whether the word it put back stays (keyboards phase 4b).
@@ -708,6 +712,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     fun reevaluateInputShiftState(isReport: Boolean = false) {
         if (isReport && isShiftUnused(activeState.inputShiftState, shiftPressedAt, editorInstance.activeContent)) return
         if (activeState.inputShiftState != InputShiftState.CAPS_LOCK && !inputEventDispatcher.isPressed(KeyCode.SHIFT)) {
+            // Its letter is typed, or the cursor somewhere else: the next text at the same place is another one.
+            shiftPressedAt = EditorRange.Unspecified
             // While the translate bar takes the keys, the sentence being typed is the bar's, not the
             // app field's — which ends in the last translation and would capitalise mid-sentence.
             // A field of the keyboard's own (issue #424) capitalises like a fresh app field: its first letter
