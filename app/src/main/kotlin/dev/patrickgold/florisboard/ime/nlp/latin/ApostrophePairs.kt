@@ -93,13 +93,15 @@ internal object ApostrophePairs {
     /**
      * The words around a plain word as the table counts them: [l1] the one before it, [r1] the one after, each a word
      * in lower case, a clause mark in its place ([SENTENCE_START], [CLAUSE_START], [AFTER_GREETING] before,
-     * [CLAUSE_END] after), or null where nothing can be counted (a number, a symbol, nothing typed yet).
+     * [CLAUSE_END] after), or null where nothing can be counted (a number, a symbol, nothing typed yet). [l2] is what
+     * stands before [l1] in the same way, where that is a word. No window asks for it: it tells whether a question
+     * begins there ([opensQuestion]).
      *
      * [eligible]: whether the word was typed as the keyboard treats a typed word, so that the pairs may weigh it at
      * all — in lower case, or capitalised where a sentence starts, as the keyboard's own capital. A word in capitals
      * and a capital in mid-sentence (a name, "Wed" for Wednesday) are left alone.
      */
-    class Context(val l1: String?, val r1: String?, val eligible: Boolean)
+    class Context(val l1: String?, val r1: String?, val eligible: Boolean, val l2: String? = null)
 
     /** A word of the text with what surrounds it, as [tokens] reads it. */
     class Token(val start: Int, val core: String, val word: String?, val opens: Boolean) {
@@ -124,9 +126,10 @@ internal object ApostrophePairs {
         val prev = toks.getOrNull(k - 1)
         val afterTitle = prev != null && prev.endsSentence && prev.core in TITLES
         val sentenceStart = (prev == null || prev.endsSentence || token.opens) && !afterTitle
-        val l1 = clauseStart(toks, k) ?: prev?.word
+        val start = clauseStart(toks, k)
+        val l2 = if (start == null) clauseStart(toks, k - 1) ?: toks.getOrNull(k - 2)?.word else null
         val r1 = if (clauseEnd(toks, k)) CLAUSE_END else toks[k + 1].word
-        return Context(l1, r1, isEligible(token, sentenceStart))
+        return Context(start ?: prev?.word, r1, isEligible(token, sentenceStart), l2)
     }
 
     /** Titles, as written, whose full stop ends the abbreviation and not the sentence ([LatinLanguageProvider.startsSentence]). */
@@ -333,18 +336,53 @@ internal object ApostrophePairs {
     }
 
     /**
-     * Whether the next word leaves no doubt that [plain] is itself, which the counts, too few of it, do not show: the
-     * day and the wedding ("wed or thu", "wed in june"), as `we'd` needs a verb, and "where were all the others", a
-     * question where "we're all" cannot stand.
+     * Whether the words around leave no doubt that [plain] is itself, which the counts, too few of it, do not show: the
+     * day and the wedding ("wed or thu", "wed in june"), as `we'd` needs a verb; and questions, where "we're" cannot
+     * stand: "were your parents there", "what were u doing", "since when were they", and "where were all the others",
+     * also behind a mark.
      */
     private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
         "wed" -> context.r1 in NO_VERBS
-        "were" -> context.r1 == "all" && context.l1 in ASKING
+        "were" -> if (context.r1 == "u") true else when (context.l1) {
+            in STARTS -> context.r1 == "your"
+            "when" -> context.l2 == "since"
+            in ASKING -> context.r1 == "all" && (context.l2 in STARTS || opensQuestion(context))
+            else -> false
+        }
         else -> false
     }
 
-    private val ASKING = setOf("where", "why", "when", "how")
     private val NO_VERBS = setOf("in", "at", "on", "and", "or", "the", "this", "next", "last", "morning", "night")
+
+    /**
+     * The words a question begins with. The counts know how often `were` follows them, and not that it does so where
+     * they open a question ("why were so many people there"), while inside a sentence "we're" follows ("that's why
+     * we're so late"): in comments, chats, films and Tatoeba's sentences the one held `were` 971 times in 1,103, the
+     * other 36 times in 1,179.
+     */
+    private val ASKING = setOf("where", "why", "when", "how", "what")
+
+    /** What may stand in front of a question. */
+    private val BEFORE_QUESTION = setOf("and", "but", "so", "then", "since", "or", "because", "cause", "cuz", "cos")
+
+    private fun opensQuestion(context: Context): Boolean =
+        context.l2 == SENTENCE_START || context.l2 == AFTER_GREETING || context.l2 in BEFORE_QUESTION
+
+    /**
+     * The limits of `were` behind one of [ASKING] that opens a question. What is left above it are clauses that begin
+     * so, "when we're done" and "what we're doing".
+     */
+    private val OPENING_A_QUESTION = Limits(seen = 2.2, unseen = Double.POSITIVE_INFINITY)
+
+    /** And behind one inside a sentence: "I know why were here". */
+    private val ASKED_INSIDE = Limits(seen = -0.5, unseen = 0.5)
+
+    private fun limitsOf(plain: String, context: Context): Limits = when {
+        plain != "were" || context.l1 !in ASKING || context.l2 == null || context.l2 == CLAUSE_START ->
+            LIMITS.getValue(plain)
+        opensQuestion(context) -> OPENING_A_QUESTION
+        else -> ASKED_INSIDE
+    }
 
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -380,7 +418,7 @@ internal object ApostrophePairs {
     /** Whether the contraction of [plain] takes its place now that the next word is typed, by its pair's [Limits]. */
     fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
         if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
-        val limits = LIMITS.getValue(plain)
+        val limits = limitsOf(plain, context)
         val leads = leads(plain, context, windows)
         return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen
     }

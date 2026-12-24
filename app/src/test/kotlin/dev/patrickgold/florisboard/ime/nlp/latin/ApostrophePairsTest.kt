@@ -245,6 +245,48 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `were stays where a question word opens the question`() {
+        for ((text, next) in listOf(
+            "Why were so" to "so", "why were so" to "so", "Hey, why were so" to "so", "Ok. Where were all" to "all",
+            "When were Tom" to "Tom", "When were potatoes" to "potatoes", "but why were all" to "all",
+            "Since when were they" to "they", "since when were americans" to "americans", "How were things" to "things",
+            "What were people" to "people", "and what were u" to "u", "why were u" to "u",
+            "so many people, where were all" to "all", "\"Why were so" to "so",
+        )) {
+            assertNull(revision(text, next), text)
+        }
+        // Clauses begin with the same words.
+        assertEquals("we're", revised("When were done", "done"))
+        assertEquals("we're", revised("What were doing", "doing"))
+        assertEquals("we're", revised("but when were talking", "talking"))
+    }
+
+    @Test
+    fun `were becomes we're behind a question word inside a sentence`() {
+        for ((text, next) in listOf(
+            "that's why were so" to "so", "I know why were here" to "here", "is that where were meeting" to "meeting",
+            "that is how were doing" to "doing", "this is what were all" to "all", "thats where were all" to "all",
+            "call me when were done" to "done", "no idea how were getting" to "getting",
+        )) {
+            assertEquals("we're", revised(text, next), text)
+        }
+        for ((text, next) in listOf(
+            "I wonder where were you" to "you", "nobody knows what were the" to "the",
+            "asked me how were they" to "they",
+            "the people who were here" to "here",
+        )) {
+            assertNull(revision(text, next), text)
+        }
+    }
+
+    @Test
+    fun `were your begins a question`() {
+        for (text in listOf("Were your", "Hey, were your", "1. Were your", "(were your")) {
+            assertNull(revision(text, "your"), text)
+        }
+    }
+
+    @Test
     fun `a sentence start keeps its capital`() {
         assertEquals("We're", revised("Were heading", "heading"))
         assertEquals("It's", revised("Its snowing", "snowing"))
