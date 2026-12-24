@@ -41,6 +41,7 @@ import dev.patrickgold.florisboard.ime.clipboard.provider.ItemType
 import dev.patrickgold.florisboard.ime.input.InputShiftState
 import dev.patrickgold.florisboard.ime.keyboard.IncognitoMode
 import dev.patrickgold.florisboard.ime.keyboard.KeyboardMode
+import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RevisionEdit
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.composing.Appender
@@ -239,16 +240,42 @@ internal fun shouldMaterializePhantomSpace(
  * behind it, or has to be taken back first (issue #393).
  *
  * The same question the phantom space always asked, turned around: that one decided whether to
- * *insert* the space, this one whether to *keep* it. So the answer has to come off the same list, or
- * `hello` followed by a comma would read `hello ,` on the new path and `hello,` on the old one.
+ * *insert* the space, this one whether to *keep* it. So the answer has to come off the same rule
+ * ([standsApartFromWord]), or `hello` followed by a comma would read `hello ,` on the new path and
+ * `hello,` on the old one.
  *
  * An empty commit changes nothing and therefore takes nothing away — deleting a selection is a commit
  * of `""`, and it has no opinion about the space in front of it.
  */
-internal fun materializedSpaceSurvives(next: String, symbolsFollowingPhantomSpace: String): Boolean {
-    if (next.isEmpty()) return true
-    return next.first().isLetterOrDigit() || symbolsFollowingPhantomSpace.contains(next.first())
+internal fun materializedSpaceSurvives(next: String, textBefore: String, rule: PunctuationRule): Boolean =
+    next.isEmpty() || standsApartFromWord(next, textBefore, rule)
+
+/**
+ * Whether [next] is written with a space between it and the finished word that [textBefore] ends in.
+ *
+ * A word, a number and an opening bracket are. So is what people type a space for after every word they write
+ * themselves: `$`, `£`, `#`, `@`, `&`, `+` and an emoji, which stood as `Lunch£12` and `you❤️` behind a word taken from
+ * the strip. A quotation mark is where it opens, and so is `*` for bold text; where one of them is still open in this
+ * line, the next one closes it. Every other mark belongs to the word.
+ */
+internal fun standsApartFromWord(next: String, textBefore: String, rule: PunctuationRule): Boolean {
+    val first = next.first()
+    if (first.isLetterOrDigit() || first in rule.symbolsFollowingPhantomSpace) return true
+    if (first in PAIRED_MARKS) return textBefore.takeLastWhile { it != '\n' }.count { it == first } % 2 == 0
+    if (first in MARKS_APART) return true
+    if (first in rule.symbolsPrecedingPhantomSpace || first in MARKS_OF_WORDS) return false
+    return when (Character.getType(next.codePointAt(0)).toByte()) {
+        // An emoji newer than the device's Unicode tables is unassigned there.
+        Character.CURRENCY_SYMBOL, Character.MATH_SYMBOL, Character.OTHER_SYMBOL, Character.UNASSIGNED -> true
+        else -> false
+    }
 }
+
+private const val PAIRED_MARKS = "\"*~`"
+private const val MARKS_APART = "#@&"
+
+/** Signs that Unicode counts with the arrows and the emoji. */
+private const val MARKS_OF_WORDS = "°©®™"
 
 /**
  * The field's entire text when [content] shows all of it selected, or null when it does not — or when
@@ -462,7 +489,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     /**
      * @param spaceGoes whether the space in front of the cursor is about to be swallowed by [text] —
-     *  see [shouldTightenSpaceBeforePunctuation].
+     *  see [shouldTightenSpaceBeforePunctuation] and [materializedSpaceSurvives].
      */
     private fun shouldInsertAutoSpaceAfter(text: String, spaceGoes: Boolean): Boolean {
         if (!prefs.correction.autoSpacePunctuation.get() || text.isEmpty()) return false
@@ -480,9 +507,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         // against the word either way, so it has to be followed by the same space as if it had been
         // typed there directly — `the?` then reads `the? `, not a bare `the?`.
         val textBefore = content.getTextBeforeCursor(3).let { textBefore ->
-            if ((autoSpace.isActive || phantomSpace.isMaterialized || spaceGoes) &&
-                textBefore.isNotEmpty() && textBefore.last() == ' '
-            ) {
+            if ((autoSpace.isActive || spaceGoes) && textBefore.isNotEmpty() && textBefore.last() == ' ') {
                 textBefore.dropLast(1)
             } else {
                 textBefore
@@ -538,18 +563,19 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         // Decided before the auto-space after the mark, which has to know whether this space goes.
         val isTightenSpace = !isPhantomSpaceActive && !isInsertAutoSpaceBeforeChar &&
             shouldTightenSpaceBeforePunctuation(char, spaceConfirmedCorrection)
-        val isInsertAutoSpaceAfterChar = shouldInsertAutoSpaceAfter(char, spaceGoes = isTightenSpace)
+        // The space written ahead of this character (issue #393) is taken back for whatever the phantom
+        // space would never have been inserted for — a comma, a bracket, a full stop. Read before the
+        // state is cleared, applied through the same `deletePreviousSpace` that the auto-space and the
+        // tightening rule use, so nothing flickers and no two of them can delete twice.
+        val isDropMaterializedSpace = phantomSpace.shouldDropMaterialized(char)
+        val isInsertAutoSpaceAfterChar =
+            shouldInsertAutoSpaceAfter(char, spaceGoes = isTightenSpace || isDropMaterializedSpace)
         val isDeletePreviousSpace = isInsertAutoSpaceAfterChar && autoSpace.isActive
         if (isInsertAutoSpaceAfterChar) {
             autoSpace.setActive()
         } else {
             autoSpace.setInactive()
         }
-        // The space written ahead of this character (issue #393) is taken back for whatever the phantom
-        // space would never have been inserted for — a comma, a bracket, a full stop. Read before the
-        // state is cleared, applied through the same `deletePreviousSpace` that the auto-space and the
-        // tightening rule use, so nothing flickers and no two of them can delete twice.
-        val isDropMaterializedSpace = phantomSpace.shouldDropMaterialized(char)
         phantomSpace.setInactive()
         return super.commitChar(
             char = char,
@@ -589,7 +615,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return when {
             isPhantomSpaceActive -> super.commitText("$SPACE$text")
             // No `deletePreviousSpace` on this path, so the removal and the commit are batched into one
-            // edit by hand — an emoji or a symbol behind an accepted candidate must not flash a space.
+            // edit by hand — a symbol behind an accepted candidate must not flash a space.
             isDropMaterializedSpace -> replaceTextBeforeCursor(1, text)
             else -> super.commitText(text)
         }
@@ -1286,7 +1312,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
          return textBefore.isNotEmpty() &&
              (punctuationRule.symbolsPrecedingPhantomSpace.contains(textBefore[textBefore.length - 1]) ||
                  textBefore[textBefore.length - 1].isLetterOrDigit()) &&
-             (punctuationRule.symbolsFollowingPhantomSpace.contains(text[0]) || text[0].isLetterOrDigit())
+             standsApartFromWord(text, content.textBeforeSelection, punctuationRule)
     }
 
     /**
@@ -1309,7 +1335,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     /** Whether committing [text] has to take the materialized space back first — see [materializedSpaceSurvives]. */
     private fun PhantomSpaceState.shouldDropMaterialized(text: String): Boolean {
         if (!hasStandingMaterializedSpace()) return false
-        return !materializedSpaceSurvives(text, nlpManager.getActivePunctuationRule().symbolsFollowingPhantomSpace)
+        return !materializedSpaceSurvives(
+            text, activeContent.textBeforeSelection, nlpManager.getActivePunctuationRule(),
+        )
     }
 
     /**
