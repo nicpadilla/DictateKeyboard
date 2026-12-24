@@ -506,12 +506,9 @@ class LatinLanguageProvider internal constructor(
          * be offered after a full stop continues the sentence that just ended; offering nothing is the better
          * answer, and it hands the quick-action row back for the same reason an empty field does.
          *
-         * That last rule changes nothing today, and is here on purpose. [previousWordsOf] reads the words by
-         * walking letters backwards, so it already stops at *any* punctuation — measured on a device, a full
-         * stop was silent before this rule existed. But it stops there incidentally, not because anyone
-         * decided sentences should end a prediction: the day that walk learns to look past a comma (worth
-         * doing — the bigram context in `correctionsFor` wants exactly that), the full stop would quietly
-         * start being crossed too. The decision belongs where predictions are decided.
+         * [previousWordsOf] stops at any mark as well, at a full stop as at a comma, but nobody decided there that a
+         * sentence should end a prediction, and after a comma English goes on ([WordsAfterMark]). The decision belongs
+         * where predictions are decided.
          */
         /**
          * Which words the strip offers, out of the three places a continuation can come from, and in
@@ -2079,7 +2076,13 @@ class LatinLanguageProvider internal constructor(
         val index = lowerIndexFor(subtype)
         val isEnglish = index.lang == "en"
         val context = previousWordsOf(content, index, 2)
-        val prevWord = context.lastOrNull() ?: return emptyList()
+        val prevWord = context.lastOrNull()
+            ?: return if (isEnglish) {
+                WordsAfterMark.after(content.textBeforeSelection).take(maxCandidateCount)
+                    .map { nextWord(it, withPronoun(index.canonical[it] ?: it, index.lang), index) }
+            } else {
+                emptyList()
+            }
         val bigrams = bigramsFor(subtype)
         val prefix = "$prevWord "
 
