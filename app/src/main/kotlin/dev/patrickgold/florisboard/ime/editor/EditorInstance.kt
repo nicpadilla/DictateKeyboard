@@ -695,7 +695,8 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         val before = textBeforeCursorFromEditor(behindCursor + READ_BACK_SLACK) ?: return false
         val after = currentInputConnection()?.getTextAfterCursor(aheadOfCursor + READ_BACK_SLACK, 0)?.toString()
             ?: return false
-        if (!before.endsWith(word.take(behindCursor)) || !after.startsWith(word.drop(behindCursor))) return false
+        if (!before.endsAsWritten(word.take(behindCursor))) return false
+        if (!after.holdsAsWritten(word.drop(behindCursor))) return false
         return replaceBeforeCursorChecked(before, behindCursor, text, after, aheadOfCursor)
     }
 
@@ -705,8 +706,8 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      */
     fun replaceSelectedChecked(word: String, text: String): Boolean {
         if (activeInfo.isRawInputEditor) return false
-        if (currentInputConnection()?.getSelectedText(0)?.toString() != word) return false
-        return commitTextRaw(text) && textBeforeCursorFromEditor(text.length) == text
+        if (currentInputConnection()?.getSelectedText(0)?.readsAs(word) != true) return false
+        return commitTextRaw(text) && textBeforeCursorFromEditor(text.length)?.readsAs(text) == true
     }
 
     /** Whether the field holds no text at all, asked of the editor itself; false where it cannot be asked. */

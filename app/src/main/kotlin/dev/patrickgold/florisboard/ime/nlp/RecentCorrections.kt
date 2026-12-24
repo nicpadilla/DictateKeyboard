@@ -1,5 +1,8 @@
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.endsAsWritten
+import dev.patrickgold.florisboard.ime.editor.holdsAsWritten
+import dev.patrickgold.florisboard.ime.editor.readsAs
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 
 /**
@@ -129,7 +132,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
             } else {
                 Found(entry, behindCursor = 0, isSelected = true)
                     .takeIf {
-                        selected == entry.correction.inserted && entry.standsBetween(textBefore, start, textAfter)
+                        selected.readsAs(entry.correction.inserted) && entry.standsBetween(textBefore, start, textAfter)
                     }
             }
         }
@@ -138,13 +141,13 @@ internal class RecentCorrections(private val limit: Int = 20) {
     fun within(text: String, start: Int): List<AutoCorrection> = entries
         .filter { it.isStanding && it.correction.start >= start && start >= 0 }
         .map { it.correction }
-        .filter { text.startsWith(it.inserted, it.start - start) }
+        .filter { text.holdsAsWritten(it.inserted, it.start - start) }
         .sortedByDescending { it.start }
 
     private fun Entry.atCursor(textBefore: String, textAfter: String, cursor: Int): Found? {
         val word = correction.inserted
         for (behind in word.length downTo 1) {
-            if (!textBefore.endsWith(word.take(behind)) || !textAfter.startsWith(word.drop(behind))) continue
+            if (!textBefore.endsAsWritten(word.take(behind)) || !textAfter.holdsAsWritten(word.drop(behind))) continue
             val start = if (cursor >= 0) cursor - behind else -1
             if (standsBetween(textBefore.dropLast(behind), start, textAfter.drop(word.length - behind))) {
                 return Found(this, behind, isSelected = false)
@@ -156,7 +159,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
     /** Whether the word at [start], between [textBefore] and [textAfter], is a whole one and this entry's. */
     private fun Entry.standsBetween(textBefore: String, start: Int, textAfter: String): Boolean {
         if (endsInsideWord(textBefore) || wordTailLength(textAfter) > 0) return false
-        return start >= 0 && start == correction.start || textBefore.takeLast(CONTEXT_LENGTH) == before
+        return start >= 0 && start == correction.start || textBefore.takeLast(CONTEXT_LENGTH).readsAs(before)
     }
 
     private fun endsInsideWord(text: String): Boolean {
@@ -232,9 +235,10 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * then `i` says nothing of `i'm`.
      */
     private fun AutoCorrection.replacedReads(word: String): Boolean {
-        if (change == SilentChange.CAPITAL) return word == replaced
+        if (change == SilentChange.CAPITAL) return word.readsAs(replaced)
         val next = word.getOrNull(replaced.length)
-        return word.startsWith(replaced, ignoreCase = true) && (next == null || next in RevisionTracker.WORD_GOES_ON)
+        return word.lowercase().holdsAsWritten(replaced.lowercase()) &&
+            (next == null || next in RevisionTracker.WORD_GOES_ON)
     }
 
     /**

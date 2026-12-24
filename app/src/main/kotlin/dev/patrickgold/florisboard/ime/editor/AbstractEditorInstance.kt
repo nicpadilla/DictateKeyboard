@@ -618,16 +618,16 @@ abstract class AbstractEditorInstance(context: Context) {
         ic.endBatchEdit()
         // The editor answers in order, after the edit.
         val expected = before.dropLast(deleteBefore) + text
-        if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
+        if (ic.getTextBeforeCursor(expected.length, 0)?.readsAs(expected) != true) return false
         val expectedAfter = after.drop(deleteAfter)
         if (deleteAfter > 0 &&
-            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.toString() != expectedAfter
+            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.readsAs(expectedAfter) != true
         ) {
             return false
         }
         val selection = content.selection
-        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsWith(before) &&
-            content.textAfterSelection.startsWith(after)
+        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsAsWritten(before) &&
+            content.textAfterSelection.holdsAsWritten(after)
         ) runBlocking {
             val newContent = content.generateCopy(
                 selection = EditorRange.cursor(selection.start - deleteBefore + text.length),
