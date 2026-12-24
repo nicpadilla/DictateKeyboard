@@ -320,12 +320,23 @@ class CorrectionDecisionTest {
         val apart = decide("forthe", words, splits = 5.0)
         assertEquals("for the" to AutoCommitGate.Path.SPLIT, apart.decision?.let { it.lead to it.path })
         assertTrue(apart.readings.any { it.text == "for the" }, "offered in the strip too")
-        val neverSeen = decide("forthe", words, splits = 0.0)
+        val neverSeen = decide("goodevening", dictionary("good" to 252, "evening" to 238), splits = 0.0)
         assertNotEquals(AutoCommitGate.Path.SPLIT, neverSeen.decision?.path, "a pair never seen")
         assertNotEquals(AutoCommitGate.Path.SPLIT, decide("forthe", words).decision?.path, "not to be split")
         // Letters that begin a word are most often one cut short.
         val begun = dictionary("for" to 252, "the" to 255, "forther" to 180)
         assertNotEquals(AutoCommitGate.Path.SPLIT, decide("forthe", begun, splits = 5.0).decision?.path)
+    }
+
+    @Test
+    fun `beside a function word two words need not be a pair the tables know well`() {
+        val words =
+            dictionary("the" to 255, "clouds" to 215, "code" to 238, "path" to 236, "over" to 251, "fund" to 229)
+        assertEquals("the clouds", decide("theclouds", words, splits = 1.0).decision?.lead)
+        // Compounds are made of all the others, and are written as one on purpose.
+        assertNull(decide("codepath", words, splits = 1.0).decision)
+        assertNull(decide("overfund", words, splits = 1.0).decision)
+        assertEquals("code path", decide("codepath", words, splits = 6.0).decision?.lead)
     }
 
     private companion object {

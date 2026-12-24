@@ -136,9 +136,9 @@ interface SuggestionCandidate {
 
     /**
      * True when this candidate may not replace the word at a full stop, and is only offered in the strip there, as a
-     * reading below the threshold is (keyboards project, phase 7): two words typed as one, as the stop may hold an
-     * address together (`bestbuy.com`), which no space can be part of. A comma, like every other mark that ends
-     * words, still takes it ([mayTakeAtMark]).
+     * reading below the threshold is: an initial or an abbreviation that spells the slip of another word
+     * ([ListedSlips.staysAtFullStop][dev.patrickgold.florisboard.ime.nlp.latin.ListedSlips]). A comma, like every
+     * other mark that ends words, still takes it ([mayTakeAtMark]).
      */
     val notAtFullStop: Boolean
         get() = false

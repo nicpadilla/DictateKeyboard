@@ -3654,9 +3654,8 @@ class LatinLanguageProvider internal constructor(
                     isEligibleForAutoCommit = eligible,
                     sourceProvider = this,
                     // v3 (phase 4a, rule 7): a word the letters only begin, or one far from them, waits for the word's
-                    // end, and two words typed as one for more than a full stop (`bestbuy.com`).
+                    // end, as do two words typed as one.
                     onlyAtWordEnd = eligible && decision?.path?.waitsForTheEnd == true,
-                    notAtFullStop = eligible && decision?.path == AutoCommitGate.Path.SPLIT,
                     notAtLineBreak = eligible && leadIsThin,
                     isLearned = own != null,
                 )

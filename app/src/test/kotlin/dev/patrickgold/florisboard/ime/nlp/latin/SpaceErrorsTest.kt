@@ -242,23 +242,31 @@ class SpaceErrorsTest {
     }
 
     @Test
-    fun `a full stop takes no split`() {
-        // "bestbuy." may go on as "bestbuy.com": the split stays in the strip, and Space or a comma still takes it.
-        val bestBuy = suggestions("Visit ", "bestbuy").first { it.isEligibleForAutoCommit }
-        assertEquals("best buy", bestBuy.text.toString())
-        assertTrue(bestBuy.notAtFullStop)
-        assertFalse(mayTakeAtMark(bestBuy, "bestbuy", '.'))
-        assertTrue(mayTakeAtMark(bestBuy, "bestbuy", ','))
-        assertTrue(mayTakeAtMark(bestBuy, "bestbuy", '?'))
-        assertTrue(mayTakeAtMark(bestBuy, "bestbuy", null))
-        // Every other correction is taken at a full stop as before, the table's two words included.
-        val inThe = suggestions("Look ", "inthe").first { it.isEligibleForAutoCommit }
-        assertEquals("in the", inThe.text.toString())
-        assertFalse(inThe.notAtFullStop)
-        assertTrue(mayTakeAtMark(inThe, "inthe", '.'))
-        val the = suggestions("Look at ", "teh").first { it.isEligibleForAutoCommit }
-        assertEquals("the", the.text.toString())
-        assertTrue(mayTakeAtMark(the, "teh", '.'))
+    fun `a full stop takes a split like every other correction`() {
+        // Should the text go on as "bestbuy.com", the keyboard puts back what the stop changed (`holdsNameTogether`).
+        for ((prefix, word, meant) in listOf(
+            Triple("Visit ", "bestbuy", "best buy"), Triple("Look at ", "theclouds", "the clouds"),
+            Triple("Look ", "inthe", "in the"), Triple("Look at ", "teh", "the"),
+        )) {
+            val fix = suggestions(prefix, word).first { it.isEligibleForAutoCommit }
+            assertEquals(meant, fix.text.toString())
+            for (mark in listOf('.', ',', '?', null)) assertTrue(mayTakeAtMark(fix, word, mark), "$word$mark")
+        }
+    }
+
+    @Test
+    fun `a space left out beside a function word is put in, and compounds stay whole`() {
+        for ((prefix, word, meant) in listOf(
+            Triple("I was looking at ", "theclouds", "the clouds"),
+            Triple("We need ", "tocover", "to cover"),
+            Triple("He said that ", "wecould", "we could"),
+            Triple("That makes him ", "arisky", "a risky"),
+            Triple("", "Theyknow", "They know"),
+        )) assertEquals(meant, taken(prefix, word), prefix + word)
+        for ((prefix, word) in listOf(
+            "Some " to "codepath", "I was thinking about the " to "leapsecond", "They blame the " to "overfunding",
+            "It works on my " to "dumbphone", "The game shows an " to "ingame",
+        )) assertFalse(taken(prefix, word).orEmpty().contains(' '), word)
     }
 
     @Test

@@ -312,7 +312,11 @@ internal object CorrectionDecision {
             // Picked from the popup, the letter was meant.
             if (tap?.isNaN() == true) return@mapNotNull null
             val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
-            if (height == null && splitContext(split.first)(split.second) < tuning.splitMinPair) return@mapNotNull null
+            if (height == null && !split.hasFunctionWord &&
+                splitContext(split.first)(split.second) < tuning.splitMinPair
+            ) {
+                return@mapNotNull null
+            }
             Reading(split.text, words.freq[split.first] ?: 0, split = split, spaceHeight = height)
                 .apply { weighFor(typed, rules, chance(split)) }
         }
