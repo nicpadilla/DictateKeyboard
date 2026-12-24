@@ -80,18 +80,50 @@ internal object NamesOfTwoWords {
         | Will: Ferrell, Smith | Wonder: Woman | World: Cup, Series
     """
 
+    /** Names the word list has that are ordinary words right after these: "aloe vera", "pro bono", "my nick", "18 wheeler". */
+    private val WORDS_AFTER: Map<String, Set<String>> = mapOf(
+        "bono" to setOf("pro"),
+        "gallo" to setOf("de"),
+        "hoover" to setOf("a", "my", "the", "to"),
+        "mick" to setOf("the"),
+        "nick" to setOf(
+            "a", "change", "cool", "her", "his", "my", "new", "nice", "old", "real", "same", "the", "their", "this", "your",
+        ),
+        "vera" to setOf("aloe"),
+        "verde" to setOf("salsa"),
+        "wheeler" to setOf("18", "2", "3", "4", "6", "eighteen", "four", "open", "six", "three", "two"),
+    )
+
+    /** The words up to the last one of a name that are no name there: a shirt, or a turtle that lives no more. */
+    private val NO_NAME = Regex(
+        """(?:.* )?(?:(?:(?:my|your|his|her|our|their)|(?:get|got|getting|buy|bought|buying|need|want|wear|wearing|wore|""" +
+            """order|ordered) an?)(?: \S+)? new jersey|an? (?:dead sea|green bay|salt lake))""",
+    )
+
+    /**
+     * Whether [word], folded, is no name after the text [before] it although the word list writes it as one: the plant's
+     * in "aloe vera" where "Vera" is somebody. People write those small as often as with a capital, or far more often.
+     */
+    fun isWordAfter(before: CharSequence, word: String): Boolean {
+        val words = WORDS_AFTER[word.removeSuffix("s")] ?: return false
+        return before.trimEnd(' ', '-').takeLastWhile { !it.isWhitespace() && it != '-' }.toString().lowercase() in words
+    }
+
     /** Each name by its words in small letters. */
     private val byWords: Map<String, String> = NAMES.split('|').flatMap { entry ->
         val (first, others) = entry.split(':')
         others.split(',').map { "${first.trim()} ${it.trim()}" }
     }.associateBy { it.lowercase() }
 
+    /** How many words before one [lastWord] and [firstWord] look at. */
+    const val WORDS_BEFORE = 5
+
     /** What they end with. Hardly a word asked about does, and most of them are asked about at every key. */
     private val lastWords: Set<String> = byWords.keys.mapTo(HashSet()) { it.substringAfterLast(' ') }
 
     /**
-     * How [word], folded, is written where it ends one of the names after [before], the words right before it, or null:
-     * `York` after "new", and `City` after "new york". Its possessive too.
+     * How [word], folded, is written where it ends one of the names after [before], the words before it, or null: `York`
+     * after "new", and `City` after "new york". Its possessive too. Not `Jersey` in "wearing my new jersey".
      */
     fun lastWord(before: List<String>, word: String): String? {
         val (name, ending) = named(before, word)?.let { it to "" }
@@ -99,14 +131,19 @@ internal object NamesOfTwoWords {
         return name.substringAfterLast(' ') + ending
     }
 
-    /** How [word], folded, is written where it begins one of the names with [next], the word right after it. */
-    fun firstWord(word: String, next: String): String? =
-        (named(listOf(word), next) ?: named(listOf(word), next.removeSuffix("'s")))?.substringBefore(' ')
+    /**
+     * How [word], folded, is written where it begins one of the names with [next], the word right after it. [before] are
+     * the words before it, which may say that it is none ([NO_NAME]).
+     */
+    fun firstWord(word: String, next: String, before: List<String> = emptyList()): String? =
+        (named(before + word, next, 1) ?: named(before + word, next.removeSuffix("'s"), 1))?.substringBefore(' ')
 
-    private fun named(before: List<String>, word: String): String? {
+    /** The name that [word] ends after at most [most] of the words [before] it. */
+    private fun named(before: List<String>, word: String, most: Int = 2): String? {
         if (word !in lastWords) return null
-        return (minOf(2, before.size) downTo 1).firstNotNullOfOrNull { count ->
+        val name = (minOf(most, before.size) downTo 1).firstNotNullOfOrNull { count ->
             byWords[(before.takeLast(count) + word).joinToString(" ")]
         }
+        return name?.takeUnless { NO_NAME.matches((before + word).joinToString(" ")) }
     }
 }

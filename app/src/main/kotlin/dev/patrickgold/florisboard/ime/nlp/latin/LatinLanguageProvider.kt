@@ -1402,8 +1402,10 @@ class LatinLanguageProvider internal constructor(
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
         }
         // Not the second half of a word: "south-east Asia".
-        fun firstOfName(word: String): String? = NamesOfTwoWords.firstWord(index.fold(word), index.fold(next))
-            .takeUnless { textBefore.endsWith('-') }
+        fun firstOfName(word: String): String? = NamesOfTwoWords.firstWord(
+            index.fold(word), index.fold(next),
+            wordsBefore(textBefore, index, NamesOfTwoWords.WORDS_BEFORE - 1, stopAtLineBreak = true),
+        ).takeUnless { textBefore.endsWith('-') }
         suspend fun takesCapital(word: String, inName: String): Boolean =
             prefs.correction.autoCapitalization.get() && takesCapitalsOf(word, inName) &&
                 mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
@@ -2359,7 +2361,7 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
     ): List<SuggestionCandidate> {
         if (index.lang != "en" || !prefs.correction.autoCapitalization.get() || inCodeSpan(before)) return offers
-        val words = wordsBefore(before, index, 2, stopAtLineBreak = true).ifEmpty { return offers }
+        val words = wordsBefore(before, index, NamesOfTwoWords.WORDS_BEFORE, stopAtLineBreak = true).ifEmpty { return offers }
         return offers.map { offer ->
             val text = offer.text.toString()
             val inName = NamesOfTwoWords.lastWord(words, index.fold(text))
@@ -3446,7 +3448,9 @@ class LatinLanguageProvider internal constructor(
             val lower = index.fold(word)
             // The last word of a name of two is an ordinary word by itself: "Google maps", "south Africa".
             val lastOfName = if (index.lang == "en") {
-                NamesOfTwoWords.lastWord(wordsBefore(before, index, 2, stopAtLineBreak = true), lower)
+                NamesOfTwoWords.lastWord(
+                    wordsBefore(before, index, NamesOfTwoWords.WORDS_BEFORE, stopAtLineBreak = true), lower,
+                )
             } else null
             val ending = if (index.lang == "en" && lastOfName == null && lower !in index.canonical) {
                 nameEndingOf(lower, index)
@@ -3463,7 +3467,8 @@ class LatinLanguageProvider internal constructor(
             ) {
                 val asGood = wantCapitalized && own == null &&
                     englishLeftAsTyped.withBigLetter(stem.removeSuffix("'s"), nameInSentence)
-                val belong = index.lang != "en" || !asGood && mayTakeCapitals(canonical, before) && !inCodeSpan(before)
+                val belong = index.lang != "en" || !asGood && mayTakeCapitals(canonical, before) &&
+                    !inCodeSpan(before) && (own != null || !NamesOfTwoWords.isWordAfter(before, stem))
                 // Keep the typed spelling tappable and left-most so the capitalisation can be bypassed
                 // (issue #150). It shares its case-folded key with the capitalised form, so it goes in under
                 // a key that no dictionary word can produce.

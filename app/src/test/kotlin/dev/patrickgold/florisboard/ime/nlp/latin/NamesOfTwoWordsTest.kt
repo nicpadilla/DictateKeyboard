@@ -101,6 +101,23 @@ class NamesOfTwoWordsTest {
     }
 
     @Test
+    fun `nor do they take one where the words before say that they are no name`() {
+        for (text in listOf(
+            "wearing my new jersey", "I bought a new jersey", "she got a really new jersey", "found a dead sea", "in a green bay",
+            "some aloe vera", "Aloe vera", "she works pro bono", "pico de gallo", "is that your nick", "take the mick",
+            "drives an 18 wheeler", "an 18-wheeler", "I need to hoover",
+        )) {
+            assertEquals(text, written(text), text)
+        }
+        for ((typed, meant) in listOf(
+            "back in new jersey" to "back in New Jersey", "just a new jersey" to "just a New Jersey",
+            "in the dead sea" to "in the Dead Sea", "ask vera" to "ask Vera", "and nick" to "and Nick", "Joey wheeler" to "Joey Wheeler",
+        )) {
+            assertEquals(meant, written(typed), typed)
+        }
+    }
+
+    @Test
     fun `an apostrophe the editor has curled is no hindrance`() {
         assertEquals("on Mother’s Day", written("on mother’s day"))
     }
