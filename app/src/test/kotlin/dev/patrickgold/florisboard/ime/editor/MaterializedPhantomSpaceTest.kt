@@ -91,9 +91,15 @@ class MaterializedPhantomSpaceTest {
     }
 
     @Test
-    fun `completing a word right in front of a punctuation mark does`() {
-        // The mark takes the space back when it is typed; what is already standing there does not.
-        assertTrue(materializes("hello", textAfter = ", world"))
+    fun `completing a word right in front of a mark does not part the two`() {
+        for (after in listOf(", world", "? Yes", ") and", "'s", "-book", "\u2764\uFE0F")) {
+            assertFalse(materializes("hello", textAfter = after), after)
+        }
+    }
+
+    @Test
+    fun `completing a word right in front of another one does`() {
+        assertTrue(materializes("hello", textAfter = "world"))
     }
 
     @Test

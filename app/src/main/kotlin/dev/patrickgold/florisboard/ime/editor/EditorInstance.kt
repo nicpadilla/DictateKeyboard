@@ -221,7 +221,8 @@ internal fun spaceTighteningSymbols(
  *
  * [textAfterCandidate] is why this is not simply "always": completing a word in the middle of a
  * sentence puts the cursor in front of a space that is already there, and a second one would be a
- * genuine double space nobody typed.
+ * genuine double space nobody typed. Nor is one written in front of the mark that stood right behind the
+ * word: `recie|pt?` becomes `receipt?`. The promise stands all the same, for a word typed there next.
  */
 internal fun shouldMaterializePhantomSpace(
     candidate: String,
@@ -232,7 +233,7 @@ internal fun shouldMaterializePhantomSpace(
     if (!supportsAutoSpace || candidate.isEmpty()) return false
     val last = candidate.last()
     if (!last.isLetterOrDigit() && !symbolsPrecedingPhantomSpace.contains(last)) return false
-    return textAfterCandidate.isEmpty() || !textAfterCandidate.first().isWhitespace()
+    return textAfterCandidate.isEmpty() || textAfterCandidate.first().isLetterOrDigit()
 }
 
 /**
