@@ -113,6 +113,19 @@ object TouchTrace {
         hasPending = false
     }
 
+    /**
+     * The next character is about to go behind [composing], the word as it stands. What is recorded of another one is let
+     * go of: a word swiped away over Backspace, sent by the app, typed over, or left by the cursor. Its letters would
+     * stand in front of the next word's until that one ends, which would then count as not typed. The tap just made
+     * stays, since it belongs to the character that follows.
+     */
+    @Synchronized
+    fun goOnFrom(composing: String) {
+        if (chars.isEmpty() || wasFullyTyped(composing)) return
+        chars.setLength(0)
+        coordsValid = true
+    }
+
     /** A backspace removed the last character; drop its evidence so the trace stays aligned. */
     @Synchronized
     fun pop() {

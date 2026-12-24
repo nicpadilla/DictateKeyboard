@@ -73,6 +73,7 @@ class RecentCorrectionsTest {
             at(cursor + revised.length - typed.length)
             recent.noted(
                 AutoCorrection(revised, typed, SilentChange.CORRECTION, start), text.take(start), atEndOfText = false,
+                textBehind = text.length - start - revised.length,
             )
             recent.moved(start + typed.length, revised.length - typed.length)
         }
@@ -95,9 +96,9 @@ class RecentCorrectionsTest {
             if (selectionEnd > cursor) recent.deleted(selectionEnd, cursor, leavesEmpty = false)
             val start = cursor
             typeKeys(word)
-            val isTypedAgain = recent.isTypedAgain(word, start)
+            val stays = recent.staysAsTyped(word, start)
             val takenBack = recent.wordEnded(word, start)?.inserted
-            assertEquals(takenBack != null, isTypedAgain, "the strip says beforehand what Space will do")
+            assertEquals(takenBack != null, stays, "the strip says beforehand what Space will do")
             typeKeys(ending)
             return takenBack
         }
@@ -124,8 +125,35 @@ class RecentCorrectionsTest {
                 cursor = start
             }
             type(correction.replaced)
-            recent.forget(correction)
-            recent.moved(correction.start + correction.inserted.length, correction.replaced.length - correction.inserted.length)
+            putBack(correction)
+        }
+
+        /** The backspace right after [corrected] was written for [typed], with [ending] behind it. */
+        fun undo(typed: String, corrected: String, ending: String = " ", isKept: Boolean = true) {
+            val start = cursor - ending.length - corrected.length
+            assertTrue(text.startsWith(corrected + ending, start))
+            val isCapital = typed.equals(corrected, ignoreCase = true)
+            val change = if (isCapital) SilentChange.CAPITAL else SilentChange.CORRECTION
+            if (!isKept) recent.clear()
+            text = text.replaceRange(start, start + corrected.length, typed)
+            at(cursor + typed.length - corrected.length)
+            putBack(AutoCorrection(corrected, typed, change, start))
+        }
+
+        private fun putBack(correction: AutoCorrection) {
+            recent.takenBack(correction)
+            val end = correction.start + correction.inserted.length
+            recent.moved(end, correction.replaced.length - correction.inserted.length)
+        }
+
+        /** Whether the word the cursor is right behind stays as typed when it ends now, [length] long. */
+        fun stays(length: Int): Boolean = recent.staysAsTyped(text.substring(cursor - length, cursor), cursor - length)
+
+        /** That word ends. Returns the word the keyboard had made of it, when this takes that back for good. */
+        fun end(length: Int, ending: String = " "): String? {
+            val takenBack = recent.wordEnded(text.substring(cursor - length, cursor), cursor - length)?.inserted
+            typeKeys(ending)
+            return takenBack
         }
     }
 
@@ -341,6 +369,141 @@ class RecentCorrectionsTest {
         inPart.backspace(2)
         inPart.type("eh")
         assertEquals("the", inPart.recent.wordEnded("teh", 6)?.inserted, "two of its letters deleted, two typed")
+    }
+
+    @Test
+    fun `a word taken back stays when only the space behind it goes`() {
+        for ((typed, corrected) in listOf("cornel" to "colonel", "teh" to "the", "occured" to "occurred")) {
+            for (ending in listOf(" ", ",", "'", "\n")) {
+                val field = Field("We met ")
+                field.correct(typed, corrected)
+                field.undo(typed, corrected)
+                assertNull(field.offered(), "nothing left to take back")
+                field.backspace()
+                assertEquals("We met $typed", field.text)
+                assertTrue(field.stays(typed.length), "$typed at '$ending'")
+                assertNull(field.end(typed.length, ending), "the space may have been all that was meant to go")
+                field.backspace()
+                assertTrue(field.stays(typed.length), "$typed, ended twice")
+            }
+        }
+    }
+
+    @Test
+    fun `a word taken back stays in what an apostrophe or a hyphen makes of it`() {
+        for (more in listOf("'s", "\u2019s", "-Holton")) {
+            val field = Field("We met ")
+            field.correct("cornel", "colonel")
+            field.undo("cornel", "colonel")
+            field.backspace()
+            field.type(more)
+            assertTrue(field.stays("cornel$more".length), more)
+            assertNull(field.end("cornel$more".length), more)
+        }
+        val capital = Field("and ")
+        capital.correct("i", "I")
+        capital.undo("i", "I")
+        capital.backspace()
+        assertTrue(capital.stays(1))
+        capital.type("'m")
+        assertTrue(!capital.stays(3), "a small i says nothing of i'm")
+    }
+
+    @Test
+    fun `a word taken back, deleted and typed again is taken back for good`() {
+        val field = Field("We met ")
+        field.correct("cornel", "colonel")
+        field.undo("cornel", "colonel")
+        field.backspace("cornel ".length)
+        assertEquals("colonel", field.write("cornel"))
+
+        val partly = Field("We met ")
+        partly.correct("cornel", "colonel")
+        partly.undo("cornel", "colonel")
+        partly.backspace("el ".length)
+        partly.type("el")
+        assertTrue(partly.stays("cornel".length))
+        assertEquals("colonel", partly.end("cornel".length))
+    }
+
+    @Test
+    fun `a revised word deleted with the one behind it and typed again is taken back`() {
+        for (isUndone in listOf(false, true)) {
+            val field = Field("Hello, ")
+            field.type("were going ")
+            field.revise("were", "we're")
+            if (isUndone) field.undo("were", "we're", ending = " going ")
+            field.backspace(field.text.length - "Hello, ".length)
+            assertEquals("we're", field.write("were"), "undone first: $isUndone")
+        }
+        val goneOn = Field("Hello, ")
+        goneOn.type("were going ")
+        goneOn.revise("were", "we're")
+        goneOn.type("to ")
+        goneOn.backspace(goneOn.text.length - "Hello, ".length)
+        assertNull(goneOn.write("were"), "more words had followed by then")
+    }
+
+    @Test
+    fun `another word at the place of one taken back is judged like any other`() {
+        val field = Field("We met ")
+        field.correct("cornel", "colonel")
+        field.undo("cornel", "colonel")
+        field.backspace("cornel ".length)
+        assertNull(field.write("cornre"))
+        field.backspace("cornre ".length)
+        assertNull(field.write("cornel"), "and the place is free again")
+
+        val longer = Field("We met ")
+        longer.correct("cornel", "colonel")
+        longer.undo("cornel", "colonel")
+        longer.backspace()
+        longer.type("s")
+        assertTrue(!longer.stays("cornels".length))
+        assertNull(longer.end("cornels".length))
+    }
+
+    @Test
+    fun `a word taken back moves with the text in front of it, and what follows it moves with the word`() {
+        val field = Field("We met ")
+        field.correct("cornel", "colonel")
+        field.undo("cornel", "colonel")
+        field.correct("adn", "and")
+        field.behind("We ")
+        field.correct("jsut", "just")
+        field.behind("cornel")
+        assertTrue(field.stays("cornel".length))
+        field.behind("and")
+        assertEquals("adn", field.offered())
+        field.behind("We just")
+        field.backspace("We just".length)
+        field.behind("cornel")
+        assertTrue(field.stays("cornel".length))
+    }
+
+    @Test
+    fun `more than the word deleted, one taken back starts afresh as well`() {
+        val field = Field("We met ")
+        field.correct("cornel", "colonel")
+        field.undo("cornel", "colonel")
+        field.type("in the park")
+        field.backspace("cornel in the park".length)
+        assertNull(field.write("cornel"))
+    }
+
+    @Test
+    fun `a change that was never kept stays as well once it is taken back`() {
+        val field = Field("so do ")
+        field.correct("i", "I")
+        field.undo("i", "I", isKept = false)
+        field.backspace()
+        assertTrue(field.stays(1))
+        field.behind("so do")
+        assertTrue(!field.stays(2))
+
+        val recent = RecentCorrections()
+        recent.takenBack(AutoCorrection("colonel", "cornel", SilentChange.CORRECTION, start = -1))
+        assertTrue(recent.isEmpty, "nor does one without a place")
     }
 
     @Test

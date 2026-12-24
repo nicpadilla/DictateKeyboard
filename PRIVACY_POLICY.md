@@ -175,8 +175,8 @@ default**, and you can switch it off under Settings → Typing → User dictiona
 - **Pairs of words you typed one after the other**, ordinary words included, with
   how often you typed them, to suggest your next word: at most 20,000 pairs for each
   language. Nothing longer than two words is kept, and no numbers.
-- **Corrections you took back**: the word you typed and the word autocorrect had
-  put in its place.
+- **Corrections you took back**, or turned down by picking the word as you had typed
+  it: that word, and the word autocorrect had put, or would have put, in its place.
 - **Where you tend to touch the keys**: averages of how far beside a key's centre
   your taps land. No words and no single taps are kept.
 

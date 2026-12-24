@@ -86,6 +86,44 @@ class TouchTraceTest {
         assertNull(TouchTrace.finishedPointsFor("form"))
     }
 
+    /** Types [word] behind [before], the part of it that stands there already, as the keyboard records it. */
+    private fun typeAt(before: String, word: String) {
+        for (i in word.indices) {
+            EvalKeyboard.centres.getValue(word[i]).let { (x, y) -> TouchTrace.pendingTap(x, y) }
+            TouchTrace.goOnFrom(before + word.take(i))
+            TouchTrace.commit(word[i].toString())
+        }
+    }
+
+    @Test
+    fun `the next word keeps its taps where the last one went without the keyboard's deleting it`() {
+        for (hardware in listOf(false, true)) {
+            type("hello", if (hardware) null else 0f) // swiped away, sent by the app, or left by the cursor
+            typeAt("", "form")
+            assertTrue(TouchTrace.wasFullyTyped("form"))
+            assertEquals(8, TouchTrace.pointsFor("form")?.size)
+            TouchTrace.wordEnded()
+            assertEquals(0f, finishedOffset("form"))
+        }
+    }
+
+    @Test
+    fun `a word is not cut while it is typed on, whatever its capitals`() {
+        type("Fo")
+        for ((composing, letter) in listOf("Fo" to "r", "FOR" to "m")) {
+            TouchTrace.goOnFrom(composing)
+            TouchTrace.commit(letter)
+        }
+        assertTrue(TouchTrace.wasFullyTyped("form"))
+    }
+
+    @Test
+    fun `letters typed behind ones that stood there are not the whole word`() {
+        typeAt("fo", "rm")
+        assertFalse(TouchTrace.wasFullyTyped("form"))
+        assertNull(TouchTrace.pointsFor("form"))
+    }
+
     @Test
     fun `a second space keeps the word, and a word replaced or a new field does not`() {
         type("form")
