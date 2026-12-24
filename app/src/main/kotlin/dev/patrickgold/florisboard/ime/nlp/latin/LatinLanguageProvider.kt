@@ -597,16 +597,17 @@ class LatinLanguageProvider internal constructor(
          * Whether [word], after [before], is written that way on purpose, so that no rule may correct it or
          * change its case at Space (keyboards project, phase 4a, rule 1): a handle or a hashtag (`@dana`,
          * `#monday`); a word in capitals or in mixed case (`JSON`, `iOS`, `GitHub`); one with a digit; one held
-         * together by a mark other than an apostrophe (`package.json`, `node.js`). Each is a common word or two
-         * away from one, and phase 2's preview turned `JSON` into `Son` and `@dana` into `@Dana`. The strip
-         * still offers what the rules find.
+         * together by a mark other than an apostrophe (`package.json`, `node.js`); one that is only the rest of
+         * what was begun before a mark (`f*cking`, `[P]rivate`). Each is a common word or two away from one, and
+         * phase 2's preview turned `JSON` into `Son` and `@dana` into `@Dana`. The strip still offers what the
+         * rules find.
          *
          * In every language: a Persian or Urdu word held together by a zero-width non-joiner counts as such a
          * token, and so does a word typed in capitals, which German and French spelling restoration leave alone
          * as well (`FUR` stays, where it used to become `Für`).
          */
         internal fun isProtectedToken(word: String, before: CharSequence): Boolean =
-            isTag(before) ||
+            isTag(before) || goesOnAfterMark(before) ||
                 word.drop(1).any { it.isUpperCase() } ||
                 word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
 
@@ -620,6 +621,18 @@ class LatinLanguageProvider internal constructor(
             val beside = KeyProximityInfo.snapshot()?.besideShift.orEmpty()
             return beside.any { word.equals(typed.substring(0, at) + it + typed.substring(at), ignoreCase = true) }
         }
+
+        /**
+         * Whether what follows [before] goes on what a letter and a mark began there: the `cking` of `f*cking`, the
+         * `rivate` of `[P]rivate`, the `s` of `movie(s)`, the `innen` of `Kolleg*innen`. Not after a mark that ends a
+         * word, where a space was forgotten ("yes,teh").
+         */
+        private fun goesOnAfterMark(before: CharSequence): Boolean {
+            val until = before.indexOfLast { it !in MARKS_IN_WORDS }
+            return until in 0 until before.length - 1 && before[until].isLetter()
+        }
+
+        private const val MARKS_IN_WORDS = "*()[]{}$&+=<>|\\^"
 
         /** Whether what follows [before] is a handle or a hashtag. */
         private fun isTag(before: CharSequence): Boolean = before.lastOrNull().let { it == '@' || it == '#' }

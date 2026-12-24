@@ -90,6 +90,25 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `what goes on behind a mark inside a token is a part of it`() {
+        for ((before, word) in listOf(
+            "you f*" to "cking", "what the f**" to "ck", "the [P]" to "rivate", "(R)" to "eports", "r&" to "b",
+            "a movie(" to "s", "Liebe Kolleg*" to "innen", "a$" to "ap",
+        )) {
+            assertTrue(LatinLanguageProvider.isProtectedToken(word, before), before + word)
+        }
+        for ((before, word) in listOf(
+            "it is *" to "really", "(" to "maybe", "a) " to "milk", "1)" to "milk", "yes," to "teh", "and/" to "ro",
+            "" to "teh", "well-" to "knwon", "*" to "teh",
+        )) {
+            assertFalse(LatinLanguageProvider.isProtectedToken(word, before), before + word)
+        }
+        assertNull(taken("the BJP said f*", "ggot"))
+        assertNull(taken("the [P]", "rivate"))
+        assertEquals("the", taken("it is *", "teh"))
+    }
+
+    @Test
     fun `in other languages a word with a zero-width non-joiner, and one in capitals, are tokens too`() {
         // Persian `می‌خواهم` and Urdu `ذمہ‌داری` hold their parts apart with U+200C: no rule corrects them at Space.
         assertTrue(LatinLanguageProvider.isProtectedToken("می‌خواهم", ""))
