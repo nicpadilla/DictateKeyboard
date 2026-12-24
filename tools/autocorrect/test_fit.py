@@ -79,8 +79,8 @@ class Reading(unittest.TestCase):
 """
     ROW = {
         "id": "ite~1", "set": "ite", "meant": "The",
-        "word": {"letters": 3, "apostrophe": False, "look": 0, "rare": False, "name": True, "made_of_words": False,
-                 "context": True, "unknown_before": 0, "written_before": False},
+        "word": {"letters": 3, "apostrophe": False, "look": 0, "rare": False, "name": True, "half_known": False,
+                 "made_of_words": False, "context": True, "unknown_before": 0, "written_before": False},
         "readings": [{"text": "the", "freq": 255, "chance": 0, "rival": True, "barred": False,
                       "loses_s": False, "small_for_name": False, "rare": False,
                       "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]}],
@@ -103,6 +103,12 @@ class Reading(unittest.TestCase):
         kinds[fit.SLIP_KINDS.index("LEFT_OUT")], kinds[-1] = 1, 2
         found = fit.reading({**self.ROW["readings"][0], "slips": [*kinds, 3, 0]})
         self.assertEqual((3, -2), (found["LEFT_OUT"], found["MIS_HIT"]), "left out once, swapped twice")
+
+    def test_a_missed_space_is_a_slip_like_the_others(self):
+        two = {**self.ROW["readings"][0], "split": "joined"}
+        self.assertEqual((1, 0), (fit.reading(two)["TWO_WORDS"], fit.reading(two)["MIS_HIT"]), "one of two slips")
+        bare = fit.reading({**two, "slips": [0] * len(two["slips"])})
+        self.assertEqual({"FREQUENCY", "CHANCE", "TWO_WORDS"}, set(bare))
 
     def test_refuses_evidence_of_other_sums(self):
         with self.assertRaises(SystemExit):

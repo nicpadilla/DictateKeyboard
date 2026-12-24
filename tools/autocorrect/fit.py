@@ -76,6 +76,7 @@ def as_typed(word, fixed):
         "AS_TYPED_LONG_RARE_FORM": word["rare"] and n >= fixed["LONG_RARE_FORM"],
         "AS_TYPED_NO_CONTEXT": not word["context"],
         "AS_TYPED_NAME": word["name"],
+        "AS_TYPED_HALF_KNOWN": word["half_known"],
         "AS_TYPED_MADE_OF_WORDS": word["made_of_words"],
         "AS_TYPED_LETTERS": word["look"],
         "AS_TYPED_AMONG_UNKNOWN": word["unknown_before"],
@@ -89,20 +90,23 @@ def reading(candidate):
         "FREQUENCY": max(candidate["freq"] - 128, 0) / 127 * LM_SPAN,
         "CHANCE": candidate["chance"],
     })
+    *kinds, edits, taps_agree = candidate["slips"]
+    # An apostrophe left out on purpose is no slip, but on top of one it says less.
+    mistakes = edits - kinds[SLIP_KINDS.index("UNMARKED")]
     if "split" in candidate:
         evidence["TWO_WORDS"] = 1
         if "space_height" in candidate:
             evidence["SPACE_MISSED"] = 1
             evidence["SPACE_MISSED_HEIGHT"] = candidate["space_height"]
-        return evidence
-    *kinds, edits, taps_agree = candidate["slips"]
+        if mistakes == 0:
+            return evidence
+        # The missed space is a slip of its own.
+        mistakes += 1
     for name, amount in zip(SLIP_KINDS, kinds):
         evidence[name] += amount
     evidence["TAPS_AGREE"] = taps_agree
     evidence["LOSES_ITS_S"] = candidate["loses_s"]
     evidence["SMALL_FOR_NAME"] = candidate["small_for_name"]
-    # An apostrophe left out on purpose is no slip, but on top of one it says less.
-    mistakes = edits - evidence["UNMARKED"]
     if mistakes:
         evidence["UNMARKED_TOO"] = evidence.pop("UNMARKED")
     # Every slip after the first takes off what a tap that missed its key says for the reading.
