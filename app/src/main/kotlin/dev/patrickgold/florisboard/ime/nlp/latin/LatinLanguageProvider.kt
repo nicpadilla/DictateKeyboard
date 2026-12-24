@@ -1435,9 +1435,10 @@ class LatinLanguageProvider internal constructor(
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val asHeld = content.textBeforeSelection.substring(textBefore.length, untilGap.length)
+        val written = smallIfTypedSmall(revised, typed)
         return WordRevision(
             typed = asHeld,
-            revised = if ('’' in asHeld) revised.replace('\'', '’') else revised,
+            revised = if ('’' in asHeld) written.replace('\'', '’') else written,
             start = start,
             between = between,
             next = next,
@@ -3116,7 +3117,7 @@ class LatinLanguageProvider internal constructor(
                 word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
                 if (index.lang == "en") englishCorrections.fixes else null,
                 if (index.lang == "en") englishCorrections.lowerCaseOnly else emptySet(),
-            )
+            )?.let { smallIfTypedSmall(it, word) }
         } else null
         // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
         // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
@@ -4191,7 +4192,9 @@ class LatinLanguageProvider internal constructor(
             val text = candidate.text.toString()
             val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                 mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
-            if (stays) candidate.copy(mayStillGrow = candidate.mayStillGrow || mayGrow) else notTaken(candidate)
+            if (!stays) return@map notTaken(candidate)
+            val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
+            candidate.copy(text = written, mayStillGrow = candidate.mayStillGrow || mayGrow)
         }
         // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
         // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
@@ -4200,6 +4203,13 @@ class LatinLanguageProvider internal constructor(
         }
         return marked
     }
+
+    /**
+     * [text], which takes the place of [typed], without the capitals of a name where auto-capitalisation is off and none
+     * was typed. `friday` stays small there, so `frisay` does not become "Friday". English only.
+     */
+    private fun smallIfTypedSmall(text: String, typed: String): String =
+        if (prefs.correction.autoCapitalization.get() || hasCapital(typed)) text else text.lowercase()
 
     /** [candidate] as an offer of the strip that Space does not take. */
     private fun notTaken(candidate: SuggestionCandidate): SuggestionCandidate =

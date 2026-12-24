@@ -160,6 +160,20 @@ class CapitalsTest {
     }
 
     @Test
+    fun `with auto-capitalisation off a slip of a name typed small is put right in small letters`() {
+        assertEquals("Friday", atSpace("See you on ", "frisay", on = asShipped))
+        runBlocking { prefs.correction.autoCapitalization.set(false) }
+        for ((typed, written) in listOf(
+            "friday" to "friday", "frisay" to "friday", "londin" to "london", "youtibe" to "youtube", "Frisay" to "Friday",
+            "wensday" to "wednesday", "febuary" to "february",
+        )) {
+            assertEquals(written, atSpace("See you on ", typed, on = asShipped))
+        }
+        // What takes a tap is as the list writes it.
+        assertTrue(candidates("We flew to ", "lond", on = asShipped).any { it.text.toString() == "London" })
+    }
+
+    @Test
     fun `the typed spelling stays one tap away`() {
         assertEquals(listOf("Ipad", "iPad"), candidates("", "Ipad").take(2).map { it.text.toString() })
     }
