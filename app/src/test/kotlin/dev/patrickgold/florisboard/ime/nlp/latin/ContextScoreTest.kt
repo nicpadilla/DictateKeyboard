@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.math.ln
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -111,54 +112,17 @@ class ContextScoreTest {
 
     // ── Capitals that depend on meaning ─────────────────────────────────────────────────────────────
 
-    private val capitals = table(
-        "in May\t429", "in may\t2", "named Bill\t40", "of Turkey\t10", "of turkey\t9", "you May\t3", "you may\t2600",
-    )
-
-    private fun capital(word: String, previous: String?, table: NgramIndex = capitals) =
-        LatinLanguageProvider.capitalByContext(word, previous, table, tuning.capitalMinCount, tuning.capitalRatio)
-
     @Test
-    fun `the word before decides the capital`() {
-        assertEquals("May", capital("may", "in"))
-        assertNull(capital("may", "you"), "you may")
-        assertEquals("Bill", capital("bill", "named"))
-    }
-
-    @Test
-    fun `a capital needs a clear lead over the lowercase form`() {
-        // "the rest of turkey" and "a slice of turkey" are about as common as each other.
-        assertNull(capital("turkey", "of"))
-    }
-
-    @Test
-    fun `no word before, or one the table never saw, leaves the word as typed`() {
-        assertNull(capital("may", null))
-        assertNull(capital("may", "zebra"))
-        assertNull(capital("may", "in", NgramIndex.EMPTY))
-    }
-
-    /** The shipped table, for the words it must leave alone. */
-    private val shippedCapitals by lazy { NgramIndex.parse(EvalKeyboard.dictFile("en_capitals.txt").readText()) }
-
-    @Test
-    fun `the shipped table leaves common nouns and names of things alone`() {
-        for ((previous, word) in listOf(
-            "in" to "new", // New York, but a word the dictionary has no capital for
-            "the" to "university",
-            "for" to "windows",
-            "wall" to "street",
-            "the" to "apple",
-            "apple" to "pie",
-        )) {
-            assertNull(capital(word, previous, shippedCapitals), "$previous $word")
+    fun `the word before tells the month from the verb`() {
+        for (before in listOf("in", "of", "on", "since", "until")) {
+            assertTrue(LatinLanguageProvider.isMonth("may", before), "$before may")
+            assertTrue(LatinLanguageProvider.isMonth("march", before), "$before march")
         }
-    }
-
-    @Test
-    fun `the shipped table writes the month and not the verb`() {
-        assertEquals("May", capital("may", "in", shippedCapitals))
-        assertNull(capital("may", "you", shippedCapitals))
+        for (before in listOf("you", "it", "to", "the", null)) {
+            assertFalse(LatinLanguageProvider.isMonth("may", before), "$before may")
+            assertFalse(LatinLanguageProvider.isMonth("march", before), "$before march")
+        }
+        assertFalse(LatinLanguageProvider.isMonth("spring", "in"))
     }
 
     // ── The same through the provider, on the shipped word list and tables ─────────────────────────
@@ -179,12 +143,12 @@ class ContextScoreTest {
         suggestions(prefix, word).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
 
     @Test
-    fun `the shipped tables tell the month from the verb`() {
+    fun `Space writes the month with its capital and leaves the verb`() {
         val month = suggestions("We are moving house in ", "may")
-        assertTrue(month.any { it.text.toString() == "May" }, "the month is offered: ${month.map { it.text }}")
-        // Space writes it only once the rule is measured right often enough on text it was not counted from.
-        val expected = if (LatinLanguageProvider.CAPITALS_AT_SPACE) "May" else null
-        assertEquals(expected, taken("We are moving house in ", "may"))
+        assertEquals("may", month.first().text.toString(), "what was typed stays in the strip")
+        assertEquals("May", month.single { it.isEligibleForAutoCommit }.text.toString())
+        assertEquals("March", taken("Not before the end of ", "march"))
+        assertNull(taken("Run `cal in ", "may"), "code")
         val verb = suggestions("Ask the teacher if you ", "may")
         assertTrue(verb.none { it.text.toString() == "May" }, "the verb is left alone: ${verb.map { it.text }}")
         assertNull(taken("Ask the teacher if you ", "may"))

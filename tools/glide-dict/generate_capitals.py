@@ -10,7 +10,7 @@ Generate `en_added_capitals.tsv`: the words the English list writes small althou
 
 The keyboard writes a word as the list spells it when it is typed all small, or with only the big first letter the
 keyboard may have set itself, so a wrong capital here is a wrong capital in everything people type. A word that is a name
-and something else too (`frank`, `bill`, `may`) stays small: there the word before decides (en_capitals.txt).
+and something else too (`frank`, `bill`, `may`) stays small.
 
 Two witnesses, both counted by word_evidence.py: subtitles (many words, few brands, the start of a sentence counted like
 the rest) and web pages of today (only inside sentences). How often they may write a word small depends on whether

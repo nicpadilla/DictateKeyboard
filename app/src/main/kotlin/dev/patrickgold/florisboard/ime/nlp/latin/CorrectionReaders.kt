@@ -520,15 +520,6 @@ internal object CorrectionReaders {
         /** A triple seen fewer times than this falls back to the pair. */
         val tripleMinCount: Int = 10,
         /**
-         * Capitals that depend on meaning ([LatinLanguageProvider.capitalByContext]): how often, and how many
-         * times more often than the lowercase form, the word before must be followed by the capital. Chosen on
-         * the corpus's held-out tenth with a table counted from the rest: at 3 and 3 the rule was right 92.7 %
-         * of the times it wrote a capital, at 10 and 10 98.0 %, and "the apple" (50 against 247 for "the Apple")
-         * stays as typed.
-         */
-        val capitalMinCount: Int = 10,
-        val capitalRatio: Double = 10.0,
-        /**
          * Two words typed as one ([splits]) are weighed where each is of the list at [splitMinFreq] or more, and the
          * words before that first word and the first word itself expect the second by [splitMinPair] or more (the
          * triple, else the pair). A compound written as one word on purpose (`photobomb`, `rideshare`) has two words

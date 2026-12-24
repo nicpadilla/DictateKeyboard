@@ -106,7 +106,7 @@ class LatinLanguageProvider internal constructor(
          */
         fun ensureDownloaded(lang: String, dictBundled: Boolean) = Unit
 
-        /** The text of the bundled asset at [path], such as `ime/dict/en_capitals.txt`. Throws when there is none. */
+        /** The text of the bundled asset at [path], such as `ime/dict/de_case_mixed.txt`. Throws when there is none. */
         fun assetText(path: String): String
 
         /** The bundled asset at [path], to be read from front to back ([PackedTables]). Throws when there is none. */
@@ -724,47 +724,14 @@ class LatinLanguageProvider internal constructor(
         private val GERMAN_CAPITAL_ALSO_USUAL =
             setOf("sie", "ihnen", "ihr", "ihre", "ihrem", "ihren", "ihrer", "ihres", "morgen")
 
+        // `may` and `march` are the month after these words and nothing else: of 446 such places in Tatoeba's sentences
+        // and in people's posts, 441 have the capital, and the other five are the month as well, typed small.
+        private val MONTHS_THAT_ARE_WORDS = setOf("may", "march")
+        private val BEFORE_A_MONTH = setOf("in", "of", "on", "since", "until")
 
-        // v3 (phase 3): the bundled English table behind [capitalByContext].
-        private const val ENGLISH_CAPITALS = "ime/dict/en_capitals.txt"
-
-        /**
-         * Whether Space may write a capital [capitalByContext] asks for, or only offer it in the strip. Strip
-         * only. Averaged over web text the rule is right 95.9 % of the times it writes one (Leipzig's Canadian
-         * web package, `generate_ngrams.py --capital-precision`), but the average hides the everyday phrases it
-         * gets wrong: on the emulator it capitalised 12 of 16 of them, "I kind of Miss you", "the Mac and
-         * cheese", "our Wall", "recipes for Apple pie", "the Democratic process". Space may take capitals again
-         * only once each pair it writes is right at least 80 % of the time on text the table was not counted
-         * from, given enough sightings to tell, and the rule has been checked on conversational text too.
-         */
-        internal const val CAPITALS_AT_SPACE = false
-
-        /**
-         * The capital form of [word] when the word before it, [previousWord], asks for one (keyboards project,
-         * phase 3), or null.
-         *
-         * For the English words written with a capital in some meanings only — `may` and `May`, `bill` and
-         * `Bill`, `turkey` and `Turkey` — [capitals] holds how often the corpus followed each word before with the
-         * capital and with the lowercase form (`tools/glide-dict/generate_ngrams.py --capitals`). Its words are the
-         * word list's lowercase words that Hunspell en_US also lists capitalised, each as an entry of its own, and
-         * it counted a pair only where the word before was written in lower case, outside headlines, keeping the
-         * pairs where the capital came at least as often as the lowercase form. "in may" is the month and "you
-         * may" is not. The capital needs at least [minCount] sightings after this word and [ratio] times the
-         * lowercase form's; no word before, or one the table never saw, leaves the word as typed.
-         */
-        internal fun capitalByContext(
-            word: String,
-            previousWord: String?,
-            capitals: NgramIndex,
-            minCount: Int,
-            ratio: Double,
-        ): String? {
-            if (previousWord == null || capitals.isEmpty || word.isEmpty()) return null
-            val capital = word.replaceFirstChar { it.uppercaseChar() }
-            val withCapital = capitals.countOf("$previousWord $capital")
-            if (withCapital < minCount) return null
-            return capital.takeIf { withCapital >= ratio * capitals.countOf("$previousWord $word") }
-        }
+        /** Whether [word] is the month and no verb, by the word before it: "in may", "until march". */
+        internal fun isMonth(word: String, previousWord: String?): Boolean =
+            word in MONTHS_THAT_ARE_WORDS && previousWord in BEFORE_A_MONTH
 
         /**
          * Context-score function for the English corrector (keyboards project, phase 3): how expected a candidate
@@ -979,14 +946,6 @@ class LatinLanguageProvider internal constructor(
      */
     private val englishCorrections: EnglishTypingCorrections.Table
         get() = packs.fixes?.corrections ?: EnglishTypingCorrections.HAND_PICKED
-
-    /**
-     * v3 (phase 3): the bundled table behind [capitalByContext], read once beside the misspelling table. A
-     * table that cannot be read leaves those words as typed, which is all there was before.
-     */
-    private val englishCapitals: NgramIndex by lazy {
-        runCatching { NgramIndex.parse(host.assetText(ENGLISH_CAPITALS)) }.getOrDefault(NgramIndex.EMPTY)
-    }
 
     /**
      * v3 (phase 3): how often the whole corpus follows each history of the English context tables with a word,
@@ -2480,7 +2439,6 @@ class LatinLanguageProvider internal constructor(
             { prefixIndexFor(subtype)?.letters },
             { lowerIndexFor(subtype).placeOf("") },
             { packs.context },
-            { if (prefs.correction.autoCapitalization.get()) englishCapitals.size },
             // In a job of its own, not waited for: the pairs are skipped until this one is in ([englishApostrophes]).
             { if (tuning.apostrophePairs) readApostropheTables() },
         )
@@ -3142,21 +3100,17 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        // v3 (phase 3): capitals that depend on meaning ([capitalByContext]). The word list stores `may` and
-        // `bill` lowercase, because that is how they are mostly written, so the rule above never sees them; the
-        // word before decides. Offered in the strip, and taken by Space only while [CAPITALS_AT_SPACE] allows:
-        // through the slot Space takes rather than the standalone capital, because only this path sees the words
-        // before — the backspace undo is the same either way — and never over a claim already made, the
-        // apostrophe restoration's included.
+        // v3 (phase 3): the months that are words as well ([isMonth]). The word list stores `may` and `march` small,
+        // because that is how they are mostly written, so the rule above never sees them; the word before decides.
+        // Taken through the slot of Space rather than the standalone capital, because only this path sees the words
+        // before — the backspace undo is the same either way — and never over a claim already made.
         if (index.lang == "en" && prefs.correction.autoCapitalization.get() && word.length >= 2 &&
             word.none { it.isUpperCase() } && out.values.none { it.isEligibleForAutoCommit }
         ) {
             val lower = index.fold(word)
-            val capital = if (index.canonical[lower] == lower && !isLowercaseWordInAnotherLanguage(lower, subtype)) {
-                val previous = previousWordsOf(content, index, 1, stopAtLineBreak = true).lastOrNull()
-                capitalByContext(lower, previous, englishCapitals, tuning.capitalMinCount, tuning.capitalRatio)
-            } else null
-            if (capital != null) {
+            val previous = previousWordsOf(content, index, 1, stopAtLineBreak = true).lastOrNull()
+            if (isMonth(lower, previous) && !isLowercaseWordInAnotherLanguage(lower, subtype)) {
+                val capital = lower.replaceFirstChar { it.uppercaseChar() }
                 // The typed spelling stays tappable and left-most (issue #150), under the key the noun rule uses.
                 out[TYPED_WORD_KEY + lower] = WordSuggestionCandidate(
                     text = word, confidence = 1.0, isEligibleForAutoCommit = false, sourceProvider = this,
@@ -3164,8 +3118,7 @@ class LatinLanguageProvider internal constructor(
                 out[lower] = WordSuggestionCandidate(
                     text = capital,
                     confidence = (index.freq[lower] ?: 0) / 255.0,
-                    isEligibleForAutoCommit = autoCorrectOn && CAPITALS_AT_SPACE && mayTakeCapitals(capital, before) &&
-                        !inCodeSpan(before),
+                    isEligibleForAutoCommit = autoCorrectOn && mayTakeCapitals(capital, before) && !inCodeSpan(before),
                     sourceProvider = this,
                     // v3 (phase 4a, rule 7): the word before speaks for this word only once the word has ended.
                     onlyAtWordEnd = true,

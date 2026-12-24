@@ -334,8 +334,7 @@ class ReadAheadTest {
         val tables = host.reads().filter { it.startsWith("en") && "learned" !in it }
         assertEquals(
             listOf(
-                "en_words.bin", "en_fixes.bin", "en_left_as_typed.txt", "en_context.bin", "en_capitals.txt",
-                "en_apostrophes.bin",
+                "en_words.bin", "en_fixes.bin", "en_left_as_typed.txt", "en_context.bin", "en_apostrophes.bin",
             ),
             tables,
         )

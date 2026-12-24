@@ -32,32 +32,10 @@ follows its history rather than of the rows the table kept. For tables already b
 
 The three English tables ship in the APK: copied to bundled/ as en_bigrams.txt, en_trigrams.txt and
 en_history_totals.txt, always all three of one run, and packed by pack_tables.py.
-
-    python3 generate_ngrams.py en --capitals bundled/en.json
-
-writes `<lang>_capitals.txt` instead (keyboards project, phase 3): for the words a language writes with a
-capital only in some meanings (`may` and `May`, `bill` and `Bill`), how often each word before is followed by
-the capital and by the lowercase form, so the keyboard can tell "in may" from "you may". The words are chosen by
-rule, not by hand: every word the word list stores lowercase, and Hunspell en_US lists both lowercase and
-capitalised as entries of their own (`may` and `May`; not `windows`, which it makes from `window`), that the
-corpus writes title-case between `--capital-low` and `--capital-high` of the time after a word written in
-lower case, at least `--capital-min-seen` times. Headlines are left out. Same corpus, licence and credit as the
-pair tables; Hunspell en_US is wooorm's, from SCOWL, at the commit generate_corrections.py pins. Prints the
-chosen words with their share. `--capital-slice train` counts the table from all but the held-out tenth.
-
-    python3 generate_ngrams.py en --capital-precision dist/en_capitals.txt \
-        --heldout eng-ca_web_2020_1M clean-text-en-US.txt --exclude-package eng-com_web-public_2018_1M
-
-measures what the keyboard's capitals rule does with a table on text it was not counted from: a Leipzig
-package (`NAME:holdout` for only its held-out tenth) or a file of one sentence a line, leaving out any sentence
-that is also in the `--exclude-package`. For each `--min-count` and `--ratio`, how often the rule writes the
-capital the text has (right), writes one on a word the text has in lower case (wrong), or leaves out one the
-text has (missed); then the words it was wrong on, at the first of each.
 """
-import os, sys, argparse, json
+import os, sys, argparse
 
-from ngramcount import (capital_outcomes, capital_sightings, count_capitals, count_ngrams, history_totals, in_slice,
-                        runs_path, sentences, table_histories, write_table)
+from ngramcount import count_ngrams, history_totals, runs_path, table_histories, write_table
 
 # Which Leipzig package each language is built from. generate_bigrams.py had this table too and it
 # only ever held nine of the forty-one shipped languages, so the record of what most files were built
@@ -90,30 +68,12 @@ def main():
     ap.add_argument("--cache", default=os.path.join(os.path.dirname(__file__), "dist", "corpora"))
     ap.add_argument("--totals", nargs="+", metavar="TABLE",
                     help="write <lang>_history_totals.txt for these existing tables instead of building tables")
-    ap.add_argument("--capitals", metavar="WORDLIST_JSON",
-                    help="write <lang>_capitals.txt for the word list's lowercase words instead of the pair tables")
-    ap.add_argument("--capital-min-seen", type=int, default=100)
-    ap.add_argument("--capital-low", type=float, default=0.05)
-    ap.add_argument("--capital-high", type=float, default=0.90)
-    ap.add_argument("--capital-min-pair", type=int, default=3)
-    ap.add_argument("--capital-slice", choices=("all", "train"), default="all")
-    ap.add_argument("--capital-precision", metavar="TABLE", help="measure the capitals rule with TABLE instead")
-    ap.add_argument("--heldout", nargs="+", default=[], metavar="SOURCE")
-    ap.add_argument("--exclude-package", metavar="PKG")
-    ap.add_argument("--min-count", default="10", help="comma-separated")
-    ap.add_argument("--ratio", default="10", help="comma-separated")
     a = ap.parse_args()
 
     pkg = a.pkg or KNOWN_PACKAGES.get(a.lang)
     if not pkg:
         sys.exit(f"error: no package recorded for {a.lang} — pass --pkg")
 
-    if a.capitals:
-        write_capitals(a, pkg)
-        return
-    if a.capital_precision:
-        measure_capitals(a)
-        return
     if a.totals:
         write_totals(a, pkg, a.totals)
         return
@@ -149,88 +109,6 @@ def write_totals(a, pkg: str, tables: list):
     path = os.path.join(a.out, f"{a.lang}_history_totals.txt")
     size, entries, sha = write_table(totals, len(totals), path, min_count=1)
     sys.stderr.write(f"  wrote {path} ({size} bytes, {entries} histories, sha256 {sha})\n")
-
-
-def write_capitals(a, pkg: str):
-    """The `--capitals` table: `<word before> <Word>\\t<count>` beside `<word before> <word>\\t<count>`, sorted
-    by key like the pair tables, so the app reads it with the same index."""
-    with open(a.capitals, encoding="utf-8") as f:
-        words = json.load(f)
-    # A capital that only some meanings take is a name the dictionary lists beside the word itself. A name made
-    # from a word's plural or another of its forms (`Windows`, `States`) is left out: people type that form for
-    # the common meaning far more often than the web writes about the name. So is a single letter, which the
-    # keyboard never capitalises this way.
-    stems = hunspell_stems()
-    lowercase = {w for w in words if w == w.lower() and w.isalpha() and len(w) >= 2 and w in stems and
-                 w[:1].upper() + w[1:] in stems}
-    sys.stderr.write(f"counting capitals in {pkg} [{a.capital_slice}] for {len(lowercase)} lowercase words of "
-                     f"{a.capitals} that Hunspell en_US also lists capitalised\n")
-    chosen, pairs = count_capitals(pkg, a.cache, lowercase, a.capital_min_seen, a.capital_low, a.capital_high,
-                                   a.capital_min_pair, a.capital_slice)
-    for w, (cap, seen) in sorted(chosen.items(), key=lambda kv: -kv[1][1]):
-        sys.stderr.write(f"  {w}: {cap}/{seen} ({cap * 100 // seen} %) title-case after a word\n")
-    path = os.path.join(a.out, f"{a.lang}_capitals.txt")
-    # Every kept pair, the lowercase counts below the floor included: they are what the capital is weighed
-    # against.
-    size, entries, sha = write_table(pairs, len(pairs), path, min_count=1)
-    sys.stderr.write(f"  {len(chosen)} words · wrote {path} ({size} bytes, {entries} entries, sha256 {sha})\n")
-
-
-def hunspell_stems(name: str = "en") -> set:
-    """The entries of wooorm's Hunspell [name] dictionary as its .dic writes them, before any affix: `May` and
-    `may`, `window` but not `windows`. The file generate_corrections.py pins and caches."""
-    from generate_corrections import HUNSPELL_SHA256, WOOORM_COMMIT, WOOORM_URL, fetch
-    dic = fetch(f"{WOOORM_URL}/{name}/index.dic", HUNSPELL_SHA256[name]["dic"],
-                f"hunspell-{name}-{WOOORM_COMMIT[:12]}.dic").decode("utf-8")
-    return {line.split("/", 1)[0] for line in dic.splitlines()[1:] if line}
-
-
-def heldout_texts(source: str, cache: str, exclude: set):
-    """The sentences of [source]: a file of one sentence a line, or a Leipzig package, `NAME:holdout` for only
-    its held-out tenth. Any sentence in [exclude] is left out."""
-    if os.path.isfile(source):
-        with open(source, encoding="utf-8") as f:
-            texts = [line.strip() for line in f]
-    else:
-        pkg, _, slice_ = source.partition(":")
-        texts = (text for sid, text in sentences(pkg, cache) if in_slice(sid, slice_ or "all"))
-    for text in texts:
-        if text and hash(text) not in exclude:
-            yield text
-
-
-def measure_capitals(a):
-    """The `--capital-precision` measurement: see the module's docstring."""
-    table = {}
-    with open(a.capital_precision, encoding="utf-8") as f:
-        for line in f:
-            key, _, count = line.rstrip("\n").partition("\t")
-            table[key] = int(count)
-    exclude = set()
-    if a.exclude_package:
-        sys.stderr.write(f"reading {a.exclude_package} to leave out the sentences it also has\n")
-        exclude = {hash(text) for _, text in sentences(a.exclude_package, a.cache)}
-    min_counts = [int(x) for x in a.min_count.split(",")]
-    ratios = [float(x) for x in a.ratio.split(",")]
-    for source in a.heldout:
-        texts = list(heldout_texts(source, a.cache, exclude))
-        sightings = capital_sightings(table, texts)
-        print(f"\n{source}: {len(texts)} sentences, {len(sightings)} words the table holds after a word")
-        print("  min count  ratio   right  wrong  missed  precision  recall")
-        first = None
-        for m in min_counts:
-            for r in ratios:
-                outcomes = capital_outcomes(sightings, m, r)
-                t = {k: sum(o[k] for o in outcomes.values()) for k in ("right", "wrong", "missed")}
-                fired = t["right"] + t["wrong"]
-                precision = t["right"] / fired if fired else float("nan")
-                recall = t["right"] / (t["right"] + t["missed"]) if t["right"] + t["missed"] else float("nan")
-                print(f"  {m:9d}  {r:5g}  {t['right']:6d} {t['wrong']:6d}  {t['missed']:6d}  {precision:9.1%}  "
-                      f"{recall:6.1%}")
-                first = first or outcomes
-        wrong = sorted(((o["wrong"], o["right"], w) for w, o in first.items() if o["wrong"]), reverse=True)
-        print(f"  wrong at min count {min_counts[0]}, ratio {ratios[0]:g}: " +
-              ", ".join(f"{w} {n}/{n + right}" for n, right, w in wrong[:40]))
 
 
 if __name__ == "__main__":

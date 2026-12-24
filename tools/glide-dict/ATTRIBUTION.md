@@ -37,15 +37,6 @@ comparable. Languages still carrying a `co_n`-derived bigram file are simply the
 has not reached yet.
 - `en` is counted from `eng-com_web-public_2018_1M` (web pages on `.com`: blogs, Q&A, forums) rather
   than a news package, because people type more the way blogs and forums are written than the way news is.
-- `en_capitals.txt` (keyboards project, phase 3) comes from the same package and the same sentences, counted
-  with case kept by `generate_ngrams.py en --capitals <en.json>`: for every word of two letters or more that
-  `en.json` stores lowercase, that Hunspell en_US (wooorm's, from SCOWL, MIT and BSD, at the commit
-  `generate_corrections.py` pins) lists both lowercase and capitalised as entries of their own, and that the
-  sentences write title-case after a word written in lower case between 5 % and 90 % of the time, seen at
-  least 100 times (184 words), how often each word before is followed by the capital and by the lowercase
-  form, headlines left out. Only the pairs where the capital is at least as common are kept: 1,540 lines, for
-  139 of those words, `may` and `march` and `bill` among them. Hunspell is a build-time filter only; nothing
-  of it is shipped. Same CC BY terms and citation as the tables above.
 - `en_history_totals.txt` (keyboards project, phase 3) comes from the same package and the same runs as the
   English tables, written by `generate_ngrams.py`: for every word and word pair the bigram and trigram
   tables condition on, how often the whole corpus follows it with any word, 47,791 lines. Same CC BY terms
@@ -221,7 +212,7 @@ pairs). `generate_apostrophes.py` writes it:
 ## Bundled languages
 English (`en`) and German (`de`) ship inside the app; all other languages download on demand. The text of what ships,
 with the English tables above, is in `bundled/`, and `pack_tables.py` packs it into `app/src/main/assets/ime/dict/*.bin`,
-which is all the app reads: run it after every change there. (`en_capitals.txt` and the `*_case_mixed.txt` lists are
+which is all the app reads: run it after every change there. (The `*_case_mixed.txt` lists are
 small enough to ship as text, and `en_left_as_typed.txt` is searched as the text it is.) The packs hold the same data under the same licences. English is
 built like the others, but finished by `english_words.py`:
 

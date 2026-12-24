@@ -2318,10 +2318,6 @@ class DevSetReplayTest {
             Tuned("tripleMinCount", { it.tripleMinCount }) { t, f ->
                 t.copy(tripleMinCount = (t.tripleMinCount * f).roundToInt())
             },
-            Tuned("capitalMinCount", { it.capitalMinCount }) { t, f ->
-                t.copy(capitalMinCount = (t.capitalMinCount * f).roundToInt())
-            },
-            Tuned("capitalRatio", { it.capitalRatio }) { t, f -> t.copy(capitalRatio = t.capitalRatio * f) },
             // Two words typed as one (phase 7).
             Tuned("splitMinPair", { it.splitMinPair }) { t, f -> t.copy(splitMinPair = t.splitMinPair * f) },
         )

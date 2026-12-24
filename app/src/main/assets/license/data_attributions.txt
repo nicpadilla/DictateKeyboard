@@ -65,12 +65,6 @@ Files: ime/dict/en_context.bin       (bundled: the English word pairs and word t
                                       word or word pair they condition on is followed by any word in
                                       the same corpus)
        <lang>_bigrams.txt, <lang>_trigrams.txt  (every other language, downloaded on demand)
-       ime/dict/en_capitals.txt      (bundled: for words written with a capital in some meanings
-                                      only, such as may and May, how often each word before is
-                                      followed by the capital and by the lowercase form; the words
-                                      are those the en_US dictionary from wooorm/dictionaries, from
-                                      SCOWL, MIT and BSD licensed, lists both ways, used at build
-                                      time only)
 
 Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
   - © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI

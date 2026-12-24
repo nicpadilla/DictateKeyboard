@@ -110,22 +110,21 @@ class NgramMemoryTest {
 
     /**
      * What phase 3 adds (keyboards project): the history totals, one count for each history of the pair and
-     * triple tables, and the capitals table. Both are read through the same index as the tables.
+     * triple tables, read through the same index as the tables.
      */
     @Test
-    fun `the history totals and the capitals table, as NgramIndex`() {
+    fun `the history totals, as NgramIndex`() {
         println()
-        println("=== history totals and the capitals table, JVM heap ===")
-        for (name in listOf("en_history_totals.txt", "en_capitals.txt")) {
-            val text = EvalKeyboard.dictFile(name).readText()
-            val keys = text.lineSequence().count { it.indexOf('\t') > 0 }
-            val (_, index) = cost(name) { NgramIndex.parse(text) }
-            val (_, map) = cost(name) { asMap(text) }
-            println(
-                "%-22s %7d keys: %.2f MB as NgramIndex, %.2f MB as HashMap".format(name, keys, index / 1e6, map / 1e6),
-            )
-            assertTrue(keys > 0, "$name is empty")
-        }
+        println("=== history totals, JVM heap ===")
+        val name = "en_history_totals.txt"
+        val text = EvalKeyboard.dictFile(name).readText()
+        val keys = text.lineSequence().count { it.indexOf('\t') > 0 }
+        val (_, index) = cost(name) { NgramIndex.parse(text) }
+        val (_, map) = cost(name) { asMap(text) }
+        println(
+            "%-22s %7d keys: %.2f MB as NgramIndex, %.2f MB as HashMap".format(name, keys, index / 1e6, map / 1e6),
+        )
+        assertTrue(keys > 0, "$name is empty")
     }
 
     /**
