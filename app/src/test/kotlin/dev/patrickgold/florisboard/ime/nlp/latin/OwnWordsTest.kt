@@ -15,6 +15,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
@@ -296,5 +297,27 @@ class OwnWordsTest {
         assertEquals("extract", provider.taken("We can ", "yextract"))
         host.learned.noteWord("textract", "textract", "en", 2)
         assertNull(provider.taken("We can ", "yextract"))
+    }
+
+    @Test
+    fun `a dictionary that could not be read is read again, and the words read before stay`() {
+        val real = ShippedHost(prefs)
+        val dictionary = object : LatinLanguageProvider.UserWords by real.learned {
+            var isLocked = true
+            override fun allFor(locale: FlorisLocale) =
+                if (isLocked) error("the database is locked") else real.learned.allFor(locale)
+        }
+        val names = LatinLanguageProvider(object : LatinLanguageProvider.Host by real {
+            override fun userDictionary() = dictionary
+        })
+        real.learned.promote("Roelants", entryId = 0, locale = "en")
+        assertNull(names.taken("I met ", "Roelanst"))
+        dictionary.isLocked = false
+        assertEquals("Roelants", names.taken("I met ", "Roelanst"), "nothing was written since")
+        real.learned.promote("Oyelaran", entryId = 0, locale = "en")
+        dictionary.isLocked = true
+        assertEquals("Roelants", names.taken("I met ", "Roelanst"))
+        dictionary.isLocked = false
+        assertEquals("Oyelaran", names.taken("I met ", "Oyelarna"))
     }
 }

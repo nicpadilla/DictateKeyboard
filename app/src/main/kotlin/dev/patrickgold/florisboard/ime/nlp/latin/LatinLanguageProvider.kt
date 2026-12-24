@@ -2346,7 +2346,9 @@ class LatinLanguageProvider internal constructor(
         val key = "$lang|${subtype.primaryLocale.localeTag()}"
         return userVocabularyByLocale.withLock { cache ->
             cache[key]?.takeIf { it.version == version } ?: run {
-                val entries = runCatching { dm.allFor(subtype.primaryLocale) }.getOrDefault(emptyList())
+                // A database that is locked now can be read at the next key. Until then the words are those read last,
+                // and what was read of it now, nothing, is not kept.
+                val entries = runCatching { dm.allFor(subtype.primaryLocale) }.getOrElse { return@withLock cache[key] }
                 val byFold = HashMap<String, String>()
                 val words = ArrayList<Pair<String, String>>(entries.size)
                 val lowercase = HashSet<String>()
