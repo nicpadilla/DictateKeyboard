@@ -95,6 +95,7 @@ import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import dev.patrickgold.florisboard.ime.nlp.latin.hasItsOwnCapital
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
 import dev.patrickgold.florisboard.ime.popup.PopupMappingComponent
+import dev.patrickgold.florisboard.ime.text.composing.Appender
 import dev.patrickgold.florisboard.ime.text.composing.Composer
 import dev.patrickgold.florisboard.ime.text.gestures.SwipeAction
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
@@ -408,6 +409,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         override fun contentOf(field: FieldText) = runBlocking { contentOfField(field) }
 
         override fun continuesWord(word: String, next: Char) = nlpManager.continuesWord(word, next)
+
+        override val composer get() = this@KeyboardManager.composer
 
         override fun answerAtWordEnd(content: EditorContent, endingChar: Char?): BarTyping.Answer {
             val corrected = nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
@@ -2672,6 +2675,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         reevaluateInputShiftState()
     }
 
+    /** What the active language makes of the letters before the cursor and the next one: `ㅎ`, `ㅏ`, `ㄴ` are `한`. */
+    private val composer: Composer
+        get() = resources.composers.value[subtypeManager.activeSubtype.composer] ?: Appender
+
     /**
      * Folds a keystroke into the keyboard's own field that has the keys (issue #424) instead of letting
      * it reach the app. Returns `true` when the key was consumed.
@@ -2762,7 +2769,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     barTyping.otherKey()
                     return false
                 }
-                setFieldText(field, if (translating) barTyping.type(current, text) else current.insert(text))
+                setFieldText(field, if (translating) barTyping.type(current, text) else current.compose(text, composer))
             }
         }
         reevaluateInputShiftState()

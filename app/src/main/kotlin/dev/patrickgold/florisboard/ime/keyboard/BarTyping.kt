@@ -26,6 +26,7 @@ import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
 import dev.patrickgold.florisboard.ime.nlp.takenOutOf
+import dev.patrickgold.florisboard.ime.text.composing.Composer
 
 /**
  * Typing in the translate bar: what a key makes of the bar's text besides the character it writes there, so that a
@@ -49,6 +50,8 @@ internal class BarTyping(private val help: Help) {
 
         /** Whether [next] goes on with [word] instead of ending it, as the dots of an address do. */
         fun continuesWord(word: String, next: Char): Boolean
+
+        val composer: Composer
 
         /** What becomes of the composing word of [content], which [endingChar] ends, null being Space. */
         fun answerAtWordEnd(content: EditorContent, endingChar: Char?): Answer
@@ -245,7 +248,7 @@ internal class BarTyping(private val help: Help) {
         val isCorrected = endWord(typed[0].takeUnless { it == ' ' }, start)
         writePromised(start.ahead, typed)
         if (isSpaceTakenBy(typed, start.ahead, isBehindCorrection)) takeOutSpace(start.ahead)
-        write(typed)
+        compose(typed)
         if (isCorrected) {
             fun AutoCorrection.withEnding() = copy(ending = textBefore.substringAfterLast(inserted, ""))
             atLastKey = atLastKey?.withEnding()
@@ -264,7 +267,13 @@ internal class BarTyping(private val help: Help) {
         if (isExact) TouchTrace.markPendingExact()
         TouchTrace.goOnFrom(help.contentOf(field()).composingText)
         TouchTrace.commit(typed)
-        write(typed)
+        compose(typed)
+    }
+
+    /** Writes [typed] as the language wants it, in one letter with those before it where they make one. */
+    private fun compose(typed: String) {
+        val (replaced, composed) = help.composer.actionsAt(textBefore, typed)
+        write(composed, deleteBefore = replaced)
     }
 
     /** Writes the space that is owed to the word before the cursor, where [next] is to stand apart from it. */

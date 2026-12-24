@@ -8,6 +8,9 @@ import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
+import dev.patrickgold.florisboard.ime.text.composing.Appender
+import dev.patrickgold.florisboard.ime.text.composing.Composer
+import dev.patrickgold.florisboard.ime.text.composing.HangulUnicode
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -42,6 +45,7 @@ class BarTypingTest {
         val meant = mutableListOf<String>()
         private val held = PendingUndo<AutoCorrection>()
 
+        override var composer: Composer = Appender
         override var convertsInput = false
         override var writesSpaces = true
         override var tightensSpaces = false
@@ -355,7 +359,7 @@ class BarTypingTest {
         assertEquals("so |", whole.type("so").glide("hello").type("<").text)
     }
 
-    // Two taps of Space
+    // Two taps of Space, and letters made of several
 
     @Test
     fun `two taps of Space write what is set for them`() {
@@ -364,5 +368,13 @@ class BarTypingTest {
         assertEquals("so the. |", bar.text)
         bar.field = bar.typing.space(bar.field, second = ". ")
         assertEquals("so the.  |", bar.text, "the sentence has ended")
+    }
+
+    @Test
+    fun `Korean letters make syllables`() {
+        val bar = Bar().apply { composer = HangulUnicode() }
+        assertEquals("한국|", bar.type("ㅎㅏㄴㄱㅜㄱ").text)
+        assertEquals(FieldText("한"), FieldText("하").compose("ㄴ", HangulUnicode()))
+        assertEquals(FieldText("ㄴ"), FieldText("하", 1, selection = 0..1).compose("ㄴ", HangulUnicode()))
     }
 }
