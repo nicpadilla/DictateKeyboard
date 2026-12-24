@@ -225,7 +225,7 @@ object LearnedWordsStore {
         lang: String,
         key: String = DictFold.foldKey(lang, word),
     ): ForgetOutcome {
-        val outcome = db(context).dao().forgetWord(lang, key, word)
+        val outcome = db(context).dao().forgetWord(lang, key)
         if (outcome != ForgetOutcome.NOTHING) {
             invalidate(lang)
             // Or a slip that was kept once would stand from then on, though the keyboard says it has forgotten it.

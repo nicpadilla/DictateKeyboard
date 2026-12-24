@@ -29,7 +29,7 @@ class LearnedWordsDaoTest {
         runBlocking { dao.noteBigram(prev, word, lang, now++) }
 
     private fun forget(word: String, lang: String = "en") =
-        runBlocking { dao.forgetWord(lang, DictFold.foldKey(lang, word), word) }
+        runBlocking { dao.forgetWord(lang, DictFold.foldKey(lang, word)) }
 
     private fun promote(word: String) = runBlocking { dao.setPromoted(dao.words.single { it.word == word }.id, true) }
 
@@ -98,6 +98,26 @@ class LearnedWordsDaoTest {
         follow("the", "Nextcloud", lang = "de")
         forget("Nextcloud")
         assertEquals(listOf("use rclone", "the Nextcloud"), dao.pairs.map { "${it.prev} ${it.word}" })
+    }
+
+    @Test
+    fun `nor is one that begins with an umlaut, is Cyrillic or has the other apostrophe`() {
+        follow("mir", "Übelst", lang = "de")
+        follow("ganz", "übelst", lang = "de")
+        forget("Übelst", lang = "de")
+        follow("в", "Москве", lang = "ru")
+        forget("москве", lang = "ru")
+        follow("ask", "O’Shea")
+        follow("tell", "O'Shea")
+        forget("O'Shea")
+        assertEquals(emptyList(), dao.pairs)
+    }
+
+    @Test
+    fun `a word learned after very many others is forgotten after all of them`() {
+        for (i in 1..1200) follow("word$i", "again")
+        forget("Again")
+        assertEquals(emptyList(), dao.pairs)
     }
 
     @Test

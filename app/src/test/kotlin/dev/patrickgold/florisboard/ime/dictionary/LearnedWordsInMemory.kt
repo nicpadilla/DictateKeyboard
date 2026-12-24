@@ -71,12 +71,6 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
 
     override suspend fun deleteBigram(id: Long) = deleteBigramsById(listOf(id))
 
-    override suspend fun deletePairsOffering(lang: String, word: String): Int {
-        val before = pairs.size
-        pairs.removeAll { it.lang == lang && it.word.equals(word, ignoreCase = true) }
-        return before - pairs.size
-    }
-
     override suspend fun deletePairsAfter(lang: String, prev: String): Int {
         val before = pairs.size
         pairs.removeAll { it.lang == lang && it.prev == prev }

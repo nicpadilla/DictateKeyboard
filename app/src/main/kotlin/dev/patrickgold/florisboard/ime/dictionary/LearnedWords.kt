@@ -26,6 +26,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
@@ -121,6 +122,9 @@ enum class ForgetOutcome {
     WAS_PROMOTED,
 }
 
+/** SQLite takes no more than 999 values in one statement on Android 11 and older. */
+private const val DELETED_AT_ONCE = 500
+
 @Dao
 abstract class LearnedWordsDao {
 
@@ -166,17 +170,20 @@ abstract class LearnedWordsDao {
 
     /**
      * Forgets the word filed under [key], in whatever capitals its row is, and the pairs that would go on offering
-     * [word], or anything after it. Says what there was, so that a promoted one is also taken out of the dictionary.
+     * it, or anything after it. Says what there was, so that a promoted one is also taken out of the dictionary.
      *
      * By the key and not by the spelling: the row keeps the spelling typed last, and the strip shows the one of the
      * dictionary, or the stored one with the capital of a sentence start. Asked by that, `nextcloud` found no row where
-     * `Nextcloud` had been typed since, and stayed while the keyboard said it was forgotten.
+     * `Nextcloud` had been typed since, and stayed while the keyboard said it was forgotten. The pairs keep only the
+     * spelling, and what SQLite holds for the same word in other capitals ends with ASCII, so their keys are worked
+     * out here.
      */
     @Transaction
-    open suspend fun forgetWord(lang: String, key: String, word: String): ForgetOutcome {
+    open suspend fun forgetWord(lang: String, key: String): ForgetOutcome {
         val existing = findWordByKey(lang, key)
-        val pairs = deletePairsOffering(lang, word)
-        if (existing == null) return if (pairs > 0) ForgetOutcome.FORGOTTEN else ForgetOutcome.NOTHING
+        val pairs = bigramsFor(lang).filter { DictFold.foldKey(lang, it.word) == key }.map { it.id }
+        pairs.chunked(DELETED_AT_ONCE).forEach { deleteBigramsById(it) }
+        if (existing == null) return if (pairs.isEmpty()) ForgetOutcome.NOTHING else ForgetOutcome.FORGOTTEN
         deleteWord(existing.id)
         deletePairsAfter(lang, key)
         return if (existing.promoted) ForgetOutcome.WAS_PROMOTED else ForgetOutcome.FORGOTTEN
@@ -251,10 +258,6 @@ abstract class LearnedWordsDao {
 
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE id = :id")
     abstract suspend fun deleteBigram(id: Long)
-
-    /** Drops the pairs that end in [word], in small letters or capitals, and says how many there were. */
-    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND word = :word COLLATE NOCASE")
-    abstract suspend fun deletePairsOffering(lang: String, word: String): Int
 
     /** Drops the pairs that begin with [prev], folded, and says how many there were. */
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev")
