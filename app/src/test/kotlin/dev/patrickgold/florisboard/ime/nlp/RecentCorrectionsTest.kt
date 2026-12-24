@@ -690,6 +690,26 @@ class RecentCorrectionsTest {
     }
 
     @Test
+    fun `an editor that curls the apostrophe it is sent holds the same words`() {
+        val field = Field("I ").apply {
+            correct("dont", "don't")
+            correct("dodn't", "didn't")
+        }
+        field.text = field.text.replace('\'', '’')
+        field.behind("didn’t")
+        assertEquals("dodn't", field.offered())
+        field.select("don’t")
+        assertEquals("dont", field.offered())
+        field.behind("didn’")
+        assertEquals("dodn't", field.offered(knowsPlace = false), "found by the text before it")
+        assertEquals("I dont dodn't ", field.recent.within(field.text, 0).takenOutOf(field.text, 0))
+
+        field.behind("didn’t ")
+        field.backspace(times = 7)
+        assertEquals("didn't", field.write("dodn’t"), "typed again as before")
+    }
+
+    @Test
     fun `what else the word could have become comes with it`() {
         fun word(text: String, isTaken: Boolean = false) =
             WordSuggestionCandidate(text, isEligibleForAutoCommit = isTaken)

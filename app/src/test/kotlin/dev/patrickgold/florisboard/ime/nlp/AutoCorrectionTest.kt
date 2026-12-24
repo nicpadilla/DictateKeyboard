@@ -53,6 +53,14 @@ class AutoCorrectionTest {
     }
 
     @Test
+    fun `in an editor that curls the apostrophe it is sent`() {
+        val dont = AutoCorrection(inserted = "don't", replaced = "dont", change = SilentChange.CORRECTION, start = 2)
+        for (ending in listOf("", " ", ",")) assertEquals(ending, dont.after("I don’t$ending"), "[$ending]")
+        assertNull(dont.after("I dont "), "taken back already")
+        assertNull(dont.after("I don“t "), "another mark")
+    }
+
+    @Test
     fun `only at its own place`() {
         assertNull(the.after("I saw the end of the "), "the same word further along")
         assertNull(theWithSpace.after("I saw the, the, "))

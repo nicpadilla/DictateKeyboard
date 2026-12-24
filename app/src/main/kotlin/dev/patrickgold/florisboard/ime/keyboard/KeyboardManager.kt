@@ -54,6 +54,7 @@ import dev.patrickgold.florisboard.ime.editor.OperationUnit
 import dev.patrickgold.florisboard.ime.editor.READ_BACK_SLACK
 import dev.patrickgold.florisboard.ime.editor.WATCH_MS
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
+import dev.patrickgold.florisboard.ime.editor.endsAsWritten
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
@@ -1620,7 +1621,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // it stands there ([boundaryAfter]).
         val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK)
             ?: return editorInstance.replaceTextBeforeCursor(written.length, typed)
-        if (!before.endsWith(written)) return false
+        if (!before.endsAsWritten(written)) return false
         return editorInstance.replaceBeforeCursorChecked(before, written.length, typed)
     }
 

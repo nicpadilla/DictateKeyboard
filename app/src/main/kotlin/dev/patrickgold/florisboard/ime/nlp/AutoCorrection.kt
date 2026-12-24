@@ -1,5 +1,7 @@
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.endsAsWritten
+
 /**
  * A silent change the keyboard made to the word that had just been typed: [replaced] is what was typed, [inserted] the
  * word that now stands, and [start] where in the editor it begins, or -1 where that is not known. The same word further
@@ -30,7 +32,7 @@ internal data class AutoCorrection(
      */
     fun boundaryBefore(textBeforeCursor: String, cursor: Int): String? {
         for (length in setOf(0, 1, ending.length)) {
-            if (!textBeforeCursor.dropLast(length).endsWith(inserted)) continue
+            if (!textBeforeCursor.dropLast(length).endsAsWritten(inserted)) continue
             val boundary = textBeforeCursor.takeLast(length)
             if (length > 1 && boundary != ending) continue
             if (start >= 0 && cursor >= 0 && cursor != start + inserted.length + length) continue
