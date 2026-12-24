@@ -358,7 +358,8 @@ enum class WordOrigin {
  *
  * [readyForPromotion] is answered by the provider but *acted on* by [NlpManager], because promotion means
  * writing into the personal dictionary and rebuilding the glide index — neither of which a language
- * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing.
+ * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing. [word] is
+ * the word as it is to stand there.
  */
 data class LearnOutcome(
     val learned: Boolean,

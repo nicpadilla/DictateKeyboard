@@ -143,7 +143,8 @@ abstract class LearnedWordsDao {
      * Changes only the displayed spelling, leaving the count and the recency alone.
      *
      * The row keeps the capitalisation it was last typed with, which is the one the strip should offer:
-     * a name the user has started writing with a capital is a name they want back with a capital.
+     * a name the user has started writing with a capital is a name they want back with a capital. In English,
+     * not a capital that may be the sentence's ([spellingToKeep]).
      */
     @Query("UPDATE $LEARNED_WORDS_TABLE SET word = :word WHERE id = :id")
     abstract suspend fun retitleWord(id: Long, word: String)
@@ -221,7 +222,8 @@ abstract class LearnedWordsDao {
         val existing = findWordByKey(lang, key)
         if (existing != null) {
             bumpWord(existing.id, weight, now)
-            if (existing.word != word) retitleWord(existing.id, word)
+            val kept = spellingToKeep(existing.word, word, lang)
+            if (existing.word != kept) retitleWord(existing.id, kept)
             return findWordByKey(lang, key)
         }
         insertWord(
@@ -298,6 +300,20 @@ abstract class LearnedWordsDao {
         if (bigrams.deletes.isNotEmpty()) deleteBigramsById(bigrams.deletes)
         if (bigrams.updates.isNotEmpty()) updateBigrams(bigrams.updates)
     }
+}
+
+/**
+ * How a word stored as [stored] is written from now on, [typed] being how it was typed this time: the spelling typed
+ * last, but in English not one that says nothing about the word. The big first letter of a word stored in small letters
+ * is most likely the sentence's (`Nextcloud works again`), and capitals throughout are most likely the text's (`WE USE
+ * RCLONE`). Kept for good, they would be what Space writes in the middle of a sentence, once the word is one of the
+ * user's own. Elsewhere Space writes no such word unasked, and in German a big first letter does belong to the word.
+ */
+internal fun spellingToKeep(stored: String, typed: String, lang: String): String = when {
+    lang != "en" -> typed
+    typed == stored.replaceFirstChar { it.uppercaseChar() } -> stored
+    typed == typed.uppercase() && stored != stored.uppercase() -> stored
+    else -> typed
 }
 
 /**

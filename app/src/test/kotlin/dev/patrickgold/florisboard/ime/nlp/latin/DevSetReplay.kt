@@ -19,6 +19,7 @@ import dev.patrickgold.florisboard.ime.dictionary.LearnedBigramEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
+import dev.patrickgold.florisboard.ime.dictionary.spellingToKeep
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
@@ -931,9 +932,9 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
  * What the keyboard learns, kept in memory for the replay (keyboards project, phase 8): the learned words and pairs by
  * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
  * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
- * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
- * built again after each write, as the store's caches are: every write drops the whole table of pairs, and a write of
- * words the words.
+ * by each sighting's weight and its spelling the latest ([spellingToKeep]); a pair rises by one a sighting. What the
+ * provider reads is built again after each write, as the store's caches are: every write drops the whole table of
+ * pairs, and a write of words the words.
  */
 internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val words = LinkedHashMap<String, LearnedWordEntry>()
@@ -958,7 +959,8 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     fun noteWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry {
         val id = "$lang\u0000$key"
         val existing = words[id]
-        val entry = existing?.copy(word = word, count = existing.count + weight, lastUsed = now())
+        val entry = existing
+            ?.copy(word = spellingToKeep(existing.word, word, lang), count = existing.count + weight, lastUsed = now())
             ?: LearnedWordEntry(id = nextId++, word = word, key = key, lang = lang, count = weight, lastUsed = now())
         words[id] = entry
         wordsWritten()

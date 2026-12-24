@@ -4226,7 +4226,8 @@ class LatinLanguageProvider internal constructor(
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
             learned = true,
-            word = trimmed,
+            // As its row has it, which is not always how it was typed this time.
+            word = entry.word,
             lang = lang,
             entryId = entry.id,
             readyForPromotion = !entry.promoted &&
@@ -4248,7 +4249,8 @@ class LatinLanguageProvider internal constructor(
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
             learned = true,
-            word = trimmed,
+            // As its row has it, which is not always how it was typed this time.
+            word = entry.word,
             lang = lang,
             entryId = entry.id,
             readyForPromotion = !entry.promoted &&

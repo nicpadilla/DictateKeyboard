@@ -176,6 +176,26 @@ class LearnedByTheDecisionTest {
     }
 
     @Test
+    fun `an own word is written without the capital of the place it was typed in`() {
+        for ((third, before) in listOf("Rclone" to "", "RCLONE" to "WE USE ")) {
+            host.learned.clear()
+            repeat(2) {
+                assertNull(type("we use ", "rclone"))
+                assertTrue(isLearned("rclone"))
+            }
+            type(before, third)
+            val outcome = runBlocking {
+                provider.learnTypedWord(Subtype.DEFAULT, third, WordOrigin.TYPED, null, isPrivateSession = false)
+            }
+            assertTrue(outcome.readyForPromotion)
+            assertEquals("rclone", outcome.word, "what goes into the dictionary")
+            host.learned.promote(outcome.word, outcome.entryId, "en-US")
+            assertEquals("rclone", type("we use ", "rclpne"))
+            assertEquals("Rclone", type("", "Rclpne"))
+        }
+    }
+
+    @Test
     fun `German does not ask what English made of a word`() {
         type("We met ", "befpre")
         assertFalse(isLearned("befpre"), "it is `before`")

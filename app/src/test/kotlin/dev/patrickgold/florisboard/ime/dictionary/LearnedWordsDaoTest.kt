@@ -33,6 +33,40 @@ class LearnedWordsDaoTest {
 
     private fun promote(word: String) = runBlocking { dao.setPromoted(dao.words.single { it.word == word }.id, true) }
 
+    // ── Spelling ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private fun spelled(vararg typed: String, lang: String = "en"): String {
+        dao.words.clear()
+        type(*typed, lang = lang)
+        val row = dao.words.single()
+        assertEquals(typed.size, row.count)
+        return row.word
+    }
+
+    @Test
+    fun `the capital of a sentence start or of a text in capitals is not kept`() {
+        assertEquals("nextcloud", spelled("nextcloud", "nextcloud", "Nextcloud"))
+        assertEquals("nextcloud", spelled("Nextcloud", "nextcloud", "Nextcloud"))
+        assertEquals("rclone", spelled("rclone", "rclone", "RCLONE"))
+        assertEquals("rclone", spelled("RCLONE", "Rclone", "rclone"))
+        assertEquals("Szymanska", spelled("Szymanska", "SZYMANSKA"))
+        assertEquals("rPi", spelled("rPi", "RPi"))
+    }
+
+    @Test
+    fun `a capital that tells is kept, and so is the spelling typed last`() {
+        assertEquals("Szymanska", spelled("Szymanska", "Szymanska", "Szymanska"))
+        assertEquals("NextCloud", spelled("nextcloud", "Nextcloud", "NextCloud"))
+        assertEquals("GKE", spelled("GKE", "GKE"))
+        assertEquals("O'Shea", spelled("o'shea", "O'Shea"))
+    }
+
+    @Test
+    fun `other languages keep the spelling typed last`() {
+        assertEquals("Fahrradkeller", spelled("fahrradkeller", "Fahrradkeller", lang = "de"))
+        assertEquals("fahrradkeller", spelled("Fahrradkeller", "fahrradkeller", lang = "de"))
+    }
+
     // ── Forgetting ───────────────────────────────────────────────────────────────────────────────────────
 
     @Test
