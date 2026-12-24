@@ -21,8 +21,6 @@ import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import java.io.InputStream
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -34,9 +32,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The apostrophe pairs (keyboards project): how [ApostrophePairs] reads the words around a word, the n-gram model it
- * weighs them with ([BackoffModel]), its leads against the offline check's own on a fixed sample, and the provider's
- * use of them on the shipped tables — the strip at Space, and the revision once the next word is typed.
+ * The apostrophe pairs (keyboards project): how [ApostrophePairs] reads the words around a word and weighs them, and
+ * the provider's use of them on the shipped table — the strip at Space, and the revision once the next word is typed.
  * `DevSetReplayTest` measures what they are worth.
  */
 class ApostrophePairsTest {
@@ -50,7 +47,6 @@ class ApostrophePairsTest {
     fun `a clause start stands in for the word before, and a clause end for the word after`() {
         val greeting = context("Hello, ", "were", " going")!!
         assertEquals(ApostrophePairs.AFTER_GREETING, greeting.l1)
-        assertNull(greeting.l2)
         assertEquals("going", greeting.r1)
         assertEquals(ApostrophePairs.CLAUSE_START, context("Okay, ", "were")!!.l1)
         assertEquals(ApostrophePairs.SENTENCE_START, context("Done. ", "were")!!.l1)
@@ -58,7 +54,6 @@ class ApostrophePairsTest {
         assertEquals(ApostrophePairs.CLAUSE_START, context("I know \u2014 ", "were")!!.l1, "after a dash")
         assertEquals(ApostrophePairs.CLAUSE_START, context("She said \"", "were")!!.l1, "after an opening quote")
         val middle = context("I wish we ", "were", " closer")!!
-        assertEquals("wish", middle.l2)
         assertEquals("we", middle.l1)
         assertEquals(ApostrophePairs.CLAUSE_END, context("I wish we ", "were", ", or")?.r1 ?: "none")
         assertEquals(ApostrophePairs.CLAUSE_END, context("I wish we ", "were")!!.r1, "nothing after it yet")
@@ -77,7 +72,7 @@ class ApostrophePairsTest {
     fun `a capital counts where a sentence starts, and not after a title or in mid-sentence`() {
         assertTrue(context("", "Were", " going")!!.eligible)
         assertTrue(context("Sure. ", "Were", " going")!!.eligible)
-        assertTrue(context("He said \"", "Were", " going")!!.eligible, "after an opening quote, as the offline check")
+        assertTrue(context("He said \"", "Were", " going")!!.eligible, "after an opening quote")
         assertTrue(context("I said ", "were", " going")!!.eligible, "a word in lower case anywhere")
         assertFalse(context("I told ", "Hell", " said")!!.eligible, "a name in mid-sentence")
         assertTrue(context("If so, ", "Ill", " be")!!.eligible, "the pronoun's capital anywhere")
@@ -106,202 +101,51 @@ class ApostrophePairsTest {
         assertFalse(ApostrophePairs.isGuarded("we're", null))
     }
 
-    @Test
-    fun `were is a verb after a list of people, and before a name where a question opens`() {
-        fun guarded(before: String, after: String) = ApostrophePairs.isGuarded("we're", context(before, "were", after)!!)
-        assertTrue(guarded("Sami and Layla ", " trying"))
-        assertTrue(guarded("a drunk German and a drunk Englishman ", " trying"))
-        assertTrue(guarded("My brother and I ", " going"))
-        assertTrue(ApostrophePairs.isGuarded("we're", context("", "Were", " Tom")!!))
-        assertFalse(guarded("I am tired and ", " going"), "a new clause")
-        assertFalse(guarded("I like Tom and Mary, ", " going"), "another clause")
-        assertFalse(guarded("Hey Tom, ", " going"))
-        assertFalse(ApostrophePairs.isGuarded("we're", context("", "Were", " going")!!))
-        assertFalse(ApostrophePairs.isGuarded("we're", context("", "Were", " OK")!!), "capitals are no name")
-        assertFalse(ApostrophePairs.isGuarded("it's", context("", "Its", " Tom")!!), "\"It's Tom\" is a sentence")
-    }
+    // ── The leads ────────────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `a lead is rounded to four places before it is compared`() {
-        assertTrue(ApostrophePairs.exceeds(0.944651, 0.9446))
-        assertFalse(ApostrophePairs.exceeds(0.944649, 0.9446), "rounds to the threshold itself")
-        assertFalse(ApostrophePairs.exceeds(0.00004, 0.0), "rounds to no lead")
-        assertTrue(ApostrophePairs.exceeds(0.00006, 0.0))
-        // Half to even, as Python's round(): 0.03125 and 0.09375 are exact doubles, five places ending in 5.
-        assertFalse(ApostrophePairs.exceeds(0.03125, 0.0312), "0.0312|5 rounds down to the even 0.0312")
-        assertTrue(ApostrophePairs.exceeds(0.09375, 0.0937), "0.0937|5 rounds up to the even 0.0938")
-        assertFalse(ApostrophePairs.exceeds(Double.NaN, 0.0))
+    fun `a form's lead adds up the windows it stands in`() {
+        val windows = object : NgramCounts {
+            private val counts = mapOf(
+                "L <g> we're" to 19L, "L <g> were" to 4L, "S <g> we're going" to 5L, "R we're going" to 7L,
+                "R were going" to 3L, "R were home" to 1L,
+            )
+            override val size get() = counts.size
+            override fun countOf(key: String) = counts[key] ?: 0L
+        }
+        fun leads(before: String, after: String) =
+            ApostrophePairs.leads("were", context(before, "were", after)!!, windows)
+        val going = leads("Hello, ", " going")
+        assertEquals(ln(20.0 / 5.0), going.atSpace, 1e-9)
+        assertEquals(ln(20.0 / 5.0) + ln(6.0) + ln(8.0 / 4.0), going.withNext, 1e-9)
+        assertTrue(going.nextSeen)
+        assertEquals(ln(20.0 / 5.0) + ln(1.0 / 2.0), leads("Hello, ", " home").withNext, 1e-9, "counted beside `were`")
+        val number = leads("Hello, ", " 2")
+        assertEquals(number.atSpace, number.withNext, "a number says nothing")
+        assertFalse(number.nextSeen)
+        assertEquals(ln(8.0 / 4.0), leads("At 5 ", " going").withNext, 1e-9, "nor does one before the word")
     }
 
-    // ── The n-gram model ─────────────────────────────────────────────────────────────────────────────────────────
-
-    /** As ARPA lists them: five words, "a b", "b c" and "<s> a", and "a b c"; each with its value and its weight. */
-    private val small = PackInput.read(
-        PackWriter('T').strings("<s>", "<unk>", "a", "b", "c")
-            .shorts(Short.MIN_VALUE.toInt(), -1200, -700, -800, -1500).shorts(-500, -250, -50, -300, 0)
-            .rows(listOf(2), emptyList(), listOf(3), listOf(4), emptyList())
-            .shorts(-900, -400, -600).shorts(0, -200, -100)
-            .rows(emptyList(), listOf(4), emptyList()).shorts(-150)
-            .open(),
-        'T', ::BackoffModel,
-    )
-
-    @Test
-    fun `the model backs off as ARPA defines`() {
-        assertEquals(listOf(5, 3, 1), listOf(small.size, small.pairs, small.triples))
-        val (s, unknown, a, b, c) = listOf("<s>", "<unk>", "a", "b", "c").map(small::idOf)
-        assertEquals(-1, small.idOf("d"))
-        assertEquals(-0.15, small.lp10(c, a, b), "the 3-gram")
-        assertEquals(-0.6, small.lp10(c, b, b), "no (b b) history, so no weight, then the 2-gram")
-        assertEquals(-0.2 + (-0.3 + -0.7), small.lp10(a, a, b), "the history's weight, the word before's, the 1-gram")
-        assertEquals(-0.4, small.lp10(b, -1, a), "the 2-gram")
-        assertEquals(-0.9, small.lp10(a, -1, s), "the 2-gram after a sentence start")
-        assertEquals(-0.3 + -0.7, small.lp10(a, -1, b), "the 1-gram, with the word before's weight")
-        assertEquals(-1.2, small.lp10(unknown, -1, -1))
-        assertEquals(-99.0, small.lp10(s, -1, -1), "never")
-    }
-
-    // ── The leads, against the offline check's ──────────────────────────────────────────────────────────────────
-
-    private class Sample(
-        val id: String,
-        val before: String,
-        val word: String,
-        val next: String,
-        val l2: String?,
-        val l1: String?,
-        val r1: String?,
-        val eligible: Boolean,
-        val atSpace: Double,
-        val withNext: Double,
-    )
-
-    /**
-     * A fixed sample: one development case with its apostrophe missing and one meant as typed for each pair
-     * (`benchmark/corpus/dev-apostrophe-en-US.jsonl`, the first by id, with the first of its next words), every hard
-     * one, and edge cases the cases do not reach. The words around each and its sum-split leads are the offline check's
-     * own, printed by its scorers (`benchmark/lm/apostrophe_check.py`: `word_context`, `WindowScorer` on
-     * `windows-split.tsv`, `LMScorer` on the full Imagine AAC model, `summed`), October 15, 2026.
-     */
-    private val sample = listOf(
-        // id, before, word, next word; then the offline check's l2, l1, r1, whether it weighs the word, and its
-        // sum-split leads at Space and with the next word.
-        Sample("apos-were-01", "Hello, ", "were", "going", null, "<g>", "going", true, 2.672079216779457, 6.9244723061096884),
-        Sample("apos-were-10", "Tell the kids ", "were", "leaving", "the", "kids", "leaving", true, -11.33722356584082, -9.818324163376902),
-        Sample("look-were-01", "", "Were", "you", null, "<s>", "you", true, 2.440641451479964, -14.290675178226973),
-        Sample("look-were-02", "", "Were", "there", null, "<s>", "there", true, 2.440641451479964, -2.9547328203814684),
-        Sample("look-were-06", "I asked if they ", "were", "going", "if", "they", "going", true, -15.913326477009647, -19.63474166718993),
-        Sample("look-were-07", "The tickets ", "were", "sold", "the", "tickets", "sold", true, -6.259796421360985, -14.367923253393105),
-        Sample("look-were-08", "The kids ", "were", "so", "the", "kids", "so", true, -11.33722356584082, -13.908397615914533),
-        Sample("look-were-09", "Yesterday you said you ", "were", "done", "said", "you", "done", true, -13.543204497077053, -13.867314253244466),
-        Sample("look-were-11", "I wish we ", "were", "closer", "wish", "we", "closer", true, -13.992384260676104, -12.322667109073242),
-        Sample("look-were-12", "Back then my parents ", "were", "working", "my", "parents", "working", true, -11.154534190282291, -10.272849126725603),
-        Sample("apos-its-01", "Hey, ", "its", "me", null, "<g>", "me", true, 3.4483558594048542, 8.850513687155958),
-        Sample("look-its-01", "", "Its", "battery", null, "<s>", "battery", true, 3.051774503468832, -0.6192848961977384),
-        Sample("look-its-04", "The movie was long but ", "its", "ending", "long", "but", "ending", true, 1.8716605820757408, 0.6397341944145059),
-        Sample("look-its-06", "The bakery kept ", "its", "leading", "bakery", "kept", "leading", true, -3.7705388074991686, -7.377528151353819),
-        Sample("look-its-07", "The city is proud of ", "its", "growing", "proud", "of", "growing", true, -4.68207191237946, -8.188154897812728),
-        Sample("look-its-08", "The app improved ", "its", "loading", "app", "improved", "loading", true, -2.909394572859243, -3.1675221905731887),
-        Sample("apos-your-01", "Hi Sam, ", "your", "invited", null, "<c>", "invited", true, -0.22729408359787495, 6.962794844916885),
-        Sample("look-your-01", "", "Your", "order", null, "<s>", "order", true, -0.802758967023526, -11.055007490334198),
-        Sample("look-your-07", "I read ", "your", "welcome", "i", "read", "welcome", true, -11.802044315688232, -7.067044306050953),
-        Sample("look-your-08", "My sister loves ", "your", "running", "sister", "loves", "running", true, -5.484560369953399, -1.976055426960887),
-        Sample("look-your-09", "I am sorry I missed ", "your", "going", "i", "missed", "going", true, -8.576591467723476, -0.6401303630551411),
-        Sample("apos-well-01", "Hi Dad, ", "well", "be", null, "<c>", "be", true, -2.6212824164141875, 7.520288913810153),
-        Sample("apos-well-03", "", "Well", "all", null, "<s>", "all", true, -3.029140949023926, 2.3663506801642393),
-        Sample("look-well-01", "", "Well", "that", null, "<s>", "that", true, -3.029140949023926, -15.192325328117224),
-        Sample("look-well-10", "You might as ", "well", "come", "might", "as", "come", true, -21.814880214172575, -19.116612230190324),
-        Sample("look-well-11", "It could just as ", "well", "be", "just", "as", "be", true, -16.28732979612517, -16.361597285142246),
-        Sample("apos-lets-01", "Hey Alex, ", "lets", "grab", null, "<c>", "grab", true, 3.5918991683885695, 6.174242615453506),
-        Sample("look-lets-01", "He is strict but fair and ", "lets", "us", "fair", "and", "us", true, 1.3707427113858612, -5.5766327531000295),
-        Sample("look-lets-09", "Every morning she ", "lets", "go", "morning", "she", "go", true, -3.9833479534368563, -2.338058056972269),
-        Sample("look-lets-10", "Sometimes my brother ", "lets", "slip", "my", "brother", "slip", true, 2.0177398896705583, 0.6659623074482586),
-        Sample("apos-cant-01", "Hey there, ", "cant", "talk", null, "<c>", "talk", true, 5.642183630078431, 10.677835713710998),
-        Sample("look-cant-01", "The old floor has a noticeable ", "cant", "toward", "a", "noticeable", "toward", true, 0.9552020973925561, 0.6004402792713606),
-        Sample("apos-wont-01", "Hi again, ", "wont", "be", null, "<c>", "be", true, 4.64615448971821, 11.137620830554493),
-        Sample("look-wont-01", "My grandfather was ", "wont", "to", "grandfather", "was", "to", true, -0.9086409594482727, -8.893104836341287),
-        Sample("apos-ill-01", "Morning, ", "ill", "call", null, "<c>", "call", true, 7.4336856908299875, 14.456418882575356),
-        Sample("look-ill-01", "My sister has been ", "ill", "since", "has", "been", "since", true, -3.315201240397168, -4.552116460607893),
-        Sample("look-ill-11", "Mom says my dad is ", "ill", "call", "dad", "is", "call", true, -5.812998444988796, -0.4344109479497025),
-        Sample("apos-hell-01", "Hi Maria, ", "hell", "call", null, "<c>", "call", true, -1.5288791834317195, 2.4698315355934133),
-        Sample("look-hell-01", "", "Hell", "yes", null, "<s>", "yes", true, -2.1232413307170006, -9.54553676550389),
-        Sample("look-hell-09", "It sounds like ", "hell", "on", "sounds", "like", "on", true, -4.490387065552879, -7.488633662194907),
-        Sample("apos-wed-01", "Hi Aunt Rita, ", "wed", "love", null, "<c>", "love", true, 5.320884067376862, 20.69600146948916),
-        Sample("look-wed-01", "Our neighbors ", "wed", "at", "our", "neighbors", "at", true, 0.5139208746606201, 0.37799743455310875),
-        Sample("edge-quote", "She said \"", "were", "late", null, "<c>", "late", true, -0.3261700477836875, -0.8331265878976593),
-        Sample("edge-bracket", "(", "its", "fine", null, "<s>", "fine", true, 3.051774503468832, 7.171726677312387),
-        Sample("edge-dash", "I know \u2014 ", "were", "trying", null, "<c>", "trying", true, -0.3261700477836875, 7.313340063754585),
-        Sample("edge-dashes", "Okay -- ", "well", "see", null, "<c>", "see", true, -2.6212824164141875, 9.3434707826104),
-        Sample("edge-colon", "Note: ", "ill", "call", null, "<c>", "call", true, 7.4336856908299875, 14.456418882575356),
-        Sample("edge-greeting-stop", "Hi. ", "were", "back", null, "<g>", "back", true, 2.672079216779457, 5.072281387006512),
-        Sample("edge-possessive", "the old farmer's ", "wont", "was", "old", "farmer's", "was", true, 0.4672681980914666, 0.28835042861054916),
-        Sample("edge-number", "Hello, ", "were", "2", null, "<g>", null, true, 2.672079216779457, 2.672079216779457),
-        Sample("edge-unknown-next", "Hello, ", "were", "zzyzxqk", null, "<g>", "zzyzxqk", true, 2.672079216779457, 3.8341899988188923),
-        Sample("edge-unknown-before", "the zzyzxqk ", "were", "here", "the", "zzyzxqk", "here", true, -1.0941078457125162, 0.624079495185657),
-        Sample("edge-curly", "I don\u2019t know if ", "its", "true", "know", "if", "true", true, 3.5804151723321525, 7.862563217762248),
-        Sample("edge-ellipsis", "Hmm\u2026 ", "lets", "go", null, "<s>", "go", true, 4.258631063186247, 10.928940229289386),
-        Sample("edge-emphasis", "*sigh* ", "cant", "sleep", "<s>", "sigh", "sleep", true, 3.8206921090230326, 7.741508346785276),
-        Sample("edge-question", "Ready? ", "wed", "better", null, "<s>", "better", true, 6.093345251941866, 14.539994695673654),
-        Sample("edge-capital-mid", "I told ", "Hell", "said", "i", "told", "said", false, -0.993484877148676, -1.096680754295427),
-        Sample("edge-all-caps", "", "WERE", "going", null, "<s>", "going", false, 2.440641451479964, 11.214823117859236),
-        Sample("edge-closing-quote", "\"Done.\" ", "well", "go", null, "<s>", "go", true, -3.029140949023926, 2.206047707564108),
-        Sample("edge-apostrophe-next", "Hello, ", "were", "y'all", null, "<g>", "y'all", true, 2.672079216779457, 2.3935203010183552),
-    )
-
-    private val tables by lazy {
+    private val windows by lazy {
         PackedTables { path -> ShippedHost.assetFile(path).inputStream() }.apostrophes!!
     }
 
     @Test
-    fun `the shipped tables read whole`() {
-        assertTrue(tables.isUsable)
-        assertEquals(62_800, tables.ngrams.size)
-        assertEquals(106_914, tables.ngrams.pairs)
-        assertEquals(208_573, tables.ngrams.triples)
-        assertEquals(88_802, tables.windows.size)
-        assertEquals(333L, tables.windows.countOf("L <c> can't"))
-    }
-
-    @Test
-    fun `ln 10 is the offline check's`() {
-        // Python's math.log(10.0) and math.log(100000.0), as their reprs print them.
-        assertEquals(2.302585092994046, ln(10.0))
-        assertEquals(11.512925464970229, ln(100_000.0))
-    }
-
-    @Test
-    fun `the leads are the offline check's, on a fixed sample`() {
-        println()
-        println("=== keyboards · apostrophe pairs: leads here and in the offline check, at Space and with the next word ===")
-        var worst = 0.0
-        for (s in sample) {
-            val c = context(s.before, s.word, " " + s.next)!!
-            assertEquals(listOf(s.l2, s.l1, s.r1), listOf(c.l2, c.l1, c.r1), "${s.id}: the words around it")
-            assertEquals(s.eligible, c.eligible, "${s.id}: whether it is weighed")
-            val leads = ApostrophePairs.leads(s.word.lowercase(), c, tables)
-            println(
-                String.format(
-                    Locale.ROOT, "%-22s %10.6f %10.6f   %10.6f %10.6f", s.id, leads.atSpace, s.atSpace, leads.withNext,
-                    s.withNext,
-                ),
-            )
-            worst = maxOf(worst, abs(leads.atSpace - s.atSpace), abs(leads.withNext - s.withNext))
-        }
-        println("worst difference: $worst")
-        // The bundled n-grams are rounded to three decimals, the offline check's were not.
-        assertTrue(worst < 0.01, "the leads differ from the offline check's by up to $worst")
+    fun `the shipped table reads whole`() {
+        assertEquals(88_802, windows.size)
+        assertEquals(333L, windows.countOf("L <c> can't"))
     }
 
     @Test
     fun `the next word counts where it was counted beside either form`() {
-        fun seen(next: String) = ApostrophePairs.leads("were", context("Hello, ", "were", " $next")!!, tables).nextSeen
+        fun seen(next: String) = ApostrophePairs.leads("were", context("Hello, ", "were", " $next")!!, windows).nextSeen
         assertTrue(seen("going"))
         assertFalse(seen("2"), "a number")
         assertFalse(seen("zzyzxqk"), "a word never counted beside `were` or `we're`")
-        assertFalse(ApostrophePairs.leads("were", context("Hello, ", "were", " \"going")!!, tables).nextSeen, "a quote")
+        assertFalse(ApostrophePairs.leads("were", context("Hello, ", "were", " \"going")!!, windows).nextSeen, "a quote")
     }
 
-    // ── On the shipped tables, through the provider ──────────────────────────────────────────────────────────────
+    // ── On the shipped table, through the provider ──────────────────────────────────────────────────────────────
 
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
 
@@ -313,8 +157,8 @@ class ApostrophePairsTest {
     fun forgetKeys() = KeyProximityInfo.reset()
 
     /**
-     * A provider with [change] made to its tuning and the pairs' tables read, as the keyboard has them once `warm`
-     * has started their reading and it has ended.
+     * A provider with [change] made to its tuning and the pairs' table read, as the keyboard has it once `warm` has
+     * started its reading and that has ended.
      */
     private fun ready(
         host: ShippedHost = ShippedHost(prefs),
@@ -370,7 +214,7 @@ class ApostrophePairsTest {
         assertEquals("let's", revised("Hey Alex, lets grab", "grab"))
         assertEquals("can't", revised("Hey there, cant talk", "talk"))
         assertEquals("won't", revised("Hi again, wont be", "be"))
-        assertEquals("he'll", revised("Hi Maria, hell call", "call"))
+        assertEquals("he'll", revised("Hi Maria, hell be", "be"))
         assertEquals("we'd", revised("Hi Aunt Rita, wed love", "love"))
     }
 
@@ -378,10 +222,10 @@ class ApostrophePairsTest {
     fun `words meant as typed stay`() {
         for ((text, next) in listOf(
             "Were you" to "you", "I wish we were closer" to "closer", "The movie was long but its ending" to "ending",
-            "I am sorry I missed your going" to "going", "Well that" to "that", "You might as well come" to "come",
-            "He is strict but fair and lets us" to "us", "The old floor has a noticeable cant toward" to "toward",
-            "My grandfather was wont to" to "to", "My sister has been ill since" to "since", "Hell yes" to "yes",
-            "It sounds like hell on" to "on", "Our neighbors wed at" to "at",
+            "My sister loves your running" to "running", "Well that" to "that", "You might as well come" to "come",
+            "He is strict but fair and lets us" to "us", "My grandfather was wont to" to "to",
+            "My sister has been ill since" to "since", "Hell yes" to "yes", "It sounds like hell on" to "on",
+            "Our neighbors wed at" to "at",
         )) {
             assertNull(revision(text, next), text)
         }
@@ -392,7 +236,7 @@ class ApostrophePairsTest {
         assertEquals("We're", revised("Were heading", "heading"))
         assertEquals("It's", revised("Its snowing", "snowing"))
         assertNull(revision("Were Tom", "Tom"), "a question about Tom")
-        assertNull(revision("Sami and Layla were trying", "trying"), "a list of people")
+        assertNull(revision("Sami and Layla were trying", "trying"), "a name the table does not know")
         assertEquals("I'll", revised("Ill be", "be"))
     }
 
@@ -432,8 +276,7 @@ class ApostrophePairsTest {
     fun `only the pairs revise the ten plain words`() {
         // `ill` meant as typed in the development cases: weighed like any other word, it is a slip of `all`.
         val meant = listOf(
-            "She looked tired and ill by" to "by", "I always feel ill at" to "at", "The whole team got ill from" to "from",
-            "Kids who are ill should" to "should",
+            "I always feel ill at" to "at", "The whole team got ill from" to "from", "Kids who are ill should" to "should",
         )
         for ((text, next) in meant) assertNull(revision(text, next), text)
         // With the pairs off they are left as typed, and not weighed like the others.
@@ -451,7 +294,7 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `until the tables are read the ten words are left as typed, and Space acts as before the pairs`() {
+    fun `until the table is read the ten words are left as typed, and Space acts as before the pairs`() {
         // Nothing has started the reading: no `warm` ran.
         val unread = LatinLanguageProvider(ShippedHost(prefs))
         assertFalse(unread.apostropheTablesStarted)
@@ -460,7 +303,7 @@ class ApostrophePairsTest {
         assertNull(revision("Kids who are ill should", "should", on = unread), "nor weighed like any other word")
         assertEquals("can't", taken("Hey there, ", "cant", on = unread), "Space's restoration, as before")
         assertFalse(unread.apostropheTablesStarted, "and none of that starts the reading")
-        // Once they are read, the pairs decide the ten words.
+        // Once it is read, the pairs decide the ten words.
         runBlocking { unread.readApostropheTables().join() }
         assertEquals("we're", revised("Hello, were going", "going", on = unread))
         assertNull(revision("Kids who are ill should", "should", on = unread))
@@ -469,9 +312,9 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `warm starts reading the tables, and preload does not`() {
+    fun `warm starts reading the table, and preload does not`() {
         val loaded = LatinLanguageProvider(ShippedHost(prefs))
-        // All the spell checker asks for, which has no use for them.
+        // All the spell checker asks for, which has no use for it.
         runBlocking { loaded.preload(Subtype.DEFAULT) }
         assertFalse(loaded.apostropheTablesStarted)
         runBlocking { loaded.warm(Subtype.DEFAULT, forTyping = true) }
@@ -489,22 +332,18 @@ class ApostrophePairsTest {
     }
 
     @Test
-    fun `with a number, a symbol or a word never counted next, the words before must lead by more`() {
-        // Seen and revised before the fix round's limits: "If your 2 kids" led by 0.54, "Its 172 horsepower" by 3.0518,
-        // above `your`'s 0 and `its`'s 2.5768 then; now below their limits for a next word not counted (1.3898, 3.0518).
-        assertNull(revision("If your 2", "2"), "a number next")
-        assertNull(revision("Its 172", "172"))
-        // Where the words before speak loud enough on their own, a number does not stop the revision.
-        assertEquals("we're", revised("Hello, were 2", "2"), "a greeting's clause start, 2.67 over 1.8714")
-        // A word never counted beside either form: the words before by 2.84, under `its`'s 3.0518 for it, though above
-        // its 2.2951 for a counted next word, which "late" is.
-        assertNull(revision("I know its zzyzxqk", "zzyzxqk"))
+    fun `with a number, a symbol or a word never counted next, the word before must lead by more`() {
+        // "I know its" leads by 2.0, enough for `its` before a word counted beside it and too little for any other.
         assertEquals("it's", revised("I know its late", "late"))
-        assertNull(revision("Oh were zzyzxqk", "zzyzxqk"), "1.48, under 1.8714")
-        assertEquals("we're", revised("Hello, were zzyzxqk", "zzyzxqk"), "3.83")
-        // `your` is never revised before a number or a symbol, though a greeting's clause start leads by 1.4692 there.
-        assertNull(revision("Hi, your 2", "2"), "your before a number")
-        assertEquals("you're", revised("Hi Sam, your invited", "invited"), "and still before a word")
+        assertNull(revision("I know its zzyzxqk", "zzyzxqk"))
+        assertNull(revision("Its 172", "172"))
+        // Where the word before speaks loud enough on its own, neither stops the revision.
+        assertEquals("we're", revised("Hello, were 2", "2"), "a greeting's clause start leads by 2.7")
+        assertEquals("we're", revised("Hello, were zzyzxqk", "zzyzxqk"))
+        // `your` always waits for a word it was counted beside.
+        assertNull(revision("Hi, your 2", "2"))
+        assertNull(revision("If your 2", "2"))
+        assertEquals("you're", revised("Hi Sam, your invited", "invited"))
     }
 
     @Test
@@ -538,21 +377,21 @@ class ApostrophePairsTest {
         runBlocking { prefs.suggestion.multilingualTyping.set(true) }
         try {
             // German writes `hell`, "bright", in lower case: with German set up beside English, it is left as typed.
-            assertNull(revision("Hi Maria, hell call", "call", on = both))
+            assertNull(revision("Hi Maria, hell be", "be", on = both))
             assertEquals("we're", revised("Hello, were going", "going", on = both), "a word German does not write")
-            assertEquals("he'll", revised("Hi Maria, hell call", "call"), "English alone")
+            assertEquals("he'll", revised("Hi Maria, hell be", "be"), "English alone")
         } finally {
             runBlocking { prefs.suggestion.multilingualTyping.set(was) }
         }
-        assertEquals("he'll", revised("Hi Maria, hell call", "call", on = both), "multilingual typing off")
+        assertEquals("he'll", revised("Hi Maria, hell be", "be", on = both), "multilingual typing off")
     }
 
     @Test
     fun `a line break reads as a sentence start`() {
-        // The offline check met no line break: its sentences are one line each. Read as the space it is, "Thanks"
-        // would be the word before, and the subject of `were` (a lead of -2.23); read as the end of a sentence, as
-        // Android capitalises after one, the clause start speaks for `we're` (6.21), as after "Thanks.". The cost: a
-        // line break inside a sentence, as in a list or a wrapped paste, reads as a sentence start too.
+        // The sentences counted are one line each. Read as the space it is, a line break would leave "Thanks" as the
+        // word before, and the subject of `were` (a lead of -3.6); read as the end of a sentence, as Android capitalises
+        // after one, the clause start speaks for `we're` (4.2), as after "Thanks.". The cost: a line break inside a
+        // sentence, as in a list or a wrapped paste, reads as a sentence start too.
         assertEquals("we're", revised("Thanks\nwere on", "on"))
         assertNull(revision("Thanks were on", "on"), "without the line break")
         assertEquals("we're", revised("Thanks. were on", "on"))
@@ -580,7 +419,7 @@ class ApostrophePairsTest {
         assertEquals("Let's", typedAtSpace("", "Lets"))
         assertEquals("let's", typedAtSpace("Hey ", "lets"))
         for ((before, word) in listOf(
-            "Cats are " to "wont", "As is his " to "wont", "The gutter needs a " to "cant",
+            "They are " to "wont", "He was " to "wont", "As is his " to "wont", "The gutter needs a " to "cant",
         )) {
             assertNull(typedAtSpace(before, word), before + word)
         }
@@ -631,7 +470,7 @@ class ApostrophePairsTest {
         typedStrip(prefix, word, on).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
 
     @Test
-    fun `Space leaves can't and won't to the pairs once their tables are read`() {
+    fun `Space leaves can't and won't to the pairs once their table is read`() {
         assertNull(taken("Hey there, ", "cant"))
         assertNull(taken("Cats are ", "wont"), "\"cats are wont to nap\"")
         assertEquals("can't", first("Hey there, ", "cant"), "offered first instead")

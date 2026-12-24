@@ -46,33 +46,4 @@ internal object SourceTables {
         .map { it[0].lowercase(Locale.ROOT) }.toSet()
 
     fun rareForms(): List<String> = lines(EvalKeyboard.dictFile("en_rare_forms.txt").readText()).toList()
-
-    /** An ARPA file's n-grams by their words, with the values as the doubles their text gives. */
-    class Ngrams(text: String) {
-        /** The 1-grams, the 2-grams and the 3-grams. */
-        val values: List<Map<String, Double>>
-        private val weights = HashMap<String, Double>()
-
-        init {
-            val sections = List(3) { LinkedHashMap<String, Double>() }
-            var section: MutableMap<String, Double>? = null
-            for (line in text.lineSequence()) {
-                if (line.startsWith("\\")) {
-                    section = if (line.endsWith("-grams:")) sections[line[1] - '1'] else null
-                } else if (line.isNotEmpty()) {
-                    val fields = line.split('\t')
-                    section?.put(fields[1], fields[0].toDouble())
-                    if (section != null && fields.size > 2) weights[fields[1]] = fields[2].toDouble()
-                }
-            }
-            values = sections
-        }
-
-        /** log10 P([word] | [before]), backing off as the ARPA format defines it. */
-        fun lp10(word: String, vararg before: String): Double =
-            values[before.size][(before.asList() + word).joinToString(" ")]
-                ?: ((weights[before.joinToString(" ")] ?: 0.0) + lp10(word, *before.copyOfRange(1, before.size)))
-    }
-
-    fun ngrams(): Ngrams = Ngrams(EvalKeyboard.dictFile("en_apostrophe_ngrams.txt").readText())
 }

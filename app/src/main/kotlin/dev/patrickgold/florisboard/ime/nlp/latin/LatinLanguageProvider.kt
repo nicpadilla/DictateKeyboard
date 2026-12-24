@@ -996,14 +996,13 @@ class LatinLanguageProvider internal constructor(
     private val englishHistoryTotals: NgramIndex get() = packs.context?.totals ?: NgramIndex.EMPTY
 
     /**
-     * v3 (apostrophe pairs): the window table and the conversational n-grams [ApostrophePairs] weighs a plain word's
-     * two forms by, 4 MB once read, or null until they are. Read in a job of their own ([readApostropheTables]),
-     * which [warm] starts last and never waits for. Until the tables are in — and where they cannot be read, until a
-     * later [warm] reads them — the pairs are skipped, never waited for: the ten words are left as typed, but for
-     * Space's restoration of `can't` and `won't`.
+     * v3 (apostrophe pairs): the window table [ApostrophePairs] weighs a plain word's two forms by, or null until it is
+     * read. Read in a job of its own ([readApostropheTables]), which [warm] starts last and never waits for. Until the
+     * table is in — and where it cannot be read, until a later [warm] reads it — the pairs are skipped, never waited
+     * for: the ten words are left as typed, but for Space's restoration of `can't` and `won't`.
      */
     @Volatile
-    private var englishApostrophes: ApostrophePairs.Tables? = null
+    private var englishApostrophes: NgramCounts? = null
 
     @Volatile
     private var apostropheTablesRead: Job? = null
@@ -1011,22 +1010,22 @@ class LatinLanguageProvider internal constructor(
     private val apostropheTablesLock = Any()
 
     /**
-     * Starts reading the apostrophe pairs' tables ([englishApostrophes]) once, and returns the job reading them: what
+     * Starts reading the apostrophe pairs' table ([englishApostrophes]) once, and returns the job reading it: what
      * [warm] starts, and a test or the replay waits for.
      */
     internal fun readApostropheTables(): Job = synchronized(apostropheTablesLock) {
         apostropheTablesRead ?: ioScope.launch {
-            val tables = packs.apostrophes?.takeIf { it.isUsable }
-            englishApostrophes = tables
+            val table = packs.apostrophes?.takeIf { !it.isEmpty }
+            englishApostrophes = table
             // A reading that failed, short of memory at start-up say, is tried again by the next [warm].
-            if (tables == null) synchronized(apostropheTablesLock) { apostropheTablesRead = null }
+            if (table == null) synchronized(apostropheTablesLock) { apostropheTablesRead = null }
         }.also { apostropheTablesRead = it }
     }
 
-    /** Whether the reading of the apostrophe pairs' tables has been started ([readApostropheTables]), for a test. */
+    /** Whether the reading of the apostrophe pairs' table has been started ([readApostropheTables]), for a test. */
     internal val apostropheTablesStarted: Boolean get() = apostropheTablesRead != null
 
-    /** Whether the apostrophe pairs decide the ten words: switched on, and their tables read. */
+    /** Whether the apostrophe pairs decide the ten words: switched on, and their table read. */
     private val apostrophesDecide: Boolean get() = tuning.apostrophePairs && englishApostrophes != null
 
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
@@ -1576,7 +1575,7 @@ class LatinLanguageProvider internal constructor(
     /**
      * v3 (apostrophe pairs): the words around [word], a plain word of a pair typed after [before] and followed by
      * [after] — the spaces and the next word, or nothing at Space — where the pairs may weigh it at all
-     * ([ApostrophePairs.contextOf]), or null. In English, with the pairs' tables read; never a token written so on
+     * ([ApostrophePairs.contextOf]), or null. In English, with the pairs' table read; never a token written so on
      * purpose (rule 1) or a word in a code span, never one of the user's own words or a word of another of their
      * languages (`hell` in German); and only typed as the keyboard treats a typed word, in lower case or capitalised at
      * a sentence start, so that a name in mid-sentence is left alone (rules 2, 5 and 6).
@@ -1598,11 +1597,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * v3 (apostrophe pairs): the contraction of [typed], a plain word of a pair after [textBefore], as it is to be
-     * written now that [next] follows it after [between], where the words around it favour the contraction by more than
-     * its pair's limit ([CorrectionReaders.Tuning.apostropheThreshold]): the one for a next word counted beside either
-     * form, or the higher one where the next word is a number, a symbol or a word never counted there, and the words
-     * before speak almost alone ("If your 2 kids"). Or null. Never after an article or a possessive
-     * ([ApostrophePairs.isGuarded]). Asked at every key press of [next]: a few lookups.
+     * written now that [next] follows it after [between], where the words around it favour the contraction clearly
+     * enough ([ApostrophePairs.changesWithNext]), or null. Asked at every key press of [next]: a few lookups.
      */
     private suspend fun apostropheRevisionOf(
         subtype: Subtype,
@@ -1613,40 +1609,27 @@ class LatinLanguageProvider internal constructor(
         next: String,
     ): String? {
         val context = apostropheContextOf(subtype, index, typed, textBefore, between + next) ?: return null
-        val tables = englishApostrophes ?: return null
+        val windows = englishApostrophes ?: return null
         val plain = index.fold(typed)
-        // `your` before a number or a symbol, "Hi, your 2 orders shipped", is left as typed: on held-out web text the
-        // revision there changed 3 of 463 correct uses and put back none of 13 missing apostrophes. `its` keeps it, 15
-        // of 124 put back against 4 of 438 changed.
-        if (plain == "your" && context.r1 == null) return null
-        val contraction = ApostrophePairs.PAIRS.getValue(plain)
-        val limits = tuning.apostropheThreshold(plain) ?: return null
-        if (ApostrophePairs.isGuarded(contraction, context)) return null
-        val leads = ApostrophePairs.leads(plain, context, tables)
-        if (!ApostrophePairs.exceeds(leads.withNext, if (leads.nextSeen) limits.seen else limits.unseen)) return null
-        return spelledLike(typed, contraction)
+        if (!ApostrophePairs.changesWithNext(plain, context, windows)) return null
+        return spelledLike(typed, ApostrophePairs.PAIRS.getValue(plain))
     }
 
     /**
      * The contraction Space writes in place of [word], one of the three plain words that are hardly ever meant as such
-     * ([ApostrophePairs.limitAtSpace]), where the words before it alone say so clearly enough: "I cant", also at the
-     * end of a message, where no next word comes. Or null.
+     * ([ApostrophePairs.changesAtSpace]): "I cant", also at the end of a message, where no next word comes. Or null.
      */
     private suspend fun apostropheAtSpace(subtype: Subtype, index: LowerIndex, word: String, before: String): String? {
         val plain = index.fold(word)
         val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
-        val limit = ApostrophePairs.limitAtSpace(plain, context) ?: return null
-        val tables = englishApostrophes ?: return null
-        val contraction = ApostrophePairs.PAIRS.getValue(plain)
-        if (ApostrophePairs.isGuarded(contraction, context)) return null
-        if (!ApostrophePairs.exceeds(ApostrophePairs.leads(plain, context, tables).atSpace, limit)) return null
-        return spelledLike(word, contraction)
+        val windows = englishApostrophes ?: return null
+        if (!ApostrophePairs.changesAtSpace(plain, context, windows)) return null
+        return spelledLike(word, ApostrophePairs.PAIRS.getValue(plain))
     }
 
     /**
      * v3 (apostrophe pairs): whether the strip shows [word]'s contraction first, at Space or while [word] is typed after
-     * [before] — where the words before favour it ([ApostrophePairs.Leads.atSpace]), as the offline check ranked the
-     * strip — or null where the pairs do not weigh [word] ([apostropheContextOf]).
+     * [before] ([ApostrophePairs.leadsStrip]), or null where the pairs do not weigh [word] ([apostropheContextOf]).
      */
     private suspend fun apostropheLeadsStrip(
         subtype: Subtype,
@@ -1655,10 +1638,8 @@ class LatinLanguageProvider internal constructor(
         before: String,
     ): Boolean? {
         val context = apostropheContextOf(subtype, index, word, before, after = "") ?: return null
-        val tables = englishApostrophes ?: return null
-        val plain = index.fold(word)
-        return !ApostrophePairs.isGuarded(ApostrophePairs.PAIRS.getValue(plain), context) &&
-            ApostrophePairs.exceeds(ApostrophePairs.leads(plain, context, tables).atSpace, 0.0)
+        val windows = englishApostrophes ?: return null
+        return ApostrophePairs.leadsStrip(index.fold(word), context, windows)
     }
 
     /** Frequency-sorted (descending) word list for [subtype]'s dictionary language, cached per language. */
@@ -2500,7 +2481,7 @@ class LatinLanguageProvider internal constructor(
             { lowerIndexFor(subtype).placeOf("") },
             { packs.context },
             { if (prefs.correction.autoCapitalization.get()) englishCapitals.size },
-            // In a job of their own, not waited for: the pairs are skipped until these are in ([englishApostrophes]).
+            // In a job of its own, not waited for: the pairs are skipped until this one is in ([englishApostrophes]).
             { if (tuning.apostrophePairs) readApostropheTables() },
         )
     }
@@ -3034,7 +3015,7 @@ class LatinLanguageProvider internal constructor(
             // still offered in the strip. Rule 4 holds for a word the list leaves out too: `iphones`, `gpus` and `ubers`
             // are missing from it, and their possessives are not.
             // v3 (apostrophe pairs): of the pairs' plain words, only `cant` and `wont` get this far, the others being bare
-            // words or rarer as contractions. Once the pairs' tables are read, those weigh them ([slipAtSpace]), like
+            // words or rarer as contractions. Once the pairs' table is read, those weigh them ([slipAtSpace]), like
             // the other eight.
             val leftToPairs = apostrophesDecide && index.fold(word) in ApostrophePairs.PAIRS
             val englishKey = if (autoCorrectOn && index.lang == "en" && word.lowercase() !in ENGLISH_BARE_WORDS &&

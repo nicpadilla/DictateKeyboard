@@ -15,7 +15,7 @@ copying it.
     en_words.bin, de_words.bin   en.json, de.json
     en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt
     en_fixes.bin                 en_corrections.txt, en_rare_forms.txt
-    en_apostrophes.bin           en_apostrophe_windows.txt, en_apostrophe_ngrams.txt
+    en_apostrophes.bin           en_apostrophe_windows.txt
 
 A pack is `KBT1`, a letter for its kind, and its sections one after the other, little-endian, without padding. What
 follows from something before it is not written: strings and rows give their lengths and not where they start, and a
@@ -23,20 +23,15 @@ section as long as an earlier one gives no length. The reader takes the sections
 that ends too early or too late.
 
 What a pack cannot hold stops the script with nothing written: a letter of a word list outside Latin-1, a frequency
-above 255, a list that is not in the order of its frequencies, two words that differ only in case, a value of the
-n-grams with more than three decimals.
+above 255, a list that is not in the order of its frequencies, two words that differ only in case.
 """
-import json, math, os, re, struct, sys, unicodedata
+import json, math, os, struct, sys, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
 SOURCES = os.path.join(HERE, "bundled")
 
 MAGIC = b"KBT1"
-# A value of the n-grams is a whole number of thousandths in 16 bits. ARPA writes -99 for "never", which does not fit.
-SCALE = 1000
-NEVER = -99
-NEVER_CODE = -32768
 
 SMALL, CAPITAL, SPELLED_OUT = 0, 1, 2  # how a word is written, against its key
 
@@ -73,9 +68,6 @@ class Pack:
 
     def shorts(self, values, what):
         self.numbers("H", values, what)
-
-    def signed(self, values, what):
-        self.numbers("h", values, what)
 
     def ints(self, values, what):
         self.numbers("i", values, what)
@@ -138,31 +130,6 @@ def corrections(text):
 
 def listed(text):
     return [line for line in text.split("\n") if line and not line.startswith("#")]
-
-
-def thousandths(value):
-    """A decimal of the ARPA file as it is stored."""
-    if float(value) == NEVER:
-        return NEVER_CODE
-    need(re.fullmatch(r"-?\d+(\.\d{1,3})?", value),
-         f"the n-grams hold {value}: run generate_apostrophes.py, which rounds to three decimals")
-    number = round(float(value) * SCALE)
-    need(NEVER_CODE < number < -NEVER_CODE, f"the n-grams hold {value}, too much for 16 bits of thousandths")
-    return number
-
-
-def arpa(text):
-    """The three sections of an ARPA file: each a dict from the n-gram's words to its value and back-off weight."""
-    sections, current = {1: {}, 2: {}, 3: {}}, None
-    for line in text.split("\n"):
-        if line.startswith("\\"):
-            current = sections.get(int(line[1])) if line.endswith("-grams:") else None
-        elif line and current is not None:
-            value, words, *weight = line.split("\t")
-            words = tuple(words.split(" "))
-            need(words not in current, f"the n-gram {words} stands there twice")
-            current[words] = (thousandths(value), thousandths(weight[0]) if weight else 0)
-    return sections[1], sections[2], sections[3]
 
 
 # ---------------------------------------------------------------------------------------------------------- the packs
@@ -278,8 +245,8 @@ def pack_fixes(fixes, lower_only, rare):
     return pack.data
 
 
-def pack_apostrophes(windows, unigrams, bigrams, trigrams):
-    """The two tables behind the apostrophe pairs: the windows around the twenty forms, and the n-grams."""
+def pack_apostrophes(windows):
+    """The table behind the apostrophe pairs: the windows around the twenty forms."""
     pack = Pack(b"A")
     forms = by_bytes({"L": key[-1], "R": key[1], "S": key[2 % len(key)]}[key[0]] for key in windows)
     vocabulary = by_bytes(w for key in windows for w in key[1:])
@@ -303,27 +270,6 @@ def pack_apostrophes(windows, unigrams, bigrams, trigrams):
     rows = [sorted(row[word].items()) for row in around for word in sorted(row)]
     pack.rows([[word for word, _ in row] for row in rows], "en_apostrophe_windows.txt")
     pack.ints([count for row in rows for _, count in row], "en_apostrophe_windows.txt")
-
-    words = by_bytes(word for word, in unigrams)
-    number = places(words, "the 1-grams")
-    second = [{} for _ in words]
-    for (one, two), values in bigrams.items():
-        second[number[one]][number[two]] = values
-    third = {(one, two): {} for one, row in enumerate(second) for two in sorted(row)}
-    for (one, two, three), (value, _) in trigrams.items():
-        row = third.get((number[one], number[two]))
-        need(row is not None, f"the n-grams hold {one!r} {two!r} {three!r}, but not {one!r} {two!r}")
-        row[number[three]] = value
-    pack.strings(words, "the 1-grams")
-    pack.signed([unigrams[w,][0] for w in words], "the 1-grams")
-    pack.signed([unigrams[w,][1] for w in words], "the 1-grams")
-    rows = [sorted(row.items()) for row in second]
-    pack.rows([[word for word, _ in row] for row in rows], "the 2-grams")
-    pack.signed([value for row in rows for _, (value, _) in row], "the 2-grams")
-    pack.signed([weight for row in rows for _, (_, weight) in row], "the 2-grams")
-    rows = [sorted(row.items()) for row in third.values()]
-    pack.rows([[word for word, _ in row] for row in rows], "the 3-grams")
-    pack.signed([value for row in rows for _, value in row], "the 3-grams")
     return pack.data
 
 
@@ -336,8 +282,7 @@ def packs(source):
             counted(source("en_bigrams.txt")), counted(source("en_trigrams.txt")),
             counted(source("en_history_totals.txt"))),
         "en_fixes.bin": pack_fixes(*corrections(source("en_corrections.txt")), listed(source("en_rare_forms.txt"))),
-        "en_apostrophes.bin": pack_apostrophes(
-            counted(source("en_apostrophe_windows.txt")), *arpa(source("en_apostrophe_ngrams.txt"))),
+        "en_apostrophes.bin": pack_apostrophes(counted(source("en_apostrophe_windows.txt"))),
     }
 
 

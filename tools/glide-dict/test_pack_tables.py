@@ -13,8 +13,8 @@ import tempfile
 import unittest
 
 import pack_tables
-from pack_tables import (EDGE, NEVER_CODE, SYMBOLS, Refused, arpa, corrections, counted, letter_costs, listed,
-                         pack_apostrophes, pack_context, pack_fixes, pack_words, thousandths)
+from pack_tables import (EDGE, SYMBOLS, Refused, corrections, counted, letter_costs, listed, pack_apostrophes,
+                         pack_context, pack_fixes, pack_words)
 
 
 class Sections:
@@ -129,12 +129,10 @@ class Fixes(unittest.TestCase):
 
 
 class Apostrophes(unittest.TestCase):
-    ARPA = ("\\data\\\nngram 1=2\n\n\\1-grams:\n-99\tb\t-0.5\n-1.25\ta\t-0.301\n\n"
-            "\\2-grams:\n-0.7\tb a\t0.1\n-0.003\ta b\n\n\\3-grams:\n-2\tb a b\n\n\\end\\\n")
     WINDOWS = "L we its\t4\nR its we\t5\nS we its a\t6\nS we its we\t7\n"
 
     def test_layout(self):
-        data = pack_apostrophes(counted(self.WINDOWS), *arpa(self.ARPA))
+        data = pack_apostrophes(counted(self.WINDOWS))
         self.assertEqual(b"KBT1A", bytes(data[:5]))
         pack = Sections(data)
         self.assertEqual(["its"], pack.strings())
@@ -143,32 +141,14 @@ class Apostrophes(unittest.TestCase):
         self.assertEqual(([[2]], [5]), (pack.rows(1), pack.take("i", 1)), "behind a form")
         self.assertEqual([[2]], pack.rows(1), "before a form that has a word behind it, too")
         self.assertEqual(([[0, 2]], [6, 7]), (pack.rows(1), pack.take("i", 2)))
-        self.assertEqual(["a", "b"], pack.strings())
-        self.assertEqual([-1250, NEVER_CODE], pack.take("h", 2))
-        self.assertEqual([-301, -500], pack.take("h", 2))
-        self.assertEqual([[1], [0]], pack.rows(2))
-        self.assertEqual(([-3, -700], [0, 100]), (pack.take("h", 2), pack.take("h", 2)))
-        self.assertEqual(([[], [1]], [-2000]), (pack.rows(2), pack.take("h", 1)))
         self.assertEqual(len(data), pack.at)
-
-    def test_values_are_whole_thousandths(self):
-        for text, number in (("0", 0), ("-0", 0), ("-0.5", -500), ("-1.25", -1250), ("-0.003", -3), ("2.75", 2750),
-                             ("-99", NEVER_CODE), ("-99.000", NEVER_CODE), ("-0.029", -29), ("-1.005", -1005)):
-            self.assertEqual(number, thousandths(text), text)
-        for text in ("-1.2345", "-33", "1e-05", "-32.768"):
-            with self.subTest(text), self.assertRaises(Refused):
-                thousandths(text)
-
-    def test_three_words_without_their_first_two_are_refused(self):
-        with self.assertRaisesRegex(Refused, "but not 'b' 'b'"):
-            pack_apostrophes(counted(self.WINDOWS), *arpa(self.ARPA.replace("b a b", "b b a")))
 
 
 class Command(unittest.TestCase):
     SOURCES = {
         "en.json": '{"the": 255}', "de.json": '{"der": 255}', "en_bigrams.txt": "of the\t9\n", "en_trigrams.txt": "",
         "en_history_totals.txt": "of\t12\n", "en_corrections.txt": "teh\tthe\n", "en_rare_forms.txt": "aalii\n",
-        "en_apostrophe_windows.txt": Apostrophes.WINDOWS, "en_apostrophe_ngrams.txt": Apostrophes.ARPA,
+        "en_apostrophe_windows.txt": Apostrophes.WINDOWS,
     }
 
     def run_on(self, **changed):
@@ -203,9 +183,9 @@ class Command(unittest.TestCase):
         self.assertEqual(packs, self.run_on()[0])
 
     def test_one_table_that_is_refused_leaves_every_pack_as_it_was(self):
-        packs, message = self.run_on(**{"en_apostrophe_ngrams.txt": Apostrophes.ARPA.replace("-0.7", "-0.71234")})
+        packs, message = self.run_on(**{"en_apostrophe_windows.txt": "L we its\t4\nL we its\t5\n"})
         self.assertEqual({}, packs)
-        self.assertIn("-0.71234", message)
+        self.assertIn("counted twice", message)
         self.assertIn("Nothing was written", message)
 
 

@@ -207,24 +207,16 @@ more frequent word).
     python pack_tables.py
 
 ## Apostrophe pairs (English)
-Two tables ship inside the app, packed, for the ten words that are words with and without their apostrophe (`were` and
+One table ships inside the app, packed, for the ten words that are words with and without their apostrophe (`were` and
 `we're`, `its` and `it's`, ...), which the keyboard revises once the next word is typed (keyboards project, apostrophe
-pairs). `generate_apostrophes.py` writes both:
+pairs). `generate_apostrophes.py` writes it:
 
-    python generate_apostrophes.py windows
-    python generate_apostrophes.py ngrams --arpa lm_mix_top3_3gram_abs-0.3.arpa.gz
+    python generate_apostrophes.py
 
 - `en_apostrophe_windows.txt`: how often each of the twenty forms stands with the word before it, the words before
   and after it, and the word after it, a clause start or end marked in their place, counted from the sentences of
   the Leipzig packages `eng_news_2024_1M`, `eng_web_2014_1M` and `eng-com_web-public_2018_1M`. Same CC BY terms and
-  citation as the context tables above. `eng-ca_web_2020_1M` is left out on purpose: the thresholds were tuned on it.
-- `en_apostrophe_ngrams.txt`: part of the **Imagine AAC** language model `lm_mix_top3_3gram_abs-0.3` (the small
-  3-gram mixture, <https://aactext.org/imagine/>, file SHA-256 `8f093f44…`), by Keith Vertanen and Per Ola
-  Kristensson, **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): K. Vertanen and P. O. Kristensson,
-  *The Imagination of Crowds: Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources*
-  (EMNLP 2011). Changed from the original: only the n-grams the rule reads are kept, every word and the 2-grams and
-  3-grams that hold a form or stand before one, and their values are rounded to three decimals; the file's header
-  says so.
+  citation as the context tables above. `eng-ca_web_2020_1M` is left out on purpose, to try the thresholds on.
 
 ## Bundled languages
 English (`en`) and German (`de`) ship inside the app; all other languages download on demand. The text of what ships,

@@ -10,10 +10,7 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.text.Normalizer
-import kotlin.math.ln
 import kotlin.math.ln1p
 
 /**
@@ -23,25 +20,18 @@ import kotlin.math.ln1p
  * pairs, a plain word and its contraction ([PAIRS]), and only ever an apostrophe added.
  *
  * Settled as checkers with few false alarms settle confusable words (Word 2007, LanguageTool): from counts of the words
- * around the word, with a threshold per pair. Two kinds of count, added:
- *  - **the window table** ([Tables.windows]): how often each form stands with the word before it, the words before and
- *    after it, and the word after it, in Leipzig's news and web text. A sentence start, a clause start after a mark
- *    and a start after a greeting each stand in for the word before, so "Hello, were going" reads `<g> were going`:
- *    a missing subject at a clause start is the strongest sign of `we're`. A form scores ln(count + 1) summed over the
- *    windows the words around it allow (Bergsma et al. 2009);
- *  - **the conversational n-grams** ([Tables.ngrams]): ln P of the form after the two words before it, and of the next
- *    word after the form, by Vertanen and Kristensson's 3-gram model of conversational text. Without them the window
- *    table changed "your running shoes" and "your going away party", and put back 3 of 12 `were` instead of 6.
+ * around the word, with a threshold per pair. The counts are how often each form stands with the word before it, the
+ * words before and after it, and the word after it, in Leipzig's news and web text. A sentence start, a clause start
+ * after a mark and a start after a greeting each stand in for the word before, so "Hello, were going" reads
+ * `<g> were going`: a missing subject at a clause start is the strongest sign of `we're`. A form scores ln(count + 1)
+ * summed over the windows the words around it allow (Bergsma et al. 2009), and the contraction's lead is its score less
+ * the plain word's ([leads]).
+ *  - **At Space**, from the word before alone, the lead settles the three pairs whose plain word hardly anybody means
+ *    ([changesAtSpace]); for the others it only ranks the strip ([STRIP_LIMIT]).
+ *  - **Once the next word is typed**, as the word before is revised, it settles all ten, each by its own two limits
+ *    ([Limits]).
  *
- * The contraction's lead is its score less the plain word's ([leads]). Measured offline (reports/
- * apostrophe-offline-check.md, whose script `benchmark/lm/apostrophe_check.py` this ports, its arithmetic included):
- *  - **at Space**, from the words before alone, keeping the false alarms on held-out web text within each pair's
- *    budget cost most of `were`, so there the lead only ranks the strip, but for three pairs ([AT_SPACE]);
- *  - **once the next word is typed**, as the word before is revised, each pair's two limits ([Limits],
- *    [CorrectionReaders.Tuning.apostropheThreshold]), tuned where the revision acts, put back 99 of 112 development
- *    apostrophes and changed none of the 109 words meant as typed.
- *
- * Pure functions over the tables, so that the replay and the tests run exactly what the keyboard runs.
+ * Pure functions over the table, so that the replay and the tests run exactly what the keyboard runs.
  */
 internal object ApostrophePairs {
     /** Each plain word and its contraction, as the word list writes it. */
@@ -51,38 +41,41 @@ internal object ApostrophePairs {
     )
 
     /**
-     * The plain words Space already puts right, and what the contraction must lead by there ([Leads.atSpace]). Nobody
-     * writes `cant` or `wont` in earnest, and at the end of a message no next word comes to tell. `lets` only where a
-     * sentence starts: elsewhere somebody may let somebody do something ("my dad lets me", "but lets you choose"). The
-     * other seven are common words, `ill` among them ("I was so ill", "old and ill"). As contractions they need a word
-     * after them, so little is lost by waiting for it.
-     */
-    private val AT_SPACE: Map<String, Double> = mapOf("cant" to 0.0, "wont" to 0.0, "lets" to 1.0)
-
-    /**
-     * What the contraction of [plain] must lead by for Space to write it with the words of [context] before it, or null
-     * where the next word is waited for ([AT_SPACE]).
-     */
-    fun limitAtSpace(plain: String, context: Context): Double? =
-        AT_SPACE[plain].takeIf { plain != "lets" || context.l1 == SENTENCE_START || context.l1 == AFTER_GREETING }
-
-    /**
-     * What a pair's contraction must lead by, once the next word is typed, to be put in the plain word's place
-     * ([exceeds]): [seen] where the next word was counted beside either form ([Leads.nextSeen]), [unseen] where it was
-     * not, or is a number or a symbol, and the words before speak almost alone.
+     * What a pair's contraction must lead by, once the next word is typed, to be put in the plain word's place: [seen]
+     * where the next word was counted beside either form ([Leads.nextSeen]), [unseen] where it was not, or is a number
+     * or a symbol, and the word before speaks almost alone.
      */
     data class Limits(val seen: Double, val unseen: Double)
 
-    /** The bundled tables: the window counts, and the conversational n-grams as an ARPA model. */
-    class Tables(val windows: NgramCounts, val ngrams: BackoffModel) {
-        internal val sentenceStart = ngrams.idOf("<s>")
-        internal val sentenceEnd = ngrams.idOf("</s>")
-        internal val unknown = ngrams.idOf("<unk>")
+    /**
+     * Each plain word's limits. Set on 7,300 places where people wrote one of the twenty forms, in posts and messages
+     * and in Tatoeba's sentences a hundred thousand more, with the apostrophes the writers had left out themselves put
+     * back by hand first. Of the posts' 4,834 contractions, typed without their apostrophe, 90 in 100 come back, and of
+     * 2,482 plain words 14 are changed, each half judged with the limits the other half gave.
+     *
+     *  - `your` is left as typed before a number, a symbol and a word never counted there: "your 2 orders" is commoner
+     *    than "you're 2 minutes away".
+     *  - `cant` and `wont` are words almost nobody means, and the word before tells where one is meant: "are wont to"
+     *    leads by -2.1, "is wont to" by -1.8.
+     */
+    private val LIMITS: Map<String, Limits> = mapOf(
+        "were" to Limits(seen = 1.2, unseen = 2.2),
+        "its" to Limits(seen = 1.2, unseen = 2.7),
+        "your" to Limits(seen = 0.3, unseen = Double.POSITIVE_INFINITY),
+        "well" to Limits(seen = 2.8, unseen = 1.2),
+        "lets" to Limits(seen = 0.2, unseen = 2.9),
+        "cant" to Limits(seen = -1.0, unseen = -1.0),
+        "wont" to Limits(seen = -1.0, unseen = -1.0),
+        "ill" to Limits(seen = 1.0, unseen = 1.0),
+        "hell" to Limits(seen = 1.6, unseen = 1.7),
+        "wed" to Limits(seen = 0.6, unseen = 3.2),
+    )
 
-        /** Whether both were read, with the marks the n-grams are asked about. */
-        val isUsable: Boolean
-            get() = !windows.isEmpty && !ngrams.isEmpty && sentenceStart >= 0 && sentenceEnd >= 0 && unknown >= 0
-    }
+    /** What the contraction must lead by at Space for [changesAtSpace]: `cant` and `wont`'s limit with a next word. */
+    private const val SPACE_LIMIT = -1.0
+
+    /** What the contraction must lead by at Space to stand first in the strip, ahead of the word typed. */
+    private const val STRIP_LIMIT = 1.0
 
     // ── The words around a word ──────────────────────────────────────────────────────────────────────────────────
 
@@ -98,27 +91,17 @@ internal object ApostrophePairs {
     private val GREETINGS = setOf("hello", "hi", "hey", "hiya", "heya", "howdy")
 
     /**
-     * The words around a plain word as the tables count them: [l2] and [l1] the two before it, [r1] the one after,
-     * each a word in lower case, a clause mark in its place ([SENTENCE_START], [CLAUSE_START], [AFTER_GREETING] before,
+     * The words around a plain word as the table counts them: [l1] the one before it, [r1] the one after, each a word
+     * in lower case, a clause mark in its place ([SENTENCE_START], [CLAUSE_START], [AFTER_GREETING] before,
      * [CLAUSE_END] after), or null where nothing can be counted (a number, a symbol, nothing typed yet).
      *
-     * [eligible]: whether the word was typed as the keyboard treats a typed word, so that the pairs may weigh it at all —
-     * in lower case, or capitalised where a sentence starts, as the keyboard's own capital. A word in capitals and a
-     * capital in mid-sentence (a name, "Wed" for Wednesday) are left alone.
-     *
-     * [subjectBefore]: whether the word before closes a list of people, "Sami and Layla", "my brother and I", so that a
-     * verb follows. [nameAfter]: whether the word after is a name, one capital and the rest small.
+     * [eligible]: whether the word was typed as the keyboard treats a typed word, so that the pairs may weigh it at
+     * all — in lower case, or capitalised where a sentence starts, as the keyboard's own capital. A word in capitals
+     * and a capital in mid-sentence (a name, "Wed" for Wednesday) are left alone.
      */
-    class Context(
-        val l2: String?,
-        val l1: String?,
-        val r1: String?,
-        val eligible: Boolean,
-        val subjectBefore: Boolean = false,
-        val nameAfter: Boolean = false,
-    )
+    class Context(val l1: String?, val r1: String?, val eligible: Boolean)
 
-    /** A word of the text with what surrounds it, as the offline check's `tokens` reads it. */
+    /** A word of the text with what surrounds it, as [tokens] reads it. */
     class Token(val start: Int, val core: String, val word: String?, val opens: Boolean) {
         var endsClause = false
         var endsSentence = false
@@ -126,10 +109,10 @@ internal object ApostrophePairs {
 
     /**
      * The words around [word], typed after [before] and followed by [after] (the spaces and the next word, or nothing
-     * at Space), or null where [word] does not stand as a word of its own there. Read as the offline check reads a
-     * sentence, so that the windows asked for are the ones the table counted, with two additions it never met in its
-     * one-line sentences: a line break ends a sentence, as Android capitalises after one; and a title's full stop
-     * (`Mr.`, `Dr.`) leaves a capital after it a name (phase 4a's rule 6).
+     * at Space), or null where [word] does not stand as a word of its own there. Read as `generate_apostrophes.py`
+     * reads a sentence, so that the windows asked for are the ones the table counted, with two additions it never met
+     * in its one-line sentences: a line break ends a sentence, as Android capitalises after one; and a title's full
+     * stop (`Mr.`, `Dr.`) leaves a capital after it a name (phase 4a's rule 6).
      */
     fun contextOf(before: String, word: String, after: String): Context? {
         val pre = normalise(before)
@@ -142,28 +125,9 @@ internal object ApostrophePairs {
         val afterTitle = prev != null && prev.endsSentence && prev.core in TITLES
         val sentenceStart = (prev == null || prev.endsSentence || token.opens) && !afterTitle
         val l1 = clauseStart(toks, k) ?: prev?.word
-        val l2 = if (l1 == null || l1 in STARTS) null else clauseStart(toks, k - 1) ?: toks.getOrNull(k - 2)?.word
         val r1 = if (clauseEnd(toks, k)) CLAUSE_END else toks[k + 1].word
-        return Context(
-            l2, l1, r1, isEligible(token, sentenceStart),
-            subjectBefore = l1 !in STARTS && closesSubject(toks, k - 1),
-            nameAfter = r1 != CLAUSE_END && toks.getOrNull(k + 1)?.core?.let(::isName) == true,
-        )
+        return Context(l1, r1, isEligible(token, sentenceStart))
     }
-
-    /** Whether token [i] is a name or `I` with an `and` before it in the same clause, at most [SUBJECT_REACH] words back. */
-    private fun closesSubject(toks: List<Token>, i: Int): Boolean {
-        val last = toks.getOrNull(i)?.core ?: return false
-        if (last != "I" && !isName(last)) return false
-        return (i - 1 downTo maxOf(0, i - SUBJECT_REACH)).asSequence()
-            .takeWhile { !toks[it].endsClause && !toks[it + 1].opens }
-            .any { toks[it].word == "and" }
-    }
-
-    private const val SUBJECT_REACH = 3
-
-    private fun isName(core: String): Boolean =
-        core.length > 1 && core[0].isUpperCase() && core.drop(1).let { it == it.lowercase() && '\'' !in it }
 
     /** Titles, as written, whose full stop ends the abbreviation and not the sentence ([LatinLanguageProvider.startsSentence]). */
     private val TITLES = setOf("Mr", "Ms", "Mrs", "Dr", "St")
@@ -223,10 +187,10 @@ internal object ApostrophePairs {
     private const val EMPHASIS = "*_~"
 
     /**
-     * The words of [text] (already [normalise]d) with what surrounds them, as the offline check's `tokens` reads them:
-     * a run of characters between spaces, split at a dash, which ends the clause before it and opens the one after;
-     * opening quotes and brackets taken off the front, marks, closing quotes and brackets off the end. A run of marks
-     * alone is a boundary. And, beyond the offline check, a line break ends a sentence.
+     * The words of [text] (already [normalise]d) with what surrounds them, as `tokens` in `generate_apostrophes.py`
+     * reads them: a run of characters between spaces, split at a dash, which ends the clause before it and opens the
+     * one after; opening quotes and brackets taken off the front, marks, closing quotes and brackets off the end. A
+     * run of marks alone is a boundary. And, beyond the script, a line break ends a sentence.
      */
     fun tokens(text: String): List<Token> {
         val out = ArrayList<Token>()
@@ -295,7 +259,7 @@ internal object ApostrophePairs {
                 }
             }
             val runEnd = (i until text.length).firstOrNull { isSpace(text[it]) } ?: text.length
-            // Split at the dashes the offline check splits at: an em, en or horizontal dash, or two hyphens or more.
+            // Split at the dashes the script splits at: an em, en or horizontal dash, or two hyphens or more.
             var pieceStart = i
             var at = i
             while (at < runEnd) {
@@ -328,7 +292,7 @@ internal object ApostrophePairs {
     private fun isSpace(c: Char) = c.isWhitespace() || c == '\u0085'
 
     /**
-     * Whether [s] is a word as the offline check's `WORD` reads one: letters, or runs of letters joined by single
+     * Whether [s] is a word as the script's `WORD` reads one: letters, or runs of letters joined by single
      * apostrophes or hyphens. A letter is what Python's `[^\W\d_]` matches: a letter or a numeral that is no digit.
      */
     private fun isWord(s: String): Boolean {
@@ -368,98 +332,65 @@ internal object ApostrophePairs {
         return l1.endsWith("'s")
     }
 
-    /**
-     * The guard above, and two places where `were` is the verb whatever the tables say, which know no names: after a
-     * list of people ("Sami and Layla were trying"), and opening a question about someone ("Were Tom and Mary there?").
-     * They were 16 of the 19 correct uses the revision changed of 2,266 in Tatoeba's English sentences, and none of the
-     * 50 apostrophes it put back there.
-     */
-    fun isGuarded(contraction: String, context: Context): Boolean =
-        isGuarded(contraction, context.l1) || contraction == "we're" &&
-            (context.subjectBefore || context.l1 in STARTS && context.nameAfter)
-
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * How far the contraction leads the plain word, in nats: [atSpace] from the words before, [withNext] with the next
+     * How far the contraction leads the plain word, in nats: [atSpace] from the word before, [withNext] with the next
      * word too. [nextSeen]: whether the next word was counted beside either form (a window of the word after), so that
-     * it speaks in [withNext]; otherwise the words before speak almost alone, and [Limits.unseen] applies.
+     * it speaks in [withNext]; otherwise the word before speaks almost alone, and [Limits.unseen] applies.
      */
     class Leads(val atSpace: Double, val withNext: Double, val nextSeen: Boolean)
 
-    /** ln 10, for the n-grams' log10 probabilities, as Python's `math.log(10.0)`. */
-    private val LN10 = ln(10.0)
-
-    /** What a word outside the n-grams' vocabulary pays: their `<unk>` shared evenly over 100,000 words. */
-    private val OOV_PENALTY = ln(100_000.0)
-
-    /**
-     * The contraction of [plain]'s lead over it in [context], by both tables: the window table's and the conversational
-     * n-grams' leads added, each moment apart. In the offline check's order of operations, so that a lead it printed
-     * is the lead computed here, to the last digit but one.
-     */
-    fun leads(plain: String, context: Context, tables: Tables): Leads {
+    /** The contraction of [plain]'s lead over it in [context], by the counts of [windows]. */
+    fun leads(plain: String, context: Context, windows: NgramCounts): Leads {
         val contraction = PAIRS.getValue(plain)
         val l1 = context.l1
         val r1 = context.r1
-        fun window(contracted: Long, typed: Long): Double = ln1p(contracted.toDouble()) - ln1p(typed.toDouble())
-        fun window(key: (String) -> String): Double =
-            window(tables.windows.countOf(key(contraction)), tables.windows.countOf(key(plain)))
-        val before = if (l1 != null) window { "L $l1 $it" } else 0.0
-        val across = if (l1 != null && r1 != null) window { "S $l1 $it $r1" } else 0.0
-        val afterContracted = if (r1 != null) tables.windows.countOf("R $contraction $r1") else 0L
-        val afterTyped = if (r1 != null) tables.windows.countOf("R $plain $r1") else 0L
-        val after = if (r1 != null) window(afterContracted, afterTyped) else 0.0
-        val windowsAtSpace = 0.0 + before
-        val windowsWithNext = 0.0 + before + across + after
-        val contracted = conversational(contraction, context, tables)
-        val typed = conversational(plain, context, tables)
+        fun lead(contracted: Long, typed: Long): Double = ln1p(contracted.toDouble()) - ln1p(typed.toDouble())
+        fun lead(key: (String) -> String): Double = lead(windows.countOf(key(contraction)), windows.countOf(key(plain)))
+        val before = if (l1 != null) lead { "L $l1 $it" } else 0.0
+        if (r1 == null) return Leads(before, before, nextSeen = false)
+        val across = if (l1 != null) lead { "S $l1 $it $r1" } else 0.0
+        val contracted = windows.countOf("R $contraction $r1")
+        val typed = windows.countOf("R $plain $r1")
         return Leads(
-            atSpace = windowsAtSpace + (contracted[0] - typed[0]),
-            withNext = windowsWithNext + (contracted[1] - typed[1]),
+            atSpace = before,
+            withNext = before + across + lead(contracted, typed),
             // A clause end is no word: the revision meets one only where the next word opens a quote.
-            nextSeen = r1 != null && r1 != CLAUSE_END && (afterContracted > 0L || afterTyped > 0L),
+            nextSeen = r1 != CLAUSE_END && (contracted > 0L || typed > 0L),
         )
     }
 
-    /**
-     * ln P of [form] after the words before it, and with the next word after it too, by the conversational n-grams: a
-     * clause mark before reads as their sentence start, one after as their sentence end, and a word they do not know as
-     * their `<unk>`.
-     */
-    private fun conversational(form: String, context: Context, tables: Tables): DoubleArray {
-        val model = tables.ngrams
-        fun token(word: String?): Int = when (word) {
-            null -> tables.unknown
-            in STARTS -> tables.sentenceStart
-            CLAUSE_END -> tables.sentenceEnd
-            else -> model.idOf(word).let { if (it >= 0) it else tables.unknown }
-        }
-        fun logProb(word: String, h1: Int, h2: Int): Double {
-            val id = model.idOf(word)
-            if (id < 0) return model.lp10(tables.unknown, h1, h2) * LN10 - OOV_PENALTY
-            return model.lp10(id, h1, h2) * LN10 - 0.0
-        }
-        val l1 = context.l1
-        // The two words before, the nearer last; one where a clause starts or nothing can be counted.
-        val h1 = if (l1 == null || l1 in STARTS) -1 else token(context.l2)
-        val h2 = token(l1)
-        var total = logProb(form, h1, h2)
-        val atSpace = total
-        val r1 = context.r1 ?: return doubleArrayOf(atSpace, atSpace)
-        val next = when (r1) {
-            CLAUSE_END -> "</s>"
-            else -> r1
-        }
-        total += logProb(next, h2, model.idOf(form))
-        return doubleArrayOf(atSpace, total)
+    // ── What follows from them ───────────────────────────────────────────────────────────────────────────────────
+
+    /** Whether the contraction of [plain] takes its place now that the next word is typed, by its pair's [Limits]. */
+    fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
+        if (isGuarded(PAIRS.getValue(plain), context.l1)) return false
+        val limits = LIMITS.getValue(plain)
+        val leads = leads(plain, context, windows)
+        return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen
     }
 
     /**
-     * Whether [lead] is above [threshold] once rounded to four places, half to even, as the offline check rounded its
-     * leads before it compared them: its limits are such rounded leads, or a floor set by the development cases, and
-     * "above" is what they were tuned as.
+     * Whether Space already writes the contraction of [plain], from the word before it. Nobody writes `cant` or `wont`
+     * in earnest, and at the end of a message no next word comes to tell. `lets` only where a sentence starts:
+     * elsewhere somebody may let somebody do something ("my dad lets me", "but lets you choose"). The other seven are
+     * common words, `ill` among them ("I was so ill", "old and ill"). As contractions they need a word after them, so
+     * little is lost by waiting for it.
      */
-    fun exceeds(lead: Double, threshold: Double): Boolean =
-        lead.isFinite() && BigDecimal(lead).setScale(4, RoundingMode.HALF_EVEN) > BigDecimal.valueOf(threshold)
+    fun changesAtSpace(plain: String, context: Context, windows: NgramCounts): Boolean {
+        val asked = when (plain) {
+            "cant", "wont" -> true
+            "lets" -> context.l1 == SENTENCE_START || context.l1 == AFTER_GREETING
+            else -> false
+        }
+        return asked && leadsAtSpace(plain, context, windows, SPACE_LIMIT)
+    }
+
+    /** Whether the strip shows the contraction of [plain] ahead of it, at Space or while the word is typed. */
+    fun leadsStrip(plain: String, context: Context, windows: NgramCounts): Boolean =
+        leadsAtSpace(plain, context, windows, STRIP_LIMIT)
+
+    private fun leadsAtSpace(plain: String, context: Context, windows: NgramCounts, limit: Double): Boolean =
+        !isGuarded(PAIRS.getValue(plain), context.l1) && leads(plain, context, windows).atSpace > limit
 }

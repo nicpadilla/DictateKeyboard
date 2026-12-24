@@ -175,35 +175,13 @@ class PackedTablesTest {
     // ── The apostrophe pairs ─────────────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `the windows and the conversational n-grams are those of the files`() {
-        val tables = assertNotNull(shipped.apostrophes)
+    fun `the windows are those of the file`() {
+        val packed = assertNotNull(shipped.apostrophes)
         val windows = SourceTables.counts("en_apostrophe_windows.txt")
-        assertEquals(windows.size, tables.windows.size, disagree)
-        for ((key, count) in windows) assertEquals(count.toLong(), tables.windows.countOf(key), "$key: $disagree")
+        assertEquals(windows.size, packed.size, disagree)
+        for ((key, count) in windows) assertEquals(count.toLong(), packed.countOf(key), "$key: $disagree")
         val absent = listOf("L the zzyzxqk", "S the were", "X the were", "S zzyzxqk were going", "L going were x")
-        for (key in absent + "" + "L" + "L the") assertEquals(0L, tables.windows.countOf(key), key)
-
-        val source = SourceTables.ngrams()
-        val model = tables.ngrams
-        assertEquals(source.values.map { it.size }, listOf(model.size, model.pairs, model.triples), disagree)
-        for ((words, value) in source.values.flatMap { it.entries }) {
-            val ids = words.split(' ').map(model::idOf)
-            val (h1, h2) = listOf(3, 2).map { back -> ids.getOrElse(ids.size - back) { -1 } }
-            assertEquals(value, model.lp10(ids.last(), h1, h2), "$words: $disagree")
-        }
-        assertEquals(-99.0, model.lp10(model.idOf("<s>"), -1, -1), "never")
-
-        // What it does not hold is put together from what it does, the back-off weights included.
-        val words = source.values[0].keys.toList()
-        val pairs = source.values[1].keys.toList()
-        val rng = Random(20_261_222)
-        repeat(20_000) {
-            val (one, two) = if (it % 2 == 0) pairs.random(rng).split(' ') else List(2) { words.random(rng) }
-            val three = if (it % 3 == 0) words.random(rng) else pairs.random(rng).substringAfter(' ')
-            val ids = listOf(one, two, three).map(model::idOf)
-            assertEquals(source.lp10(three, one, two), model.lp10(ids[2], ids[0], ids[1]), "$one $two $three")
-            assertEquals(source.lp10(three, two), model.lp10(ids[2], -1, ids[1]), "$two $three")
-        }
+        for (key in absent + "" + "L" + "L the") assertEquals(0L, packed.countOf(key), key)
     }
 
     // ── What ships ───────────────────────────────────────────────────────────────────────────────────────────────

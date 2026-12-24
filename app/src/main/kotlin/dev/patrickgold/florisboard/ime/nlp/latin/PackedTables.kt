@@ -67,10 +67,7 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
     private val wordLists = ConcurrentHashMap<String, Table<PackedWords>>()
     private val contextPack = pack("en_context.bin", 'C', ::PackedContext)
     private val fixesPack = pack("en_fixes.bin", 'F', ::PackedFixes)
-    private val apostrophesPack = pack("en_apostrophes.bin", 'A') { input ->
-        // One after the other in the file, so in this order.
-        ApostrophePairs.Tables(windows = PackedWindows(input), ngrams = BackoffModel(input))
-    }
+    private val apostrophesPack = pack("en_apostrophes.bin", 'A', ::PackedWindows)
 
     /** The one that ships as text, because it is searched as it lies there: packed it would only be larger. */
     private val leftAsTypedText = Table(LEFT_AS_TYPED) { text ->
@@ -93,7 +90,7 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
 
     val fixes: PackedFixes? get() = fixesPack.get()
 
-    val apostrophes: ApostrophePairs.Tables? get() = apostrophesPack.get()
+    val apostrophes: PackedWindows? get() = apostrophesPack.get()
 
     val leftAsTyped: LeftAsTyped? get() = leftAsTypedText.get()
 
