@@ -3128,7 +3128,7 @@ class LatinLanguageProvider internal constructor(
                     // possessive for a plural (rule 4, `iphones` but not `companys`), no `li'l` for `lil`. And no rare
                     // form that is neither a contraction nor a name (`d'or`).
                     if (typedFreq == 0) {
-                        !staysAsTyped(word, before, index) &&
+                        !staysAsTyped(word, before, index) && !isOfOneLetter(form) &&
                             (top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form) || isNameInO(form))
                     } else {
                         !isPossessiveOf(index.fold(word), form) && !contractionAfterArticle
@@ -3567,9 +3567,10 @@ class LatinLanguageProvider internal constructor(
                 val rules = Rules(
                     mayBecome = { reading ->
                         val isFree = !untouchable && !nameInSentence
-                        isFree || reading.split == null && (mayReplace(written(reading), reading.own != null) ||
-                            !untouchable && !addsApostrophe(word, reading.text)) ||
-                            !untouchable && isPronounAndWord(word, reading.text)
+                        !isOfOneLetter(reading.text) && (isFree || reading.split == null &&
+                            (mayReplace(written(reading), reading.own != null) ||
+                                !untouchable && !addsApostrophe(word, reading.text)) ||
+                            !untouchable && isPronounAndWord(word, reading.text))
                     },
                     isNamesSpelling = { mayReplace(written(it), it.own != null) },
                     isContractionInS = { it.text.endsWith("'s") && isContraction(it.text) },
@@ -3965,6 +3966,12 @@ class LatinLanguageProvider internal constructor(
         val stem = form.dropLast(2)
         return stem + "s" == typed && stem !in CONTRACTION_S_STEMS && stem !in UNCOUNTED_STEMS
     }
+
+    /**
+     * Whether [form] is what belongs to a letter, or several of it: `b's`. Nobody who writes `bs` or `xs` means that,
+     * though the list has it from texts about letters.
+     */
+    private fun isOfOneLetter(form: String): Boolean = form.length == 3 && form.endsWith("'s")
 
     /** Whether [form], folded, is a name like `o'brien`, and not `o'clock`'s kind or `o'er`. */
     private fun isNameInO(form: String): Boolean = form.startsWith("o'") && form.length > 5

@@ -245,6 +245,11 @@ class ProtectionRulesTest {
     // ── Rules 3 and 4: the apostrophe restoration ──────────────────────────────────────────────────────
 
     @Test
+    fun `nothing becomes the possessive of a letter`() {
+        for (word in listOf("bs", "xs", "ts")) assertNotEquals(word.first() + "'s", taken("this is ", word), word)
+    }
+
+    @Test
     fun `no contraction after an article or a possessive`() {
         assertNull(taken("As is his ", "wont"))
         assertNull(taken("As was her ", "wont"))
