@@ -1596,7 +1596,7 @@ class LatinLanguageProvider internal constructor(
         }
         val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next, limit = 0.0) ?: return null
         val text = spelledLike(word, index.canonical[slip.word] ?: slip.word)
-        val mustWait = next == null && MixUps.waitsForNextWord(index.fold(word), placeAfter(before, index))
+        val mustWait = next == null && MixUps.waitsForNextWord(index.fold(word))
         return SlipAtSpace(text, slip.nats, !mustWait && isEnough(subtype, index, word, slip, before))
     }
 

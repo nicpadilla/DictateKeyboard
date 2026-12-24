@@ -47,7 +47,7 @@ internal object ChatSpellings {
 
     private val BEFORE_JS = setOf(
         "react", "node", "vue", "next", "nuxt", "html", "css", "ts", "vanilla", "three", "express", "angular",
-        "ember", "electron", "alpine", "d3", "discord",
+        "ember", "electron", "alpine", "d3", "discord", "in", "with", "using",
     )
 
     private val DAYS = setOf("mon", "tue", "tues", "wed", "fri", "monday", "tuesday", "wednesday", "friday")

@@ -365,7 +365,7 @@ class ListedSlipsTest {
     @Test
     fun `o is not read as I before the next word shows it`() {
         for (text in listOf("O", "o", "Yes. o", "but o")) assertNull(atSpace(text, 0 to 'i'), text)
-        for (text in listOf("o well", "o no", "o my", "o hello")) assertNull(revised(text), text)
+        for (text in listOf("o well", "o no", "o my", "o I", "o hello")) assertNull(revised(text), text)
         assertEquals("I", revised("O think", 0 to 'i'))
         assertEquals("I", revised("and o have", 0 to 'i'))
         assertEquals("I", revised("o don't", 0 to 'i'))
@@ -381,10 +381,11 @@ class ListedSlipsTest {
         }
         for (text in listOf(
             "who ate my", "can you sew this", "that gif is", "you nerd is", "please pet me", "nut allergy", "a vase of",
-            "rebase on",
+            "rebase on", "walked onto the", "a bot is", "they were sued for",
         )) {
             assertNull(revised(text), text)
         }
+        assertEquals("GPT", atSpace("ask chat gpt"))
         // They are slips still where the words around say so.
         assertEquals("first", revised("the fist time", 1 to 'i'))
         assertEquals("not", revised("I am bot sure", 0 to 'n'))
@@ -404,7 +405,9 @@ class ListedSlipsTest {
 
     @Test
     fun `js stays behind what programmers write it with`() {
-        for (text in listOf("the react js", "a Node js", "html css js", "vue js")) assertNull(atSpace(text), text)
+        for (text in listOf("the react js", "a Node js", "html css js", "written in js")) {
+            assertNull(atSpace(text), text)
+        }
         assertNull(revised("a node js server"))
         assertEquals("is", atSpace("this js", 0 to 'i'))
         assertEquals("is", atSpace("what js", 0 to 'i'))

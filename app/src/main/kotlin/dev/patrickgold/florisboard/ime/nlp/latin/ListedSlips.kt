@@ -28,7 +28,7 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
  * already count against the change in the sum.
  *
  * Of a hundred changes in what people really type about 97 are right, and in text without slips it changes one word in
- * 17,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
+ * 10,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
  * more: whether the words before are English at all ([unknownShare]) and whether this user means the word ([isMeant]).
  *
  * A word the list lacks can be asked about too, at the price of a word seen once in nine million. That is how a
@@ -178,8 +178,9 @@ internal class ListedSlips(
          * less than a tenth as often as they are meant. Of 53 slips among all of them it leaves 7 standing.
          */
         private val UNDERRATED = mapOf(
-            "gif" to 3.0, "mmo" to 3.0, "oath" to 3.0, "pet" to 3.0, "rebase" to 3.0, "tears" to 3.0, "tuned" to 3.0,
-            "fist" to 1.5, "goof" to 1.5, "nerd" to 1.5, "nut" to 1.5, "sew" to 1.5, "vase" to 1.5,
+            "dove" to 3.0, "gif" to 3.0, "mmo" to 3.0, "oath" to 3.0, "onto" to 3.0, "pet" to 3.0, "rebase" to 3.0,
+            "sued" to 3.0, "tears" to 3.0, "tuned" to 3.0, "bot" to 1.5, "fist" to 1.5, "goof" to 1.5, "gpt" to 1.5,
+            "nerd" to 1.5, "nut" to 1.5, "sew" to 1.5, "vase" to 1.5,
         )
 
         /**
@@ -219,8 +220,8 @@ internal class ListedSlips(
             word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
 
         private val AFTER_O = setOf(
-            "well", "no", "yes", "yeah", "yea", "my", "god", "lord", "man", "boy", "dear", "wow", "hello", "hi", "hey",
-            "gosh", "shit", "damn", "please", "ye",
+            "well", "i", "no", "yes", "yeah", "yea", "my", "god", "lord", "man", "boy", "dear", "wow", "hello", "hi",
+            "hey", "gosh", "shit", "damn", "please", "ye",
         )
 
         private val COUNTED = setOf(
