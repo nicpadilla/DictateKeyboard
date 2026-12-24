@@ -81,7 +81,7 @@ class Reading(unittest.TestCase):
     // {fit.END}
     private const val LONGEST = 12
     private const val LONG_RARE_FORM = 7
-    private const val AS_TYPED_THREE_LETTERS = 0.5
+    private const val AS_TYPED_FEW_LETTERS = 0.5
     private const val AS_TYPED_NAME = 1.0
 """
     ROW = {

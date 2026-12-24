@@ -28,6 +28,11 @@ wya	always	"where you at"; hit half a time in a million words for `way`
 tis	always	"'tis the season"; the list has `twas`
 hbu	always	"how about you"
 wbu	always	"what about you"
+ik	always	"I know"; in messages people wrote it was meant 14 times and hit 9 times
+yk	always	"you know"
+yh	always	"yeah"
+mb	always	"my bad", and megabytes
+bs	always	"bullshit"; meant as often as it is hit for `as`, `is` and `be`
 wyd	always	"what you doing"
 ily	always	"I love you"
 smth	always	"something", in all of chat

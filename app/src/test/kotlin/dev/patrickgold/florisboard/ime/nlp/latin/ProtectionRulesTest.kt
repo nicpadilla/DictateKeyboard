@@ -316,6 +316,7 @@ class ProtectionRulesTest {
             "I saw " to "Zoya", "I saw " to "zoya", "That's " to "zoya's", "She said " to "yeet", "Oh " to "heyy",
             "Goal by " to "balotelli", "In " to "nollywood",
             "Say " to "wot", "So " to "gd", "Hey " to "pple", "Oh " to "wth",
+            "Yeah " to "ik", "It was so good " to "yk", "Oh " to "yh", "That is " to "bs", "Oh sorry " to "mb",
             "We use " to "htmx", "It reads " to "argv",
         )) {
             assertNull(taken(prefix, word), word)
