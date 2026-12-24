@@ -47,7 +47,8 @@ internal data class AutoCorrection(
  * What a silent change was, which decides what follows it (keyboards phase 4b):
  *  - [CORRECTION], a typo fixed: marked in the field, offered back in the strip, and not made again once it
  *    has been taken back;
- *  - [CAPITAL], a word the language capitalises: taken back only by the backspace, and not made again after;
+ *  - [CAPITAL], a word or name written with a capital: neither marked nor offered back right away, but taken back by
+ *    the backspace, or once the cursor comes to the word again, and not made again after;
  *  - [CONVERSION], the character a shape-based language turns its input into: no correction at all, so taking
  *    it back must not stop the next Space from making it.
  */
