@@ -1388,13 +1388,15 @@ class LatinLanguageProvider internal constructor(
         if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
         val textBefore = untilGap.dropLast(typed.length)
         // Not the second half of a word: "south-east Asia".
-        val inName = NamesOfTwoWords.firstWord(index.fold(typed), index.fold(next))
+        fun firstOfName(word: String): String? = NamesOfTwoWords.firstWord(index.fold(word), index.fold(next))
             .takeUnless { textBefore.endsWith('-') }
-        val revised = if (inName != null) {
-            val takesCapital = prefs.correction.autoCapitalization.get() && takesCapitalsOf(typed, inName) &&
+        suspend fun takesCapital(word: String, inName: String): Boolean =
+            prefs.correction.autoCapitalization.get() && takesCapitalsOf(word, inName) &&
                 mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
-                !isLowercaseWordInAnotherLanguage(index.fold(typed), subtype)
-            if (!takesCapital) return null
+                !isLowercaseWordInAnotherLanguage(index.fold(word), subtype)
+        val inName = firstOfName(typed)
+        val revised = if (inName != null) {
+            if (!takesCapital(typed, inName)) return null
             inName
         } else if (nextWritten != null && !TouchTrace.wasFullyTyped(composing)) {
             // Picked from the strip or restored, the composing word is none that Space corrects.
@@ -1410,6 +1412,10 @@ class LatinLanguageProvider internal constructor(
                 ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
                 ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
                 ?: unlistedSlipOf(subtype, index, typed, textBefore, next)
+        }?.let { word ->
+            // A slip in a name's first word becomes the word as the name has it, where the last one has its capital:
+            // "to nee york", but never "New jersey".
+            firstOfName(word)?.takeIf { next.first().isUpperCase() && takesCapital(word, it) } ?: word
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val asHeld = content.textBeforeSelection.substring(textBefore.length, untilGap.length)

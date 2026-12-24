@@ -690,6 +690,17 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `a slip in the first word of a name becomes the word as the name has it`() {
+        fun first(text: String, nextWritten: String? = null) = revision(text, nextWritten = nextWritten)?.revised
+        assertEquals("New", first("to nee york", nextWritten = "York"))
+        assertEquals("New", first("in mew zealand", nextWritten = "Zealand"))
+        assertEquals("Black", first("on back friday", nextWritten = "Friday"))
+        assertEquals("new", first("from nee jersey"), "the last word stays small, and so does the first")
+        runBlocking { prefs.correction.autoCapitalization.set(false) }
+        assertEquals("new", first("to nee york", nextWritten = "York"))
+    }
+
+    @Test
     fun `a word the list lacks is weighed once more with the next word`() {
         assertEquals("talk", onceMore("Did you ", "talt", "to"))
         assertEquals("there", onceMore("Because ", "ther", "is"))
