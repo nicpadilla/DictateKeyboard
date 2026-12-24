@@ -137,9 +137,15 @@ object LearnedWordsStore {
             meta.edit().putInt(FOLD_REVISION_KEY, DictFold.REVISION).apply()
             invalidate()
         }
-        AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
         foldChecked = true
     }
+
+    /**
+     * Deletes what an older version kept of the user's taps. At a start and with everything else that is forgotten:
+     * who switched learning off never has the learned words read.
+     */
+    private fun deleteOldTapOffsets(context: Context) =
+        AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
 
     /**
      * Drops what was worked out from [lang]'s rows, or every language's; [words] says whether the words' [snapshot]
@@ -257,6 +263,7 @@ object LearnedWordsStore {
         db(context).dao().deleteUnpromotedWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
+        deleteOldTapOffsets(context)
         // The corrections the user took back are observations too, kept beside these (keyboards phase 4b).
         UndoneCorrectionsStore.forgetAll(context)
     }
@@ -281,6 +288,7 @@ object LearnedWordsStore {
         db(context).dao().deleteAllWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
+        deleteOldTapOffsets(context)
         // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b).
         UndoneCorrectionsStore.forgetAll(context)
     }
@@ -295,6 +303,7 @@ object LearnedWordsStore {
      * Called when a language is preloaded, so it costs nothing during typing.
      */
     suspend fun prune(context: Context, lang: String) {
+        deleteOldTapOffsets(context)
         val dao = db(context).dao()
         val now = nowSeconds()
         val cutoff = now - PRUNE_MAX_AGE_DAYS * 86_400L
