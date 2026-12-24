@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.settings.search.settingsSearchAnchor
 import dev.patrickgold.florisboard.app.LocalNavController
@@ -65,6 +66,14 @@ fun TypingScreen() = FlorisScreen {
     val navController = LocalNavController.current
 
     content {
+        // The phone trial's typing log (keyboards project, phase 11), in the benchmark build alone, on top: what it
+        // keeps should be as easy to delete as to hand over.
+        if (BuildConfig.TRIAL_LOG) {
+            PreferenceGroup(title = "Typing log of this trial") {
+                TrialLogPreferences()
+            }
+        }
+
         // First on this screen rather than last (issue #375): the personal dictionary and the words the
         // keyboard picks up are what make it yours, and they were at the bottom of the longest settings
         // page in the app — reported as "too hidden under Typing".

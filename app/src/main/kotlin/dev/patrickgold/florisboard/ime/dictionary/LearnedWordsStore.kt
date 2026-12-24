@@ -12,6 +12,8 @@ package dev.patrickgold.florisboard.ime.dictionary
 
 import android.content.Context
 import android.util.AtomicFile
+import dev.patrickgold.florisboard.BuildConfig
+import dev.patrickgold.florisboard.ime.nlp.TrialLog
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
@@ -266,6 +268,7 @@ object LearnedWordsStore {
         deleteOldTapOffsets(context)
         // The corrections the user took back are observations too, kept beside these (keyboards phase 4b).
         UndoneCorrectionsStore.forgetAll(context)
+        if (BuildConfig.TRIAL_LOG) TrialLog.delete(context)
     }
 
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
