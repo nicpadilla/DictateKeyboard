@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 class AutoCorrectionTest {
     // "I saw teh" ended by something: `the` at 6, the cursor behind it at 9.
     private val the = AutoCorrection(inserted = "the", replaced = "teh", change = SilentChange.CORRECTION, start = 6)
-    private val theWithSpace = the.copy(spaceAfterMark = true)
+    private val theWithSpace = the.copy(ending = ", ")
 
     private fun AutoCorrection.after(text: String, cursor: Int = text.length) = boundaryBefore(text, cursor)
 
@@ -35,9 +35,20 @@ class AutoCorrectionTest {
     }
 
     @Test
-    fun `two characters that are no mark and space are never part of it`() {
-        for (ending in listOf(",,", "  ", "s ", "1 ", "\n ", ",\n")) {
+    fun `two characters that one key did not write are never part of it`() {
+        for (ending in listOf(",,", "  ", "s ", "1 ", "\n ", ",\n", ". ")) {
             assertNull(theWithSpace.after("I saw the$ending"), "[$ending]")
+        }
+    }
+
+    @Test
+    fun `an emoji or several marks that ended the word`() {
+        for (ending in listOf("\uD83D\uDE00", "\uD83D\uDC4D\uD83C\uDFFD", "!!", "...", "\u2764\uFE0F")) {
+            val corrected = the.copy(ending = ending)
+            assertEquals(ending, corrected.after("I saw the$ending"), ending)
+            assertNull(corrected.after("I saw the$ending$ending"), "one more of them is another key")
+            assertNull(corrected.after("I saw the$ending "), "and so is a space")
+            assertNull(corrected.after("I saw the end of the$ending"), "the same word further along")
         }
     }
 

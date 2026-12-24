@@ -8,39 +8,36 @@ package dev.patrickgold.florisboard.ime.nlp
  * Only ever a silent one. Tapping a suggestion in the strip is a decision the user made, and does not want undone by a
  * backspace they meant for the letter before it.
  *
- * [spaceAfterMark] says that the mark that ended the word was written with a space behind it, by the setting that puts
- * one there: nothing the user typed, so that it stands in the way of no undo.
+ * [ending] is what the key that ended the word wrote behind it, where that is known: an emoji, `!!`, or a mark with the
+ * space the keyboard puts behind it by a setting. Nothing was typed since then, so it stands in the way of no undo.
  */
 internal data class AutoCorrection(
     val inserted: String,
     val replaced: String,
     val change: SilentChange,
     val start: Int,
-    val spaceAfterMark: Boolean = false,
+    val ending: String = "",
 ) {
     /**
      * What stands between the corrected word and the cursor, as [textBeforeCursor] reads, or null when the word does
      * not stand right before the cursor at all and nothing may be assumed about it. "" at the word itself, otherwise
-     * the one character that ended it: the space, a mark or a line break. And the space behind a mark, where the
-     * keyboard wrote it ([spaceAfterMark]); one the user typed is a key press later, and the correction is then left
+     * the one character that ended it: the space, a mark or a line break. More than one only where a single key wrote
+     * them ([ending]); a space the user typed behind the mark is a key press later, and the correction is then left
      * behind.
      *
      * [cursor] is the cursor's place in the editor, or -1 where that is not known: a cursor moved on to the same word
      * further along the text is not at this correction.
      */
     fun boundaryBefore(textBeforeCursor: String, cursor: Int): String? {
-        for (length in 0..if (spaceAfterMark) 2 else 1) {
+        for (length in setOf(0, 1, ending.length)) {
             if (!textBeforeCursor.dropLast(length).endsWith(inserted)) continue
             val boundary = textBeforeCursor.takeLast(length)
-            if (length == 2 && !isMarkAndSpace(boundary)) continue
+            if (length > 1 && boundary != ending) continue
             if (start >= 0 && cursor >= 0 && cursor != start + inserted.length + length) continue
             return boundary
         }
         return null
     }
-
-    private fun isMarkAndSpace(boundary: String): Boolean =
-        boundary[1] == ' ' && !boundary[0].isLetterOrDigit() && !boundary[0].isWhitespace()
 }
 
 /**

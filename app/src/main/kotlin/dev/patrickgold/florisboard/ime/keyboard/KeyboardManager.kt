@@ -1659,14 +1659,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * The mark behind a corrected word is written: a space the keyboard put behind it belongs to the mark, so that a
-     * backspace still takes the correction back ([AutoCorrection.spaceAfterMark]). Told here and not asked at the
-     * backspace, by when the editor's reports have worn the [EditorInstance.autoSpace] state down.
+     * What ended a corrected word is written: all of it belongs to the one key, an emoji as well as a mark and the
+     * space the keyboard put behind it, so that a backspace still takes the correction back ([AutoCorrection.ending]).
      */
-    private fun noteSpaceAfterMark() {
-        if (editorInstance.autoSpace.isInactive) return
-        pendingAutoCorrection = pendingAutoCorrection?.copy(spaceAfterMark = true)
-        lastWordCorrection = lastWordCorrection?.copy(spaceAfterMark = true)
+    private fun noteEnding() {
+        val textBefore = editorInstance.activeContent.textBeforeSelection
+        fun AutoCorrection.withEnding() = copy(ending = textBefore.substringAfterLast(inserted, ""))
+        pendingAutoCorrection = pendingAutoCorrection?.withEnding()
+        lastWordCorrection = lastWordCorrection?.withEnding()
         // Two edits were made at this key, the word and the mark, and the editor reports both.
         editorInstance.autoSpace.expectOneMoreUpdate()
     }
@@ -3038,8 +3038,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> {
                 if (activeState.imeUiMode == ImeUiMode.MEDIA) {
                     // An emoji ends the word as a space does, with all that belongs to it.
-                    endOfWord()
+                    val corrected = endOfWord() != null
                     typeText(data.asString(isForDisplay = false))
+                    if (corrected) noteEnding()
                     applyPendingRevision()
                     return@batchEdit
                 }
@@ -3132,7 +3133,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                         // the tap evidence (issues #242, #318).
                                         val corrected = endOfWord(text[0].takeUnless { it == ' ' }) != null
                                         typing { editorInstance.commitChar(text, spaceConfirmedCorrection) }
-                                        if (corrected) noteSpaceAfterMark()
+                                        if (corrected) noteEnding()
                                         // …and the word before it may be revised now (keyboards phase 6).
                                         applyPendingRevision()
                                     }

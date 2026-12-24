@@ -589,8 +589,16 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         return when {
             isPhantomSpaceActive -> super.commitText("$SPACE$text")
             // No `deletePreviousSpace` on this path, so the removal and the commit are batched into one
-            // edit by hand — an emoji or a symbol behind an accepted candidate must not flash a space.
-            isDropMaterializedSpace -> replaceTextBeforeCursor(1, text)
+            // edit by hand — an emoji or a symbol behind an accepted candidate must not flash a space. The
+            // cached content keeps up where the editor can be read, for what is asked right behind it.
+            isDropMaterializedSpace -> {
+                val before = textBeforeCursorFromEditor(1 + READ_BACK_SLACK)
+                if (before == null) {
+                    replaceTextBeforeCursor(1, text)
+                } else {
+                    replaceBeforeCursorChecked(before, deleteBefore = 1, text)
+                }
+            }
             else -> super.commitText(text)
         }
     }
