@@ -155,6 +155,27 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun `a word the keyboard forgets is corrected again`() {
+        val undone = UndoneCorrections()
+        undone.note("en", "wrok", "work", learningAllowed = true)
+        undone.note("en", "Wrok", "Work", learningAllowed = false)
+        undone.note("en", "yurt", "hurt", learningAllowed = true)
+        undone.note("de", "wrok", "work", learningAllowed = true)
+        undone.replaceStored(listOf(Triple("en", "wrok", "wrong"), Triple("en", "dodn’t", "didn’t")))
+        undone.forgetTyped("en", "Wrok")
+        assertFalse(undone.tookBack("en", "wrok", withStored = true), "in any case, and whatever it was changed into")
+        assertTrue(undone.contains("en", "yurt", "hurt", withStored = false), "another word stays")
+        assertTrue(undone.contains("de", "wrok", "work", withStored = false), "and the same word in another language")
+        assertTrue(undone.tookBack("en", "dodn't", withStored = true))
+        undone.forgetTyped("en", "dodn’t")
+        assertFalse(undone.tookBack("en", "dodn't", withStored = true), "with either apostrophe")
+        // Learned words are filed without accents where the dictionary is read without them.
+        undone.note("pl", "żolty", "żółw", learningAllowed = true)
+        undone.forgetTyped("pl", "zolty")
+        assertFalse(undone.tookBack("pl", "żolty", withStored = false))
+    }
+
+    @Test
     fun `forget everything empties the session, the field and what was read from the store`() {
         val undone = UndoneCorrections()
         undone.note("en", "yurt", "hurt", learningAllowed = true)

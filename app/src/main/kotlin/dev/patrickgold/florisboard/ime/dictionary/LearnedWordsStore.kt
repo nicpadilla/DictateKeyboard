@@ -206,7 +206,8 @@ object LearnedWordsStore {
     fun flow(context: Context): Flow<List<LearnedWordEntry>> = db(context).dao().allAsFlow()
 
     /**
-     * Forgets [word], filed under [key], and says what there was of it ([LearnedWordsDao.forgetWord]).
+     * Forgets [word], filed under [key], and says what there was of it ([LearnedWordsDao.forgetWord]). The corrections
+     * of it that were taken back go with it.
      *
      * Where it was promoted, the caller has one more thing to do: the copy in the personal dictionary has to go too
      * ([PersonalDictionaryWriter.removeWord]), or the word stays "learned" from the user's point of view while this
@@ -219,7 +220,13 @@ object LearnedWordsStore {
         key: String = DictFold.foldKey(lang, word),
     ): ForgetOutcome {
         val outcome = db(context).dao().forgetWord(lang, key, word)
-        if (outcome != ForgetOutcome.NOTHING) invalidate(lang)
+        if (outcome != ForgetOutcome.NOTHING) {
+            invalidate(lang)
+            // Or a slip that was kept once would stand from then on, though the keyboard says it has forgotten it.
+            // Should that store fail, the caller must still learn that the word is gone, and take it out of the
+            // dictionary.
+            runCatching { UndoneCorrectionsStore.forgetTyped(context, word, lang) }
+        }
         return outcome
     }
 

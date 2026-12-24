@@ -162,6 +162,14 @@ object UndoneCorrectionsStore {
         if (ids.isNotEmpty()) dao.delete(ids)
     }
 
+    /** Forgets every pair of the word [typed] in [lang], with what else was learned of it. */
+    suspend fun forgetTyped(context: Context, typed: String, lang: String) {
+        memory.forgetTyped(lang, typed)
+        val dao = db(context).dao()
+        val ids = dao.allFor(lang).filter { UndoneCorrections.isSameTyped(lang, it.typed, typed) }.map { it.id }
+        if (ids.isNotEmpty()) dao.delete(ids)
+    }
+
     /** Forgets every pair, the ones in memory included — "Forget everything", and a restore that replaces. */
     suspend fun forgetAll(context: Context) {
         memory.clear()

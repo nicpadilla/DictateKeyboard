@@ -104,6 +104,20 @@ internal class UndoneCorrections {
         return inSession || inField || inStore
     }
 
+    /**
+     * Lets go of every change of [typed] in [lang], wherever it is held: the user had the keyboard forget the word, so
+     * it is not known to be meant any more, and a slip kept by mistake is put right again.
+     */
+    fun forgetTyped(lang: String, typed: String) {
+        fun isOfWord(key: String): Boolean {
+            val (keyLang, keyTyped) = key.split('\u0000')
+            return keyLang == lang && isSameTyped(lang, keyTyped, typed)
+        }
+        session.removeIf(::isOfWord)
+        field.removeIf(::isOfWord)
+        stored = stored.filterNotTo(HashSet(), ::isOfWord)
+    }
+
     /** The field's input ended: what was taken back where nothing may be learned goes with it. */
     fun endField() {
         field.clear()
@@ -168,6 +182,10 @@ internal class UndoneCorrections {
                 "$lang\u0000${from.lowercase()}\u0000${to.lowercase()}"
             }
         }
+
+        /** Whether [typed] and [word] are one word to the learned words, which are filed by the folded key. */
+        internal fun isSameTyped(lang: String, typed: String, word: String): Boolean =
+            DictFold.foldKey(lang, straight(typed)) == DictFold.foldKey(lang, straight(word))
 
         /** `dodn’t` is the word `dodn't` is. The English corrector, which asks here, reads the straight one only. */
         private fun straight(word: String): String = word.replace('’', '\'')
