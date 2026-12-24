@@ -312,6 +312,15 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `well look speaks to somebody`() {
+        for (text in listOf("Well look", "well look", "Hey. Well look", "Oh yeah, well look", "\"Well look")) {
+            assertNull(revision(text, "look"), text)
+        }
+        assertEquals("We'll", revised("Well see", "see"))
+        assertEquals("we'll", revised("I think well look", "look"), "no beginning")
+    }
+
+    @Test
     fun `a sentence start keeps its capital`() {
         assertEquals("We're", revised("Were heading", "heading"))
         assertEquals("It's", revised("Its snowing", "snowing"))

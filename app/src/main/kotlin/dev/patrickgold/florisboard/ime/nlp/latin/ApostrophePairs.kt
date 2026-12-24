@@ -346,7 +346,7 @@ internal object ApostrophePairs {
      * Whether the words around leave no doubt that [plain] is itself, which the counts, too few of it, do not show: the
      * day and the wedding ("wed or thu", "wed in june"), as `we'd` needs a verb; and questions, where "we're" cannot
      * stand: "were your parents there", "what were u doing", "since when were they", and "where were all the others",
-     * also behind a mark.
+     * also behind a mark. "Well look at that" speaks to somebody, where "we'll look at it" is the rarer beginning.
      */
     private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
         "wed" -> context.r1 in NO_VERBS
@@ -356,6 +356,7 @@ internal object ApostrophePairs {
             in ASKING -> context.r1 == "all" && (context.l2 in STARTS || opensQuestion(context))
             else -> false
         }
+        "well" -> context.l1 in STARTS && context.r1 == "look"
         else -> false
     }
 
