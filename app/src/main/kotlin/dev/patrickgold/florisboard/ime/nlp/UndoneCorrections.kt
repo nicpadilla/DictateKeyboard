@@ -84,7 +84,7 @@ internal class UndoneCorrections {
      * the next time. Asked for English, where the taps have that much to say.
      */
     fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
-        val word = typed.lowercase()
+        val word = straight(typed).lowercase()
         val prefix = "$lang\u0000$word\u0000"
         fun Set<String>.hold() = any { it.startsWith(prefix) && !it.endsWith("\u0000$word", ignoreCase = true) }
         return session.hold() || field.hold() || (withStored && stored.hold())
@@ -160,11 +160,16 @@ internal class UndoneCorrections {
         /** What a pair is remembered by; see the class comment for the rule on case. Null for no change. */
         internal fun keyOf(lang: String, typed: String, corrected: String): String? {
             if (typed.isBlank() || corrected.isBlank() || typed == corrected) return null
-            return if (typed.equals(corrected, ignoreCase = true)) {
-                "$lang\u0000$typed\u0000$corrected"
+            val from = straight(typed)
+            val to = straight(corrected)
+            return if (from.equals(to, ignoreCase = true)) {
+                "$lang\u0000$from\u0000$to"
             } else {
-                "$lang\u0000${typed.lowercase()}\u0000${corrected.lowercase()}"
+                "$lang\u0000${from.lowercase()}\u0000${to.lowercase()}"
             }
         }
+
+        /** `dodn’t` is the word `dodn't` is. The English corrector, which asks here, reads the straight one only. */
+        private fun straight(word: String): String = word.replace('’', '\'')
     }
 }

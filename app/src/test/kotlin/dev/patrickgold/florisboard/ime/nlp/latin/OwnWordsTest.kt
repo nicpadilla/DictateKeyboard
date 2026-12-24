@@ -15,6 +15,7 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
@@ -23,6 +24,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -173,6 +175,25 @@ class OwnWordsTest {
     }
 
     @Test
+    fun `a contact called like the commonest slips does not keep them from being corrected`() {
+        val names = keyboardWith("Teh", "Im", "Ive", "Cleary", "Carmel")
+        for ((typed, meant) in listOf("teh" to "the", "im" to "I'm", "ive" to "I've")) {
+            assertEquals(meant, names.taken("I know ", typed), typed)
+            // With their capital it is their name, at the start of a sentence, too.
+            val name = typed.replaceFirstChar { it.uppercaseChar() }
+            assertNull(names.taken("I know ", name), name)
+            assertNull(names.taken("", name), name)
+        }
+        // Slips as well where nobody is called so, but no such common ones.
+        for (name in listOf("cleary", "carmel")) {
+            assertNull(names.taken("I know ", name), name)
+            assertNotNull(keyboardWith().taken("I know ", name), name)
+        }
+        // Who stores the slip itself, in small letters, means it.
+        for (typed in listOf("teh", "Teh")) assertNull(keyboardWith("teh").taken("I know ", typed), typed)
+    }
+
+    @Test
     fun `names in mid-sentence become what they became before, and strangers stay`() {
         val names = keyboardWith("Kowalczyk", "Darlene", "Kamar")
         assertEquals("London", names.taken("We went to ", "Lomdon"))
@@ -276,5 +297,27 @@ class OwnWordsTest {
         assertEquals("extract", provider.taken("We can ", "yextract"))
         host.learned.noteWord("textract", "textract", "en", 2)
         assertNull(provider.taken("We can ", "yextract"))
+    }
+
+    @Test
+    fun `a dictionary that could not be read is read again, and the words read before stay`() {
+        val real = ShippedHost(prefs)
+        val dictionary = object : LatinLanguageProvider.UserWords by real.learned {
+            var isLocked = true
+            override fun allFor(locale: FlorisLocale) =
+                if (isLocked) error("the database is locked") else real.learned.allFor(locale)
+        }
+        val names = LatinLanguageProvider(object : LatinLanguageProvider.Host by real {
+            override fun userDictionary() = dictionary
+        })
+        real.learned.promote("Roelants", entryId = 0, locale = "en")
+        assertNull(names.taken("I met ", "Roelanst"))
+        dictionary.isLocked = false
+        assertEquals("Roelants", names.taken("I met ", "Roelanst"), "nothing was written since")
+        real.learned.promote("Oyelaran", entryId = 0, locale = "en")
+        dictionary.isLocked = true
+        assertEquals("Roelants", names.taken("I met ", "Roelanst"))
+        dictionary.isLocked = false
+        assertEquals("Oyelaran", names.taken("I met ", "Oyelarna"))
     }
 }

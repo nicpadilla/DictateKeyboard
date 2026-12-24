@@ -44,7 +44,7 @@ internal const val LEARNED_BIGRAMS_TABLE = "learned_bigrams"
  *
  * The two stores meet exactly once: when a word reaches [WordLearningGate.SIGHTINGS_FOR_PROMOTION] it is
  * copied into the personal dictionary and [promoted] is set here, so the row survives as the record of
- * *why* that entry exists and can be un-promoted again if the user deletes it.
+ * *why* that entry exists, and goes when the user deletes it ([LearnedWordsDao.forgetWord]).
  */
 @Serializable
 @Entity(
@@ -111,6 +111,16 @@ data class LearnedBigramEntry(
     val lastUsed: Long,
 )
 
+/** What there was to forget of a word ([LearnedWordsDao.forgetWord]). */
+enum class ForgetOutcome {
+    /** Nothing was learned of it: a word of the list, or one the user put into their dictionary themselves. */
+    NOTHING,
+    FORGOTTEN,
+
+    /** Forgotten, and it had been copied into the personal dictionary, where the copy has to go as well. */
+    WAS_PROMOTED,
+}
+
 @Dao
 abstract class LearnedWordsDao {
 
@@ -125,9 +135,6 @@ abstract class LearnedWordsDao {
     @Query("SELECT * FROM $LEARNED_WORDS_TABLE")
     abstract suspend fun allWords(): List<LearnedWordEntry>
 
-    @Query("SELECT * FROM $LEARNED_WORDS_TABLE WHERE lang = :lang AND word = :word LIMIT 1")
-    abstract suspend fun findWord(lang: String, word: String): LearnedWordEntry?
-
     /** The row for a folded lookup key — the identity this table actually has (issue #375). */
     @Query("SELECT * FROM $LEARNED_WORDS_TABLE WHERE lang = :lang AND key = :key LIMIT 1")
     abstract suspend fun findWordByKey(lang: String, key: String): LearnedWordEntry?
@@ -136,7 +143,8 @@ abstract class LearnedWordsDao {
      * Changes only the displayed spelling, leaving the count and the recency alone.
      *
      * The row keeps the capitalisation it was last typed with, which is the one the strip should offer:
-     * a name the user has started writing with a capital is a name they want back with a capital.
+     * a name the user has started writing with a capital is a name they want back with a capital. In English,
+     * not a capital that may be the sentence's ([spellingToKeep]).
      */
     @Query("UPDATE $LEARNED_WORDS_TABLE SET word = :word WHERE id = :id")
     abstract suspend fun retitleWord(id: Long, word: String)
@@ -156,13 +164,26 @@ abstract class LearnedWordsDao {
     @Query("DELETE FROM $LEARNED_WORDS_TABLE WHERE id = :id")
     abstract suspend fun deleteWord(id: Long)
 
-    /** Removes [word] and reports what it was, so a promoted one can also be taken out of the dictionary. */
+    /**
+     * Forgets the word filed under [key], in whatever capitals its row is, and the pairs that would go on offering
+     * [word], or anything after it. Says what there was, so that a promoted one is also taken out of the dictionary.
+     *
+     * By the key and not by the spelling: the row keeps the spelling typed last, and the strip shows the one of the
+     * dictionary, or the stored one with the capital of a sentence start. Asked by that, `nextcloud` found no row where
+     * `Nextcloud` had been typed since, and stayed while the keyboard said it was forgotten.
+     */
     @Transaction
-    open suspend fun deleteWordByName(lang: String, word: String): LearnedWordEntry? {
-        val existing = findWord(lang, word) ?: return null
+    open suspend fun forgetWord(lang: String, key: String, word: String): ForgetOutcome {
+        val existing = findWordByKey(lang, key)
+        val pairs = deletePairsOffering(lang, word)
+        if (existing == null) return if (pairs > 0) ForgetOutcome.FORGOTTEN else ForgetOutcome.NOTHING
         deleteWord(existing.id)
-        return existing
+        deletePairsAfter(lang, key)
+        return if (existing.promoted) ForgetOutcome.WAS_PROMOTED else ForgetOutcome.FORGOTTEN
     }
+
+    @Query("SELECT lang FROM $LEARNED_WORDS_TABLE UNION SELECT lang FROM $LEARNED_BIGRAMS_TABLE")
+    abstract suspend fun languages(): List<String>
 
     @Query("DELETE FROM $LEARNED_WORDS_TABLE")
     abstract suspend fun deleteAllWords()
@@ -201,7 +222,8 @@ abstract class LearnedWordsDao {
         val existing = findWordByKey(lang, key)
         if (existing != null) {
             bumpWord(existing.id, weight, now)
-            if (existing.word != word) retitleWord(existing.id, word)
+            val kept = spellingToKeep(existing.word, word, lang)
+            if (existing.word != kept) retitleWord(existing.id, kept)
             return findWordByKey(lang, key)
         }
         insertWord(
@@ -230,6 +252,14 @@ abstract class LearnedWordsDao {
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE id = :id")
     abstract suspend fun deleteBigram(id: Long)
 
+    /** Drops the pairs that end in [word], in small letters or capitals, and says how many there were. */
+    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND word = :word COLLATE NOCASE")
+    abstract suspend fun deletePairsOffering(lang: String, word: String): Int
+
+    /** Drops the pairs that begin with [prev], folded, and says how many there were. */
+    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev")
+    abstract suspend fun deletePairsAfter(lang: String, prev: String): Int
+
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE")
     abstract suspend fun deleteAllBigrams()
 
@@ -241,6 +271,49 @@ abstract class LearnedWordsDao {
             return
         }
         insertBigram(LearnedBigramEntry(prev = prev, word = word, lang = lang, count = 1, lastUsed = now))
+    }
+
+    // ── Backup ───────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Adds what a backup holds to what is here ([LearnedWordsStore.importAll]). Every row is filed under the key [fold]
+     * gives its word today, not under the one it had when the backup was made: the rows here were brought up to today's
+     * long ago ([refold]), and an `O’Shea` under an older key is found by nobody.
+     */
+    @Transaction
+    open suspend fun merge(
+        words: List<LearnedWordEntry>,
+        bigrams: List<LearnedBigramEntry>,
+        fold: (lang: String, word: String) -> String,
+    ) {
+        for (backedUp in words) {
+            val entry = backedUp.copy(id = 0, key = fold(backedUp.lang, backedUp.word))
+            // Matched on the folded key, like every other write since issue #375 — a backup taken before
+            // that change still holds `Prateek` and `prateek` as separate rows, and looking them up by
+            // spelling would file them apart again on the way back in.
+            val existing = findWordByKey(entry.lang, entry.key)
+            if (existing == null) {
+                insertWord(entry)
+            } else {
+                setWordCount(
+                    existing.id,
+                    maxOf(existing.count, entry.count),
+                    maxOf(existing.lastUsed, entry.lastUsed),
+                )
+                // The newer sighting also decides the spelling, for the same reason the migration keeps
+                // the most recent one: it is what the user is writing now.
+                if (entry.lastUsed > existing.lastUsed && entry.word != existing.word) {
+                    retitleWord(existing.id, entry.word)
+                }
+                if (entry.promoted && !existing.promoted) setPromoted(existing.id, true)
+            }
+        }
+        for (backedUp in bigrams) {
+            // The previous word is all there is of its spelling ([LearnedRefold.bigrams]).
+            val entry = backedUp.copy(id = 0, prev = fold(backedUp.lang, backedUp.prev))
+            val existing = findBigram(entry.lang, entry.prev, entry.word)
+            if (existing == null) insertBigram(entry) else bumpBigram(existing.id, entry.lastUsed)
+        }
     }
 
     // ── Re-keying ────────────────────────────────────────────────────────────────────────────────
@@ -270,6 +343,20 @@ abstract class LearnedWordsDao {
         if (bigrams.deletes.isNotEmpty()) deleteBigramsById(bigrams.deletes)
         if (bigrams.updates.isNotEmpty()) updateBigrams(bigrams.updates)
     }
+}
+
+/**
+ * How a word stored as [stored] is written from now on, [typed] being how it was typed this time: the spelling typed
+ * last, but in English not one that says nothing about the word. The big first letter of a word stored in small letters
+ * is most likely the sentence's (`Nextcloud works again`), and capitals throughout are most likely the text's (`WE USE
+ * RCLONE`). Kept for good, they would be what Space writes in the middle of a sentence, once the word is one of the
+ * user's own. Elsewhere Space writes no such word unasked, and in German a big first letter does belong to the word.
+ */
+internal fun spellingToKeep(stored: String, typed: String, lang: String): String = when {
+    lang != "en" -> typed
+    typed == stored.replaceFirstChar { it.uppercaseChar() } -> stored
+    typed == typed.uppercase() && stored != stored.uppercase() -> stored
+    else -> typed
 }
 
 /**

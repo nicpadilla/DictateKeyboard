@@ -205,22 +205,27 @@ object LearnedWordsStore {
     /** Every learned word, promoted first then by weight — the list the user inspects and edits. */
     fun flow(context: Context): Flow<List<LearnedWordEntry>> = db(context).dao().allAsFlow()
 
-    suspend fun forget(context: Context, entry: LearnedWordEntry) {
-        db(context).dao().deleteWord(entry.id)
-        invalidate(entry.lang)
+    /**
+     * Forgets [word], filed under [key], and says what there was of it ([LearnedWordsDao.forgetWord]).
+     *
+     * Where it was promoted, the caller has one more thing to do: the copy in the personal dictionary has to go too
+     * ([PersonalDictionaryWriter.removeWord]), or the word stays "learned" from the user's point of view while this
+     * store insists it has forgotten it.
+     */
+    suspend fun forgetWord(
+        context: Context,
+        word: String,
+        lang: String,
+        key: String = DictFold.foldKey(lang, word),
+    ): ForgetOutcome {
+        val outcome = db(context).dao().forgetWord(lang, key, word)
+        if (outcome != ForgetOutcome.NOTHING) invalidate(lang)
+        return outcome
     }
 
-    /**
-     * Removes [word] by name and returns the row that was there, or null if there was none.
-     *
-     * The row is returned rather than a boolean because the caller has one more thing to do when it was
-     * promoted: the copy in the personal dictionary has to go too, or the word stays "learned" from the
-     * user's point of view while this store insists it has forgotten it.
-     */
-    suspend fun forgetWord(context: Context, word: String, lang: String): LearnedWordEntry? {
-        val removed = db(context).dao().deleteWordByName(lang, word)
-        if (removed != null) invalidate(lang)
-        return removed
+    /** The same in every language it was learned in. */
+    suspend fun forgetWordEverywhere(context: Context, word: String) {
+        for (lang in db(context).dao().languages()) forgetWord(context, word, lang)
     }
 
     /**
@@ -336,32 +341,7 @@ object LearnedWordsStore {
         words: List<LearnedWordEntry>,
         bigrams: List<LearnedBigramEntry>,
     ) {
-        val dao = db(context).dao()
-        for (entry in words) {
-            // Matched on the folded key, like every other write since issue #375 — a backup taken before
-            // that change still holds `Prateek` and `prateek` as separate rows, and looking them up by
-            // spelling would file them apart again on the way back in.
-            val existing = dao.findWordByKey(entry.lang, entry.key)
-            if (existing == null) {
-                dao.insertWord(entry.copy(id = 0))
-            } else {
-                dao.setWordCount(
-                    existing.id,
-                    maxOf(existing.count, entry.count),
-                    maxOf(existing.lastUsed, entry.lastUsed),
-                )
-                // The newer sighting also decides the spelling, for the same reason the migration keeps
-                // the most recent one: it is what the user is writing now.
-                if (entry.lastUsed > existing.lastUsed && entry.word != existing.word) {
-                    dao.retitleWord(existing.id, entry.word)
-                }
-                if (entry.promoted && !existing.promoted) dao.setPromoted(existing.id, true)
-            }
-        }
-        for (entry in bigrams) {
-            val existing = dao.findBigram(entry.lang, entry.prev, entry.word)
-            if (existing == null) dao.insertBigram(entry.copy(id = 0)) else dao.bumpBigram(existing.id, entry.lastUsed)
-        }
+        db(context).dao().merge(words, bigrams) { lang, word -> DictFold.foldKey(lang, word) }
         invalidate()
     }
 }

@@ -18,6 +18,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import android.icu.text.BreakIterator
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
@@ -357,7 +358,8 @@ enum class WordOrigin {
  *
  * [readyForPromotion] is answered by the provider but *acted on* by [NlpManager], because promotion means
  * writing into the personal dictionary and rebuilding the glide index — neither of which a language
- * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing.
+ * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing. [word] is
+ * the word as it is to stand there.
  */
 data class LearnOutcome(
     val learned: Boolean,
@@ -432,10 +434,10 @@ interface LearningProvider {
     suspend fun learnPickedWord(subtype: Subtype, word: String): LearnOutcome
 
     /**
-     * Drops [word] from the learned vocabulary entirely and reports whether it had already been promoted
-     * into the personal dictionary — in which case the caller has that copy to remove as well.
+     * Drops [word] from the learned vocabulary entirely and says what there was of it. Where it had already been
+     * promoted into the personal dictionary, the caller has that copy to remove as well.
      */
-    suspend fun forgetLearnedWord(subtype: Subtype, word: String): Boolean
+    suspend fun forgetLearnedWord(subtype: Subtype, word: String): ForgetOutcome
 
     /**
      * The personal dictionary changed underneath the provider — drop whatever it cached from it.

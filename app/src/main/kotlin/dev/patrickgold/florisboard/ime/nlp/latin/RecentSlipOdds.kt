@@ -32,7 +32,10 @@ internal class RecentSlipOdds {
     @Synchronized
     fun of(word: String): Double? = oddsOf[word]
 
-    private companion object {
-        const val KEPT = 16
+    companion object {
+        /** For a word that Space would change by a rule that weighs nothing, such as the table of misspellings. */
+        const val CERTAIN = Double.POSITIVE_INFINITY
+
+        private const val KEPT = 16
     }
 }

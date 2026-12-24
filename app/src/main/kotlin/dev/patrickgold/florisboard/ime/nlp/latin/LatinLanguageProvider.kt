@@ -24,6 +24,7 @@ import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.subtypeManager
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
@@ -152,8 +153,8 @@ class LatinLanguageProvider internal constructor(
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
 
-        /** Forgets the learned [word] and returns the row that was there, or null (issue #318). */
-        suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry?
+        /** Forgets the learned [word], in whatever capitals, and says what there was of it (issue #318). */
+        suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome
 
         /** Drops what is no longer worth keeping of [lang]'s learned words (issue #318). */
         suspend fun pruneLearned(lang: String)
@@ -255,7 +256,7 @@ class LatinLanguageProvider internal constructor(
         override suspend fun noteLearnedPair(prev: String, word: String, lang: String) =
             LearnedWordsStore.noteBigram(appContext, prev, word, lang)
 
-        override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+        override suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome =
             LearnedWordsStore.forgetWord(appContext, word, lang)
 
         override suspend fun pruneLearned(lang: String) = LearnedWordsStore.prune(appContext, lang)
@@ -981,6 +982,11 @@ class LatinLanguageProvider internal constructor(
      * is read as two words typed as one.
      */
     private val englishRareForms: PackedStrings? get() = packs.fixes?.rareForms
+
+    /** Whether [englishCorrections] knows [word] as a misspelling. */
+    private fun isMisspelling(word: String): Boolean = EnglishTypingCorrections.correctionFor(
+        word, language = "en", autoCapitalize = false, englishCorrections.fixes, englishCorrections.lowerCaseOnly,
+    ) != null
 
     /** Whether [word], after [before], is one of [englishRareForms]: as typed, or in lower case at a sentence start. */
     private fun isRareForm(word: String, before: CharSequence): Boolean {
@@ -2340,7 +2346,9 @@ class LatinLanguageProvider internal constructor(
         val key = "$lang|${subtype.primaryLocale.localeTag()}"
         return userVocabularyByLocale.withLock { cache ->
             cache[key]?.takeIf { it.version == version } ?: run {
-                val entries = runCatching { dm.allFor(subtype.primaryLocale) }.getOrDefault(emptyList())
+                // A database that is locked now can be read at the next key. Until then the words are those read last,
+                // and what was read of it now, nothing, is not kept.
+                val entries = runCatching { dm.allFor(subtype.primaryLocale) }.getOrElse { return@withLock cache[key] }
                 val byFold = HashMap<String, String>()
                 val words = ArrayList<Pair<String, String>>(entries.size)
                 val lowercase = HashSet<String>()
@@ -2433,6 +2441,18 @@ class LatinLanguageProvider internal constructor(
 
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
         userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase().replace('’', '\'')) == true
+
+    /**
+     * The same, but for the slips of the commonest words there are, chosen by hand ([EnglishTypingCorrections]), typed
+     * in small letters: only what the user stored in small letters keeps those from being corrected. A Teh among their
+     * contacts is written with a capital, and `teh` is far more often "the" all the same. Not so the rest of the
+     * misspellings: somebody who knows a Cleary may well write to `cleary`.
+     */
+    private suspend fun isOwnAsTyped(word: String, subtype: Subtype): Boolean {
+        if (!isInUserDictionary(word, subtype)) return false
+        return word.any { it.isUpperCase() } || !EnglishTypingCorrections.isCommonSlip(word) ||
+            userVocabularyFor(subtype)?.spellingOf(word) == word
+    }
 
     override val providerId = ProviderId
 
@@ -2840,7 +2860,7 @@ class LatinLanguageProvider internal constructor(
         // (`adres`, `deine`).
         if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
             !isAmongItsLike(word, before, index) &&
-            !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+            !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
             val fix = WordSuggestionCandidate(
@@ -2850,6 +2870,7 @@ class LatinLanguageProvider internal constructor(
             // to be ready when a quick Space arrives, not after the whole pass below.
             val folded = index.fold(word)
             if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded)) {
+                slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
             // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
@@ -3848,13 +3869,17 @@ class LatinLanguageProvider internal constructor(
         // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
         // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
         // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
-        return candidates.map { candidate ->
+        val marked = candidates.map { candidate ->
             if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
             val text = candidate.text.toString()
             val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                 mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
             if (stays) candidate.copy(mayStillGrow = candidate.mayStillGrow || mayGrow) else notTaken(candidate)
         }
+        // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
+        // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
+        if (index.lang == "en" && marked.any(::becomesAnother)) slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
+        return marked
     }
 
     /** [candidate] as an offer of the strip that Space does not take. */
@@ -4174,9 +4199,16 @@ class LatinLanguageProvider internal constructor(
         // A promoted word does not face the gate again either: it passed once, it is in the user's
         // dictionary now, and re-judging it would let a stray beam reading silently drop the very
         // sightings that are supposed to record how much it is used.
-        val slipOdds = if (index.lang == "en") slipOddsSeen.of(folded) else null
+        val english = index.lang == "en"
+        val slipOdds = if (english) slipOddsSeen.of(folded) else null
         val slip = when {
             trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed) -> false
+            // Kept from a change before, it was meant: what the user put back once would else count that once and never
+            // again.
+            english && host.tookBack(index.lang, trimmed) -> false
+            // With autocorrect off, or where the word ended before its answer was there, nobody has asked the table of
+            // misspellings yet.
+            english && (slipOdds == null || !prefs.suggestion.autoCorrect.get()) && isMisspelling(trimmed) -> true
             // Judged with nothing typed on the screen: a spelling the keyboard leaves alone is no slip.
             slipOdds == null && staysAsTyped(trimmed, before = "", index) -> false
             // The corrector has weighed the word a moment ago, with all it knows: the words before, the taps, the
@@ -4208,7 +4240,8 @@ class LatinLanguageProvider internal constructor(
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
             learned = true,
-            word = trimmed,
+            // As its row has it, which is not always how it was typed this time.
+            word = entry.word,
             lang = lang,
             entryId = entry.id,
             readyForPromotion = !entry.promoted &&
@@ -4230,7 +4263,8 @@ class LatinLanguageProvider internal constructor(
         val score = WordLearningGate.decayedScore(entry.count, entry.lastUsed, System.currentTimeMillis() / 1000L)
         return LearnOutcome(
             learned = true,
-            word = trimmed,
+            // As its row has it, which is not always how it was typed this time.
+            word = entry.word,
             lang = lang,
             entryId = entry.id,
             readyForPromotion = !entry.promoted &&
@@ -4238,9 +4272,9 @@ class LatinLanguageProvider internal constructor(
         )
     }
 
-    override suspend fun forgetLearnedWord(subtype: Subtype, word: String): Boolean {
-        val lang = dictLangFor(subtype) ?: return false
-        return host.forgetLearnedWord(word.trim(), lang)?.promoted == true
+    override suspend fun forgetLearnedWord(subtype: Subtype, word: String): ForgetOutcome {
+        val lang = dictLangFor(subtype) ?: return ForgetOutcome.NOTHING
+        return host.forgetLearnedWord(word.trim(), lang)
     }
 
     override suspend fun learnWordPair(subtype: Subtype, previousWord: String, word: String) {

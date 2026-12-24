@@ -14,10 +14,12 @@ import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.DisplayLanguageNamesIn
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedBigramEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
+import dev.patrickgold.florisboard.ime.dictionary.spellingToKeep
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
@@ -877,7 +879,7 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
     override suspend fun noteLearnedPair(prev: String, word: String, lang: String) = learned.notePair(prev, word, lang)
 
-    override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+    override suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome =
         learned.forgetWord(word, lang)
 
     /** `LearnedWordsStore.prune` drops only words months old and stores of ten thousand: none in a replay. */
@@ -930,9 +932,9 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
  * What the keyboard learns, kept in memory for the replay (keyboards project, phase 8): the learned words and pairs by
  * `LearnedWordsDao`'s rules, the user dictionary learned words are promoted into (`NlpManager.promoteLearnedWord`), and
  * where the taps land ([TapOffsets], as `TapOffsetsStore` keeps it). A word is one row per folded key, its count rising
- * by each sighting's weight and its spelling the latest; a pair rises by one a sighting. What the provider reads is
- * built again after each write, as the store's caches are: every write drops the whole table of pairs, and a write of
- * words the words.
+ * by each sighting's weight and its spelling the latest ([spellingToKeep]); a pair rises by one a sighting. What the
+ * provider reads is built again after each write, as the store's caches are: every write drops the whole table of
+ * pairs, and a write of words the words.
  */
 internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val words = LinkedHashMap<String, LearnedWordEntry>()
@@ -957,7 +959,8 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     fun noteWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry {
         val id = "$lang\u0000$key"
         val existing = words[id]
-        val entry = existing?.copy(word = word, count = existing.count + weight, lastUsed = now())
+        val entry = existing
+            ?.copy(word = spellingToKeep(existing.word, word, lang), count = existing.count + weight, lastUsed = now())
             ?: LearnedWordEntry(id = nextId++, word = word, key = key, lang = lang, count = weight, lastUsed = now())
         words[id] = entry
         wordsWritten()
@@ -973,10 +976,14 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         pairMaps.clear()
     }
 
-    fun forgetWord(word: String, lang: String): LearnedWordEntry? {
-        val id = words.entries.firstOrNull { it.value.lang == lang && it.value.word == word }?.key ?: return null
+    fun forgetWord(word: String, lang: String): ForgetOutcome {
+        val row = words.remove("$lang\u0000${DictFold.foldKey(lang, word)}")
         wordsWritten()
-        return words.remove(id)
+        return when {
+            row == null -> ForgetOutcome.NOTHING
+            row.promoted -> ForgetOutcome.WAS_PROMOTED
+            else -> ForgetOutcome.FORGOTTEN
+        }
     }
 
     /** What a write of words drops (`LearnedWordsStore.invalidate`): the words, and the whole table of pairs. */
