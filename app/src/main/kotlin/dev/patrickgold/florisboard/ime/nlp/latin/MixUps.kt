@@ -94,11 +94,11 @@ internal object MixUps {
     }
 
     /**
-     * Whether only the next word tells what [typed] is after [before]: "o well" and "o no" begin as "I think" does, and
-     * "id say" as "is that".
+     * Whether only the next word tells what [typed] is after [before]: "o well" and "o no" begin as "I think" does,
+     * "id say" as "is that", and "who ate my" as "who are my".
      */
     fun waitsForNextWord(typed: String, before: List<String>): Boolean =
-        typed == "o" || typed == "id" && mayStandBeforeI(before)
+        typed == "o" || typed == "ate" || typed == "id" && mayStandBeforeI(before)
 
     /** The words [typed], folded, may have been written for after [before], the words before it. */
     fun meantBy(typed: String, before: List<String>): List<String> =

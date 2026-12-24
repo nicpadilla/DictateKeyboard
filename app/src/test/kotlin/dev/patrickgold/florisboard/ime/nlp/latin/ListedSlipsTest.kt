@@ -368,13 +368,14 @@ class ListedSlipsTest {
         for (text in listOf("o well", "o no", "o my", "o hello")) assertNull(revised(text), text)
         assertEquals("I", revised("O think", 0 to 'i'))
         assertEquals("I", revised("and o have", 0 to 'i'))
+        assertEquals("I", revised("o don't", 0 to 'i'))
     }
 
     @Test
     fun `words people say and hardly write stay`() {
         for (text in listOf(
             "who ate", "I love to sew", "the perfect gif", "you nerd", "such a goof", "I think he's a bot", "Bot",
-            "a few tears", "raise your fist", "under oath", "a vase", "a good mmo", "Thus",
+            "a few tears", "raise your fist", "under oath", "a vase", "a good mmo", "we ate",
         )) {
             assertNull(atSpace(text), text)
         }
@@ -388,6 +389,8 @@ class ListedSlipsTest {
         assertEquals("first", revised("the fist time", 1 to 'i'))
         assertEquals("not", revised("I am bot sure", 0 to 'n'))
         assertEquals("good", revised("have a goof day", 3 to 'd'))
+        assertEquals("are", revised("how ate you", 1 to 'r'))
+        assertEquals("are", revised("we ate going", 1 to 'r'))
     }
 
     @Test
