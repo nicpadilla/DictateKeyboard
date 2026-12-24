@@ -104,6 +104,24 @@ class OwnWordsTest {
     }
 
     @Test
+    fun `Shift hit in place of the letter beside it leaves that letter out`() {
+        KeyProximityInfo.install(EvalKeyboard.layout)
+        assertEquals(setOf('a', 'z'), KeyProximityInfo.snapshot()?.besideShift)
+        for ((typed, word) in listOf("thT" to "that", "PleSe" to "Please", "gonA" to "gonza", "wNt" to "want")) {
+            assertTrue(LatinLanguageProvider.isShiftHitFor(word, typed), typed)
+        }
+        for ((typed, word) in listOf("thT" to "thet", "tHT" to "that", "aT" to "aat", "that" to "that")) {
+            assertFalse(LatinLanguageProvider.isShiftHitFor(word, typed), typed)
+        }
+        val keyboard = keyboardWith()
+        assertEquals("that", keyboard.taken("I think ", "thT"))
+        assertEquals("Please", keyboard.taken("", "PleSe"))
+        assertNull(keyboard.taken("Call `", "thT"), "not in code")
+        assertNull(keyboard.taken("I use ", "GrMa"), "two capitals are no key hit by mistake")
+        KeyProximityInfo.reset()
+    }
+
+    @Test
     fun `the forms of a word are known by its ending`() {
         for ((a, b) in listOf("dockerize" to "dockerized", "dockerized" to "dockerizes", "webhook" to "webhooks")) {
             assertTrue(b in OwnWords.formsOf(a) && a in OwnWords.formsOf(b), "$a and $b")

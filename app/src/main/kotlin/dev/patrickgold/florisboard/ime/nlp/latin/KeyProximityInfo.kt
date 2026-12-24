@@ -123,6 +123,20 @@ object KeyProximityInfo {
         }
 
         /**
+         * The letters whose keys lie against Shift: the first ones of the two lowest rows of letters, `a` and `z` on
+         * QWERTY. A tap meant for one of them that lands on Shift types nothing and makes the next letter a capital.
+         */
+        val besideShift: Set<Char> by lazy {
+            val letters = codes.indices.filter { Character.isLetter(codes[it]) }
+            fun firstOf(row: Float) = letters.filter { abs(ys[it] - row) < SAME_ROW }.minByOrNull { xs[it] }
+            val lowest = letters.maxOfOrNull { ys[it] } ?: return@lazy emptySet()
+            val above = letters.map { ys[it] }.filter { it < lowest - SAME_ROW }.maxOrNull()
+            listOfNotNull(firstOf(lowest), above?.let(::firstOf)).mapTo(HashSet()) {
+                codes[it].toChar().lowercaseChar()
+            }
+        }
+
+        /**
          * How far up from the space bar to the key of [letter] right above it ([besideSpaceBar]) a tap at [y] lies: 0
          * half way between the middles of the two, 1 in the middle of the letter. In rows, whatever the shape of the
          * keys. Null for a letter that sits elsewhere.

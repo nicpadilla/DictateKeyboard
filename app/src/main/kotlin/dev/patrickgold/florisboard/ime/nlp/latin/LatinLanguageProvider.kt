@@ -608,6 +608,17 @@ class LatinLanguageProvider internal constructor(
                 word.drop(1).any { it.isUpperCase() } ||
                 word.any { it.isDigit() || !DictFold.isWordChar(it) && it != '\'' && it != '’' }
 
+        /**
+         * Whether [typed] is [word] but for one letter whose key lies against Shift, which was hit instead: the letter
+         * is missing and the next one is a capital, as in `thT`, `PleSe` and `ThursdY`.
+         */
+        internal fun isShiftHitFor(word: String, typed: String): Boolean {
+            val at = typed.indices.drop(1).singleOrNull { typed[it].isUpperCase() } ?: return false
+            if (typed.length < 3) return false
+            val beside = KeyProximityInfo.snapshot()?.besideShift.orEmpty()
+            return beside.any { word.equals(typed.substring(0, at) + it + typed.substring(at), ignoreCase = true) }
+        }
+
         /** Whether what follows [before] is a handle or a hashtag. */
         private fun isTag(before: CharSequence): Boolean = before.lastOrNull().let { it == '@' || it == '#' }
 
@@ -2734,8 +2745,9 @@ class LatinLanguageProvider internal constructor(
         val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
         fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
             // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
+            // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
             untouchable -> index.lang == "en" && !isTag(before) && !inCodeSpan(before) &&
-                OwnWords.hasCapitalsOf(fix, word)
+                (OwnWords.hasCapitalsOf(fix, word) || isShiftHitFor(fix, word))
             nameInSentence -> isOwn || mayReplaceName(word, fix, index)
             else -> true
         }
