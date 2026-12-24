@@ -1609,14 +1609,19 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /**
      * Writes the word [correction] replaced over the corrected one and the [boundary] behind it; true when the editor
-     * then reads so. Read from the editor and written so that the cached content keeps up (keyboards phase 6): putting
-     * back a word of the same length (`teh` for `the`) moves no cursor, and the cache would keep the correction.
+     * then reads so, or cannot be read. Read from the editor and written so that the cached content keeps up (keyboards
+     * phase 6): putting back a word of the same length (`teh` for `the`) moves no cursor, and the cache would keep the
+     * correction.
      */
     private fun writeTypedWord(correction: AutoCorrection, boundary: String): Boolean {
         val written = correction.inserted + boundary
-        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK) ?: return false
+        val typed = correction.replaced + boundary
+        // A field that does not answer took the correction unanswered too, and the text the keyboard keeps says that
+        // it stands there ([boundaryAfter]).
+        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK)
+            ?: return editorInstance.replaceTextBeforeCursor(written.length, typed)
         if (!before.endsWith(written)) return false
-        return editorInstance.replaceBeforeCursorChecked(before, written.length, correction.replaced + boundary)
+        return editorInstance.replaceBeforeCursorChecked(before, written.length, typed)
     }
 
     /**
@@ -2010,12 +2015,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * would be rewritten in the instant it is sent, and it is only offered for learning ([offerWordEndedByEnter]).
      *
      * So it is in an app that turned out to send on a line break ([lineBreakSends]), for a word the user did not just
-     * type ([mayCorrectAtEnter]), for a snippet's trigger, which Enter expands, and in a shape-based language, whose
-     * Enter writes the letters as they stand.
+     * type or in a field that does not answer ([mayCorrectAtEnter]), for a snippet's trigger, which Enter expands, and
+     * in a shape-based language, whose Enter writes the letters as they stand.
      */
     private fun endWordAtEnter(onlyBreaksLine: Boolean) {
         if (!onlyBreaksLine || lineBreakSends.sendsIn(editorInstance.activeInfo.packageName) ||
-            !mayCorrectAtEnter(editorInstance.activeContent.composingText) ||
+            !mayCorrectAtEnter(
+                word = editorInstance.activeContent.composingText,
+                fieldAnswers = { editorInstance.textBeforeCursorFromEditor(1) != null },
+            ) ||
             pendingSnippetTrigger() != null || nlpManager.providerForcesSuggestionOn(subtypeManager.activeSubtype)
         ) {
             offerWordEndedByEnter()

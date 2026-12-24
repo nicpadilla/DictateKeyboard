@@ -62,8 +62,12 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
  * an old one, and the word before it is then whatever stands there: dictated, pasted, picked from the strip, glided, or
  * written long ago. Nobody asks for a second look at it, and none of its letters missed its key. Nor is a word from a
  * hardware keyboard corrected here, whose letters go to the app without passing through this one.
+ *
+ * And only where the [fieldAnswers] when it is asked for its text: of one that does not nobody can tell whether the
+ * line break sent the word, nor whether it still stands there to be taken back.
  */
-internal fun mayCorrectAtEnter(word: String): Boolean = TouchTrace.wasFullyTyped(word)
+internal fun mayCorrectAtEnter(word: String, fieldAnswers: () -> Boolean): Boolean =
+    TouchTrace.wasFullyTyped(word) && fieldAnswers()
 
 /**
  * Whether [next], typed straight behind the mark [boundary], shows that the mark ended no word but holds a name
