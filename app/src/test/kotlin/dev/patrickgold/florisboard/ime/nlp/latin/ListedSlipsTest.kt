@@ -324,11 +324,15 @@ class ListedSlipsTest {
     }
 
     @Test
-    fun `an age and a graphics card keep their two letters`() {
+    fun `an age, a graphics card and a unit stay as they are after their number`() {
         assertEquals("to", atSpace("I want ti", 1 to 'o'))
         for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)
         for (text in listOf("he is 55 yo", "a 30 yo")) assertNull(atSpace(text, 0 to 't'), text)
         assertNull(revised("a 1050 ti with", 1 to 'o'))
+        assertEquals("he", atSpace("I think hr", 1 to 'e'))
+        for (text in listOf("in 2 hr", "back in 15 hr")) assertNull(atSpace(text, 1 to 'e'), text)
+        assertEquals("yes", atSpace("She said yrs", 1 to 'e'))
+        for (text in listOf("almost 7 yrs", "It was 2 yrs")) assertNull(atSpace(text, 1 to 'e'), text)
         assertEquals("on", atSpace("the last 73 ob", 1 to 'n') ?: revised("the last 73 ob the", 1 to 'n'), "other words do not")
     }
 
