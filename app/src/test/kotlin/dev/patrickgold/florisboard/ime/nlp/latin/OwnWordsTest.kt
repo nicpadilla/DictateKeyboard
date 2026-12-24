@@ -24,6 +24,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -184,10 +185,12 @@ class OwnWordsTest {
             assertNull(names.taken("I know ", name), name)
             assertNull(names.taken("", name), name)
         }
-        // Slips as well where nobody is called so, but no such common ones.
-        for (name in listOf("cleary", "carmel")) {
-            assertNull(names.taken("I know ", name), name)
-            assertNotNull(keyboardWith().taken("I know ", name), name)
+        // Slips as well where nobody is called so, but no such common ones, and two words written as one: there it is
+        // the name, which only lacks its capital.
+        for (name in listOf("Cleary", "Carmel", "Goodluck")) {
+            val taken = keyboardWith().taken("I know ", name.lowercase())
+            assertNotEquals(name, assertNotNull(taken), "nobody is called so")
+            assertEquals(name, keyboardWith(name).taken("I know ", name.lowercase()))
         }
         // Who stores the slip itself, in small letters, means it.
         for (typed in listOf("teh", "Teh")) assertNull(keyboardWith("teh").taken("I know ", typed), typed)

@@ -67,8 +67,11 @@ internal object EnglishTypingCorrections {
         override val entries: Set<Map.Entry<String, String>> get() = (table + replacements).entries
     }
 
-    /** Whether [word], in small letters, is one of the entries above, which are slips of the commonest words. */
-    fun isCommonSlip(word: String): Boolean = word in replacements
+    /**
+     * Whether [word], in small letters, is one of the slips of the commonest words above. Not two words written as one:
+     * a Goodluck or a Hongkong of the user's own is meant as often as those are.
+     */
+    fun isCommonSlip(word: String): Boolean = word in apostrophesAndSlips
 
     /**
      * [corrections] is the merged map from [withTable]; without one, only the entries above apply. A misspelling in
