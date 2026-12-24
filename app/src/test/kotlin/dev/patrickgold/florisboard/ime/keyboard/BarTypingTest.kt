@@ -6,6 +6,7 @@ import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import kotlin.test.AfterTest
@@ -58,7 +59,7 @@ class BarTypingTest {
         override fun answerAtWordEnd(content: EditorContent, endingChar: Char?): BarTyping.Answer {
             val word = content.composingText
             asked += word to (TouchTrace.pointsFor(word) != null)
-            val corrected = corrections[word.lowercase()]
+            val corrected = corrections[word.lowercase()].takeUnless { typing.staysAsTyped(content) }
             val before = content.textBeforeSelection.removeSuffix(word)
             val previous = before.trimEnd(' ').takeLastWhile { it.isLetter() }
             val revised = revisions["$previous $word".lowercase()] ?: revisions["$previous $corrected"]
@@ -71,18 +72,22 @@ class BarTypingTest {
                     next = corrected ?: word,
                 )
             }
-            return BarTyping.Answer(corrected, revision)
+            val others = if (corrected == "the") listOf(WordSuggestionCandidate("ten")) else emptyList()
+            return BarTyping.Answer(corrected, others, revision)
         }
 
         override fun revisionBeforePicked(content: EditorContent) = answerAtWordEnd(content, null).revision
         override fun isUndoneRevision(revision: WordRevision) = revision.typed in meant
         override fun notePicked(typed: String, picked: String) = Unit
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
-            held.hold(undo, isWordOpen)?.let { meant += it.replaced }
+            held.hold(undo, isWordOpen)?.let(::confirm)
+        }
+        override fun confirm(undo: AutoCorrection) {
+            meant += undo.replaced
         }
 
         private fun press(code: Int, write: () -> FieldText) {
-            held.onKey(code)?.let { meant += it.replaced }
+            held.onKey(code)?.let(::confirm)
             field = write()
         }
 
@@ -104,6 +109,8 @@ class BarTypingTest {
         fun pick(word: String, isWord: Boolean = true) = apply { field = typing.pick(field, word, isWord) }
         fun glide(word: String) = apply { field = typing.glide(field, word) }
         fun at(cursor: Int) = apply { field = FieldText(field.text, cursor) }
+        val offeredBack get() = typing.offersBack(contentOf(field)).map { it.text.toString() }
+        fun takeBack(typed: String) = apply { field = typing.takeBackFromStrip(field, typed) }
     }
 
     private fun bar(text: String) = Bar().type(text)
@@ -155,9 +162,11 @@ class BarTypingTest {
     }
 
     @Test
-    fun `a name that goes on behind a mark is put back`() {
+    fun `a name or an address that goes on behind a mark is put back`() {
         assertEquals("ask cornel.holton|", bar("ask cornel.holton").text)
         assertEquals("ask colonel. Holton|", bar("ask cornel. Holton").text)
+        assertEquals("cornel-holton@|", bar("cornel-holton@").text)
+        assertEquals("cornel.de|", bar("cornel").key(".de").text)
     }
 
     @Test
@@ -204,13 +213,31 @@ class BarTypingTest {
     // Taking back
 
     @Test
-    fun `a backspace takes the correction back`() {
+    fun `a backspace takes the correction back, and the word stays so`() {
         val bar = bar("so teh <")
         assertEquals("so teh|", bar.text)
-        assertEquals(listOf("teh"), bar.type(" ").meant, "which shows that the word is to stand")
+        assertEquals("so teh |", bar.type(" ").text)
+        assertEquals(listOf("teh"), bar.meant)
         assertEquals("so teh,|", bar("so teh,<").text)
         assertEquals("so teh\n|", bar("so teh\n<").text)
         assertEquals("so teh❤️|", bar("so teh").key("❤️").type("<").text)
+    }
+
+    @Test
+    fun `a word taken back and typed anew stays too`() {
+        assertEquals("so teh |", bar("so teh <<h ").text)
+        assertEquals("so teh |", bar("so teh <<<<teh ").text)
+        assertEquals("so ten |", bar("so teh <<n ").text)
+        assertEquals("so teh the |", bar("so teh < teh ").text, "only where it was taken back")
+    }
+
+    @Test
+    fun `a corrected word deleted and typed again as before stays`() {
+        assertEquals("so teh |", bar("so teh x<<<<<teh ").text)
+        val bar = bar("so teh ")
+        bar.field = bar.typing.delete(bar.field, byWord = true)
+        assertEquals("so |", bar.text)
+        assertEquals("so teh |", bar.type("teh ").text)
     }
 
     @Test
@@ -233,6 +260,47 @@ class BarTypingTest {
         bar.typing.otherKey()
         assertEquals("so the|", bar.type("<").text)
         assertEquals("so the|", bar("so teh ").at(2).also { it.typing.cursorMoved() }.at(7).type("<").text)
+    }
+
+    @Test
+    fun `the strip offers the typed word back`() {
+        val bar = bar("so teh ")
+        assertEquals(listOf("teh"), bar.offeredBack)
+        assertEquals("so teh |", bar.takeBack("teh").text)
+        assertEquals(emptyList(), bar.offeredBack)
+        assertEquals("so teh cat |", bar.type("cat ").text)
+        assertEquals(listOf("hone"), bar("got hone and ").offeredBack)
+        assertEquals("got hone and |", bar("got hone and ").takeBack("hone").text)
+        assertEquals("in new yprk |", bar("in new yprk ").takeBack("yprk").text)
+    }
+
+    @Test
+    fun `it is offered again when the cursor comes back to it`() {
+        val bar = bar("so teh cat ").at(5)
+        assertEquals(listOf("teh", "ten"), bar.offeredBack)
+        assertEquals("so teh| cat ", bar.takeBack("teh").text)
+        assertEquals(listOf("teh"), bar.meant)
+        assertEquals(emptyList(), bar("so teh cat ").at(9).offeredBack)
+    }
+
+    @Test
+    fun `what was changed is found where something else has written`() {
+        val bar = bar("so teh cat ")
+        bar.field = FieldText("Hallo! ${bar.field.text}", cursor = 13)
+        bar.type("x<")
+        assertEquals(listOf("teh", "ten"), bar.offeredBack)
+        assertEquals("Hallo! so teh| cat ", bar.takeBack("teh").text)
+    }
+
+    @Test
+    fun `a new text begins with nothing to take back`() {
+        val bar = bar("so teh <")
+        bar.field = FieldText("")
+        assertEquals("so the |", bar.type("so teh ").text)
+        bar.typing.forget()
+        assertEquals(emptyList(), bar.offeredBack, "closed, and opened with the same text again")
+        bar.at(5)
+        assertEquals(emptyList(), bar.offeredBack)
     }
 
     // The space behind a picked word

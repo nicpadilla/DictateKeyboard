@@ -190,11 +190,12 @@ them one by one. "Forget everything" there erases the words, the pairs and the
 corrections you took back together. It leaves the words that were already added to
 your personal dictionary; those you remove one by one.
 
-While you write in a text field, the keyboard also holds the last corrections it made
-in it, twenty at most, each with the word you typed, the few characters in front of it
-and the two next best guesses, so that you can take one back later. It does so in
-incognito mode and with learning switched off as well. This is never stored, and it is
-gone when you leave the field or the page or list it is part of.
+While you write in a text field or in the translate bar, the keyboard also holds the
+last corrections it made there, twenty at most, each with the word you typed, the few
+characters in front of it and the two next best guesses, so that you can take one back
+later. It does so in incognito mode and with learning switched off as well. This is
+never stored, and it is gone when you leave the field or the page or list it is part
+of, or close the bar.
 
 ---
 

@@ -11,15 +11,21 @@ import dev.patrickgold.florisboard.ime.editor.standsApartFromWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
+import dev.patrickgold.florisboard.ime.nlp.RecentCorrections
+import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.RevisionEdit
 import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SilentChange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
+import dev.patrickgold.florisboard.ime.nlp.beginsAddress
 import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
+import dev.patrickgold.florisboard.ime.nlp.nameBefore
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
+import dev.patrickgold.florisboard.ime.nlp.takenOutOf
 
 /**
  * Typing in the translate bar: what a key makes of the bar's text besides the character it writes there, so that a
@@ -28,12 +34,12 @@ import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
  * [KeyboardManager] does the same for the app's field, where every edit has to be read back from an editor that may
  * have refused it. The bar's text is the keyboard's own, so here it is a plain change of that text. What decides is
  * shared: the same answers ([Help.answerAtWordEnd]), the same record of the taps ([TouchTrace]) and the same rules of
- * what can be revised or taken back ([RevisionTracker]).
+ * what can be revised or taken back ([RevisionTracker], [RecentCorrections]).
  *
  * Told of the keys, not of everything else that writes into the bar. Whatever a dictation, a paste, an Enter that sent
  * the text or the ✕ has made of it is seen at the next key ([begin]).
  *
- * For the main thread alone.
+ * For the main thread, but for [offersBack] and [staysAsTyped], which the strip asks from another one.
  */
 internal class BarTyping(private val help: Help) {
     /** What is asked of the rest of the keyboard: its settings, its language, and what it knows of words. */
@@ -58,6 +64,9 @@ internal class BarTyping(private val help: Help) {
         /** [undo] was made at a key press: the next one shows whether it was meant ([PendingUndo]). */
         fun hold(undo: AutoCorrection, isWordOpen: Boolean)
 
+        /** [undo] was meant. */
+        fun confirm(undo: AutoCorrection)
+
         /** Whether the language turns letters into characters of its own, and Space takes the one picked. */
         val convertsInput: Boolean
 
@@ -74,11 +83,12 @@ internal class BarTyping(private val help: Help) {
     }
 
     /**
-     * What a finished word becomes: [corrected], or null where it stays. [revision] is what it shows the word before it
-     * to be.
+     * What a finished word becomes: [corrected], or null where it stays, one of its readings, the [others] being the
+     * next best. [revision] is what it shows the word before it to be.
      */
     class Answer(
         val corrected: String? = null,
+        val others: List<SuggestionCandidate> = emptyList(),
         val revision: WordRevision? = null,
     )
 
@@ -110,9 +120,11 @@ internal class BarTyping(private val help: Help) {
     private var atLastKey: AutoCorrection? = null
     private var isRevisionAtLastKey = false
 
-    /** The change of the word that ended last, until the next one ends. */
+    /** The change of the word that ended last, until the next one ends. Volatile: the strip reads it. */
+    @Volatile
     private var last: AutoCorrection? = null
 
+    private val recent = RecentCorrections()
     private val revisions = RevisionTracker()
 
     private val textBefore: String get() = text.substring(0, cursor)
@@ -124,10 +136,11 @@ internal class BarTyping(private val help: Help) {
 
     /**
      * A key goes down in [field]. Where that is not what the last one left, something else has written there or moved
-     * the cursor, and the undo of the last key is gone.
+     * the cursor: the undo of the last key is gone then, and what was changed earlier is found again where it stands.
      */
     private fun begin(field: FieldText): Start {
         if (field.text != text) {
+            follow(field.text)
             letGo()
         } else if (field.cursor != cursor) {
             if (field.cursor < (last?.start ?: 0)) last = null
@@ -137,6 +150,15 @@ internal class BarTyping(private val help: Help) {
         text = field.text
         cursor = field.cursor
         return Start(atLastKey, isRevisionAtLastKey, ahead).also { cursorMoved() }
+    }
+
+    /** The text became [new] by other hands. An empty one was sent or thrown away, with all that was changed in it. */
+    private fun follow(new: String) {
+        if (new.isEmpty()) return recent.clear()
+        val same = new.commonPrefixWith(text).length
+        val sameAfter = new.substring(same).commonSuffixWith(text.substring(same)).length
+        recent.deleted(text.length - sameAfter, same, leavesEmpty = false)
+        recent.moved(same, new.length - sameAfter - same)
     }
 
     private fun letGo() {
@@ -149,6 +171,7 @@ internal class BarTyping(private val help: Help) {
     fun forget() {
         text = ""
         cursor = 0
+        recent.clear()
         letGo()
     }
 
@@ -199,10 +222,12 @@ internal class BarTyping(private val help: Help) {
         val isDigit = Character.isDigit(codePoint)
         if (isDigit || Character.isAlphabetic(codePoint)) {
             putBackInsideName(start.correction, typed)
+            putBackInsideAddress(typed)
             writePromised(start.ahead, typed)
             goOnWithWord(typed, isExact = isDigit)
             return field()
         }
+        putBackInsideAddress(typed)
         val word = wordBefore(start)
         if (help.continuesWord(word, typed[0]) || word.isNotEmpty() && holdsNameTogether(typed)) {
             goOnWithWord(typed, isExact = true)
@@ -307,12 +332,14 @@ internal class BarTyping(private val help: Help) {
     private fun deleteText(from: Int, to: Int) {
         text = text.removeRange(from, to)
         cursor = from
+        recent.deleted(to, from, leavesEmpty = text.isEmpty())
     }
 
     /** What was marked is deleted by the [typed] text, and no word ends or goes on there. */
     private fun typeOver(selection: IntRange, typed: String): FieldText {
         text = text.removeRange(selection.first, selection.last)
         cursor = selection.first
+        recent.deleted(selection.last, selection.first, leavesEmpty = false)
         letGo()
         TouchTrace.goOnFrom("")
         if (typed[0].isLetterOrDigit()) TouchTrace.commit(typed)
@@ -387,20 +414,25 @@ internal class BarTyping(private val help: Help) {
 
     /** Writes [new] over the last [deleteBefore] characters before the cursor; what stands behind it moves along. */
     private fun write(new: String, deleteBefore: Int = 0) {
-        text = text.replaceRange(cursor - deleteBefore, cursor, new)
+        val end = cursor
+        text = text.replaceRange(end - deleteBefore, end, new)
         cursor += new.length - deleteBefore
+        recent.moved(end, cursor - end)
     }
 
     /**
-     * The word before the cursor ends at [endingChar], or at Space where that is null: it is corrected or stays. True
-     * when it was corrected.
+     * The word before the cursor ends at [endingChar], or at Space where that is null: it is corrected, or stays for
+     * what the user has said of it before. True when it was corrected.
      */
     private fun endWord(endingChar: Char?, start: Start): Boolean {
         val word = wordBefore(start)
         val at = if (word.isEmpty()) -1 else cursor - word.length
+        val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
+        val stays = recent.staysAsTyped(word, at)
+        val typedAgain = if (goesOn) null else recent.wordEnded(word, at)
         val isAsked = word.isNotEmpty() && start.ahead != Ahead.GLIDED
         val answer = if (isAsked) help.answerAtWordEnd(help.contentOf(field()), endingChar) else Answer()
-        val corrected = answer.corrected
+        val corrected = answer.corrected.takeUnless { stays }
         revisions.wordEnded(
             word = word,
             written = corrected ?: word,
@@ -412,17 +444,21 @@ internal class BarTyping(private val help: Help) {
         )
         last = null
         if (corrected != null) {
-            correct(word, corrected)
+            correct(word, corrected, answer.others)
+        } else if (typedAgain != null) {
+            help.confirm(typedAgain)
         }
-        val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
         if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded()
         return corrected != null
     }
 
-    private fun correct(word: String, corrected: String) {
+    private fun correct(word: String, corrected: String, others: List<SuggestionCandidate>) {
         if (corrected == word) return
         val change = if (help.convertsInput) SilentChange.CONVERSION else silentChangeOf(word, corrected)
         val correction = AutoCorrection(corrected, replaced = word, change, start = cursor - word.length)
+        if (change != SilentChange.CONVERSION) {
+            recent.noted(correction, textBefore.dropLast(word.length), atEndOfText = cursor == text.length, others)
+        }
         write(corrected, deleteBefore = word.length)
         atLastKey = correction
         last = correction
@@ -433,8 +469,10 @@ internal class BarTyping(private val help: Help) {
         val revision = revisions.takePending() ?: return
         val edit = revisionEdit(textBefore, revision, isNextPicked) ?: return
         val at = cursor - edit.deleteBefore
+        val correction = asCorrection(edit, at)
         rewrite(at, edit.typed, edit.revised)
         revisions.revisionWritten(edit, at)
+        recent.noted(correction, text.substring(0, at), atEndOfText = false, textBehind = edit.tail.length)
         moveBehind(at + edit.typed.length, edit.revised.length - edit.typed.length)
         isRevisionAtLastKey = true
     }
@@ -457,6 +495,20 @@ internal class BarTyping(private val help: Help) {
         fun AutoCorrection.moved() = copy(start = RevisionTracker.shifted(start, end, delta))
         atLastKey = atLastKey?.moved()
         last = last?.moved()
+        recent.moved(end, delta)
+    }
+
+    /** The word [correction] replaced stands again; [byUser], it is not changed again there. */
+    private fun forget(correction: AutoCorrection, byUser: Boolean = true) {
+        if (byUser && correction.change != SilentChange.CONVERSION) {
+            recent.takenBack(correction)
+        } else {
+            recent.forget(correction)
+        }
+        moveBehind(
+            correction.start + correction.inserted.length,
+            correction.replaced.length - correction.inserted.length,
+        )
     }
 
     /** Takes back the revision the key before made, unless that key has corrected the word at the cursor as well. */
@@ -471,7 +523,7 @@ internal class BarTyping(private val help: Help) {
     private fun takeBack(written: RevisionTracker.Written) {
         rewrite(written.start, written.edit.revised, written.edit.typed)
         revisions.takenBack(written)
-        moveBehind(written.start + written.edit.revised.length, written.edit.typed.length - written.edit.revised.length)
+        forget(asCorrection(written.edit, written.start))
     }
 
     private fun undoCorrection(start: Start): Boolean {
@@ -492,6 +544,7 @@ internal class BarTyping(private val help: Help) {
         last = null
         rewrite(cursor - boundary.length - correction.inserted.length, correction.inserted, correction.replaced)
         TouchTrace.reset()
+        forget(correction)
         help.hold(correction, isWordOpen)
         revisions.lastTakenBack(correction)
         if (firstOfName == null) return
@@ -505,6 +558,19 @@ internal class BarTyping(private val help: Help) {
         if (!holdsNameTogether(boundary, next)) return
         rewrite(cursor - boundary.length - correction.inserted.length, correction.inserted, correction.replaced)
         last = null
+        forget(correction, byUser = false)
+    }
+
+    /** What was corrected further up in the name before the cursor is put back where [next] makes an address of it. */
+    private fun putBackInsideAddress(next: String) {
+        if (recent.isEmpty) return
+        val name = nameBefore(textBefore)
+        if (!beginsAddress(name, next)) return
+        val at = cursor - name.length
+        val corrections = recent.within(name, at).ifEmpty { return }
+        rewrite(at, name, corrections.takenOutOf(name, at))
+        last = null
+        corrections.forEach { forget(it, byUser = false) }
     }
 
     private fun revisionToRestore(content: EditorContent): RevisionTracker.Written? = revisions.toRestore(
@@ -513,4 +579,62 @@ internal class BarTyping(private val help: Help) {
         isSelectionMode = content.localSelection.isSelectionMode,
         isComposingWord = content.currentWordText.isNotEmpty(),
     )?.takeUnless { written -> last?.let(written::goesWith) == true }
+
+    private fun lastToRestore(content: EditorContent): AutoCorrection? = last?.takeIf {
+        it.change == SilentChange.CORRECTION && content.currentWordText.isEmpty() &&
+            it.boundaryBefore(content.textBeforeSelection, content.localSelection.start) != null
+    }
+
+    private fun recentToRestore(content: EditorContent): RecentCorrections.Found? {
+        if (recent.isEmpty || TouchTrace.wasFullyTyped(content.currentWordText)) return null
+        return recent.find(
+            textBefore = content.textBeforeSelection,
+            selected = content.selectedText,
+            textAfter = content.textAfterSelection,
+            start = content.localSelection.start,
+        )
+    }
+
+    /** What the strip is to offer first at the cursor of [content], as [KeyboardManager.restoreCandidates] does. */
+    fun offersBack(content: EditorContent): List<SuggestionCandidate> {
+        val revised = revisionToRestore(content)?.edit?.takeUnless { it.isCapitalAlone }
+        val typed = listOfNotNull(revised?.typed, lastToRestore(content)?.replaced)
+        if (typed.isNotEmpty()) return typed.distinct().map(::RestoreSuggestionCandidate)
+        val found = recentToRestore(content) ?: return emptyList()
+        return listOf(RestoreSuggestionCandidate(found.entry.correction.replaced)) + found.others
+    }
+
+    /** Whether the composing word of [content] is one the user has put back, or typed again as it was. */
+    fun staysAsTyped(content: EditorContent): Boolean =
+        content.localComposing.isValid && recent.staysAsTyped(content.composingText, content.localComposing.start)
+
+    /** The tap on [typed], which the strip offered back ([offersBack]). What ended the word stays. */
+    fun takeBackFromStrip(field: FieldText, typed: String): FieldText {
+        begin(field)
+        if (field.selection != null) return field
+        val content = help.contentOf(field)
+        val revision = revisionToRestore(content)?.takeIf { it.edit.typed == typed }
+        val correction = lastToRestore(content)?.takeIf { it.replaced == typed }
+        val earlier = recentToRestore(content)?.takeIf { it.entry.correction.replaced == typed }
+        when {
+            revision != null -> {
+                takeBack(revision)
+                help.confirm(asCorrection(revision.edit, revision.start))
+            }
+            correction != null -> {
+                takeBack(correction, correction.boundaryBefore(textBefore, cursor).orEmpty(), isWordOpen = false)
+            }
+            earlier != null -> {
+                val found = earlier.entry.correction
+                val at = cursor - earlier.behindCursor
+                text = text.replaceRange(at, at + found.inserted.length, found.replaced)
+                cursor = at + found.replaced.length
+                letGo()
+                TouchTrace.reset()
+                forget(found)
+                help.confirm(found)
+            }
+        }
+        return field()
+    }
 }

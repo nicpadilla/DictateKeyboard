@@ -428,7 +428,7 @@ class NlpManager(context: Context) {
         // Nor is a word changed that the user has just put back, or typed again after deleting what the keyboard
         // made of it.
         val candidates = suggestionsFor(subtype, content)
-            .markedWhere { mayChange() && (request.editorInfo == null || !keyboardManager.staysAsTyped(content)) }
+            .markedWhere { mayChange() && !keyboardManager.staysAsTyped(content, isInBar = request.editorInfo == null) }
         // The word before this one, revised once this one ends (keyboards phase 6). Worked out here, off the main
         // thread, so that Space only has to read it.
         val nextWritten = candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()

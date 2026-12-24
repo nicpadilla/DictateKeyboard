@@ -407,8 +407,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
         override fun answerAtWordEnd(content: EditorContent, endingChar: Char?): BarTyping.Answer {
             val corrected = nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
-                ?.takeUnless { nlpManager.isUndoneCorrection(content.composingText, it) }
-            return BarTyping.Answer(corrected, nlpManager.revisionAtWordEnd())
+            return BarTyping.Answer(corrected, nlpManager.otherReadingsAtWordEnd(), nlpManager.revisionAtWordEnd())
         }
 
         override fun revisionBeforePicked(content: EditorContent) =
@@ -420,6 +419,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             pendingUndo.hold(undo, isWordOpen)?.let(::confirmUndo)
+        }
+
+        override fun confirm(undo: AutoCorrection) {
+            pendingUndo.release()?.let(::confirmUndo)
+            confirmUndo(undo)
         }
 
         override val convertsInput get() = nlpManager.providerForcesSuggestionOn(subtypeManager.activeSubtype)
@@ -463,7 +467,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         val content = contentOfField(field)
         val candidates = if (state.first == InternalField.TRANSLATE) {
-            nlpManager.suggestInBar(content)
+            val restored = barTyping.offersBack(content)
+            val texts = restored.map { it.text.toString() }
+            restored + nlpManager.suggestInBar(content).filter { it.text.toString() !in texts }
         } else {
             nlpManager.suggestionsFor(subtypeManager.activeSubtype, content)
         }
@@ -1299,6 +1305,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private fun restoreFromStrip(candidate: RestoreSuggestionCandidate) {
         val typed = candidate.text.toString()
+        if (translateTakesKeys) {
+            fieldText(InternalField.TRANSLATE)?.let { current ->
+                setFieldText(InternalField.TRANSLATE, barTyping.takeBackFromStrip(current, typed))
+            }
+            reevaluateInputShiftState()
+            return
+        }
         val revision = revisionToRestore()?.takeIf { it.edit.typed == typed }
         val last = lastCorrectionToRestore()?.takeIf { it.replaced == typed }
         val recent = recentCorrectionToRestore()?.takeIf { it.entry.correction.replaced == typed }
@@ -1991,8 +2004,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Whether the word being typed in [content] is one the keyboard changed there and the user has put back, or deleted
      * and typed again, so that Space will leave it ([endOfWord]) and the strip marks nothing in its place.
      */
-    fun staysAsTyped(content: EditorContent): Boolean =
-        recentCorrections.staysAsTyped(content.composingText, wordStartOf(content))
+    fun staysAsTyped(content: EditorContent, isInBar: Boolean = false): Boolean =
+        if (isInBar) {
+            barTyping.staysAsTyped(content)
+        } else {
+            recentCorrections.staysAsTyped(content.composingText, wordStartOf(content))
+        }
 
     /**
      * Lets go of a correction once the app's cursor has left it behind (keyboards phase 4b): moved back in front of
