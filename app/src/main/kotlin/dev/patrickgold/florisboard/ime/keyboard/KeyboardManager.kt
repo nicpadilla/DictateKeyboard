@@ -163,6 +163,20 @@ internal fun keyProducesSearchText(type: KeyType, text: String): Boolean =
     (type == KeyType.CHARACTER || type == KeyType.NUMERIC) && text.isNotEmpty()
 
 /**
+ * Whether suggestions are looked for in a field: where its words may be composed, or for what needs no composing. Never
+ * in a password field, not even for the word that often comes next: that one shows on the strip which word was typed.
+ */
+internal fun mayLookForSuggestions(
+    keyVariation: KeyVariation,
+    isComposingEnabled: Boolean,
+    isSuggestionOn: Boolean,
+): Boolean = keyVariation != KeyVariation.PASSWORD && (isComposingEnabled || isSuggestionOn)
+
+/** Whether the Shift pressed for one letter at [pressedAt] still waits for it, the cursor of [content] being there. */
+internal fun isShiftUnused(state: InputShiftState, pressedAt: EditorRange, content: EditorContent): Boolean =
+    state == InputShiftState.SHIFTED_MANUAL && content.selection == pressedAt
+
+/**
  * An undo held back until the next key shows whether the word it put back stays (keyboards phase 4b).
  *
  * A backspace right after a correction takes it back — and is also where a thumb lands by accident, on its way to
@@ -684,7 +698,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
-    fun reevaluateInputShiftState() {
+    /**
+     * Sets the shift for the place the cursor is at. When it is the app that reports its cursor ([isReport]), a Shift
+     * pressed at that very place is left alone: the report is that of an earlier key, come late.
+     */
+    fun reevaluateInputShiftState(isReport: Boolean = false) {
+        if (isReport && isShiftUnused(activeState.inputShiftState, shiftPressedAt, editorInstance.activeContent)) return
         if (activeState.inputShiftState != InputShiftState.CAPS_LOCK && !inputEventDispatcher.isPressed(KeyCode.SHIFT)) {
             // While the translate bar takes the keys, the sentence being typed is the bar's, not the
             // app field's — which ends in the last translation and would capitalise mid-sentence.
@@ -705,7 +724,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     fun resetSuggestions(content: EditorContent) {
-        if (!(activeState.isComposingEnabled || nlpManager.isSuggestionOn())) {
+        val isSuggestionOn = nlpManager.isSuggestionOn()
+        if (!mayLookForSuggestions(activeState.keyVariation, activeState.isComposingEnabled, isSuggestionOn)) {
             nlpManager.clearSuggestions()
             return
         }
@@ -2106,6 +2126,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
+    /** The cursor's place when Shift was last pressed for one letter. */
+    private var shiftPressedAt = EditorRange.Unspecified
+
     /**
      * Handles a [KeyCode.SHIFT] down event.
      */
@@ -2135,6 +2158,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 }
             }
         }
+        shiftPressedAt = editorInstance.activeContent.selection
     }
 
     /**
@@ -2929,9 +2953,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             KeyCode.COMPACT_LAYOUT_TO_LEFT -> windowController.actions.compactLayoutToLeft()
             KeyCode.COMPACT_LAYOUT_TO_RIGHT -> windowController.actions.compactLayoutToRight()
             KeyCode.TOGGLE_RESIZE_MODE -> windowController.editor.toggleEnabled()
-            KeyCode.DELETE -> handleBackwardDelete(OperationUnit.CHARACTERS)
+            KeyCode.DELETE -> {
+                handleBackwardDelete(OperationUnit.CHARACTERS)
+                updateShiftAfterEdit()
+            }
             KeyCode.DELETE_WORD -> handleBackwardDelete(OperationUnit.WORDS)
-            KeyCode.ENTER -> handleEnter()
+            KeyCode.ENTER -> {
+                handleEnter()
+                updateShiftAfterEdit()
+            }
             KeyCode.ENTER_KEY_PRESS -> if (prefs.keyboard.enterSendsKeyPress.get()) {
                 handleEnterLineBreak()
             } else {
@@ -3015,7 +3045,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             KeyCode.REDO -> editorInstance.performRedo()
             KeyCode.SETTINGS -> FlorisImeService.launchSettings()
             KeyCode.SHIFT -> handleShiftUp(data)
-            KeyCode.SPACE -> handleSpace(data)
+            KeyCode.SPACE -> {
+                handleSpace(data)
+                updateShiftAfterEdit()
+            }
             KeyCode.SYSTEM_INPUT_METHOD_PICKER -> InputMethodUtils.showImePicker(appContext)
             KeyCode.SHOW_SUBTYPE_PICKER -> {
                 appContext.keyboardManager.value.activeState.isSubtypeSelectionVisible = true
@@ -3153,11 +3186,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                         }
                     }
                 }
-                if (activeState.inputShiftState != InputShiftState.CAPS_LOCK && !inputEventDispatcher.isPressed(KeyCode.SHIFT)) {
-                    activeState.inputShiftState = InputShiftState.UNSHIFTED
-                }
+                updateShiftAfterEdit()
             }
         }
+    }
+
+    /** Sets the shift for the next key at once, as the app may report this one only after it. */
+    private fun updateShiftAfterEdit() {
+        editorInstance.updateCapsModeAfterEdit()
+        reevaluateInputShiftState()
     }
 
     override fun onInputKeyCancel(data: KeyData) {

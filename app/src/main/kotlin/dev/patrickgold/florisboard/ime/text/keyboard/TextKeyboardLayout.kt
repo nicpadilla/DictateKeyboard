@@ -137,27 +137,7 @@ fun TextKeyboardLayout(
     val glideTrailStyle = rememberSnyggThemeQuery(FlorisImeUi.GlideTrail.elementName)
     val glideTrailColor = glideTrailStyle.foreground(default = Color.Green)
 
-    val keyboardWindow = LocalWindowController.current
-    val controller = remember { TextKeyboardLayoutController(context) }.also {
-        it.keyboard = keyboard
-        if (keyboard.mode == KeyboardMode.CHARACTERS) {
-            val keys = keyboard.keys().asSequence().toList()
-            // Feed key geometry to the autocorrect proximity model regardless of glide (which is off for
-            // many users); the glide classifier still only gets it when glide is enabled. With how the keyboard
-            // is shown, for the learned tap offsets (keyboards phase 8): which way the device is held, and whether
-            // the keys are docked whole — a floating keyboard, or one split in two halves, learns none.
-            val windowSpec = keyboardWindow.activeWindowSpec.value
-            KeyProximityInfo.update(
-                keys,
-                landscape = configuration.isOrientationLandscape(),
-                adaptable = windowSpec is ImeWindowSpec.Fixed && windowSpec.fixedMode != ImeWindowMode.Fixed.THUMBS,
-                density = density,
-            )
-            if (glideEnabled) {
-                glideTypingManager.setLayout(keys)
-            }
-        }
-    }
+    val controller = remember { TextKeyboardLayoutController(context) }.also { it.keyboard = keyboard }
     val touchEventChannel = remember { Channel<MotionEvent>(64) }
 
     fun resetAllKeys() {
@@ -288,6 +268,23 @@ fun TextKeyboardLayout(
         // where `controller.keyboard` is assigned, because only now has `keyboard.layout(...)` run above
         // and the new keys have bounds to be found by.
         SideEffect { controller.onKeyboardSettled() }
+
+        // Feed key geometry to the autocorrect proximity model regardless of glide (which is off for
+        // many users); the glide classifier still only gets it when glide is enabled. With how the keyboard
+        // is shown, for the learned tap offsets (keyboards phase 8): which way the device is held, and whether
+        // the keys are docked whole — a floating keyboard, or one split in two halves, learns none.
+        // From here for the reason above: before the layout a new keyboard's keys have no size, and those of one just
+        // split in two have their old places, by which the corrector would measure every tap until the next Shift.
+        val isLandscape = configuration.isOrientationLandscape()
+        val isDockedWhole = windowSpec.let { it is ImeWindowSpec.Fixed && it.fixedMode != ImeWindowMode.Fixed.THUMBS }
+        SideEffect {
+            if (keyboard.mode != KeyboardMode.CHARACTERS) return@SideEffect
+            val keys = keyboard.keys().asSequence().toList()
+            KeyProximityInfo.update(keys, landscape = isLandscape, adaptable = isDockedWhole, density = density)
+            if (glideEnabled) {
+                glideTypingManager.setLayout(keys)
+            }
+        }
 
         val desiredKeyHack = rememberUpdatedState(desiredKey) // TODO quick'n'dirty hack
         val popupUiController = rememberPopupUiController(

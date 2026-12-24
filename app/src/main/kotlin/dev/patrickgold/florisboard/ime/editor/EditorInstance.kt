@@ -235,6 +235,13 @@ internal fun shouldMaterializePhantomSpace(
 }
 
 /**
+ * Whether [text] is the space the keyboard has written behind a mark by itself ([isAutoSpace]), typed by habit all the
+ * same. It stands already in [textBefore], and a second one would be a double space nobody wanted.
+ */
+internal fun isAutoSpaceTypedAgain(text: String, isAutoSpace: Boolean, textBefore: String): Boolean =
+    text == " " && isAutoSpace && textBefore.endsWith(' ')
+
+/**
  * Whether a space written ahead by [shouldMaterializePhantomSpace] survives [next] being committed
  * behind it, or has to be taken back first (issue #393).
  *
@@ -572,6 +579,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * @return True on success, false if an error occurred or the input connection is invalid.
      */
     override fun commitText(text: String): Boolean {
+        if (isAutoSpaceTypedAgain(text, autoSpace.isActive, activeContent.getTextBeforeCursor(1))) {
+            autoSpace.setInactive()
+            phantomSpace.setInactive()
+            return true
+        }
         // The space is already on the screen (issue #393), so a space key press is the user agreeing
         // with it, not asking for a second one — the same bargain the phantom space always made, only
         // now it is the *first* press that is absorbed rather than the promise that is redeemed. Left
