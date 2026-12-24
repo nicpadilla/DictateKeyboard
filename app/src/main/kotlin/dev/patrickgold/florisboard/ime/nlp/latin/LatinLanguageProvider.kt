@@ -1362,7 +1362,7 @@ class LatinLanguageProvider internal constructor(
         if (part in englishPronounForms && prefs.correction.autoCapitalization.get()) {
             "I" + part.substring(1)
         } else {
-            index.canonical[part] ?: part
+            EnglishTypingCorrections.apart(part) ?: index.canonical[part] ?: part
         }
     }
 
@@ -1524,6 +1524,10 @@ class LatinLanguageProvider internal constructor(
         val longer = index.fold(than.text.toString())
         return slip + ListedSlips.FINISHED > slips.leadOfLonger(index.fold(word), longer, context)
     }
+
+    /** [word] of the list as the two words English writes it as, or null ([EnglishTypingCorrections.apart]). */
+    private fun apartIn(index: LowerIndex, word: String): String? =
+        if (index.lang == "en") EnglishTypingCorrections.apart(word) else null
 
     /**
      * What else [word], a word of the list that Space keeps, may have been meant as, for the strip: the words it is
@@ -2303,7 +2307,7 @@ class LatinLanguageProvider internal constructor(
         val byString = CorrectionReaders.completionsByString(
             folded, prefixIndex, index.alphabet, maxCount, keyDistances(index.lang), contextScore,
         )
-        return CorrectionReaders.completions(byTouch, byString).map { index.canonical[it] ?: it }
+        return CorrectionReaders.completions(byTouch, byString).map { apartIn(index, it) ?: index.canonical[it] ?: it }
     }
 
     // --- German umlaut / ß restoration (issue #219) -------------------------------------------------
@@ -3564,7 +3568,8 @@ class LatinLanguageProvider internal constructor(
             addLearnedDownTo(freq)
             if (out.size >= completionCap) return false
             // A name the user spells another way than the list goes by their spelling.
-            val text = cased(if (hasCapital(dictWord)) ownSpellings?.spellingOf(dictWord) ?: dictWord else dictWord)
+            val own = if (hasCapital(dictWord)) ownSpellings?.spellingOf(dictWord) else null
+            val text = cased(own ?: apartIn(index, dictWord) ?: dictWord)
             out.putIfAbsent(
                 text.lowercase(),
                 WordSuggestionCandidate(

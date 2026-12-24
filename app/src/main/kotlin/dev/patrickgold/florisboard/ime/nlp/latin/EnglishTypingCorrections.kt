@@ -10,7 +10,7 @@ import java.util.Locale
 internal object EnglishTypingCorrections {
     // Keep ambiguous words (its, were, well, ill, hell, shell, shed, wed, cant, wont, lets) out.
     // Frequency alone cannot decide whether those words need an apostrophe.
-    private val replacements = mapOf(
+    private val apostrophesAndSlips = mapOf(
         "teh" to "the", "hte" to "the", "thsi" to "this", "tihs" to "this",
         "wiht" to "with", "wih" to "with", "becuase" to "because", "beacuse" to "because",
         "recieve" to "receive", "seperate" to "separate", "definately" to "definitely",
@@ -22,6 +22,26 @@ internal object EnglishTypingCorrections {
         "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't",
         "mustnt" to "mustn't", "neednt" to "needn't",
     )
+
+    /**
+     * Two words that no dictionary has as one. The word list and the table of what is left as typed took these from web
+     * addresses and tags, so nothing read the missed space in them.
+     */
+    private val writtenApart = listOf(
+        "ad hoc", "air force", "all day", "all good", "all over", "best friend", "best friends", "board games",
+        "by the way", "coffee shop", "de facto", "dim sum", "every night", "every time", "fast food",
+        "for real", "for sure", "full time", "gift card", "good enough", "good friend", "good luck", "good time",
+        "hard drive", "heart attack", "heart rate", "high school", "Hong Kong", "ice cream", "in between", "in charge",
+        "in depth", "just saying", "late night", "let's go", "love life", "much needed", "nail polish", "net worth",
+        "of course", "old school", "on sale", "part time", "per se", "phone call", "real estate", "red wine",
+        "road trip", "San Diego", "screen time", "shut up", "sit down", "sold out", "thank you", "too good",
+        "weight loss", "well done", "zip code",
+    ).associateBy { apart -> apart.filter { it.isLetter() }.lowercase(Locale.ROOT) }
+
+    private val replacements = apostrophesAndSlips + writtenApart
+
+    /** How [word], one of the word list, is written if it is two that belong apart: `ice cream` for `icecream`. */
+    fun apart(word: String): String? = writtenApart[word]
 
     /**
      * The table as the provider keeps it: [withTable]'s merged fixes, and the misspellings of the table that are also a
