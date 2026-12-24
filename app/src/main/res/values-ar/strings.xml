@@ -1870,7 +1870,7 @@
     <string name="settings__localization__subtype_no_word_list_message">تبقى اقتراحات الكلمات والتصحيح التلقائي والكتابة بالتمرير معطلة لهذه اللغة إلى أن تتوفر قائمة كلمات لها. أما الكتابة والإملاء وإعادة الصياغة فلا تتأثر.</string>
     <string name="settings__localization__subtype_status_context">السياق</string>
     <string name="pref__suggestion__auto_correct__label">التصحيح التلقائي</string>
-    <string name="pref__suggestion__auto_correct__summary">يصحح الأخطاء المطبعية عند انتهاء الكلمة. للتراجع، اضغط على مفتاح المسح للخلف فورًا أو انقر على الكلمة لاحقًا.</string>
+    <string name="pref__suggestion__auto_correct__summary">يصحح الأخطاء المطبعية عند انتهاء الكلمة. للتراجع، اضغط على مفتاح المسح للخلف فورًا، أو انقر على الكلمة لاحقًا واختر ما كتبته.</string>
     <string name="pref__correction__auto_correct_strength__label">قوة التصحيح التلقائي</string>
     <string name="enum__auto_correct_strength__cautious">حذر</string>
     <string name="enum__auto_correct_strength__cautious__description">يصحح الأخطاء الواضحة فقط. تبقى أخطاء أكثر، ونادرًا ما تتغير كلمات قصدتها.</string>

@@ -39,6 +39,19 @@ internal object MixUps {
     )
 
     /**
+     * Words the strip alone offers for one another: here it costs nothing that the words around tell too little, and
+     * the one who mixes them up looks for the other one there. No word that begins many commoner ones (`no` for
+     * `know`): they would lose their place to it at every start.
+     */
+    private val OFFERED: Map<String, List<String>> = listOf(
+        listOf("their", "there", "they're"), listOf("to", "too"), listOf("were", "where"), listOf("whose", "who's"),
+        listOf("lose", "loose"), listOf("quite", "quiet"), listOf("choose", "chose"), listOf("advice", "advise"),
+        listOf("affect", "effect"), listOf("accept", "except"), listOf("breath", "breathe"), listOf("bare", "bear"),
+        listOf("brake", "break"), listOf("peace", "piece"), listOf("hear", "here"), listOf("weak", "week"),
+        listOf("principal", "principle"), listOf("stationary", "stationery"), listOf("complement", "compliment"),
+    ).flatMap { group -> group.map { word -> word to group - word } }.toMap() + ("payed" to listOf("paid"))
+
+    /**
      * What a mix-up costs, in the nats of [SlipOdds]: less than mix-ups are rare, since only seventeen words are ever
      * asked about. The words around must still favour the other one four hundred to one.
      */
@@ -53,6 +66,10 @@ internal object MixUps {
     /** The words [typed], folded, may have been written for after [before], the words before it. */
     fun meantBy(typed: String, before: List<String>): List<String> =
         if (typed == "of" && !endsInAuxiliary(before)) emptyList() else MEANT[typed].orEmpty()
+
+    /** The words to offer beside [typed], folded, after [before]: the same and those of [OFFERED]. */
+    fun offeredFor(typed: String, before: List<String>): List<String> =
+        (OFFERED[typed].orEmpty() + meantBy(typed, before)).distinct()
 
     private fun endsInAuxiliary(before: List<String>): Boolean {
         val last = if (before.lastOrNull() in NEGATIONS) before.getOrNull(before.size - 2) else before.lastOrNull()

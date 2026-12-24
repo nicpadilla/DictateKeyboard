@@ -75,6 +75,27 @@ class WordRevisionTest {
     }
 
     @Test
+    fun `an apostrophe the editor has curled is the same text, and stays as it is`() {
+        val name = WordRevision(typed = "mother's", revised = "Mother's", start = 3, between = " ", next = "day")
+        val edit = assertNotNull(revisionEdit("on mother’s Day ", name))
+        assertEquals("mother’s", edit.typed)
+        assertTrue(edit.isCapitalAlone)
+        assertTrue(revisionStands("on Mother’s Day ", edit), "curled again as it was written")
+        val were = WordRevision(typed = "were", revised = "we're", start = 0, between = " ", next = "don't")
+        assertEquals(" don’t ", assertNotNull(revisionEdit("were don’t ", were)).tail)
+    }
+
+    @Test
+    fun `a next word picked in the middle of a text has ended`() {
+        val name = WordRevision(typed = "new", revised = "New", start = 8, between = " ", next = "York")
+        // "new " typed into "we like now", and York picked: no space is written in front of the one that stands there.
+        val edit = assertNotNull(revisionEdit("we like new York", name, isNextPicked = true))
+        assertEquals(" York", edit.tail)
+        assertTrue(revisionStands("we like New York", edit))
+        assertNull(revisionEdit("we like new Yorker", name, isNextPicked = true), "another word stands there")
+    }
+
+    @Test
     fun `no revision of a text that no longer reads as it was judged`() {
         assertNull(revisionEdit("I just got bone from ", hone), "the typed word changed")
         assertNull(revisionEdit("I just got hone frog ", hone), "the next word changed")

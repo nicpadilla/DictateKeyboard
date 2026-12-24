@@ -279,6 +279,12 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `when's is restored as what's and how's are`() {
+        assertEquals("When's", taken("", "Whens"))
+        assertEquals("when's", taken("So ", "whens"))
+    }
+
+    @Test
     fun `no possessive out of a word that is one as typed`() {
         assertNull(taken("Treats like ", "apples"))
         assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")
@@ -308,6 +314,32 @@ class ProtectionRulesTest {
         // Three letters are no plural, though the list holds `ea's`.
         assertEquals("was", taken("The room ", "eas"))
         assertNull(taken("", "Tis"), "Tis the season")
+    }
+
+    @Test
+    fun `an s behind a noun without a plural in the list is no slip`() {
+        for (plural in listOf("yellowtails", "utilizations", "tapiocas", "arrogances")) {
+            assertNull(taken("Two ", plural), plural)
+        }
+    }
+
+    @Test
+    fun `a slip in a plural is not read as one in the possessive`() {
+        for ((typed, meant) in listOf(
+            "ntaions" to "nations", "presidnets" to "presidents", "studnets" to "students",
+        )) {
+            assertEquals(meant, taken("They are ", typed), typed)
+        }
+    }
+
+    @Test
+    fun `an abbreviation of two or three letters stays where nothing speaks for a word`() {
+        for ((prefix, typed) in listOf(
+            "Hand me the " to "gn", "I sent it to " to "zy", "Look at the " to "ums", "Look at the " to "gfl",
+            "I sent it to " to "xof",
+        )) {
+            assertNull(taken(prefix, typed), typed)
+        }
     }
 
     @Test
@@ -410,6 +442,23 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a misspelling that no list names is put right and underlined`() {
+        for ((prefix, typed, meant) in listOf(
+            Triple("I will ", "deffinately", "definitely"), Triple("Take an ", "umberella", "umbrella"),
+            Triple("People ", "nowdays", "nowadays"), Triple("I was ", "rideing", "riding"),
+            Triple("She goes to ", "colledge", "college"), Triple("I ", "dispise", "despise"),
+            Triple("Hey, ", "goodmoring", "good morning"),
+            // An `n` behind a word is the key beside the space bar.
+            Triple("With my ", "friendsn", "friends"), Triple("Not ", "todayn", "today"),
+            Triple("On the ", "babys", "baby's"),
+        )) {
+            assertEquals(meant, taken(prefix, typed), typed)
+            assertNotNull(runBlocking { provider.spellingFixesFor(typed, Subtype.DEFAULT, emptyList(), 5) }, typed)
+        }
+        assertNull(taken("I met Cecilia ", "Colledge"), "a surname, too")
+    }
+
+    @Test
     fun `what is mostly a slip in plain English stays where the text before is none`() {
         assertEquals("wrote", taken("They ", "worte"))
         // After a word of another language, though the misspelling table has this one.
@@ -461,8 +510,6 @@ class ProtectionRulesTest {
     fun `the strip still offers what a word left alone was read as`() {
         assertTrue(suggestions("I saw ", "Karyn").any { it.text.toString() == "Karen" })
         assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })
-        assertTrue(suggestions("Oh, ", "goodluck").any { it.text.toString() == "good luck" })
-        assertNull(taken("Oh, ", "goodluck"))
     }
 
     @Test
@@ -533,6 +580,17 @@ class ProtectionRulesTest {
         )) {
             assertNull(taken(prefix, word), word)
         }
+    }
+
+    @Test
+    fun `in a text all in capitals a slip needs a clearer lead`() {
+        // No capital tells a name there, so a lead that would do in small letters is left to the strip.
+        for ((typed, near) in listOf("COSEN" to "CHOSEN", "TULK" to "TALK", "ZETTLE" to "SETTLE")) {
+            assertNull(taken("PLEASE CALL MRS ", typed), typed)
+            assertTrue(suggestions("PLEASE CALL MRS ", typed).any { it.text.toString() == near }, near)
+        }
+        assertNull(taken("PLEASE SEND ME THE ", "COICIDE"))
+        assertEquals("coincide", taken("please send me the ", "coicide"))
     }
 
     @Test

@@ -1897,7 +1897,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Woordsuggesties, autocorrectie en veegtypen blijven uit voor deze taal zolang er geen woordenlijst voor bestaat. Typen, dicteren en herformuleren werken gewoon.</string>
     <string name="settings__localization__subtype_status_context">Context</string>
     <string name="pref__suggestion__auto_correct__label">Autocorrectie</string>
-    <string name="pref__suggestion__auto_correct__summary">Corrigeert typefouten aan het eind van een woord. Terugdraaien: druk meteen op Backspace of tik later op het woord.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corrigeert typefouten aan het eind van een woord. Terugdraaien: druk meteen op Backspace, of tik later op het woord en kies wat je had getypt.</string>
     <string name="pref__correction__auto_correct_strength__label">Sterkte van autocorrectie</string>
     <string name="enum__auto_correct_strength__cautious">Voorzichtig</string>
     <string name="enum__auto_correct_strength__cautious__description">Corrigeert alleen duidelijke typefouten. Er blijven er meer staan, en woorden die je bedoelde veranderen zelden.</string>

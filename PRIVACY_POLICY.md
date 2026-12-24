@@ -1,7 +1,7 @@
 # Privacy Policy for Dictate Keyboard
 
 **Effective date:** 31 August 2026
-**Last updated:** 6 October 2026
+**Last updated:** 23 December 2026
 
 This Privacy Policy explains how **Dictate Keyboard** (the "App", application ID
 `net.devemperor.dictate`) handles your information. The App is developed and
@@ -175,8 +175,8 @@ default**, and you can switch it off under Settings → Typing → User dictiona
 - **Pairs of words you typed one after the other**, ordinary words included, with
   how often you typed them, to suggest your next word: at most 20,000 pairs for each
   language. Nothing longer than two words is kept, and no numbers.
-- **Corrections you took back**: the word you typed and the word autocorrect had
-  put in its place.
+- **Corrections you took back**, or turned down by picking the word as you had typed
+  it: that word, and the word autocorrect had put, or would have put, in its place.
 
 Nothing is learned in password fields, in incognito mode or from dictation, and
 your sentences and messages are never stored. None of this is sent to us, to your AI

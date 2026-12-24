@@ -34,11 +34,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.kotlin.guardedByLock
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The key codes that repeat while they are held down.
@@ -60,6 +60,23 @@ val RepeatableKeyCodes: Set<Int> = setOf(
     KeyCode.UNDO,
     KeyCode.REDO,
 )
+
+/**
+ * Sends a key again every [intervalMillis] until the coroutine is cancelled, each time [onRepeat] agrees. Both on
+ * [main]: a held Backspace edits the text as a tapped one does, while the editor reports back there, and nothing it
+ * touches is made for two threads.
+ */
+internal suspend fun repeatWhileHeld(
+    intervalMillis: Long,
+    main: CoroutineContext,
+    onRepeat: () -> Boolean,
+    send: () -> Unit,
+) {
+    while (true) {
+        withContext(main) { if (onRepeat()) send() }
+        delay(intervalMillis)
+    }
+}
 
 class InputEventDispatcher private constructor(private val repeatableKeyCodes: IntArray) {
     companion object {
@@ -127,19 +144,16 @@ class InputEventDispatcher private constructor(private val repeatableKeyCodes: I
                 pressedKeyInfo.job = scope.launch {
                     val longPressDelay = determineLongPressDelay(data)
                     delay(longPressDelay)
+                    awaitPunctual(Dispatchers.Main)
                     val longPressResult = withContext(Dispatchers.Main) { onLongPress() }
                     if (longPressResult) {
                         pressedKeyInfo.blockUp = true
                     } else if (repeatableKeyCodes.contains(data.code)) {
                         val repeatData = determineRepeatData(data)
                         val repeatDelay = determineRepeatDelay(repeatData)
-                        while (isActive) {
-                            val onRepeatResult = withContext(Dispatchers.Main) { onRepeat() }
-                            if (onRepeatResult) {
-                                keyEventReceiver?.onInputKeyRepeat(repeatData)
-                                pressedKeyInfo.blockUp = true
-                            }
-                            delay(repeatDelay)
+                        repeatWhileHeld(repeatDelay, Dispatchers.Main, onRepeat) {
+                            keyEventReceiver?.onInputKeyRepeat(repeatData)
+                            pressedKeyInfo.blockUp = true
                         }
                     }
                 }
@@ -293,3 +307,24 @@ interface InputKeyEventReceiver {
      */
     fun onInputKeyCancel(data: KeyData)
 }
+
+/**
+ * Comes back once [main] does again at once what it is given.
+ *
+ * The time of a long press runs on another thread. While the main thread is held up, by an app that is slow to answer
+ * or by tables still being read, a finger may long be off the glass, but its lift waits in line behind the long press:
+ * a quick tap on `s` would write the `#` of a long one. So whatever is waiting is let through first, and a lift among
+ * it ends the press and with it this wait. Not for ever: a thread that is always a little late has no lift waiting.
+ */
+internal suspend fun awaitPunctual(main: CoroutineContext) {
+    repeat(CATCH_UP_ROUNDS) {
+        val asked = System.nanoTime()
+        withContext(main) { }
+        if (System.nanoTime() - asked < PUNCTUAL_NANOS) return
+        delay(CATCH_UP_MILLIS)
+    }
+}
+
+private const val PUNCTUAL_NANOS = 25_000_000L
+private const val CATCH_UP_MILLIS = 40L
+private const val CATCH_UP_ROUNDS = 5

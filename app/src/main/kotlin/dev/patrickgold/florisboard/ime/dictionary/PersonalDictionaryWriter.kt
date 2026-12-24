@@ -10,6 +10,9 @@
 
 package dev.patrickgold.florisboard.ime.dictionary
 
+import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
+import dev.patrickgold.florisboard.lib.FlorisLocale
+
 /**
  * Adding words to the personal dictionary in bulk, from wherever they came.
  *
@@ -48,4 +51,27 @@ object PersonalDictionaryWriter {
         }
         return added
     }
+
+    /**
+     * Whether [one] and [other] are the same word but for their capitals and the kind of apostrophe, as the corrector
+     * compares what is typed with the words of the user's dictionaries.
+     */
+    fun isSameWord(one: String, other: String): Boolean =
+        one.trim().replace('’', '\'').equals(other.trim().replace('’', '\''), ignoreCase = true)
+
+    /** The language [entry] is saved for, as the learned words name languages, or null where it is for all of them. */
+    fun langOf(entry: UserDictionaryEntry): String? =
+        entry.locale?.takeIf { it.isNotBlank() }
+            ?.let { LatinLanguageProvider.normalizeLang(FlorisLocale.fromTag(it).language) }
+
+    /**
+     * The entries of [dao] that hold [word] while typing in [lang], in any language where that is null. A word learned
+     * on an `en-US` keyboard is one of English, whichever English the phone itself is set to.
+     */
+    fun entriesOf(dao: UserDictionaryDao, word: String, lang: String?): List<UserDictionaryEntry> =
+        dao.queryAll().filter { isSameWord(it.word, word) && (lang == null || langOf(it) in listOf(null, lang)) }
+
+    /** Takes [word], in whatever capitals it stands there, out of [dao] for [lang]. */
+    fun removeWord(dao: UserDictionaryDao, word: String, lang: String) =
+        entriesOf(dao, word, lang).forEach { dao.delete(it) }
 }

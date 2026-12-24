@@ -1997,7 +1997,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Предложенията за думи, автокорекцията и плъзгащото писане остават изключени за този език, докато няма списък с думи за него. Писането, диктовката и преформулирането не са засегнати.</string>
     <string name="settings__localization__subtype_status_context">Контекст</string>
     <string name="pref__suggestion__auto_correct__label">Автокоригиране</string>
-    <string name="pref__suggestion__auto_correct__summary">Поправя печатни грешки в края на думата. За отмяна натиснете веднага клавиша за изтриване или докоснете думата по-късно.</string>
+    <string name="pref__suggestion__auto_correct__summary">Поправя печатни грешки в края на думата. За отмяна натиснете веднага клавиша за изтриване или докоснете думата по-късно и изберете това, което сте въвели.</string>
     <string name="pref__correction__auto_correct_strength__label">Сила на автокорекцията</string>
     <string name="enum__auto_correct_strength__cautious">Предпазлива</string>
     <string name="enum__auto_correct_strength__cautious__description">Поправя само ясни грешки. Остават повече, но думи, които сте искали, рядко се променят.</string>

@@ -232,6 +232,23 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `two words that web addresses have as one are written apart`() {
+        for ((typed, apart) in listOf(
+            "ofcourse" to "of course", "thankyou" to "thank you", "goodluck" to "good luck", "Goodluck" to "Good luck",
+            "bestfriend" to "best friend", "everytime" to "every time", "icecream" to "ice cream",
+            "highschool" to "high school", "hongkong" to "Hong Kong", "letsgo" to "let's go",
+        )) {
+            assertEquals(apart, taken("", typed), typed)
+        }
+        // And brought up as two, from the letters they begin with.
+        val completions = suggestions("I like ", "icecre").map { it.text.toString() }
+        assertTrue("ice cream" in completions && "icecream" !in completions, "$completions")
+        for (one in listOf("everyday", "nevermind", "wellbeing", "standup", "nightmare", "goodbye")) {
+            assertNull(taken("It was ", one), one)
+        }
+    }
+
+    @Test
     fun `the tap says whether a letter was meant for the space`() {
         assertEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = 0.1f))
         assertNotEquals("this is", tapped("Look over here, ", "thisbis", 'b', height = null), "picked from the popup")

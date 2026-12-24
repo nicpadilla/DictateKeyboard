@@ -726,7 +726,7 @@
     <string name="pref__suggestion__enabled__label" comment="Preference title">Display suggestions</string>
     <string name="pref__suggestion__enabled__summary" comment="Preference summary">Provides suggestions while you type</string>
     <string name="pref__suggestion__auto_correct__label" comment="Preference title">Auto-correct</string>
-    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Fixes typos when a word ends. To take one back, press Backspace right away or tap the word later.</string>
+    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Fixes typos when a word ends. To take one back, press Backspace right away, or tap the word later and pick what you typed.</string>
     <string name="pref__correction__auto_correct_strength__label" comment="Preference title. How readily auto-correct replaces a word on its own.">Auto-correct strength</string>
     <string name="enum__auto_correct_strength__cautious" comment="Option of the auto-correct strength setting">Cautious</string>
     <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">Fixes only clear typos. More slips stay, and words you meant are rarely touched.</string>

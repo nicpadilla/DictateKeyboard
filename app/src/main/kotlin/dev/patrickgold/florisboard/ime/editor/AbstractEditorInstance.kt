@@ -169,7 +169,7 @@ abstract class AbstractEditorInstance(context: Context) {
         if (ic == null || newSelection.isNotValid || editorInfo.isRawInputEditor) {
             activeCursorCapsMode = InputAttributes.CapsMode.NONE
             activeContent = EditorContent.Unspecified
-            keyboardManager.reevaluateInputShiftState()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             return
         }
 
@@ -181,9 +181,9 @@ abstract class AbstractEditorInstance(context: Context) {
             }
         }
         if (expected != null) {
-            activeCursorCapsMode = expected.cursorCapsMode()
             activeContent = expected
-            keyboardManager.reevaluateInputShiftState()
+            updateCapsModeAfterEdit()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             return
         }
 
@@ -203,11 +203,20 @@ abstract class AbstractEditorInstance(context: Context) {
             )
             activeCursorCapsMode = content.cursorCapsMode()
             activeContent = content
-            keyboardManager.reevaluateInputShiftState()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             if (content.composing != composing) {
                 ic.setComposingRegion(content.composing)
             }
         }
+    }
+
+    /**
+     * Reads the caps mode off the text as it is once all that was written so far has reached the app. The app reports
+     * its text late, some web pages after the next key: the report of the space behind a full stop must neither come
+     * too late for the capital nor give one to the second letter.
+     */
+    fun updateCapsModeAfterEdit() {
+        activeCursorCapsMode = activeContent.cursorCapsMode()
     }
 
     open fun handleFinishInputView() {
@@ -373,18 +382,22 @@ abstract class AbstractEditorInstance(context: Context) {
         val isSingleChar = runBlocking {
             breakIterators.measureUChars(char, 1, subtypeManager.activeSubtype.primaryLocale)
         } == char.length
-        if (!isSingleChar || selection.isNotValid || selection.isSelectionMode || activeInfo.isRawInputEditor) {
+        // Several characters written by one key are nothing for a composer and get no space around them. But one that
+        // the keyboard wrote ahead of them, or that is to go before a mark, goes before `!!` as it does before `!`.
+        if (!isSingleChar && !deletePreviousSpace || selection.isNotValid || selection.isSelectionMode ||
+            activeInfo.isRawInputEditor
+        ) {
             return commitTextInternal(char)
         }
         val ic = currentInputConnection() ?: return false
         val composer = determineComposer(subtypeManager.activeSubtype.composer)
         val previous = content.textBeforeSelection.takeLast(composer.toRead.coerceAtLeast(if (deletePreviousSpace) 1 else 0))
-        val (tempRm, tempText) = composer.getActions(previous, char)
+        val (tempRm, tempText) = if (isSingleChar) composer.getActions(previous, char) else 0 to char
         val rm = if (deletePreviousSpace && previous.isNotEmpty() && previous.last() == ' ') tempRm + 1 else tempRm
         val finalText = buildString(tempText.length + 2) {
-            if (insertSpaceBeforeChar) append(' ')
+            if (insertSpaceBeforeChar && isSingleChar) append(' ')
             append(tempText)
-            if (insertSpaceAfterChar) append(' ')
+            if (insertSpaceAfterChar && isSingleChar) append(' ')
         }
         if (rm <= 0) {
             commitTextInternal(finalText)
@@ -605,16 +618,16 @@ abstract class AbstractEditorInstance(context: Context) {
         ic.endBatchEdit()
         // The editor answers in order, after the edit.
         val expected = before.dropLast(deleteBefore) + text
-        if (ic.getTextBeforeCursor(expected.length, 0)?.toString() != expected) return false
+        if (ic.getTextBeforeCursor(expected.length, 0)?.readsAs(expected) != true) return false
         val expectedAfter = after.drop(deleteAfter)
         if (deleteAfter > 0 &&
-            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.toString() != expectedAfter
+            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.readsAs(expectedAfter) != true
         ) {
             return false
         }
         val selection = content.selection
-        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsWith(before) &&
-            content.textAfterSelection.startsWith(after)
+        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsAsWritten(before) &&
+            content.textAfterSelection.holdsAsWritten(after)
         ) runBlocking {
             val newContent = content.generateCopy(
                 selection = EditorRange.cursor(selection.start - deleteBefore + text.length),

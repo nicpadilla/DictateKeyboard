@@ -61,12 +61,12 @@ class AutocorrectEvalTest {
 
         /**
          * The share of the must-fix slips the English decision fixes at the default with no words before, and of those
-         * that hit one wrong key in the middle. Below the measured values, 40.1 and 39.9, as the other floors here are.
+         * that hit one wrong key in the middle. Below the measured values, 47.0 and 49.1, as the other floors here are.
          * The words are drawn evenly from the list, and the decision goes by how often a word is written: of the slips
          * people make, most in common words, it fixes far more.
          */
-        const val DECISION_FIXED_FLOOR = 37.0
-        const val DECISION_CLEAN_ONE_FLOOR = 37.0
+        const val DECISION_FIXED_FLOOR = 44.0
+        const val DECISION_CLEAN_ONE_FLOOR = 46.0
     }
 
     // The keyboard, the dictionaries and the ways a finger goes wrong all live in [EvalKeyboard], so

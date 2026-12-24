@@ -1865,7 +1865,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Els suggeriments de paraules, la correcció automàtica i l\'escriptura lliscant es mantenen desactivats per a aquesta llengua fins que n\'hi hagi una llista de paraules. Escriure, dictar i reformular no es veuen afectats.</string>
     <string name="settings__localization__subtype_status_context">Context</string>
     <string name="pref__suggestion__auto_correct__label">Correcció automàtica</string>
-    <string name="pref__suggestion__auto_correct__summary">Corregeix errades quan acaba la paraula. Per desfer-ho, prem Retrocés de seguida o toca la paraula més tard.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corregeix errades quan acaba la paraula. Per desfer-ho, prem Retrocés de seguida, o toca la paraula més tard i tria el que havies escrit.</string>
     <string name="pref__correction__auto_correct_strength__label">Força de la correcció automàtica</string>
     <string name="enum__auto_correct_strength__cautious">Prudent</string>
     <string name="enum__auto_correct_strength__cautious__description">Només corregeix errades clares. En queden més, i gairebé mai no toca paraules que volies.</string>

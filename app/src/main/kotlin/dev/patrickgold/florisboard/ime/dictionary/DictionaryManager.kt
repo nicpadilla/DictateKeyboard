@@ -50,9 +50,17 @@ class DictionaryManager private constructor(context: Context) {
      */
     private val vocabularyVersion = AtomicInteger(0)
 
-    /** Changes whenever the words either user dictionary holds may have changed; see [vocabularyVersion]. */
+    /**
+     * Changes whenever the words either user dictionary holds may have changed; see [vocabularyVersion]. And whenever
+     * one of the two is switched off or on, which no write tells: the contacts of a dictionary switched off are not to
+     * be written by the keyboard for as long as it runs.
+     */
     val userVocabularyVersion: Int
-        get() = vocabularyVersion.get()
+        get() = versionWith(
+            vocabularyVersion.get(),
+            prefs.dictionary.enableFlorisUserDictionary.get(),
+            prefs.dictionary.enableSystemUserDictionary.get(),
+        )
 
     private val florisDictionaryObserver = object : InvalidationTracker.Observer(WORDS_TABLE) {
         override fun onInvalidated(tables: Set<String>) {
@@ -68,6 +76,10 @@ class DictionaryManager private constructor(context: Context) {
 
     companion object {
         private var defaultInstance: DictionaryManager? = null
+
+        /** A number of its own for every count of [writes] and state of the two switches. */
+        internal fun versionWith(writes: Int, florisIsOn: Boolean, systemIsOn: Boolean): Int =
+            writes * 4 + (if (florisIsOn) 2 else 0) + (if (systemIsOn) 1 else 0)
 
         fun init(applicationContext: Context): DictionaryManager {
             val instance = DictionaryManager(applicationContext)

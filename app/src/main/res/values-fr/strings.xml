@@ -1871,7 +1871,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Les suggestions de mots, la correction automatique et la saisie gestuelle restent désactivées pour cette langue tant qu\'il n\'existe pas de liste de mots. La saisie, la dictée et la reformulation ne sont pas concernées.</string>
     <string name="settings__localization__subtype_status_context">Contexte</string>
     <string name="pref__suggestion__auto_correct__label">Correction automatique</string>
-    <string name="pref__suggestion__auto_correct__summary">Corrige les fautes de frappe en fin de mot. Pour annuler, appuyez aussitôt sur Retour arrière ou touchez le mot plus tard.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corrige les fautes de frappe en fin de mot. Pour annuler, appuyez aussitôt sur Retour arrière, ou touchez le mot plus tard et choisissez ce que vous aviez tapé.</string>
     <string name="pref__correction__auto_correct_strength__label">Intensité de la correction automatique</string>
     <string name="enum__auto_correct_strength__cautious">Prudente</string>
     <string name="enum__auto_correct_strength__cautious__description">Ne corrige que les fautes évidentes. Il en reste davantage, et les mots que vous vouliez sont rarement modifiés.</string>

@@ -84,7 +84,7 @@ internal class UndoneCorrections {
      * the next time. Asked for English, where the taps have that much to say.
      */
     fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
-        val word = typed.lowercase()
+        val word = straight(typed).lowercase()
         val prefix = "$lang\u0000$word\u0000"
         fun Set<String>.hold() = any { it.startsWith(prefix) && !it.endsWith("\u0000$word", ignoreCase = true) }
         return session.hold() || field.hold() || (withStored && stored.hold())
@@ -102,6 +102,20 @@ internal class UndoneCorrections {
         val inStore = key in stored
         if (inStore) stored = stored - key
         return inSession || inField || inStore
+    }
+
+    /**
+     * Lets go of every change of [typed] in [lang], wherever it is held: the user had the keyboard forget the word, so
+     * it is not known to be meant any more, and a slip kept by mistake is put right again.
+     */
+    fun forgetTyped(lang: String, typed: String) {
+        fun isOfWord(key: String): Boolean {
+            val (keyLang, keyTyped) = key.split('\u0000')
+            return keyLang == lang && isSameTyped(lang, keyTyped, typed)
+        }
+        session.removeIf(::isOfWord)
+        field.removeIf(::isOfWord)
+        stored = stored.filterNotTo(HashSet(), ::isOfWord)
     }
 
     /** The field's input ended: what was taken back where nothing may be learned goes with it. */
@@ -160,11 +174,20 @@ internal class UndoneCorrections {
         /** What a pair is remembered by; see the class comment for the rule on case. Null for no change. */
         internal fun keyOf(lang: String, typed: String, corrected: String): String? {
             if (typed.isBlank() || corrected.isBlank() || typed == corrected) return null
-            return if (typed.equals(corrected, ignoreCase = true)) {
-                "$lang\u0000$typed\u0000$corrected"
+            val from = straight(typed)
+            val to = straight(corrected)
+            return if (from.equals(to, ignoreCase = true)) {
+                "$lang\u0000$from\u0000$to"
             } else {
-                "$lang\u0000${typed.lowercase()}\u0000${corrected.lowercase()}"
+                "$lang\u0000${from.lowercase()}\u0000${to.lowercase()}"
             }
         }
+
+        /** Whether [typed] and [word] are one word to the learned words, which are filed by the folded key. */
+        internal fun isSameTyped(lang: String, typed: String, word: String): Boolean =
+            DictFold.foldKey(lang, straight(typed)) == DictFold.foldKey(lang, straight(word))
+
+        /** `dodn’t` is the word `dodn't` is. The English corrector, which asks here, reads the straight one only. */
+        private fun straight(word: String): String = word.replace('’', '\'')
     }
 }

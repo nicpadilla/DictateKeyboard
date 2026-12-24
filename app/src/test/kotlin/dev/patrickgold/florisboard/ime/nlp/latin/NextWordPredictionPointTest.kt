@@ -66,9 +66,8 @@ class NextWordPredictionPointTest {
 
     @Test
     fun `a comma is not a sentence end`() {
-        // This gate lets a comma through; whether a prediction then appears is decided further on by the
-        // previous-word lookup, which today stops at any punctuation. So nothing is offered after a comma
-        // either — but for a different reason, and one that could sensibly change.
+        // This gate lets a comma through; what is offered after one is decided further on. The previous-word
+        // lookup stops at any punctuation, so only English, which has words for this ([WordsAfterMark]), goes on.
         assertTrue(atPoint("ich denke, "))
         assertTrue(atPoint("erstens; "))
     }

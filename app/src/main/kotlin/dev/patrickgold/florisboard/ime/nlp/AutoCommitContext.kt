@@ -62,8 +62,12 @@ internal fun mayTakeAtMark(candidate: SuggestionCandidate, typed: CharSequence, 
  * an old one, and the word before it is then whatever stands there: dictated, pasted, picked from the strip, glided, or
  * written long ago. Nobody asks for a second look at it, and none of its letters missed its key. Nor is a word from a
  * hardware keyboard corrected here, whose letters go to the app without passing through this one.
+ *
+ * And only where the [fieldAnswers] when it is asked for its text: of one that does not nobody can tell whether the
+ * line break sent the word, nor whether it still stands there to be taken back.
  */
-internal fun mayCorrectAtEnter(word: String): Boolean = TouchTrace.wasFullyTyped(word)
+internal fun mayCorrectAtEnter(word: String, fieldAnswers: () -> Boolean): Boolean =
+    TouchTrace.wasFullyTyped(word) && fieldAnswers()
 
 /**
  * Whether [next], typed straight behind the mark [boundary], shows that the mark ended no word but holds a name
@@ -73,21 +77,39 @@ internal fun mayCorrectAtEnter(word: String): Boolean = TouchTrace.wasFullyTyped
 internal fun holdsNameTogether(boundary: String, next: String): Boolean =
     (boundary == "." || boundary == ":") && next.firstOrNull()?.let { it.isLowerCase() || it.isDigit() } == true
 
+/**
+ * Whether [text], written by one key straight behind a word, holds that word and what follows together by itself: the
+ * `.com` of the keyboard's own key or of one the user made. Typed letter by letter it would do so at the `c`.
+ */
+internal fun holdsNameTogether(text: String): Boolean = holdsNameTogether(text.take(1), text.drop(1))
+
 /** The text right before the cursor that a name or an address can be made of: letters, digits and what joins them. */
-internal fun nameBefore(textBeforeCursor: String): String =
-    textBeforeCursor.takeLastWhile { it.isLetterOrDigit() || it in "._-+" }
+internal fun nameBefore(textBeforeCursor: String): String = textBeforeCursor.takeLastWhile(::isInName)
+
+private fun isInName(char: Char) = char.isLetterOrDigit() || char in "._-+"
 
 /**
  * Whether [next], typed straight behind [name] ([nameBefore]), shows all of it to be the first part of an address: the
  * `@` of `cornel-holton@web.de`, the `/` behind a host, a small letter behind a stop (`my-site.com`). Not behind the
- * dots of a sentence left open (`wait...what`).
+ * dots of a sentence left open (`wait...what`). What one key writes at once ([next] is `@web.de`, `.com`) counts as if
+ * it were typed letter by letter.
  */
 internal fun beginsAddress(name: String, next: String): Boolean {
+    var sofar = name
+    for (char in next) {
+        if (beginsAddress(sofar, char)) return true
+        if (!isInName(char)) return false
+        sofar += char
+    }
+    return false
+}
+
+private fun beginsAddress(name: String, next: Char): Boolean {
     if (name.isEmpty() || ".." in name) return false
     return when (next) {
-        "@" -> true
-        "/" -> '.' in name.dropLast(1)
-        else -> name.endsWith('.') && name.length > 1 && holdsNameTogether(".", next)
+        '@' -> true
+        '/' -> '.' in name.dropLast(1)
+        else -> name.endsWith('.') && name.length > 1 && holdsNameTogether(".", next.toString())
     }
 }
 

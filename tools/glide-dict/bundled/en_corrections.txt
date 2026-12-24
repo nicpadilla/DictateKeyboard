@@ -9611,6 +9611,7 @@ catpure	capture
 catpured	captured
 catpures	captures
 catpuring	capturing
+catridge	cartridge
 catterpilar	caterpillar
 catterpilars	caterpillars
 catterpillar	caterpillar
@@ -18107,6 +18108,7 @@ dispencing	dispensing
 dispensin	dispensing
 dispertion	dispersion
 dispicable	despicable
+dispise	despise
 dispite	despite
 displa	display
 displacemnt	displacement
@@ -22916,6 +22918,7 @@ fiorget	forget
 firday	Friday
 fireing	firing
 firendly	friendly
+firey	fiery
 firmare	firmware
 firmaware	firmware
 firmawre	firmware
@@ -24388,7 +24391,9 @@ gometry	geometry
 gonig	going
 goodafternoon	good afternoon
 goodevening	good evening
+goodmoring	good morning
 goodmorning	good morning
+goodmorningg	good morning
 goole	Google
 gormay	gourmet
 gorry	gory
@@ -29258,6 +29263,7 @@ larvays	larvae
 larvy	larvae
 lasonya	lasagna
 lastes	latest
+lastime	last time
 lastr	last
 latets	latest
 latice	lattice
@@ -29501,6 +29507,8 @@ lication	location
 lications	locations
 licemse	license
 licemses	licenses
+licenced	licensed
+licencing	licensing
 licens	license
 licensin	licensing
 licese	license
@@ -31643,6 +31651,7 @@ muncipality	municipality
 municiple	municipal
 munnicipality	municipality
 munute	minute
+murmer	murmur
 muscial	musical
 muscician	musician
 muscicians	musicians
@@ -32461,6 +32470,7 @@ noifications	notifications
 noified	notified
 noifies	notifies
 noifying	notifying
+noisey	noisy
 nojification	notification
 nojifications	notifications
 nomalization	normalization
@@ -32675,6 +32685,7 @@ notwithstandin	notwithstanding
 noveau	nouveau
 novemeber	November
 nowadys	nowadays
+nowdays	nowadays
 nowe	now
 nstall	install
 nstallation	installation
@@ -42348,6 +42359,7 @@ shuting	shutting
 shutodwn	shutdown
 shuttin	shutting
 shuttlin	shuttling
+shuttup	shut up
 shwo	show
 shwon	shown
 shystem	system

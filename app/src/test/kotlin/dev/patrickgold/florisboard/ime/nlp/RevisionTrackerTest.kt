@@ -197,4 +197,53 @@ class RevisionTrackerTest {
         next.wordEnded("work", "work", 21, true, null, null, never)
         assertNull(next.written)
     }
+
+    // ── The capital of a name's first word ───────────────────────────────────────────────────────────────────────
+
+    // "to new york ": `new` at 3, `york` at 7.
+    private val new = WordRevision(typed = "new", revised = "New", start = 3, between = " ", next = "york")
+
+    /** `new` and then `york` typed, the last one now [written]. */
+    private fun RevisionTracker.newThenYork(word: String, written: String, asTyped: Boolean): WordRevision? {
+        wordEnded("new", "new", 3, true, null, null, never)
+        return wordEnded(word, written, 7, asTyped, null, new, never)
+    }
+
+    @Test
+    fun `the first word of a name gets its capital with the last one, and not without it`() {
+        assertSame(new, RevisionTracker().newThenYork("york", "York", asTyped = false), "Space wrote the capital")
+        assertSame(new, RevisionTracker().newThenYork("York", "York", asTyped = true), "typed with it")
+        val corrected = RevisionTracker()
+        corrected.wordEnded("nwe", "new", 3, false, null, null, never)
+        assertSame(new, corrected.wordEnded("york", "York", 7, false, null, new, never), "the first one put right")
+        assertNull(RevisionTracker().newThenYork("york", "york", asTyped = true), "taken back before")
+        assertSame(new, RevisionTracker().newThenYork("yprk", "York", asTyped = false), "the last one put right")
+        assertNull(RevisionTracker().newThenYork("Yprk", "Yprk", asTyped = true), "judged by what Space did not write")
+        // A word picked from the strip counts as one that Space ended, and the capital comes with the last word too.
+        assertSame(new, RevisionTracker().newThenYork("York", "York", asTyped = false), "the last one picked")
+        val picked = RevisionTracker()
+        picked.wordEnded("new", "new", -1, false, null, null, never)
+        assertSame(new, picked.wordEnded("york", "York", 7, false, null, new, never), "the first one picked")
+        // Any other revision still wants both words as typed, or this one as Space made it.
+        val tracker = RevisionTracker()
+        tracker.wordEnded("hone", "hone", 11, true, null, null, never)
+        assertNull(tracker.wordEnded("from", "from", 16, false, null, home, never))
+    }
+
+    @Test
+    fun `both capitals of a name are taken back at once`() {
+        fun taken(typed: String, revised: String, tail: String, last: AutoCorrection): String? =
+            RevisionTracker.Written(RevisionEdit(typed, revised, tail), 3).withLastTakenBack(last)
+                ?.let { it.typed + it.tail }
+        val york = AutoCorrection(inserted = "York", replaced = "york", change = SilentChange.CORRECTION, start = 7)
+        assertEquals("new york ", taken("new", "New", " York ", york))
+        assertEquals("new york, ", taken("new", "New", " York, ", york))
+        // In an editor that curls the apostrophe.
+        val joes = york.copy(inserted = "Joe's", replaced = "joe's")
+        assertEquals("trader joe's ", taken("trader", "Trader", " Joe’s ", joes))
+        assertEquals("father’s day ", taken("father’s", "Father's", " Day ", york.copy("Day", "day")))
+        assertNull(taken("hone", "home", " York ", york), "a slip")
+        assertNull(taken("new", "New", " City ", york), "another word")
+        assertNull(taken("new", "New", " York ", york.copy(replaced = "yprk")), "a word that was wrong as well")
+    }
 }
