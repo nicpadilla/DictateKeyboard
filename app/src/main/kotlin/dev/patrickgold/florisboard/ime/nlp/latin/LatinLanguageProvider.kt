@@ -3538,9 +3538,8 @@ class LatinLanguageProvider internal constructor(
                 val rules = Rules(
                     mayBecome = { reading ->
                         val isFree = !untouchable && !nameInSentence
-                        !isPluralWithSlip(reading, index) && (isFree || reading.split == null &&
-                            (mayReplace(written(reading), reading.own != null) ||
-                                !untouchable && !addsApostrophe(word, reading.text)))
+                        isFree || reading.split == null && (mayReplace(written(reading), reading.own != null) ||
+                            !untouchable && !addsApostrophe(word, reading.text))
                     },
                     isNamesSpelling = { mayReplace(written(it), it.own != null) },
                     isContractionInS = { it.text.endsWith("'s") && isContraction(it.text) },
@@ -3910,16 +3909,6 @@ class LatinLanguageProvider internal constructor(
         if (!typed.endsWith("s") || !form.endsWith("'s")) return false
         val stem = form.dropLast(2)
         return stem + "s" == typed && stem !in CONTRACTION_S_STEMS && stem !in UNCOUNTED_STEMS
-    }
-
-    /**
-     * Whether [reading] is a possessive without its apostrophe although the list holds the plural of those letters:
-     * with a slip in it, too, `goverments` is "governments" as `apples` is "apples", and not "government's".
-     */
-    private fun isPluralWithSlip(reading: Reading, index: LowerIndex): Boolean {
-        if (reading.slips.unmarked == 0) return false
-        val plural = reading.text.replace("'", "")
-        return isPossessiveOf(plural, reading.text) && index.freq.containsKey(plural)
     }
 
     /** Whether [form], folded, is a name like `o'brien`, and not `o'clock`'s kind or `o'er`. */
