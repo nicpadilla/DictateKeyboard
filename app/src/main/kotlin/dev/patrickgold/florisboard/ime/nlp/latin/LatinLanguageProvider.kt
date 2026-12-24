@@ -2440,6 +2440,18 @@ class LatinLanguageProvider internal constructor(
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
         userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase().replace('’', '\'')) == true
 
+    /**
+     * The same, but for the slips of the commonest words there are, chosen by hand ([EnglishTypingCorrections]), typed
+     * in small letters: only what the user stored in small letters keeps those from being corrected. A Teh among their
+     * contacts is written with a capital, and `teh` is far more often "the" all the same. Not so the rest of the
+     * misspellings: somebody who knows a Cleary may well write to `cleary`.
+     */
+    private suspend fun isOwnAsTyped(word: String, subtype: Subtype): Boolean {
+        if (!isInUserDictionary(word, subtype)) return false
+        return word.any { it.isUpperCase() } || !EnglishTypingCorrections.isCommonSlip(word) ||
+            userVocabularyFor(subtype)?.spellingOf(word) == word
+    }
+
     override val providerId = ProviderId
 
     override suspend fun create() {
@@ -2846,7 +2858,7 @@ class LatinLanguageProvider internal constructor(
         // (`adres`, `deine`).
         if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
             !isAmongItsLike(word, before, index) &&
-            !isInUserDictionary(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+            !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
             val fix = WordSuggestionCandidate(

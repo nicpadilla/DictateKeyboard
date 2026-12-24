@@ -47,6 +47,9 @@ internal object EnglishTypingCorrections {
         override val entries: Set<Map.Entry<String, String>> get() = (table + replacements).entries
     }
 
+    /** Whether [word], in small letters, is one of the entries above, which are slips of the commonest words. */
+    fun isCommonSlip(word: String): Boolean = word in replacements
+
     /**
      * [corrections] is the merged map from [withTable]; without one, only the entries above apply. A misspelling in
      * [lowerCaseOnly] is answered only when typed in lower case.

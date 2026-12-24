@@ -23,6 +23,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -170,6 +171,25 @@ class OwnWordsTest {
         // `Hello` is a word of the list, whoever is called so.
         assertEquals("hello", names.taken("I said ", "helko"))
         assertEquals("what", names.taken("And ", "whatt"))
+    }
+
+    @Test
+    fun `a contact called like the commonest slips does not keep them from being corrected`() {
+        val names = keyboardWith("Teh", "Im", "Ive", "Cleary", "Carmel")
+        for ((typed, meant) in listOf("teh" to "the", "im" to "I'm", "ive" to "I've")) {
+            assertEquals(meant, names.taken("I know ", typed), typed)
+            // With their capital it is their name, at the start of a sentence, too.
+            val name = typed.replaceFirstChar { it.uppercaseChar() }
+            assertNull(names.taken("I know ", name), name)
+            assertNull(names.taken("", name), name)
+        }
+        // Slips as well where nobody is called so, but no such common ones.
+        for (name in listOf("cleary", "carmel")) {
+            assertNull(names.taken("I know ", name), name)
+            assertNotNull(keyboardWith().taken("I know ", name), name)
+        }
+        // Who stores the slip itself, in small letters, means it.
+        for (typed in listOf("teh", "Teh")) assertNull(keyboardWith("teh").taken("I know ", typed), typed)
     }
 
     @Test
