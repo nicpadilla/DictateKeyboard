@@ -548,6 +548,27 @@ abstract class AbstractEditorInstance(context: Context) {
         }
     }
 
+    /**
+     * Keeps the cached content right after the space before the cursor was replaced by [char], a single character.
+     *
+     * The cursor then stands where it stood, and an editor reports its cursor only when that has moved. A web page or
+     * a Compose screen reports nothing either when the space was deleted first and [char] came right behind it: it
+     * looks only once all is written. Left to a report that never comes, the content would lack [char], and the
+     * keyboard the capital that a line break asks for.
+     */
+    protected fun expectSpaceBeforeCursorReplaced(char: String) = runBlocking {
+        val content = activeContent
+        val newContent = content
+            .generateCopy(textBeforeSelection = content.textBeforeSelection.dropLast(1) + char)
+            .copy(localComposing = EditorRange.Unspecified) // the edit finished it
+        // The report of the space itself may still be on its way, and has to find the text as it is by then.
+        if (!expectedContentQueue.replaceNewest(newContent)) {
+            activeContent = newContent
+        }
+        activeCursorCapsMode = newContent.cursorCapsMode()
+        keyboardManager.reevaluateInputShiftState()
+    }
+
     fun refreshComposing() {
         val content = activeContent
         val ic = currentInputConnection()
@@ -703,7 +724,7 @@ abstract class AbstractEditorInstance(context: Context) {
         return true
     }
 
-    private class ExpectedContentQueue {
+    internal class ExpectedContentQueue {
         private val list = guardedByLock { mutableListOf<EditorContent>() }
 
         suspend fun popUntilOrNull(predicate: (EditorContent) -> Boolean): EditorContent? {
@@ -719,6 +740,15 @@ abstract class AbstractEditorInstance(context: Context) {
         suspend fun push(item: EditorContent) {
             list.withLock { list ->
                 list.add(item)
+            }
+        }
+
+        /** Puts [item] in place of the newest content that waits for its report. False when none does. */
+        suspend fun replaceNewest(item: EditorContent): Boolean {
+            return list.withLock { list ->
+                if (list.isEmpty()) return@withLock false
+                list[list.lastIndex] = item
+                return@withLock true
             }
         }
 

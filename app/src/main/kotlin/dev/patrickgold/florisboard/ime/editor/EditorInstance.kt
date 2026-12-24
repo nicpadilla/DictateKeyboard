@@ -552,7 +552,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
             isPhantomSpaceActive -> super.commitText("$SPACE$text")
             // No `deletePreviousSpace` on this path, so the removal and the commit are batched into one
             // edit by hand — an emoji or a symbol behind an accepted candidate must not flash a space.
-            isDropMaterializedSpace -> replaceTextBeforeCursor(1, text)
+            isDropMaterializedSpace -> replaceTextBeforeCursor(1, text).also { isWritten ->
+                if (isWritten && text.length == 1) expectSpaceBeforeCursorReplaced(text)
+            }
             else -> super.commitText(text)
         }
     }
@@ -1054,14 +1056,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * @return True on success, false if an error occurred or the input connection is invalid.
      */
     fun performEnter(): Boolean {
-        dropPendingMaterializedSpace()
+        // Takes back the space written ahead of a word that never came (issue #393) in the edit that breaks the line.
+        if (!activeInfo.isRawInputEditor) return commitText("\n")
         autoSpace.setInactive()
         phantomSpace.setInactive()
-        return if (activeInfo.isRawInputEditor) {
-            sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER)
-        } else {
-            commitText("\n")
-        }
+        return sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER)
     }
 
     /**
@@ -1078,12 +1077,15 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * @return True on success, false if an error occurred or the input connection is invalid.
      */
     fun performEnterKeyPress(): Boolean {
-        dropPendingMaterializedSpace()
+        val isSpaceTakenBack = dropPendingMaterializedSpace()
         autoSpace.setInactive()
         phantomSpace.setInactive()
         // A word still being composed is the app's text before the key arrives, as with a typed Enter.
         currentInputConnection()?.finishComposingText()
-        return sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER)
+        return sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER).also { isSent ->
+            // Whatever else the key does to the text moves the cursor, and is then reported.
+            if (isSent && isSpaceTakenBack) expectSpaceBeforeCursorReplaced("\n")
+        }
     }
 
     fun tryPerformEnterCommitRaw(): Boolean {
@@ -1175,15 +1177,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     }
 
     /**
-     * Takes back the space written ahead of a word that never came (issue #393).
+     * Takes back the space written ahead of a word that never came (issue #393), and says whether there was one.
      *
-     * For the boundaries that end the line rather than continue it: Enter, and the editor action that
-     * sends. The space was written on the promise of a next word, and a message must not go out with a
-     * trailing one where it never had one before.
+     * For the boundaries that end the text rather than continue it: Enter as a key press, and the editor
+     * action that sends. The space was written on the promise of a next word, and a message must not go
+     * out with a trailing one where it never had one before.
      */
-    private fun dropPendingMaterializedSpace() {
-        if (!phantomSpace.hasStandingMaterializedSpace()) return
-        replaceTextBeforeCursor(1, "")
+    private fun dropPendingMaterializedSpace(): Boolean {
+        return phantomSpace.hasStandingMaterializedSpace() && replaceTextBeforeCursor(1, "")
     }
 
     class AutoSpaceState {
