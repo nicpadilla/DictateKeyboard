@@ -715,7 +715,7 @@ internal class DevSetReplay(
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
         provider.lastDecision = null
         val candidates = runBlocking {
-            provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
+            provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = false)
         }
         // `NlpManager.suggest`: the word before this one, revised once this one ends, worked out with the same content.
         revisionAnswer = runBlocking { provider.revisionBefore(subtype, content) }

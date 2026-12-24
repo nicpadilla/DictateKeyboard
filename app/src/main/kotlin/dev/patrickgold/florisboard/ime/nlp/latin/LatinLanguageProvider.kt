@@ -854,7 +854,7 @@ class LatinLanguageProvider internal constructor(
     internal var lastDecision: AutoCommitGate.Decision? = null
 
     /** What word learning asks about a word that has just ended ([learnTypedWord]). */
-    private val slipOddsSeen = RecentSlipOdds()
+    internal val slipOddsSeen = RecentSlipOdds()
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -3560,7 +3560,8 @@ class LatinLanguageProvider internal constructor(
                 )
                 outcome?.let {
                     onOutcome?.invoke(it)
-                    slipOddsSeen.note(foldedTyped, it.slipOdds)
+                    // Where no word is learned, none is remembered for it either.
+                    if (!isPrivateSession && prefs.wordLearningIsOn) slipOddsSeen.note(foldedTyped, it.slipOdds)
                 }
                 decision = outcome?.decision
                 lastDecision = decision
