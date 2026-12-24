@@ -226,6 +226,12 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `when's is restored as what's and how's are`() {
+        assertEquals("When's", taken("", "Whens"))
+        assertEquals("when's", taken("So ", "whens"))
+    }
+
+    @Test
     fun `no possessive out of a word that is one as typed`() {
         assertNull(taken("Treats like ", "apples"))
         assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")

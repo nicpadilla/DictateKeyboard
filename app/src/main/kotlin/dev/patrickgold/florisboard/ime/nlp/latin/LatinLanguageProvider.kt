@@ -4097,9 +4097,14 @@ class LatinLanguageProvider internal constructor(
         isFormMeant(word, before, index) || isKnownSpelling(word, before, index) ||
             index.lang == "en" && isRareFormMeant(word.removeSuffix("'s").removeSuffix("’s"), before, index)
 
-    /** Whether Hunspell accepts [word], and thumbs do not hit it by mistake more often than people mean it (`wold`). */
-    private fun isRareFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean =
-        isRareForm(word, before) && !englishLeftAsTyped.amongOddWords(index.fold(word))
+    /**
+     * Whether Hunspell accepts [word], and thumbs do not hit it by mistake more often than people mean it (`wold`). Nor
+     * is `whens` meant, which it accepts as the plural of a noun.
+     */
+    private fun isRareFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
+        val folded = index.fold(word)
+        return isRareForm(word, before) && !englishLeftAsTyped.amongOddWords(folded) && Contractions.of(folded) == null
+    }
 
     /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
