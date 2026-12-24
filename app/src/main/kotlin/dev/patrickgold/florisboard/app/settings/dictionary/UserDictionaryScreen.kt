@@ -53,6 +53,8 @@ import dev.patrickgold.florisboard.ime.dictionary.ContactNameImport
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.FREQUENCY_MAX
 import dev.patrickgold.florisboard.ime.dictionary.FREQUENCY_MIN
+import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryDao
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryValidation
@@ -65,6 +67,7 @@ import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialog
 import dev.patrickgold.jetpref.material.ui.JetPrefListItem
 import dev.patrickgold.jetpref.material.ui.JetPrefTextField
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -147,6 +150,28 @@ fun UserDictionaryScreen(type: UserDictionaryType) = FlorisScreen {
     fun onDictionaryChanged() {
         buildUi()
         glideTypingManager.value.invalidateWordData()
+    }
+
+    /**
+     * After [entry] was deleted, or its word changed: what the keyboard had learned of the old word goes with it. Its
+     * row would otherwise stay marked as standing in the dictionary, be one of the user's own words for good, and have
+     * slips corrected into a word they took out. Not where another entry still holds the word.
+     */
+    fun forgetLearned(entry: UserDictionaryEntry) {
+        if (type != UserDictionaryType.FLORIS) return
+        val dao = userDictionaryDao() ?: return
+        scope.launch {
+            withContext(Dispatchers.IO + NonCancellable) {
+                runCatching {
+                    val lang = PersonalDictionaryWriter.langOf(entry)
+                    when {
+                        PersonalDictionaryWriter.entriesOf(dao, entry.word, lang).isNotEmpty() -> Unit
+                        lang != null -> LearnedWordsStore.forgetWord(context, entry.word, lang)
+                        else -> LearnedWordsStore.forgetWordEverywhere(context, entry.word)
+                    }
+                }
+            }
+        }
     }
 
     val importDictionary = rememberLauncherForActivityResult(
@@ -434,6 +459,7 @@ fun UserDictionaryScreen(type: UserDictionaryType) = FlorisScreen {
                             userDictionaryDao()?.insert(entry)
                         } else {
                             userDictionaryDao()?.update(entry)
+                            forgetLearned(wordEntry)
                         }
                         userDictionaryEntryForDialog = null
                         onDictionaryChanged()
@@ -450,6 +476,7 @@ fun UserDictionaryScreen(type: UserDictionaryType) = FlorisScreen {
                 },
                 onNeutral = {
                     userDictionaryDao()?.delete(wordEntry)
+                    forgetLearned(wordEntry)
                     userDictionaryEntryForDialog = null
                     onDictionaryChanged()
                 },

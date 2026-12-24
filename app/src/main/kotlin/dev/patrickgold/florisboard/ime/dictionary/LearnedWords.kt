@@ -44,7 +44,7 @@ internal const val LEARNED_BIGRAMS_TABLE = "learned_bigrams"
  *
  * The two stores meet exactly once: when a word reaches [WordLearningGate.SIGHTINGS_FOR_PROMOTION] it is
  * copied into the personal dictionary and [promoted] is set here, so the row survives as the record of
- * *why* that entry exists and can be un-promoted again if the user deletes it.
+ * *why* that entry exists, and goes when the user deletes it ([LearnedWordsDao.forgetWord]).
  */
 @Serializable
 @Entity(
@@ -111,6 +111,16 @@ data class LearnedBigramEntry(
     val lastUsed: Long,
 )
 
+/** What there was to forget of a word ([LearnedWordsDao.forgetWord]). */
+enum class ForgetOutcome {
+    /** Nothing was learned of it: a word of the list, or one the user put into their dictionary themselves. */
+    NOTHING,
+    FORGOTTEN,
+
+    /** Forgotten, and it had been copied into the personal dictionary, where the copy has to go as well. */
+    WAS_PROMOTED,
+}
+
 @Dao
 abstract class LearnedWordsDao {
 
@@ -124,9 +134,6 @@ abstract class LearnedWordsDao {
 
     @Query("SELECT * FROM $LEARNED_WORDS_TABLE")
     abstract suspend fun allWords(): List<LearnedWordEntry>
-
-    @Query("SELECT * FROM $LEARNED_WORDS_TABLE WHERE lang = :lang AND word = :word LIMIT 1")
-    abstract suspend fun findWord(lang: String, word: String): LearnedWordEntry?
 
     /** The row for a folded lookup key — the identity this table actually has (issue #375). */
     @Query("SELECT * FROM $LEARNED_WORDS_TABLE WHERE lang = :lang AND key = :key LIMIT 1")
@@ -156,13 +163,26 @@ abstract class LearnedWordsDao {
     @Query("DELETE FROM $LEARNED_WORDS_TABLE WHERE id = :id")
     abstract suspend fun deleteWord(id: Long)
 
-    /** Removes [word] and reports what it was, so a promoted one can also be taken out of the dictionary. */
+    /**
+     * Forgets the word filed under [key], in whatever capitals its row is, and the pairs that would go on offering
+     * [word], or anything after it. Says what there was, so that a promoted one is also taken out of the dictionary.
+     *
+     * By the key and not by the spelling: the row keeps the spelling typed last, and the strip shows the one of the
+     * dictionary, or the stored one with the capital of a sentence start. Asked by that, `nextcloud` found no row where
+     * `Nextcloud` had been typed since, and stayed while the keyboard said it was forgotten.
+     */
     @Transaction
-    open suspend fun deleteWordByName(lang: String, word: String): LearnedWordEntry? {
-        val existing = findWord(lang, word) ?: return null
+    open suspend fun forgetWord(lang: String, key: String, word: String): ForgetOutcome {
+        val existing = findWordByKey(lang, key)
+        val pairs = deletePairsOffering(lang, word)
+        if (existing == null) return if (pairs > 0) ForgetOutcome.FORGOTTEN else ForgetOutcome.NOTHING
         deleteWord(existing.id)
-        return existing
+        deletePairsAfter(lang, key)
+        return if (existing.promoted) ForgetOutcome.WAS_PROMOTED else ForgetOutcome.FORGOTTEN
     }
+
+    @Query("SELECT lang FROM $LEARNED_WORDS_TABLE UNION SELECT lang FROM $LEARNED_BIGRAMS_TABLE")
+    abstract suspend fun languages(): List<String>
 
     @Query("DELETE FROM $LEARNED_WORDS_TABLE")
     abstract suspend fun deleteAllWords()
@@ -229,6 +249,14 @@ abstract class LearnedWordsDao {
 
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE id = :id")
     abstract suspend fun deleteBigram(id: Long)
+
+    /** Drops the pairs that end in [word], in small letters or capitals, and says how many there were. */
+    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND word = :word COLLATE NOCASE")
+    abstract suspend fun deletePairsOffering(lang: String, word: String): Int
+
+    /** Drops the pairs that begin with [prev], folded, and says how many there were. */
+    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev")
+    abstract suspend fun deletePairsAfter(lang: String, prev: String): Int
 
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE")
     abstract suspend fun deleteAllBigrams()

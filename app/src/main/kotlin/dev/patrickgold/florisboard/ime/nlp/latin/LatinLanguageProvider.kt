@@ -24,6 +24,7 @@ import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.subtypeManager
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
@@ -152,8 +153,8 @@ class LatinLanguageProvider internal constructor(
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
 
-        /** Forgets the learned [word] and returns the row that was there, or null (issue #318). */
-        suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry?
+        /** Forgets the learned [word], in whatever capitals, and says what there was of it (issue #318). */
+        suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome
 
         /** Drops what is no longer worth keeping of [lang]'s learned words (issue #318). */
         suspend fun pruneLearned(lang: String)
@@ -255,7 +256,7 @@ class LatinLanguageProvider internal constructor(
         override suspend fun noteLearnedPair(prev: String, word: String, lang: String) =
             LearnedWordsStore.noteBigram(appContext, prev, word, lang)
 
-        override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+        override suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome =
             LearnedWordsStore.forgetWord(appContext, word, lang)
 
         override suspend fun pruneLearned(lang: String) = LearnedWordsStore.prune(appContext, lang)
@@ -4255,9 +4256,9 @@ class LatinLanguageProvider internal constructor(
         )
     }
 
-    override suspend fun forgetLearnedWord(subtype: Subtype, word: String): Boolean {
-        val lang = dictLangFor(subtype) ?: return false
-        return host.forgetLearnedWord(word.trim(), lang)?.promoted == true
+    override suspend fun forgetLearnedWord(subtype: Subtype, word: String): ForgetOutcome {
+        val lang = dictLangFor(subtype) ?: return ForgetOutcome.NOTHING
+        return host.forgetLearnedWord(word.trim(), lang)
     }
 
     override suspend fun learnWordPair(subtype: Subtype, previousWord: String, word: String) {

@@ -44,14 +44,18 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
+import dev.patrickgold.florisboard.glideTypingManager
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.florisboard.lib.compose.FlorisScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.compose.pluralsRes
@@ -264,7 +268,7 @@ fun LearnedWordsScreen() = FlorisScreen {
         for (entry in words) {
             LearnedWordRow(
                 entry = entry,
-                onForget = { scope.launch { forgetEverywhere(context, entry) } },
+                onForget = { scope.launch { forgetEverywhere(context, listOf(entry)) } },
                 onPromote = { scope.launch { promoteByHand(context, entry) } },
             )
         }
@@ -292,9 +296,7 @@ fun LearnedWordsScreen() = FlorisScreen {
                     TextButton(
                         onClick = {
                             confirmForget = null
-                            scope.launch {
-                                for (entry in victims) forgetEverywhere(context, entry)
-                            }
+                            scope.launch { forgetEverywhere(context, victims) }
                         },
                     ) { Text(stringRes(R.string.settings__learned__forget_tier)) }
                 },
@@ -467,7 +469,7 @@ private fun LearnedWordRow(
 }
 
 /**
- * Forgets one word the way the keyboard's own long-press does: the observation **and**, when the word
+ * Forgets words the way the keyboard's own long-press does: the observation **and**, when the word
  * had been promoted, the personal-dictionary entry it created (issue #375).
  *
  * These two were doing different things. Deleting a promoted word here left its dictionary copy behind,
@@ -475,19 +477,24 @@ private fun LearnedWordRow(
  * forgotten — and the same button in the suggestion strip (`NlpManager.forgetLearnedWord`) removed both.
  * One instruction, two outcomes, depending on where it was given.
  */
-private suspend fun forgetEverywhere(context: android.content.Context, entry: LearnedWordEntry) =
-    withContext(Dispatchers.IO) {
-        LearnedWordsStore.forget(context, entry)
-        if (!entry.promoted) return@withContext
+private suspend fun forgetEverywhere(context: android.content.Context, entries: List<LearnedWordEntry>) =
+    // To the end, also where the user leaves the screen meanwhile: a word whose row alone is gone cannot be found here
+    // any more, and stays in the dictionary.
+    withContext(Dispatchers.IO + NonCancellable) {
+        val promoted = entries.filter {
+            LearnedWordsStore.forgetWord(context, it.word, it.lang, it.key) == ForgetOutcome.WAS_PROMOTED
+        }
+        if (promoted.isEmpty()) return@withContext
         // Same shape as [promoteByHand]: the manager throws when it was never initialised, which is
-        // reachable from the settings app on a cold start, and both locales have to be tried because the
-        // entry may have been written with the subtype's exact tag or with none at all.
+        // reachable from the settings app on a cold start.
         val dao = runCatching {
             DictionaryManager.default().also { it.loadUserDictionariesIfNecessary() }.florisUserDictionaryDao()
         }.getOrNull() ?: return@withContext
-        runCatching {
-            dao.queryExactFuzzyLocale(entry.word, FlorisLocale.default()).forEach { dao.delete(it) }
-        }
+        // By the word's language and not by the phone's: the entry has the locale of the keyboard it was typed on, or
+        // none at all.
+        runCatching { for (entry in promoted) PersonalDictionaryWriter.removeWord(dao, entry.word, entry.lang) }
+        // A swipe could write it for as long as the keyboard runs, else.
+        context.glideTypingManager().value.invalidateWordData()
     }
 
 /**

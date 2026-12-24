@@ -14,6 +14,7 @@ import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.DisplayLanguageNamesIn
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedBigramEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
@@ -877,7 +878,7 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
     override suspend fun noteLearnedPair(prev: String, word: String, lang: String) = learned.notePair(prev, word, lang)
 
-    override suspend fun forgetLearnedWord(word: String, lang: String): LearnedWordEntry? =
+    override suspend fun forgetLearnedWord(word: String, lang: String): ForgetOutcome =
         learned.forgetWord(word, lang)
 
     /** `LearnedWordsStore.prune` drops only words months old and stores of ten thousand: none in a replay. */
@@ -973,10 +974,14 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         pairMaps.clear()
     }
 
-    fun forgetWord(word: String, lang: String): LearnedWordEntry? {
-        val id = words.entries.firstOrNull { it.value.lang == lang && it.value.word == word }?.key ?: return null
+    fun forgetWord(word: String, lang: String): ForgetOutcome {
+        val row = words.remove("$lang\u0000${DictFold.foldKey(lang, word)}")
         wordsWritten()
-        return words.remove(id)
+        return when {
+            row == null -> ForgetOutcome.NOTHING
+            row.promoted -> ForgetOutcome.WAS_PROMOTED
+            else -> ForgetOutcome.FORGOTTEN
+        }
     }
 
     /** What a write of words drops (`LearnedWordsStore.invalidate`): the words, and the whole table of pairs. */

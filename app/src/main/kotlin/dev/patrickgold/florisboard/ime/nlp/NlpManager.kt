@@ -32,7 +32,9 @@ import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.isInsideAddress
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
 import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
 import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
@@ -49,9 +51,11 @@ import dev.patrickgold.florisboard.lib.util.NetworkUtils
 import dev.patrickgold.florisboard.subtypeManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -804,23 +808,42 @@ class NlpManager(context: Context) {
      * If it had already been promoted, the copy in the personal dictionary goes too. Anything less would
      * be a lie: the strip would keep offering the word from the dictionary while the settings screen
      * showed nothing learned, and there would be no obvious way to get rid of it.
+     *
+     * The answer is for what the keyboard tells the user. Not every word the strip marks as theirs was learned: a name
+     * from the contacts is theirs as well, and is not taken out of the dictionary for a long press.
      */
-    fun forgetLearnedWord(subtype: Subtype, candidate: SuggestionCandidate) {
+    fun forgetLearnedWord(subtype: Subtype, candidate: SuggestionCandidate): Deferred<ForgetResult> = scope.async {
         val word = candidate.text.toString().trim()
-        if (word.isEmpty()) return
-        scope.launch {
-            val provider = getSuggestionProvider(subtype) as? LearningProvider ?: return@launch
-            val wasPromoted = provider.forgetLearnedWord(subtype, word)
-            if (wasPromoted) {
-                val dao = DictionaryManager.default().florisUserDictionaryDao()
-                runCatching {
-                    dao?.queryExactFuzzyLocale(word, subtype.primaryLocale)?.forEach { dao.delete(it) }
-                }
-                notePersonalVocabularyChanged(subtype)
-                glideTypingManager.value.invalidateWordData()
+        val outcome = runCatching {
+            (getSuggestionProvider(subtype) as? LearningProvider)?.forgetLearnedWord(subtype, word)
+        }.getOrNull() ?: ForgetOutcome.NOTHING
+        if (outcome == ForgetOutcome.WAS_PROMOTED) {
+            runCatching {
+                DictionaryManager.default().florisUserDictionaryDao()
+                    ?.let { PersonalDictionaryWriter.removeWord(it, word, undoLangOf(subtype)) }
             }
-            suggest(subtype, editorInstance.activeContent)
+            notePersonalVocabularyChanged(subtype)
+            glideTypingManager.value.invalidateWordData()
         }
+        val isStillThere = runCatching {
+            DictionaryManager.default().queryAllUserWords(subtype.primaryLocale)
+                .any { PersonalDictionaryWriter.isSameWord(it.word, word) }
+        }.getOrDefault(false)
+        scope.launch { suggest(subtype, editorInstance.activeContent) }
+        when {
+            isStillThere -> ForgetResult.IN_DICTIONARY
+            outcome == ForgetOutcome.NOTHING -> ForgetResult.NOTHING
+            else -> ForgetResult.FORGOTTEN
+        }
+    }
+
+    /** Outcome of [forgetLearnedWord]. */
+    enum class ForgetResult {
+        FORGOTTEN,
+
+        /** It is a word of the user's dictionary that the keyboard did not put there, and stays one. */
+        IN_DICTIONARY,
+        NOTHING,
     }
 
     /** Tells the active provider its cached copy of the personal dictionary is stale. */

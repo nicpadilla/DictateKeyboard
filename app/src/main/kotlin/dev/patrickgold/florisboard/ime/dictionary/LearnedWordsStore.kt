@@ -205,22 +205,27 @@ object LearnedWordsStore {
     /** Every learned word, promoted first then by weight — the list the user inspects and edits. */
     fun flow(context: Context): Flow<List<LearnedWordEntry>> = db(context).dao().allAsFlow()
 
-    suspend fun forget(context: Context, entry: LearnedWordEntry) {
-        db(context).dao().deleteWord(entry.id)
-        invalidate(entry.lang)
+    /**
+     * Forgets [word], filed under [key], and says what there was of it ([LearnedWordsDao.forgetWord]).
+     *
+     * Where it was promoted, the caller has one more thing to do: the copy in the personal dictionary has to go too
+     * ([PersonalDictionaryWriter.removeWord]), or the word stays "learned" from the user's point of view while this
+     * store insists it has forgotten it.
+     */
+    suspend fun forgetWord(
+        context: Context,
+        word: String,
+        lang: String,
+        key: String = DictFold.foldKey(lang, word),
+    ): ForgetOutcome {
+        val outcome = db(context).dao().forgetWord(lang, key, word)
+        if (outcome != ForgetOutcome.NOTHING) invalidate(lang)
+        return outcome
     }
 
-    /**
-     * Removes [word] by name and returns the row that was there, or null if there was none.
-     *
-     * The row is returned rather than a boolean because the caller has one more thing to do when it was
-     * promoted: the copy in the personal dictionary has to go too, or the word stays "learned" from the
-     * user's point of view while this store insists it has forgotten it.
-     */
-    suspend fun forgetWord(context: Context, word: String, lang: String): LearnedWordEntry? {
-        val removed = db(context).dao().deleteWordByName(lang, word)
-        if (removed != null) invalidate(lang)
-        return removed
+    /** The same in every language it was learned in. */
+    suspend fun forgetWordEverywhere(context: Context, word: String) {
+        for (lang in db(context).dao().languages()) forgetWord(context, word, lang)
     }
 
     /**

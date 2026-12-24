@@ -280,12 +280,17 @@ fun CandidatesRow(modifier: Modifier = Modifier) {
                             // and the moment you want it undone is the moment you see it suggested.
                             candidateItem.isLearned -> {
                                 FlorisImeService.inputFeedbackController()?.keyLongPress()
-                                nlpManager.forgetLearnedWord(subtypeManager.activeSubtype, candidateItem)
+                                val forgetting =
+                                    nlpManager.forgetLearnedWord(subtypeManager.activeSubtype, candidateItem)
                                 scope.launch {
-                                    context.showShortToast(
-                                        R.string.suggestion__forgot_word,
-                                        "word" to candidateItem.text.toString(),
-                                    )
+                                    // Said once it is done, and only what was done.
+                                    val message = when (forgetting.await()) {
+                                        NlpManager.ForgetResult.FORGOTTEN -> R.string.suggestion__forgot_word
+                                        NlpManager.ForgetResult.IN_DICTIONARY ->
+                                            R.string.suggestion__already_in_dictionary
+                                        NlpManager.ForgetResult.NOTHING -> return@launch
+                                    }
+                                    context.showShortToast(message, "word" to candidateItem.text.toString())
                                 }
                                 true
                             }
