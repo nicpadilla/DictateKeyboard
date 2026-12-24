@@ -1412,6 +1412,24 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
+     * What [word], a contraction but for its apostrophe that is no word itself (`im`), was a slip of after [before]
+     * rather than that contraction: "interested im the" is "in the", which the words before and the taps say as they
+     * do of two listed words. Null where the contraction is not led by enough.
+     */
+    private suspend fun wordRatherThan(subtype: Subtype, index: LowerIndex, word: String, before: String): String? {
+        val folded = index.fold(word)
+        if (folded in index.freq || !TouchTrace.wasFullyTyped(word) || word.first().isUpperCase()) return null
+        if (!standsAlone(before) || host.isAddressField() || inCodeSpan(before)) return null
+        val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val leads = listedSlipsOver(subtype, index).leads(folded, TouchTrace.pointsFor(word), context)
+        val contraction = leads.firstOrNull { it.word == Contractions.of(folded) } ?: return null
+        val other = leads.filterNot { isContraction(it.word) }.maxByOrNull { it.nats } ?: return null
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get()) +
+            ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, before)
+        return other.word.takeIf { other.nats - contraction.nats > limit }
+    }
+
+    /**
      * What a word was most likely a slip of ([slipAtSpace]), how clearly that leads the word as typed, and whether it
      * is enough for Space to write it.
      */
@@ -3736,6 +3754,21 @@ class LatinLanguageProvider internal constructor(
             taken == null -> true
             foldedWord in index.freq -> taken.text.toString().equals(word, ignoreCase = true)
             else -> englishFix == null && !taken.isLearned && '\'' !in taken.text
+        }
+        if (index.lang == "en" && !untouchable && taken != null &&
+            taken.text.toString().equals(Contractions.of(foldedWord), ignoreCase = true)
+        ) {
+            wordRatherThan(subtype, index, word, before)?.let { meant ->
+                val fix = WordSuggestionCandidate(
+                    text = spelledLike(word, index.canonical[meant] ?: meant),
+                    confidence = (index.freq[meant] ?: 0) / 255.0,
+                    isEligibleForAutoCommit = autoCorrectOn,
+                    sourceProvider = this,
+                    onlyAtWordEnd = true,
+                    mayStillGrow = true,
+                )
+                strip = withSlipAtSpace(strip.map(::notTaken), word, fix)
+            }
         }
         if (index.lang == "en" && !untouchable && mayYield) {
             slipAtSpace(subtype, index, word, before, content.textAfterSelection)?.let { slip ->

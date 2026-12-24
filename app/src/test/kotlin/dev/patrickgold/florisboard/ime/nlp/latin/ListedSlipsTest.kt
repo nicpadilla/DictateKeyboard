@@ -591,6 +591,15 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `im is in where the words before and the tap say so`() {
+        assertEquals("in", atSpace("I am very interested im", 1 to 'n'))
+        assertEquals("I'm", atSpace("Yes, im"))
+        assertEquals("I'm", atSpace("I think im"))
+        // With its capital, or where the tap was in the middle of the m, it is the contraction as before.
+        assertEquals("I'm", atSpace("Im", 1 to 'n'))
+    }
+
+    @Test
     fun `also at the start of a sentence and after a comma`() {
         assertEquals("The", revised("Thr other", 2 to 'e'), "with the keyboard's capital")
         assertEquals("The", revised("I came. Thr other", 2 to 'e'))
