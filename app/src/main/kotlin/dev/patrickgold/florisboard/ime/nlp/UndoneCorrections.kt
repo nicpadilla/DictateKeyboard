@@ -38,7 +38,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * A pair is matched without regard to case, because `Monzo` taken back at the start of a sentence is the same
  * refusal as `monzo` in the middle of one. Except where the change *was* the case: folded, taking back `may`→`May`
- * would also refuse `May`→`may`, so a change of case alone is matched exactly.
+ * would also refuse `May`→`may`, so a change of case alone is matched exactly. All but a big first letter where
+ * capitals were added: at the start of a sentence the keyboard set that itself, and who refused `NASA` for `nasa` is
+ * not asked again about `Nasa`.
  */
 internal class UndoneCorrections {
     private val session = ConcurrentHashMap.newKeySet<String>()
@@ -177,7 +179,8 @@ internal class UndoneCorrections {
             val from = straight(typed)
             val to = straight(corrected)
             return if (from.equals(to, ignoreCase = true)) {
-                "$lang\u0000$from\u0000$to"
+                val asMeant = if (to.any { it.isUpperCase() }) from.replaceFirstChar { it.lowercaseChar() } else from
+                "$lang\u0000$asMeant\u0000$to"
             } else {
                 "$lang\u0000${from.lowercase()}\u0000${to.lowercase()}"
             }

@@ -103,6 +103,16 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun `capitals refused in a sentence are refused at the start of the next one as well`() {
+        val undone = UndoneCorrections()
+        undone.note("en", "nasa", "NASA", learningAllowed = true)
+        assertTrue(undone.contains("en", "Nasa", "NASA", withStored = false))
+        undone.note("en", "Ipad", "iPad", learningAllowed = true)
+        assertTrue(undone.contains("en", "ipad", "iPad", withStored = false), "and the other way round")
+        assertFalse(undone.contains("en", "nASA", "NASA", withStored = false), "no other spelling")
+    }
+
+    @Test
     fun `a change of case alone is matched exactly`() {
         val undone = UndoneCorrections()
         undone.note("en", "i", "I", learningAllowed = true)
