@@ -701,12 +701,12 @@ internal class DevSetReplay(
         val candidates = runBlocking {
             provider.suggest(subtype, content, provider.maxCandidates, allowPossiblyOffensive = true, isPrivateSession = true)
         }
+        val candidate = candidates.firstOrNull { it.isEligibleForAutoCommit }
         // `NlpManager.suggest`: the word before this one, revised once this one ends, worked out with the same content.
-        revisionAnswer = runBlocking { provider.revisionBefore(subtype, content) }
+        revisionAnswer = runBlocking { provider.revisionBefore(subtype, content, candidate?.text?.toString()) }
         lastDecision = provider.lastDecision?.takeIf { it.word == word }
         lastStripFirst = candidates.firstOrNull()?.text?.toString()
-        val candidate = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return null
-        if (!mayTakeAtMark(candidate, word, endingChar)) return null
+        if (candidate == null || !mayTakeAtMark(candidate, word, endingChar)) return null
         return candidate.text.toString()
             .takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
     }

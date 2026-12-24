@@ -305,12 +305,20 @@ interface SuggestionProvider : NlpProvider {
      * another word, to be written once the composing word is finished (keyboards project, phase 6) — or null.
      *
      * Asked with the suggestions for [content], off the main thread. The keyboard writes it only if the composing
-     * word then ends at Space or at a mark that ends words, both words stood as typed, and the text still reads as
-     * it did here.
+     * word then ends at Space or at a mark that ends words, the earlier word stood as typed, and the text still reads
+     * as it did here.
+     *
+     * [nextWritten] is what Space will write in place of the composing word, or null where that stays as typed. The
+     * word before is judged by it, since a slip in this word says nothing about that one, and the revision's
+     * [WordRevision.next] names it.
      *
      * Default null, so a provider without an opinion changes nothing.
      */
-    suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? = null
+    suspend fun revisionBefore(
+        subtype: Subtype,
+        content: EditorContent,
+        nextWritten: String? = null,
+    ): WordRevision? = null
 
     val forcesSuggestionOn
         get() = false

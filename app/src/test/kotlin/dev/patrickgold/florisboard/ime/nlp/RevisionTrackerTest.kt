@@ -66,6 +66,23 @@ class RevisionTrackerTest {
     }
 
     @Test
+    fun `a next word that Space corrected counts as what it was corrected to`() {
+        // "I just got hone fron ": both words have a slip, and the revision was judged by "from".
+        val tracker = RevisionTracker()
+        tracker.wordEnded("hone", "hone", 11, true, null, null, never)
+        assertSame(home, tracker.wordEnded("fron", "from", 16, false, null, home, never))
+        // Not where Space wrote something else than the revision was judged by, or left the word as it was after all.
+        for ((written, asTyped) in listOf("front" to false, "fron" to true, "fron" to false)) {
+            val other = RevisionTracker()
+            other.wordEnded("hone", "hone", 11, true, null, null, never)
+            assertNull(other.wordEnded("fron", written, 16, asTyped, null, home, never), written)
+        }
+        // The corrected word is no word to revise itself.
+        val next = WordRevision(typed = "from", revised = "form", start = 16, between = " ", next = "work")
+        assertNull(tracker.wordEnded("work", "work", 21, true, null, next, never))
+    }
+
+    @Test
     fun `no revision across a change of field, and the field's refusal ends with it`() {
         val tracker = RevisionTracker()
         tracker.wordEnded("hone", "hone", 11, true, null, null, never)

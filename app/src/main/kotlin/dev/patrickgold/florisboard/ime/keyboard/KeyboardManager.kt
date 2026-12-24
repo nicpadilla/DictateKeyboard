@@ -1132,9 +1132,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * the test the tap itself applies.
      */
     fun restoreCandidates(): List<SuggestionCandidate> {
-        // A word revised one word back is offered back the same way, until the next word begins (keyboards phase 6).
-        val typed = revisionToRestore()?.edit?.typed ?: lastCorrectionToRestore()?.replaced
-        if (typed != null) return listOf(RestoreSuggestionCandidate(typed))
+        // A word revised one word back is offered back the same way, until the next word begins (keyboards phase 6),
+        // and before the correction of the word after it, which a backspace takes back as well.
+        val typed = listOfNotNull(revisionToRestore()?.edit?.typed, lastCorrectionToRestore()?.replaced)
+        if (typed.isNotEmpty()) return typed.distinct().map(::RestoreSuggestionCandidate)
         val found = recentCorrectionToRestore() ?: return emptyList()
         return listOf(RestoreSuggestionCandidate(found.entry.correction.replaced)) + found.others
     }

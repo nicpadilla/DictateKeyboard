@@ -201,11 +201,13 @@ class ListedSlipsTest {
         taps: Boolean = true,
         subtype: Subtype = Subtype.DEFAULT,
         on: LatinLanguageProvider = provider,
+        nextWritten: String? = null,
     ): WordRevision? {
         val next = text.substringAfterLast(' ')
         type(text.substringBeforeLast(' ').trimEnd().takeLastWhile { it.isLetter() }, *towards, taps = taps)
         TouchTrace.wordEnded()
-        return runBlocking { on.revisionBefore(subtype, composing(text, next)) }
+        next.forEach { TouchTrace.commit(it.toString()) }
+        return runBlocking { on.revisionBefore(subtype, composing(text, next), nextWritten) }
     }
 
     private fun type(word: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) {
@@ -557,6 +559,22 @@ class ListedSlipsTest {
         assertEquals("hone" to "home", home.typed to home.revised)
         assertEquals(11, home.start)
         assertEquals("  " to "from", home.between to home.next)
+    }
+
+    @Test
+    fun `a slip in the next word does not hide the one before it`() {
+        // `frpm` says nothing about `hone`, and "from" that Space writes for it does.
+        val home = assertNotNull(revision("I just got hone frpm", taps = false, nextWritten = "from"))
+        assertEquals("home" to "from", home.revised to home.next)
+        assertNull(revision("I just got hone frpm", taps = false), "nor is anything known by the slip alone")
+        // Two words that Space makes of one: the first follows.
+        assertEquals("home", revision("I just got hone fromthe", taps = false, nextWritten = "from the")?.revised)
+        // A word put there by a tap on the strip is not one that Space corrects.
+        type("hone", taps = false)
+        TouchTrace.wordEnded()
+        TouchTrace.reset()
+        val picked = composing("I just got hone frpm", "frpm")
+        assertNull(runBlocking { provider.revisionBefore(Subtype.DEFAULT, picked, nextWritten = "from") })
     }
 
     @Test

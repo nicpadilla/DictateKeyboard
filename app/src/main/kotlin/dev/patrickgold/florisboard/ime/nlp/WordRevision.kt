@@ -19,6 +19,7 @@ package dev.patrickgold.florisboard.ime.nlp
  *
  * @property start where [typed] begins in the editor, or -1 where the editor's place in its text is not known.
  * @property between what stood between [typed] and [next]: spaces only.
+ * @property next the word after it, as it stands once Space has ended it: as typed, or what that was corrected to.
  */
 class WordRevision(
     val typed: String,
@@ -105,9 +106,10 @@ internal class RevisionTracker {
      * [revision] is the provider's revision of the word before it, worked out with this word's suggestions.
      *
      * Returns that revision, kept as [pending], when it may be made: at a real end (after an apostrophe or a hyphen
-     * the word may go on, and then it is not kept either), between two words that stood as typed, of the very word
-     * finished before at its own place, in a field that took every revision so far, and not a change the user took
-     * back before ([isUndone]). A word picked from the strip, glided or restored never stood as typed.
+     * the word may go on, and then it is not kept either), of a word that stood as typed, the very one finished before
+     * at its own place, in a field that took every revision so far, and not a change the user took back before
+     * ([isUndone]). This word stood as typed too, or Space corrected it to the word the revision was judged by. A word
+     * picked from the strip, glided or restored never stood as typed.
      */
     fun wordEnded(
         word: String,
@@ -124,7 +126,9 @@ internal class RevisionTracker {
         lastFinished = Finished(written, start, asTyped)
         // A new word has ended: the revision before it is no longer the last thing written.
         this.written = null
-        if (refused || revision == null || !asTyped || previous == null || !previous.asTyped) return null
+        if (refused || revision == null || previous == null || !previous.asTyped) return null
+        // What Space made of this word is as good as typed, where the revision was judged by that and not by the slip.
+        if (written != revision.next || !asTyped && written == word) return null
         if (revision.typed != previous.text) return null
         if (previous.start >= 0 && revision.start >= 0 && previous.start != revision.start) return null
         if (isUndone(revision)) return null

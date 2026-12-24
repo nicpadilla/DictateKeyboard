@@ -1308,14 +1308,21 @@ class LatinLanguageProvider internal constructor(
      * alone ([apostropheRevisionOf]), into their contraction or not at all, and left as typed until their tables are
      * read: the sum above knows neither a clause start nor a greeting, which is what speaks for `We're`.
      */
-    override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
-        val next = content.composingText
-        if (next.isEmpty()) return null
+    override suspend fun revisionBefore(
+        subtype: Subtype,
+        content: EditorContent,
+        nextWritten: String?,
+    ): WordRevision? {
+        val composing = content.composingText
+        if (composing.isEmpty()) return null
+        // Picked from the strip or restored, the composing word is none that Space corrects.
+        if (nextWritten != null && !TouchTrace.wasFullyTyped(composing)) return null
         val index = lowerIndexFor(subtype)
         if (index.lang != "en" || host.isAddressField()) return null
         val textBeforeCursor = content.textBeforeSelection
-        if (!textBeforeCursor.endsWith(next)) return null
-        val untilNext = textBeforeCursor.dropLast(next.length)
+        if (!textBeforeCursor.endsWith(composing)) return null
+        val next = nextWritten ?: composing
+        val untilNext = textBeforeCursor.dropLast(composing.length)
         val between = untilNext.takeLastWhile { it == ' ' }
         if (between.isEmpty()) return null
         val untilGap = untilNext.dropLast(between.length)
@@ -1361,7 +1368,9 @@ class LatinLanguageProvider internal constructor(
             slips.atSpace(folded, slips.leads(folded, taps, before, over = limit).asTyped(), limit)
         } else {
             val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before)
-            val nextWord = index.fold(next).takeIf { word -> word.all { it.isLetter() || it == '\'' } }
+            // Of two words Space makes of one (`inthe`), the first is the one that follows.
+            val nextWord = index.fold(next.substringBefore(' '))
+                .takeIf { word -> word.all { it.isLetter() || it == '\'' } }
             slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
         } ?: return null
         return lead.takeIf { folded in index.freq || isContraction(it.word) }

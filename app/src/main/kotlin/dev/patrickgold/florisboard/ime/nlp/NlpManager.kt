@@ -405,7 +405,9 @@ class NlpManager(context: Context) {
             if (prefs.suggestion.autoCorrect.get() && prefs.suggestion.reviseEarlierWords.get() &&
                 wordSuggestionsWanted()
             ) {
-                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf {
+                val nextWritten = candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+                val revision = getSuggestionProvider(subtype).revisionBefore(subtype, content, nextWritten)
+                request.revision = revision?.takeIf {
                     mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
                 }
             }
