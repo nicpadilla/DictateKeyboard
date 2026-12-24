@@ -72,6 +72,7 @@ class NamesOfTwoWordsTest {
             "a taylor swift" to "a Taylor Swift", "New york" to "New York", "in new York" to "in New York",
             "on black friday" to "on Black Friday", "at st albans" to "at St Albans",
             "I like elon musk's" to "I like Elon Musk's",
+            "back from las vegas" to "back from Las Vegas", "in los angeles" to "in Los Angeles",
         )) {
             assertEquals(meant, written(typed), typed)
         }

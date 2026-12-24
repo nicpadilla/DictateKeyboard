@@ -9,7 +9,7 @@
 [known]
 # Apps, brands and products
 ChatGPT OpenAI TikTok TikToks Duolingo Roblox iPhones iPads AirPod AirTag AirTags Ozempic Wegovy Mounjaro Bluesky
-Substack Primark Shein Temu Labubu OnlyFans Robinhood Dogecoin Solana
+Substack Primark Shein Temu labubu OnlyFans Robinhood Dogecoin Solana
 # Words
 influencers pickleball rideshare lockdowns livestreams metaverse staycation upskilling neurodivergent neurodiversity
 doomscrolling birria oatmilk vlogs superfoods photoshoots stablecoin stablecoins deepfake deepfakes upcycled TVs CDs
@@ -21,6 +21,7 @@ rizz rizzed rizzler delulu goated yeet yeeted simping brainrot crashout unalive 
 situationships girlboss gatekeep doomscroll enshittification cottagecore jomo mukbang stimming neurotypical allistic
 cishet normie normies copium hopium poggers bougie boujee cringey cringy highkey sus bussin finna boutta chillin
 gettin nothin doin talkin somethin feelin runnin movin lovin tellin comin knockin trippin skibidi gyatt fanum mogging
+bcs idr idm psn vidya
 mogged looksmaxxing chungus yapper yappers periodt nepo vibing vibey vibecoding girlies preggo deets adorbs obvs defo
 deffo tonite bdays mandem wagwan yessir whoo hmph pfft tsk mwah nahh yess okayy ragebait ragebaiting clapback pookie
 pookies bruhs womance zaddy uncs crashouts tradwife tradwives manosphere incel incels redpilled shadowbanned shadowban
@@ -35,7 +36,7 @@ asf gdi ocs sona
 # Games
 Undertale
 # Apps, brands, products
-Anthropic Midjourney DeepSeek xAI Zepbound tirzepatide Rivian Cybertruck Cybertrucks BeReal Klarna CashApp Vinted
+Anthropic Midjourney DeepSeek xAI Zepbound tirzepatide Rivian Cybertruck Cybertrucks BeReal Klarna cashapp Vinted
 Depop Letterboxd Paxlovid Deliveroo Monzo Revolut Waymos TikToker TikTokers Vrbo iPadOS visionOS Valorant Birkenstocks
 Sainsburys Nandos Greggs Popeyes Wendys McDonalds Zyn Zyns Invisalign Polestar Zomato Swiggy PhonePe Blinkit Zepto
 Myntra Meesho Nykaa Gojek Shopee Lazada Carousell Kakao KakaoTalk Naver Coupang Zalando PrettyLittleThing Gymshark
@@ -68,7 +69,7 @@ barndominium shiplap wainscoting
 # People in the news, music, film and sport
 Kemi Badenoch Walz Ramaswamy Poilievre Albanese Meloni Merz Milei Navalny Rafah Donbas Odesa Kherson Zaporizhzhia
 Yamal Lamine Saka Wembanyama Doncic Swiatek Gauff Leclerc Piastri Timothee Chappell Doja Lipa Rosalia Blackpink
-Stormzy Davido Wizkid Tyla Ayra Pluma Shaboozey XCX Kahan Hozier Mitski Laufey PinkPantheress Fontaines Jungkook Jimin
+Stormzy Davido Wizkid Tyla Ayra Pluma Shaboozey xcx Kahan Hozier Mitski Laufey PinkPantheress Fontaines Jungkook Jimin
 Taehyung Namjoon Yoongi Hoseok Seokjin NewJeans aespa EXO Enhypen ATEEZ Katseye Jisoo Lalisa Huntrix Bueckers Skenes
 Livvy Scheffler Sabalenka Rybakina Osimhen Vini Vinicius Dembele Gavi Pedri Foden Musiala Wirtz Ruud Amorim Arteta
 Ancelotti Postecoglou Guardiola Tuchel Lookman Onana Hojlund Garnacho Rashford Bumrah Gukesh Neeraj Cillian Keoghan
@@ -92,7 +93,7 @@ Karolina Kasia Katarzyna Kayden Kayleigh Kinsley Krisha Krzysztof Kunal Lachlan 
 Mahnoor Malaika Maren Mehwish Milena Naila Nasir Navya Nayeli Nevaeh Nkechi Nour Oleksandr Oluwatobi Onyinye Orla
 Piotr Prisha Rachana Raheem Ranveer Reema Rishabh Riya Roshan Rukhsana Ruairi Saanvi Sakshi Salma Sanjana Seung
 Shanaya Shania Sharanya Shruti Shubham Simran Sinead Soraya Sorcha Sunita Tadhg Tahir Tanisha Tanvi Tejas Thabo
-Thandiwe Tobiloba Tomasz Usman Varun Vidya Vihaan Vinay Volodymyr Wanjiru Wojciech Yuna Yuvraj Zahra Zeynab Zofia Zuri
+Thandiwe Tobiloba Tomasz Usman Varun Vihaan Vinay Volodymyr Wanjiru Wojciech Yuna Yuvraj Zahra Zeynab Zofia Zuri
 Afolabi Agarwal Ahmadi Akhtar Amoah Asante Ayodele Balogun Bangura Bhatt Boateng Chaudhary Chaudhry Choudhury Dhillon
 Diallo Dlamini Eze Fofana Ghosh Goncalves Haddad Hoang Huynh Igwe Kamau Khumalo Kovacs Kowalczyk Mokoena Moyo
 Mwangi Naidoo Nakagawa Ndlovu Nkosi Nwosu Obasi Ochieng Odhiambo Ogunleye Ojukwu Okoro Okoye Olatunji Onyango Osei
@@ -116,7 +117,7 @@ jeepneys barangay barong merienda pasalubong
 cd ps yt nb fm EU
 # Words that web pages write with a capital half of the time, being full of headings
 apostille arabica ashtanga aventurine bioscience biosciences cryotherapy diastasis echinacea geoscience kinesiology mahjong
-naira namaste polkadot pranayama reishi rosehip senpai tshirt tulsi vastu woohoo rofl hCG GNC UKIP Hagrid Juve Linktree Moodle Powerball
+naira namaste polkadot pranayama reishi rosehip senpai tshirt tulsi vastu woohoo rofl hCG GNC UKIP Hagrid Juve linktree Moodle Powerball
 # Places in the news, and where people live
 Gurugram Kochi Chittagong Pokhara Thimphu Pattaya Canggu Ubud Seminyak Lombok Johor Boracay Palawan Siargao Danang
 Busan Jeju Lekki Ikeja Kumasi Kisumu Gauteng Mpumalanga KwaZulu Khayelitsha Tigray Goma Lubumbashi Mariupol Bakhmut
@@ -129,7 +130,7 @@ Cronulla Footscray Tauranga Whangarei Rotorua Wanaka
 what'd where'd d'you what're what've where're why're how're how've how'll when'll daren't shan't mayn't oughtn't
 
 [offered]
-ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram Labubus Alcaraz
+ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram labubus Alcaraz
 
 [out]
 # A piece of a word that lost an accent or a joined letter, code, or one site's own

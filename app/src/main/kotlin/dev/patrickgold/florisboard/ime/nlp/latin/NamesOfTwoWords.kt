@@ -47,8 +47,9 @@ internal object NamesOfTwoWords {
         Ivory: Coast | Jack: Black, Daniels, White | James: Bond, Brown | Jersey: City | Jimmy: Page | Joe: Root |
         Johnnie: Walker | Johnny: Cash | Kansas: City | Kanye: West | Kate: Bush | King: Charles, James | King's:
         Cross | Kings: Cross | Labor: Day | Lake: Como, District, Erie, Garda, Michigan, Placid, Superior, Tahoe |
-        Land: Rover | Leamington: Spa | Led: Zeppelin | Leeds: United | Leicester: City | Linkin: Park | Loch: Lomond,
-        Ness | London: Bridge | Long: Island | Love: Island | Man: City, United, Utd | Manchester: City, United |
+        Land: Rover | Las: Cruces, Palmas, Vegas | Leamington: Spa | Led: Zeppelin | Leeds: United | Leicester: City |
+        Linkin: Park | Loch: Lomond, Ness | London: Bridge | Long: Island | Los: Alamos, Angeles, Gatos | Love: Island |
+        Man: City, United, Utd | Manchester: City, United |
         Mario: Kart | Mark: Zuckerberg | Maundy: Thursday | Mediterranean: Sea | Memorial: Day | Mexico: City | Miami:
         Beach, Dolphins, Heat | Mickey: Mouse | Microsoft: Edge, Office, Teams, Word | Middle: East, Eastern | Mike:
         Pence | Milwaukee: Bucks | Minnie: Mouse | Mother's: Day | Mothers: Day | Mount: Everest, Rushmore | Mountain:

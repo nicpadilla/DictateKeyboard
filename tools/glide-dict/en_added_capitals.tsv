@@ -10,6 +10,7 @@ twitter	Twitter	read by hand
 nick	Nick	read by hand
 ceo	CEO	subtitles and web
 api	API	web
+Los	los	read by hand
 wordpress	WordPress	web
 fbi	FBI	subtitles and web
 uk	UK	subtitles and web
@@ -31,6 +32,7 @@ ted	Ted	subtitles and web
 iot	IoT	subtitles and web
 usb	USB	subtitles and web
 seo	SEO	subtitles and web
+Azure	azure	read by hand
 usa	USA	subtitles and web
 jay	Jay	web
 thanksgiving	Thanksgiving	read by hand
@@ -42,6 +44,7 @@ mars	Mars	web
 nfl	NFL	subtitles and web
 molly	Molly	read by hand
 dc	DC	subtitles and web
+Las	las	read by hand
 html	HTML	web
 sally	Sally	subtitles and web
 Isis	ISIS	subtitles and web
@@ -73,6 +76,7 @@ nyc	NYC	subtitles and web
 heather	Heather	read by hand
 itunes	iTunes	web
 lg	LG	web
+Inc	inc	read by hand
 iii	III	subtitles and web
 ipod	iPod	subtitles and web
 huawei	Huawei	subtitles and web
@@ -158,6 +162,7 @@ gartner	Gartner	subtitles and web
 crm	CRM	subtitles and web
 uc	UC	web
 theo	Theo	read by hand
+Chile	chile	read by hand
 roi	ROI	web
 otto	Otto	subtitles and web
 excellency	Excellency	read by hand
@@ -227,6 +232,7 @@ jun	Jun	subtitles and web
 nato	NATO	subtitles and web
 mcdonald	McDonald	subtitles and web
 mccarthy	McCarthy	subtitles and web
+Yuri	yuri	read by hand
 spf	SPF	subtitles and web
 tammy	Tammy	subtitles and web
 nec	NEC	web
@@ -254,6 +260,7 @@ monte	Monte	web
 kickstarter	Kickstarter	read by hand
 lilly	Lilly	subtitles and web
 holden	Holden	read by hand
+Tai	tai	read by hand
 jasper	Jasper	read by hand
 fifa	FIFA	subtitles and web
 soundcloud	SoundCloud	read by hand
@@ -282,6 +289,7 @@ xp	XP	subtitles and web
 qa	QA	subtitles and web
 sawyer	Sawyer	subtitles and web
 mccoy	McCoy	subtitles and web
+Corp	corp	read by hand
 emc	EMC	subtitles and web
 vikings	Vikings	web
 covid	COVID	subtitles and web
@@ -327,6 +335,7 @@ panama	Panama	subtitles and web
 malik	Malik	subtitles and web
 trello	Trello	web
 fowler	Fowler	web
+Alma	alma	read by hand
 xi	Xi	subtitles and web
 xl	XL	web
 noel	Noel	subtitles and web
@@ -347,6 +356,7 @@ matty	Matty	web
 brock	Brock	subtitles and web
 pd	PD	subtitles and web
 evie	Evie	subtitles and web
+Mai	mai	read by hand
 pratt	Pratt	subtitles and web
 tsa	TSA	subtitles and web
 cfo	CFO	subtitles and web
@@ -441,7 +451,6 @@ cheng	Cheng	subtitles and web
 ravi	Ravi	subtitles and web
 apac	APAC	web
 onedrive	OneDrive	web
-vc	VC	subtitles and web
 cctv	CCTV	subtitles and web
 minecraft	Minecraft	read by hand
 nvidia's	Nvidia's	like Nvidia
@@ -468,6 +477,7 @@ reeves	Reeves	subtitles and web
 yun	Yun	subtitles and web
 xander	Xander	subtitles and web
 nyu	NYU	subtitles and web
+Neo	neo	read by hand
 xiao	Xiao	subtitles and web
 etf	ETF	subtitles and web
 faa	FAA	web
@@ -527,6 +537,7 @@ crossfit	CrossFit	read by hand
 oauth	OAuth	web
 fallon	Fallon	subtitles and web
 rohan	Rohan	subtitles and web
+Della	della	read by hand
 leela	Leela	subtitles and web
 geforce	GeForce	web
 bourdain	Bourdain	subtitles and web
@@ -561,12 +572,14 @@ sundance	Sundance	web
 tensorflow	TensorFlow	web
 remy	Remy	subtitles and web
 manila	Manila	web
+Dino	dino	read by hand
 frasier	Frasier	subtitles, a name
 sabbath	Sabbath	subtitles and web
 grover	Grover	subtitles and web
 opengl	OpenGL	web
 netgalley	NetGalley	web
 smbs	SMBs	web
+Alfredo	alfredo	read by hand
 karan	Karan	subtitles and web
 coachella	Coachella	subtitles and web
 macarthur	MacArthur	subtitles and web
@@ -598,7 +611,6 @@ abi	Abi	web
 riviera	Riviera	read by hand
 ambrose	Ambrose	subtitles and web
 hamptons	Hamptons	subtitles and web
-apk	APK	web
 goliath	Goliath	subtitles and web
 mcconnell	McConnell	subtitles and web
 dvr	DVR	web
@@ -614,7 +626,6 @@ hades	Hades	subtitles and web
 hpc	HPC	web
 dobbs	Dobbs	subtitles and web
 hipaa	HIPAA	subtitles and web
-vox	Vox	web
 cuomo	Cuomo	subtitles and web
 hailey	Hailey	subtitles and web
 thatcher	Thatcher	web
@@ -720,6 +731,7 @@ morales	Morales	web
 cheung	Cheung	subtitles and web
 copd	COPD	subtitles and web
 gaston	Gaston	read by hand
+Gucci	gucci	read by hand
 larkin	Larkin	subtitles and web
 pearce	Pearce	subtitles and web
 irina	Irina	subtitles and web
@@ -764,6 +776,7 @@ gao	Gao	subtitles and web
 goku	Goku	subtitles and web
 huckabee	Huckabee	read by hand
 viv	Viv	subtitles and web
+Como	como	read by hand
 pixar	Pixar	subtitles and web
 giorgio	Giorgio	subtitles and web
 paas	PaaS	read by hand
@@ -854,6 +867,7 @@ huawei's	Huawei's	like Huawei
 mccabe	McCabe	subtitles and web
 lai	Lai	subtitles and web
 jetblue	JetBlue	subtitles and web
+Velcro	velcro	read by hand
 bce	BCE	web
 gabi	Gabi	subtitles, a name
 johan	Johan	subtitles and web
@@ -930,6 +944,7 @@ mma	MMA	subtitles and web
 watergate	Watergate	subtitles and web
 xerox	Xerox	web
 zeppelin	Zeppelin	web
+Una	una	read by hand
 bjp	BJP	subtitles and web
 maguire	Maguire	subtitles and web
 huffington	Huffington	subtitles and web
@@ -958,6 +973,7 @@ mvc	MVC	subtitles and web
 herbie	Herbie	subtitles, a name
 qin	Qin	subtitles and web
 hwa	Hwa	subtitles, a name
+Popsicle	popsicle	read by hand
 scots	Scots	web
 bey	Bey	web
 dx	DX	web
@@ -975,7 +991,6 @@ cersei	Cersei	read by hand
 kincaid	Kincaid	subtitles, a name
 gibbons	Gibbons	read by hand
 fuhrer	Fuhrer	subtitles, a name
-bai	Bai	subtitles and web
 jolie	Jolie	web
 leone	Leone	subtitles and web
 raina	Raina	subtitles and web
@@ -1041,6 +1056,7 @@ imf	IMF	subtitles and web
 fema	FEMA	subtitles and web
 nordstrom	Nordstrom	subtitles and web
 arya	Arya	subtitles and web
+Rollin	rollin	read by hand
 irc	IRC	subtitles and web
 argentine	Argentine	subtitles and web
 hci	HCI	subtitles, a name
@@ -1050,6 +1066,7 @@ cnn's	CNN's	like CNN
 iphone's	iPhone's	like iPhone
 cbi	CBI	subtitles and web
 pietro	Pietro	subtitles and web
+Frisbee	frisbee	read by hand
 marko	Marko	subtitles and web
 karim	Karim	subtitles and web
 xanax	Xanax	read by hand
@@ -1108,6 +1125,7 @@ cupertino	Cupertino	subtitles and web
 corbett	Corbett	subtitles and web
 neanderthals	Neanderthals	read by hand
 kashmir	Kashmir	read by hand
+Ina	ina	read by hand
 malloy	Malloy	subtitles, a name
 cahill	Cahill	subtitles and web
 travers	Travers	read by hand
@@ -1177,6 +1195,7 @@ fios	Fios	web
 glassdoor	Glassdoor	web
 lumpur	Lumpur	subtitles and web
 hamish	Hamish	subtitles and web
+Donner	donner	read by hand
 sao	Sao	subtitles and web
 marino	Marino	subtitles and web
 amit	Amit	subtitles and web
@@ -1239,7 +1258,6 @@ rashid	Rashid	subtitles and web
 baja	Baja	subtitles and web
 cavendish	Cavendish	subtitles and web
 okta	Okta	subtitles and web
-ctr	CTR	web
 dmca	DMCA	web
 hirsch	Hirsch	subtitles and web
 johannes	Johannes	subtitles and web
@@ -1264,7 +1282,6 @@ masha	Masha	subtitles, a name
 tivo	TiVo	read by hand
 protestants	Protestants	read by hand
 miki	Miki	subtitles, a name
-dps	DPS	subtitles and web
 malkovich	Malkovich	subtitles, a name
 westlake	Westlake	subtitles and web
 mendes	Mendes	subtitles and web
@@ -1313,7 +1330,6 @@ jwt	JWT	web
 fenton	Fenton	subtitles and web
 segal	Segal	subtitles and web
 meeks	Meeks	subtitles and web
-scot	Scot	web
 rackspace	Rackspace	web
 broadcom	Broadcom	web
 gartner's	Gartner's	like Gartner
@@ -1331,6 +1347,7 @@ milano	Milano	subtitles and web
 gabriella	Gabriella	subtitles and web
 ngos	NGOs	subtitles and web
 keegan	Keegan	subtitles and web
+Minotaur	minotaur	read by hand
 hamid	Hamid	subtitles and web
 flannery	Flannery	subtitles and web
 fca	FCA	subtitles and web
@@ -1352,7 +1369,6 @@ duval	Duval	subtitles and web
 annika	Annika	subtitles, a name
 marek	Marek	subtitles and web
 rahm	Rahm	subtitles and web
-adc	ADC	subtitles and web
 aldi	Aldi	subtitles and web
 kaylee	Kaylee	subtitles and web
 viber	Viber	web
@@ -1556,6 +1572,7 @@ uti	UTI	subtitles and web
 gamache	Gamache	subtitles, a name
 tzu	Tzu	web
 smtp	SMTP	web
+Kan	kan	read by hand
 alanna	Alanna	subtitles, a name
 marlow	Marlow	subtitles and web
 solange	Solange	subtitles, a name
@@ -2060,6 +2077,7 @@ sandler	Sandler	subtitles and web
 doherty	Doherty	subtitles and web
 sabha	Sabha	web
 sba	SBA	subtitles and web
+Dias	dias	read by hand
 lucasfilm	Lucasfilm	subtitles and web
 cfa	CFA	subtitles and web
 gx	GX	web
@@ -2076,7 +2094,6 @@ columbine	Columbine	read by hand
 peta	PETA	web
 hemsworth	Hemsworth	subtitles and web
 santorini	Santorini	subtitles and web
-famer	Famer	web
 ingraham	Ingraham	subtitles, a name
 mcgowan	McGowan	subtitles and web
 swf	SWF	subtitles, a name
@@ -2088,7 +2105,6 @@ ajit	Ajit	subtitles and web
 gamora	Gamora	read by hand
 hanuman	Hanuman	subtitles and web
 mms	MMS	subtitles and web
-spd	SPD	web
 ifrs	IFRS	web
 mrsa	MRSA	subtitles and web
 federer	Federer	subtitles and web
@@ -2136,7 +2152,6 @@ cheech	Cheech	subtitles, a name
 tucci	Tucci	subtitles, a name
 fontana	Fontana	subtitles and web
 toussaint	Toussaint	subtitles, a name
-kos	Kos	web
 niall	Niall	subtitles and web
 adderall	Adderall	read by hand
 aig	AIG	subtitles and web
@@ -2313,7 +2328,6 @@ argento	Argento	subtitles, a name
 kylo	Kylo	subtitles, a name
 shatner	Shatner	subtitles, a name
 whelan	Whelan	subtitles and web
-apks	APKs	web
 atlassian's	Atlassian's	like Atlassian
 cia's	CIA's	like CIA
 fda's	FDA's	like FDA
@@ -2341,6 +2355,7 @@ naylor	Naylor	subtitles, a name
 raam	Raam	subtitles, a name
 noor	Noor	subtitles and web
 silverado	Silverado	subtitles and web
+Avis	avis	read by hand
 ocp	OCP	subtitles and web
 arnett	Arnett	subtitles, a name
 kroll	Kroll	subtitles, a name
@@ -2423,6 +2438,7 @@ fmla	FMLA	web
 mcquarrie	McQuarrie	subtitles, a name
 autocad	AutoCAD	web
 eea	EEA	web
+Garbo	garbo	read by hand
 indiegogo	Indiegogo	web
 jio	Jio	web
 nxp	NXP	web
@@ -2637,6 +2653,7 @@ copa	Copa	web
 weeknd	Weeknd	subtitles and web
 cbo	CBO	subtitles and web
 dolph	Dolph	subtitles, a name
+Graf	graf	read by hand
 jaffe	Jaffe	subtitles, a name
 mcveigh	McVeigh	subtitles, a name
 mukherjee	Mukherjee	subtitles and web
@@ -2661,6 +2678,7 @@ akshay	Akshay	subtitles and web
 itc	ITC	subtitles and web
 jetson	Jetson	subtitles and web
 antonin	Antonin	subtitles and web
+Nair	nair	read by hand
 yadav	Yadav	subtitles and web
 hanne	Hanne	subtitles, a name
 adamson	Adamson	subtitles and web
@@ -2744,6 +2762,7 @@ rian	Rian	subtitles, a name
 tottenham	Tottenham	subtitles and web
 xy	XY	subtitles and web
 hackney	Hackney	web
+Nerf	nerf	read by hand
 pvt	Pvt	subtitles and web
 varga	Varga	subtitles, a name
 bachmann	Bachmann	subtitles and web
@@ -2878,6 +2897,7 @@ pubg	PUBG	read by hand
 serkis	Serkis	subtitles, a name
 servicenow	ServiceNow	web
 holi	Holi	read by hand
+Saar	saar	read by hand
 andhra	Andhra	subtitles and web
 grindr	Grindr	read by hand
 scalise	Scalise	subtitles, a name
@@ -2915,6 +2935,7 @@ imax	IMAX	subtitles and web
 parc	Parc	web
 rosso	Rosso	subtitles and web
 calrissian	Calrissian	read by hand
+Everyman	everyman	read by hand
 gpo	GPO	subtitles and web
 mlk	MLK	subtitles and web
 moussa	Moussa	subtitles and web
@@ -2955,6 +2976,7 @@ lucerne	Lucerne	subtitles and web
 virat	Virat	subtitles and web
 malala	Malala	subtitles and web
 brendon	Brendon	subtitles, a name
+Gobi	gobi	read by hand
 lansdale	Lansdale	subtitles, a name
 suny	SUNY	subtitles and web
 alamos	Alamos	web
@@ -3129,6 +3151,7 @@ huddleston	Huddleston	subtitles, a name
 igg	IgG	web
 quinto	Quinto	subtitles, a name
 cargill	Cargill	subtitles and web
+Noe	noe	read by hand
 tcm	TCM	subtitles and web
 arial	Arial	read by hand
 fec	FEC	subtitles and web
@@ -3200,7 +3223,6 @@ zucker	Zucker	subtitles, a name
 bernd	Bernd	subtitles, a name
 elissa	Elissa	subtitles, a name
 montblanc	Montblanc	subtitles, a name
-rps	RPS	web
 tayyip	Tayyip	web
 asx	ASX	web
 kadir	Kadir	subtitles, a name
@@ -3212,7 +3234,6 @@ estee	Estee	subtitles, a name
 jcpenney	JCPenney	read by hand
 kwh	kWh	web
 tdd	TDD	web
-nox	NOx	web
 trd	TRD	web
 coley	Coley	read by hand
 edelstein	Edelstein	subtitles, a name
@@ -3258,6 +3279,7 @@ pitney	Pitney	subtitles, a name
 westgate	Westgate	subtitles and web
 flacco	Flacco	subtitles, a name
 perla	Perla	subtitles and web
+Bork	bork	read by hand
 talos	Talos	subtitles and web
 zarah	Zarah	subtitles, a name
 basquiat	Basquiat	subtitles, a name
@@ -3477,6 +3499,7 @@ haden	Haden	subtitles, a name
 rhimes	Rhimes	read by hand
 edgerton	Edgerton	subtitles, a name
 ssp	SSP	subtitles and web
+Haber	haber	read by hand
 mpi	MPI	web
 cmc	CMC	subtitles and web
 emmeline	Emmeline	subtitles, a name
@@ -3517,8 +3540,8 @@ sisi	Sisi	subtitles and web
 vcrs	VCRs	read by hand
 doral	Doral	subtitles and web
 fieri	Fieri	subtitles, a name
+Mich	mich	read by hand
 rangel	Rangel	subtitles, a name
-ubi	UBI	web
 bayless	Bayless	subtitles, a name
 dowling	Dowling	subtitles and web
 schmitt	Schmitt	subtitles and web
@@ -3697,6 +3720,7 @@ ransome	Ransome	subtitles, a name
 auster	Auster	subtitles, a name
 chyna	Chyna	subtitles, a name
 herve	Herve	read by hand
+Karo	karo	read by hand
 lasik	LASIK	web
 paterno	Paterno	subtitles, a name
 shai	Shai	subtitles, a name
@@ -3793,6 +3817,7 @@ gti	GTI	subtitles and web
 khz	kHz	web
 lavie	Lavie	subtitles, a name
 roden	Roden	subtitles, a name
+Roms	roms	read by hand
 takei	Takei	subtitles, a name
 worrall	Worrall	subtitles and web
 ababa	Ababa	subtitles and web
@@ -3932,7 +3957,6 @@ lyanna	Lyanna	subtitles, a name
 gorka	Gorka	subtitles, a name
 bafta	BAFTA	web
 bigg	Bigg	subtitles and web
-mmr	MMR	subtitles and web
 philippi	Philippi	subtitles, a name
 saxony	Saxony	subtitles and web
 donte	Donte	subtitles, a name
@@ -4108,6 +4132,7 @@ cosco	Cosco	subtitles, a name
 fbs	FBS	web
 grubhub	Grubhub	subtitles and web
 propublica	ProPublica	subtitles and web
+Colo	colo	read by hand
 idyllwild	Idyllwild	subtitles, a name
 juul	JUUL	subtitles, a name
 sahm	Sahm	subtitles, a name
@@ -4253,6 +4278,7 @@ hopkinson	Hopkinson	subtitles, a name
 horwitz	Horwitz	subtitles, a name
 mishnah	Mishnah	subtitles and web
 shami	Shami	subtitles, a name
+Spackle	spackle	read by hand
 umayyad	Umayyad	read by hand
 agence	Agence	subtitles and web
 crozier	Crozier	subtitles, a name
@@ -4262,6 +4288,7 @@ mct	MCT	subtitles and web
 thibaut	Thibaut	subtitles, a name
 vaswani	Vaswani	subtitles, a name
 chernow	Chernow	subtitles, a name
+Imus	imus	read by hand
 xero	Xero	web
 bastrop	Bastrop	subtitles, a name
 corgan	Corgan	subtitles, a name
@@ -4303,6 +4330,7 @@ flv	FLV	web
 multnomah	Multnomah	subtitles, a name
 pantone	Pantone	subtitles and web
 qbs	QBs	subtitles and web
+Mons	mons	read by hand
 okc	OKC	subtitles and web
 cftc	CFTC	web
 keurig	Keurig	subtitles and web
@@ -4310,6 +4338,7 @@ scania	Scania	subtitles and web
 ansi	ANSI	subtitles and web
 ghirardelli	Ghirardelli	subtitles, a name
 krasinski	Krasinski	subtitles and web
+Podunk	podunk	read by hand
 ucf	UCF	web
 ypg	YPG	subtitles and web
 smm	SMM	web
@@ -4369,9 +4398,7 @@ ucla's	UCLA's	like UCLA
 ultron's	Ultron's	like Ultron
 Unesco's	UNESCO's	like UNESCO
 upwork	Upwork	web
-vc's	VC's	like VC
 vizio's	Vizio's	like Vizio
-vox's	Vox's	like Vox
 westlake's	Westlake's	like Westlake
 wikimedia	Wikimedia	web
 wyze	Wyze	web
@@ -4380,10 +4407,12 @@ pascal's	Pascal's	like Pascal
 tanner's	Tanner's	like Tanner
 trey's	Trey's	like Trey
 wellington's	Wellington's	like Wellington
+Oder	oder	read by hand
 fermi	Fermi	read by hand
 dds	DDS	subtitles and web
 dixieland	Dixieland	subtitles, a name
 pyrex	Pyrex	web
+Neva	neva	read by hand
 silesia	Silesia	subtitles and web
 solon	Solon	subtitles, a name
 activision's	Activision's	like Activision
@@ -4454,4 +4483,5 @@ witherspoon's	Witherspoon's	like Witherspoon
 wordpress's	WordPress's	like WordPress
 yui's	Yui's	like Yui
 hillier	Hillier	subtitles, a name
+Stygian	stygian	read by hand
 vhf	VHF	subtitles and web

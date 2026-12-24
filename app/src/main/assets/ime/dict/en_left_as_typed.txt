@@ -3150,7 +3150,6 @@ alfon
 alfonse
 alfonsi
 alfonzo
-alfreda
 alfreton
 alfriston
 alfy
@@ -5474,7 +5473,6 @@ apik
 apink
 apir
 apj
-apke
 apko
 aplaude
 aplauden
@@ -8459,7 +8457,6 @@ azulgrana
 azuma
 azumi
 azur
-azura
 azurin
 azusa
 azwa
@@ -10636,6 +10633,7 @@ bcp
 bcpoli
 bcps
 bcr
+bcs
 bcsc
 bcsm
 bct
@@ -19662,6 +19660,7 @@ casetas
 casetta
 casha
 cashable
+cashapp
 cashbacks
 casher
 cashflow
@@ -33560,7 +33559,6 @@ dykstra
 dyl
 dylann
 dyle
-dylla
 dyllan
 dylon
 dym
@@ -52442,7 +52440,6 @@ icm
 icma
 icmr
 icms
-icn
 icom
 icona
 iconia
@@ -52522,6 +52519,7 @@ idky
 idlenomore
 idlewild
 idli
+idm
 idman
 idmc
 idna
@@ -52541,6 +52539,7 @@ idontcare
 idosa
 idoso
 idowu
+idr
 idrc
 idrees
 idriss
@@ -64038,6 +64037,8 @@ labron
 labruna
 labu
 labuan
+labubu
+labubus
 labuh
 laburando
 laburar
@@ -67007,6 +67008,7 @@ linko
 linkoping
 linkous
 linktr
+linktree
 linley
 linlithgow
 linna
@@ -93281,6 +93283,7 @@ psk
 pskov
 pslf
 psm
+psn
 psni
 psnr
 psoe
@@ -118153,7 +118156,6 @@ ullr
 ullrich
 ullswater
 ulm
-ulma
 ulman
 ulmer
 ulmi
@@ -120824,6 +120826,7 @@ vidovich
 vidrine
 vidrio
 vidrios
+vidya
 vidyalaya
 vidyarthi
 vidyasagar
@@ -124949,6 +124952,7 @@ xcel
 xcelerator
 xclusive
 xcom
+xcx
 xdak
 xdd
 xdk
@@ -126419,8 +126423,6 @@ yurchenko
 yurdabakile
 yure
 yurek
-yurie
-yurii
 yurika
 yuriko
 yuriy
@@ -126428,7 +126430,6 @@ yurman
 yurok
 yurp
 yuruyuri
-yury
 yusef
 yusha
 yushan
@@ -127907,6 +127908,7 @@ aleja
 alerte
 alet
 aley
+alfreda
 algie
 algoo
 algu
@@ -128065,6 +128067,7 @@ aped
 aper
 apie
 apin
+apke
 apo
 apolo
 aporta
@@ -128314,6 +128317,7 @@ ayo
 ayri
 azma
 azu
+azura
 baab
 baad
 baaed
@@ -130290,6 +130294,7 @@ dwn
 dya
 dyal
 dyan
+dylla
 dyme
 dymon
 eaae
@@ -131804,6 +131809,7 @@ icd
 icee
 icim
 icin
+icn
 icone
 idare
 idas
@@ -136823,6 +136829,7 @@ ukis
 ule
 ulke
 ully
+ulma
 ulng
 ultima
 ulu
@@ -137481,6 +137488,9 @@ ytm
 yua
 yudit
 yurdu
+yurie
+yurii
+yury
 yus
 yut
 yuto
@@ -137526,7 +137536,6 @@ zust
 # with a big first letter
 aoi
 apec
-apk
 apu
 asics
 asos
@@ -137650,7 +137659,6 @@ spc
 sv
 svg
 tcg
-ubi
 uefa
 unesco
 unicef

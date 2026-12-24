@@ -441,3 +441,67 @@ kleiner	German, and small there
 nesta	Portuguese, and small there
 edi	a name (Edi) as well as the abbreviation, and neither often
 cls	the class a method of Python works on (`cls._items`), typed far more often than the abbreviation
+vc	people write it small in chat
+dps	people write it small in chat
+mmr	people write it small in chat
+adc	people write it small in chat
+spd	people write it small in chat
+ubi	people write it small in chat
+apk	people write it small in chat
+apks	people write it small in chat
+rps	people write it small in chat
+azure	an ordinary word, or a clipped one, beside the name
+dino	an ordinary word, or a clipped one, beside the name
+vox	an ordinary word, or a clipped one, beside the name
+inc	an ordinary word, or a clipped one, beside the name
+corp	an ordinary word, or a clipped one, beside the name
+roms	an ordinary word, or a clipped one, beside the name
+nerf	an ordinary word, or a clipped one, beside the name
+mons	an ordinary word, or a clipped one, beside the name
+colo	an ordinary word, or a clipped one, beside the name
+spackle	an ordinary word, or a clipped one, beside the name
+bork	an ordinary word, or a clipped one, beside the name
+podunk	an ordinary word, or a clipped one, beside the name
+everyman	an ordinary word, or a clipped one, beside the name
+minotaur	an ordinary word, or a clipped one, beside the name
+stygian	an ordinary word, or a clipped one, beside the name
+velcro	an ordinary word, or a clipped one, beside the name
+frisbee	an ordinary word, or a clipped one, beside the name
+popsicle	an ordinary word, or a clipped one, beside the name
+graf	an ordinary word, or a clipped one, beside the name
+famer	an ordinary word, or a clipped one, beside the name
+scot	an ordinary word, or a clipped one, beside the name
+yuri	an ordinary word, or a clipped one, beside the name
+gucci	slang, or a move in a game, as often as the name
+garbo	slang, or a move in a game, as often as the name
+avis	slang, or a move in a game, as often as the name
+nair	slang, or a move in a game, as often as the name
+noe	slang, or a move in a game, as often as the name
+neva	slang, or a move in a game, as often as the name
+bai	slang, or a move in a game, as often as the name
+saar	slang, or a move in a game, as often as the name
+nox	slang, or a move in a game, as often as the name
+kos	slang, or a move in a game, as often as the name
+imus	slang, or a move in a game, as often as the name
+rollin	slang, or a move in a game, as often as the name
+ctr	slang, or a move in a game, as often as the name
+alma	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+neo	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+tai	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+mai	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+gobi	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+alfredo	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+donner	half of a phrase more often than a name (`alma mater`, `neo-Nazi`, `tai chi`, `mai tai`, `aloo gobi`, `penne alfredo`, `donner kebab`)
+chile	`child` in the American South, and a pepper, beside the country, which the app tells by the word before it
+ina	`in a` with the space missed, or Tagalog, more often than the name
+las	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+los	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+una	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+como	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+dias	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+haber	Spanish or Portuguese, and small there; NamesOfTwoWords has "Las Vegas", "Los Angeles" and "Lake Como"
+oder	German, and small there
+mich	German, and small there
+della	Italian, and small there
+kan	another language's, and small there
+karo	another language's, and small there

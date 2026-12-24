@@ -113,16 +113,21 @@ class ContextScoreTest {
     // ── Capitals that depend on meaning ─────────────────────────────────────────────────────────────
 
     @Test
-    fun `the word before tells the month from the verb`() {
+    fun `the word before tells the month from the verb, and the country from the pepper`() {
         for (before in listOf("in", "of", "on", "since", "until")) {
-            assertTrue(LatinLanguageProvider.isMonth("may", before), "$before may")
-            assertTrue(LatinLanguageProvider.isMonth("march", before), "$before march")
+            assertTrue(LatinLanguageProvider.isNameAfter(before, "may"), "$before may")
+            assertTrue(LatinLanguageProvider.isNameAfter(before, "march"), "$before march")
         }
-        for (before in listOf("you", "it", "to", "the", null)) {
-            assertFalse(LatinLanguageProvider.isMonth("may", before), "$before may")
-            assertFalse(LatinLanguageProvider.isMonth("march", before), "$before march")
+        for (before in listOf("in", "from", "to")) {
+            assertTrue(LatinLanguageProvider.isNameAfter(before, "chile"), "$before chile")
         }
-        assertFalse(LatinLanguageProvider.isMonth("spring", "in"))
+        for (before in listOf("you", "it", "the", "red", null)) {
+            for (word in listOf("may", "march", "chile")) {
+                assertFalse(LatinLanguageProvider.isNameAfter(before, word), "$before $word")
+            }
+        }
+        assertFalse(LatinLanguageProvider.isNameAfter("to", "march"))
+        assertFalse(LatinLanguageProvider.isNameAfter("in", "spring"))
     }
 
     // ── The same through the provider, on the shipped word list and tables ─────────────────────────

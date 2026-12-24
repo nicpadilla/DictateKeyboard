@@ -145,6 +145,21 @@ class CapitalsTest {
     }
 
     @Test
+    fun `what people write small on purpose stays small, though it is a name or an abbreviation as well`() {
+        for (typed in listOf(
+            "bcs", "idr", "vc", "dps", "nerf", "mons", "dino", "azure", "roms", "inc", "corp", "yuri", "velcro", "alma", "neo",
+            "scot", "famer", "las", "los", "una", "dias", "oder", "chile",
+        )) {
+            assertEquals(typed, atSpace("I like the ", typed, on = asShipped))
+        }
+        assertEquals("Chile", atSpace("She is from ", "chile", on = asShipped))
+        // Those that are hardly ever anything else, however lazily people type them, still get theirs.
+        for ((typed, written) in listOf("pokemon" to "Pokemon", "reddit" to "Reddit", "pc" to "PC", "smith" to "Smith")) {
+            assertEquals(written, atSpace("I like the ", typed, on = asShipped))
+        }
+    }
+
+    @Test
     fun `the typed spelling stays one tap away`() {
         assertEquals(listOf("Ipad", "iPad"), candidates("", "Ipad").take(2).map { it.text.toString() })
     }

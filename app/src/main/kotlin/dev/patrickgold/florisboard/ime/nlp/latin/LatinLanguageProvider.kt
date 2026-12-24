@@ -792,13 +792,15 @@ class LatinLanguageProvider internal constructor(
             setOf("sie", "ihnen", "ihr", "ihre", "ihrem", "ihren", "ihrer", "ihres", "morgen")
 
         // `may` and `march` are the month after these words and nothing else: of 446 such places in Tatoeba's sentences
-        // and in people's posts, 441 have the capital, and the other five are the month as well, typed small.
-        private val MONTHS_THAT_ARE_WORDS = setOf("may", "march")
+        // and in people's posts, 441 have the capital, and the other five are the month as well, typed small. `chile` is
+        // the country after some, and elsewhere as often a pepper, or how people in the American South write `child`.
         private val BEFORE_A_MONTH = setOf("in", "of", "on", "since", "until")
+        private val BEFORE_A_COUNTRY = setOf("in", "of", "from", "to")
+        private val NAMES_AFTER = mapOf("may" to BEFORE_A_MONTH, "march" to BEFORE_A_MONTH, "chile" to BEFORE_A_COUNTRY)
 
-        /** Whether [word] is the month and no verb, by the word before it: "in may", "until march". */
-        internal fun isMonth(word: String, previousWord: String?): Boolean =
-            word in MONTHS_THAT_ARE_WORDS && previousWord in BEFORE_A_MONTH
+        /** Whether [word], small in the word list, is a month or a country by the word before it: "in may", "from chile". */
+        internal fun isNameAfter(previousWord: String?, word: String): Boolean =
+            NAMES_AFTER[word]?.contains(previousWord) == true
 
         /**
          * Context-score function for the English corrector (keyboards project, phase 3): how expected a candidate
@@ -3496,7 +3498,7 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        // v3 (phase 3): the months that are words as well ([isMonth]). The word list stores `may` and `march` small,
+        // v3 (phase 3): the months that are words as well ([isNameAfter]). The word list stores `may` and `march` small,
         // because that is how they are mostly written, so the rule above never sees them; the word before decides.
         // Taken through the slot of Space rather than the standalone capital, because only this path sees the words
         // before — the backspace undo is the same either way — and never over a claim already made.
@@ -3505,7 +3507,7 @@ class LatinLanguageProvider internal constructor(
         ) {
             val lower = index.fold(word)
             val previous = previousWordsOf(content, index, 1, stopAtLineBreak = true).lastOrNull()
-            if (isMonth(lower, previous) && !isLowercaseWordInAnotherLanguage(lower, subtype)) {
+            if (isNameAfter(previous, lower) && !isLowercaseWordInAnotherLanguage(lower, subtype)) {
                 val capital = lower.replaceFirstChar { it.uppercaseChar() }
                 // The typed spelling stays tappable and left-most (issue #150), under the key the noun rule uses.
                 out[TYPED_WORD_KEY + lower] = WordSuggestionCandidate(
