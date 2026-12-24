@@ -136,10 +136,11 @@ copyright and permission notice in its header, and the script writes SCOWL's ful
     python generate_rare_forms.py
 
 ## Spellings left as typed (English)
-`en_left_as_typed.txt` ships inside the app: some 137,000 spellings the word list lacks that people mean (`tryna`,
-`chillin`, `Davido`, `semaglutide`). Nothing changes one at Space, and the keyboard never offers one. Beside them stand some
-130 words the list has in capitals that are as right with a big first letter alone (`Dupont`, `Ikea`), by the same spellings
-of subtitles and web pages as the capitals below.
+`en_left_as_typed.txt` ships inside the app: some 137,000 spellings that people mean though they look like slips (`tryna`,
+`wassup`, `Hodnett`, `semaglutide`). Nothing changes one at Space. The word list lacks them, so the keyboard never offers
+one, but for the some 960 that are among the words of today added to it (below). Beside them stand some 130 words the list
+has in capitals that are as right with a big first letter alone (`Dupont`, `Ikea`), by the same spellings of subtitles and
+web pages as the capitals below.
 
     pip install pyarrow              # for web_counts.py only
     python web_counts.py             # recent web pages, counted into dist/ (five minutes, 400 MB read)

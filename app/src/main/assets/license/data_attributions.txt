@@ -312,10 +312,10 @@ Regenerate both with tools/glide-dict/generate_apostrophes.py.
 ----------------------------------------------------
 File: ime/dict/en_left_as_typed.txt  (bundled)
 
-Slang, names, foreign words and jargon that the English word list in section 1 leaves out but that
-people write on purpose. Autocorrect leaves them as typed and the spell checker does not underline
-them; none is ever suggested. The table was chosen by counting, with data from these sources; none
-of their text is in it:
+Slang, names, foreign words and jargon that people write on purpose. Autocorrect leaves them as typed
+and the spell checker does not underline them. Most are not in the English word list in section 1, and
+those are never suggested; some hundreds are, the words of today that were added to it. The table was
+chosen by counting, with data from these sources; none of their text is in it:
   - wordfreq, by Robyn Speer (https://github.com/rspeer/wordfreq). Data: CC BY-SA 4.0.
   - Wiktionary, by its contributors, CC BY-SA 4.0, as extracted by wiktextract (https://kaikki.org).
     Please cite: T. Ylonen (2022), "Wiktextract: Wiktionary as Machine-Readable Structured Data",
