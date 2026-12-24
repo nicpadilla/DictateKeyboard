@@ -1256,14 +1256,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
      * @return True on success, false if an error occurred or the input connection is invalid.
      */
     fun performEnter(): Boolean {
-        dropPendingMaterializedSpace()
+        // The space written ahead of a word that never came is taken back in the same edit. A web page or a Compose
+        // screen reports only where its cursor is once all is written: one place back and one on again is no move, and
+        // with the space deleted in an edit of its own the cached text would stay one too long and the next letter go
+        // in twice.
+        if (!activeInfo.isRawInputEditor) return commitText("\n")
         autoSpace.setInactive()
         phantomSpace.setInactive()
-        return if (activeInfo.isRawInputEditor) {
-            sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER)
-        } else {
-            commitText("\n")
-        }
+        return sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER)
     }
 
     /**
@@ -1381,9 +1381,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     /**
      * Takes back the space written ahead of a word that never came (issue #393).
      *
-     * For the boundaries that end the line rather than continue it: Enter, and the editor action that
-     * sends. The space was written on the promise of a next word, and a message must not go out with a
-     * trailing one where it never had one before.
+     * For the boundaries that end the text rather than continue it: Enter as a key press, and the editor action
+     * that sends. The space was written on the promise of a next word, and a message must not go out with a
+     * trailing one where it never had one before. A line break takes it back as a mark does ([commitText]).
      */
     private fun dropPendingMaterializedSpace() {
         if (!phantomSpace.hasStandingMaterializedSpace()) return

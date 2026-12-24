@@ -161,7 +161,14 @@ class MaterializedPhantomSpaceTest {
     @Test
     fun `a space takes it back, so the two never add up to a double space`() {
         assertFalse(survives(" "))
-        assertFalse(survives("\n"))
+    }
+
+    /** Enter writes its line break by this rule and takes nothing out before it ([EditorInstance.performEnter]). */
+    @Test
+    fun `a line break takes it back in any field`() {
+        assertFalse(survives("\n", textBefore = "New York "))
+        assertFalse(survives("\n", textBefore = "she said \"hello "))
+        assertFalse(materializedSpaceSurvives("\n", "count ", rule, maySpaceMarks = false))
     }
 
     @Test
