@@ -44,6 +44,18 @@ class PendingUndoTest {
     }
 
     @Test
+    fun `cut out, or deleted by a swipe that presses no key, the word says nothing either`() {
+        val cut = PendingUndo<String>()
+        cut.hold(yurt)
+        assertNull(cut.onKey(KeyCode.CLIPBOARD_CUT))
+        assertNull(cut.release())
+        val swiped = PendingUndo<String>()
+        swiped.hold(yurt)
+        swiped.onDelete()
+        assertNull(swiped.onKey('y'.code))
+    }
+
+    @Test
     fun `typing on confirms the undo, once`() {
         val pending = PendingUndo<String>()
         pending.hold(yurt)

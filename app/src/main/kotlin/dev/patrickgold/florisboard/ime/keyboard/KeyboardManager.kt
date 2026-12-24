@@ -206,8 +206,13 @@ internal class PendingUndo<T : Any> {
 
     /** The next key, [code]: a delete, or a letter of the same word, drops what is held; any other key confirms it. */
     fun onKey(code: Int): T? {
-        val isDropped = code == KeyCode.DELETE || code == KeyCode.DELETE_WORD || isWordOpen && goesOnWithWord(code)
+        val isDropped = code in DELETES || isWordOpen && goesOnWithWord(code)
         return release().takeUnless { isDropped }
+    }
+
+    /** Text was deleted without a key of its own, as the swipe over Backspace does. */
+    fun onDelete() {
+        release()
     }
 
     /** A word was picked from the strip: over the restored one where that is still open, and behind it elsewhere. */
@@ -225,6 +230,10 @@ internal class PendingUndo<T : Any> {
     /** By the rule [FieldText.wordRange] finds a word with, so that both mean the same word. */
     private fun goesOnWithWord(code: Int): Boolean =
         code > 0 && FieldText("a").insert(String(Character.toChars(code))).wordRange().first == 0
+
+    private companion object {
+        val DELETES = setOf(KeyCode.DELETE, KeyCode.DELETE_WORD, KeyCode.CLIPBOARD_CUT)
+    }
 }
 
 class KeyboardManager(context: Context) : InputKeyEventReceiver {
@@ -1895,8 +1904,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         )
     }
 
-    /** The text from [from] back to [to] was deleted by a key or a swipe of the keyboard's; see [RecentCorrections]. */
+    /**
+     * The text from [from] back to [to] was deleted by a key or a swipe of the keyboard's; see [RecentCorrections]. A
+     * swipe presses no key, so an undo that waits for the next one is let go of here ([PendingUndo]).
+     */
     fun onTextDeleted(from: Int, to: Int) {
+        pendingUndo.onDelete()
         recentCorrections.deleted(from, to, leavesEmpty = editorInstance.activeContent.text.isEmpty())
     }
 
