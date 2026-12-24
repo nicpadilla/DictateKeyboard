@@ -123,7 +123,9 @@ internal class RevisionTracker {
         pending = null
         if (word.isEmpty() || (endingChar != null && endingChar in WORD_GOES_ON)) return null
         val previous = lastFinished
-        lastFinished = Finished(written, start, asTyped)
+        // A capital Space put on it (`Hus`) makes it no other word.
+        val isOnlyCapitalised = written != word && written.equals(word, ignoreCase = true)
+        lastFinished = Finished(written, start, asTyped || isOnlyCapitalised)
         // A new word has ended: the revision before it is no longer the last thing written.
         this.written = null
         if (refused || revision == null || previous == null || !previous.asTyped) return null

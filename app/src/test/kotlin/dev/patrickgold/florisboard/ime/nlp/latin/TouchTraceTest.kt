@@ -60,6 +60,15 @@ class TouchTraceTest {
     }
 
     @Test
+    fun `the finished word is known with the capitals its keys gave it`() {
+        type("hus")
+        assertNull(TouchTrace.finishedAsKeyed("Hus"), "not finished yet")
+        TouchTrace.wordEnded()
+        assertEquals("hus", TouchTrace.finishedAsKeyed("Hus"))
+        assertNull(TouchTrace.finishedAsKeyed("his"), "of that word alone")
+    }
+
+    @Test
     fun `of two words spelled alike the later one's taps are kept`() {
         type("form", 0.25f)
         TouchTrace.wordEnded()

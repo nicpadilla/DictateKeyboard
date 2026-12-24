@@ -197,4 +197,8 @@ object TouchTrace {
     @Synchronized
     fun finishedPointsFor(word: String): FloatArray? =
         finished?.takeIf { it.word.equals(word, ignoreCase = true) }?.points?.copyOf()
+
+    /** [word], finished last, with the capitals its keys gave it, not those Space may have put on it since, or null. */
+    @Synchronized
+    fun finishedAsKeyed(word: String): String? = finished?.word?.takeIf { it.equals(word, ignoreCase = true) }
 }

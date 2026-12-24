@@ -578,6 +578,19 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `a capital that Space or the sentence gave a word does not make it meant`() {
+        // `Hus` is a name: written so in mid-sentence it is meant, and at a start the capital is the sentence's.
+        assertEquals("His", revised("Hus brother", 1 to 'i'))
+        assertNull(revised("I met Hus brother", 1 to 'i'))
+        // Typed small, it is the list that gave it the capital, at Space.
+        type("hus", 1 to 'i')
+        TouchTrace.wordEnded()
+        "brother".forEach { TouchTrace.commit(it.toString()) }
+        val text = composing("I met Hus brother", "brother")
+        assertEquals("his", runBlocking { provider.revisionBefore(Subtype.DEFAULT, text) }?.revised)
+    }
+
+    @Test
     fun `also at the start of a sentence and after a comma`() {
         assertEquals("The", revised("Thr other", 2 to 'e'), "with the keyboard's capital")
         assertEquals("The", revised("I came. Thr other", 2 to 'e'))

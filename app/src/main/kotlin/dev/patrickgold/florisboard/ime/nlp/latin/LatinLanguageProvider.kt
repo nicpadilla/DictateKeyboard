@@ -1333,10 +1333,12 @@ class LatinLanguageProvider internal constructor(
             if (!apostrophesDecide) return null
             apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
         } else {
+            // A capital the list gave it is not the user's: `hus` stands there as `Hus`.
+            val keyed = TouchTrace.finishedAsKeyed(typed) ?: typed
             val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
-            slipOf(subtype, index, typed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
-                ?.takeIf { isEnough(subtype, index, typed, it, textBefore) }
-                ?.let { spelledLike(typed, index.canonical[it.word] ?: it.word) }
+            slipOf(subtype, index, keyed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
+                ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
+                ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
@@ -1466,8 +1468,9 @@ class LatinLanguageProvider internal constructor(
         if (!folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded)) return false
         if (word.drop(1) != folded.drop(1) || !standsAlone(before)) return false
         if (folded in index.freq) {
-            // A name typed small (`dan`, `jr`) is as good as any word; with its capital, it is meant.
-            if (index.canonical[folded] != folded && word != folded) return false
+            // A name typed small (`dan`, `jr`) is as good as any word; with its capital, it is meant, but where that is
+            // the sentence's.
+            if (index.canonical[folded] != folded && word != folded && !startsSentence(before)) return false
             // Slang of today the list has, and the tables are too old to know: `yeet` is no slip of "yet".
             if (englishLeftAsTyped.always(folded)) return false
         } else {
