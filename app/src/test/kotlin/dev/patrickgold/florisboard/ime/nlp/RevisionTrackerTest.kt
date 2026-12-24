@@ -233,17 +233,39 @@ class RevisionTrackerTest {
     @Test
     fun `both capitals of a name are taken back at once`() {
         fun taken(typed: String, revised: String, tail: String, last: AutoCorrection): String? =
-            RevisionTracker.Written(RevisionEdit(typed, revised, tail), 3).withLastTakenBack(last)
-                ?.let { it.typed + it.tail }
-        val york = AutoCorrection(inserted = "York", replaced = "york", change = SilentChange.CORRECTION, start = 7)
+            RevisionTracker.Written(RevisionEdit(typed, revised, tail), 3).takeIf { it.goesWith(last) }
+                ?.withLastTakenBack(last)?.edit?.let { it.typed + it.tail }
+        val york = AutoCorrection(inserted = "York", replaced = "york", change = SilentChange.CAPITAL, start = 7)
         assertEquals("new york ", taken("new", "New", " York ", york))
         assertEquals("new york, ", taken("new", "New", " York, ", york))
         // In an editor that curls the apostrophe.
         val joes = york.copy(inserted = "Joe's", replaced = "joe's")
         assertEquals("trader joe's ", taken("trader", "Trader", " Joe’s ", joes))
         assertEquals("father’s day ", taken("father’s", "Father's", " Day ", york.copy("Day", "day")))
+        val yprk = york.copy(replaced = "yprk", change = SilentChange.CORRECTION)
+        assertEquals("new yprk ", taken("new", "New", " York ", yprk), "a word that was wrong as well")
         assertNull(taken("hone", "home", " York ", york), "a slip")
         assertNull(taken("new", "New", " City ", york), "another word")
-        assertNull(taken("new", "New", " York ", york.copy(replaced = "yprk")), "a word that was wrong as well")
+    }
+
+    @Test
+    fun `a slip put right with the word behind it is offered back once that one was taken back`() {
+        val tracker = RevisionTracker()
+        tracker.wordEnded("hone", "hone", 11, asTyped = true, null, null, never)
+        tracker.wordEnded("frpm", "from", 16, asTyped = false, null, home, never)
+        assertSame(home, tracker.takePending())
+        tracker.revisionWritten(RevisionEdit("hone", "home", " from "), 11)
+        val from = AutoCorrection(inserted = "from", replaced = "frpm", change = SilentChange.CORRECTION, start = 16)
+        assertFalse(assertNotNull(tracker.written).goesWith(from), "each is taken back by itself")
+
+        fun offered(text: String) =
+            tracker.toRestore(text, text.length, isSelectionMode = false, isComposingWord = false)?.edit
+        assertEquals("hone", offered("I just got home from ")?.typed)
+        tracker.lastTakenBack(from)
+        assertNull(offered("I just got home from "), "as the text was before")
+        val edit = assertNotNull(offered("I just got home frpm "))
+        assertEquals("hone frpm ", edit.typed + edit.tail)
+        tracker.lastTakenBack(from.copy(inserted = "form"))
+        assertNull(tracker.written, "not the word that stands there")
     }
 }

@@ -102,17 +102,22 @@ internal class RevisionTracker {
     /** A revision written into the field as [edit], the revised word starting at [start]. */
     class Written(val edit: RevisionEdit, val start: Int) {
         /**
-         * What puts back the first word of a name as well, once the capital Space gave its last one, [last], is taken
-         * back: "new york" of `New york`. Null where this revision is no such capital right before [last].
+         * The same revision once [last], what Space made of the word after it at the same key, is taken back: "hone
+         * frpm" of `home frpm`. Null where [last] is not that word.
          */
-        fun withLastTakenBack(last: AutoCorrection): RevisionEdit? {
+        fun withLastTakenBack(last: AutoCorrection): Written? {
             val space = edit.tail.takeWhile { it == ' ' }
             val lastAndEnd = edit.tail.substring(space.length)
-            val isName = edit.isCapitalAlone && silentChangeOf(last.replaced, last.inserted) == SilentChange.CAPITAL &&
-                lastAndEnd.trimEnd { !it.isLetter() }.readsAs(last.inserted)
-            if (!isName) return null
-            return RevisionEdit(edit.typed, edit.revised, space + last.replaced + lastAndEnd.drop(last.inserted.length))
+            if (!lastAndEnd.trimEnd { !it.isLetter() }.readsAs(last.inserted)) return null
+            val tail = space + last.replaced + lastAndEnd.drop(last.inserted.length)
+            return Written(RevisionEdit(edit.typed, edit.revised, tail), start)
         }
+
+        /**
+         * Whether this is the capital of a name's first word that came with the last one, [last]: it goes with it as
+         * well, and "New York" becomes "new york" again, or "new yprk".
+         */
+        fun goesWith(last: AutoCorrection): Boolean = edit.isCapitalAlone && withLastTakenBack(last) != null
     }
 
     var lastFinished: Finished? = null
@@ -186,6 +191,14 @@ internal class RevisionTracker {
     fun revisionWritten(edit: RevisionEdit, start: Int) {
         written = Written(edit, start)
         moveLastFinished(edit.revised.length - edit.typed.length)
+    }
+
+    /**
+     * What Space made of the word after the revised one, [last], was taken back at the key after both changes: the
+     * revision stands, and the strip goes on offering it back.
+     */
+    fun lastTakenBack(last: AutoCorrection) {
+        written = written?.withLastTakenBack(last)
     }
 
     /** The field did not take a revision as it was sent: none is offered back, and none is made in it again. */

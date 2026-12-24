@@ -1106,6 +1106,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         lastWordCorrection = null
         // Nor a revision (keyboards phase 6). A word is noted once it stands ([notePickedWord]). The silent correction
         // at a word's end comes through here too, after [noteFinishedWord] has judged that word.
+        if (byUser) isRevisionAtLastKey = false
         if (byUser && candidate !is WordSuggestionCandidate) revisions.letGo()
         noteWriting()
         scope.launch {
@@ -1280,9 +1281,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (revision == null && last == null && recent == null) return
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
         pendingAutoCorrection = null
+        isRevisionAtLastKey = false // the backspace after this tap takes back no other change
         when {
             revision != null -> takeBackRevision(revision, byBackspace = false)
-            last != null -> takeBack(last)
+            last != null -> takeBackWithFirstOfName(last)
             recent != null -> takeBackRecent(recent)
         }
     }
@@ -1493,7 +1495,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /**
      * The revision written last, while it can be taken back by itself ([RevisionTracker.toRestore]). Not the capital of
-     * a name's first word where that of the last goes with it ([undoAutoCorrection]).
+     * a name's first word that goes with the change of its last one ([takeBackWithFirstOfName]).
      */
     private fun revisionToRestore(): RevisionTracker.Written? {
         val content = editorInstance.activeContent
@@ -1502,7 +1504,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             cursor = cursorOf(content),
             isSelectionMode = content.selection.isSelectionMode,
             isComposingWord = content.currentWordText.isNotEmpty(),
-        )?.takeIf { written -> lastWordCorrection?.let(written::withLastTakenBack) == null }
+        )?.takeUnless { written -> lastWordCorrection?.let(written::goesWith) == true }
     }
 
     /**
@@ -1526,8 +1528,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Takes back the revision the key before wrote, for the backspace right after it; true when it did. As after any
      * change of the keyboard's own that is spent on the undo, and only the next one deletes. A capital the same Space
      * put in behind the revised word stays.
+     *
+     * Not where that key corrected the word behind it as well ("hone frpm" to "home from"): the word at the cursor is
+     * the one the eye is on, and the backspace takes that one back ([undoAutoCorrection]). The strip still offers the
+     * other.
      */
     private fun undoRevision(): Boolean {
+        if (pendingAutoCorrection?.change == SilentChange.CORRECTION) return false
         val written = revisionToRestore().takeIf { isRevisionAtLastKey } ?: return false
         isRevisionAtLastKey = false
         if (!takeBackRevision(written, byBackspace = true)) return false
@@ -1660,14 +1667,23 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
-        val firstOfName = revisions.written
-        val edit = firstOfName?.withLastTakenBack(correction)
+        isRevisionAtLastKey = false
+        return takeBackWithFirstOfName(correction)
+    }
+
+    /**
+     * Takes back [correction], and with it what the same Space made of the word before it where the two are one name:
+     * both capitals of "New York" were written at once, so they go at once. What that says about the name is counted
+     * with its last word, without whose capital the first one gets none.
+     */
+    private fun takeBackWithFirstOfName(correction: AutoCorrection): Boolean {
+        val goesWith = revisions.written?.goesWith(correction) == true
         if (!takeBack(correction)) return false
-        // Both capitals of "New York" were written at one Space, so one backspace takes them back. What that says about
-        // the name is counted with its last word, without whose capital the first one gets none.
-        if (edit != null && putBack(edit)) {
+        revisions.lastTakenBack(correction)
+        val firstOfName = revisions.written?.takeIf { goesWith } ?: return true
+        if (putBack(firstOfName.edit)) {
             revisions.takenBack(firstOfName)
-            forgetRecent(revisionAsCorrection(edit, firstOfName.start))
+            forgetRecent(revisionAsCorrection(firstOfName.edit, firstOfName.start))
         }
         return true
     }
@@ -2002,7 +2018,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return true
         }
         // And after an auto-correction the typed word (issue #295), which is the fastest way out of a correction you
-        // did not want. So it is after a revision of the word before, the last thing written at its key.
+        // did not want. So it is after a revision of the word before, where the word at the cursor was not corrected.
         return undoRevision() || undoAutoCorrection()
     }
 
