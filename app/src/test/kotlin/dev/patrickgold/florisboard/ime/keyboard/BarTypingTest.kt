@@ -5,6 +5,7 @@ import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import kotlin.test.AfterTest
@@ -28,8 +29,9 @@ class BarTypingTest {
         var field = FieldText("")
         val text get() = field.text.replaceRange(field.cursor, field.cursor, "|")
 
-        /** What Space makes of a word. */
-        val corrections = mutableMapOf("teh" to "the", "cornel" to "colonel")
+        /** What Space makes of a word, and of the word before a finished one. */
+        val corrections = mutableMapOf("teh" to "the", "cornel" to "colonel", "yprk" to "York", "frpm" to "from")
+        val revisions = mapOf("hone and" to "home", "hone from" to "home", "new york" to "New", "new yprk" to "New")
 
         /** Every word that was asked about, with whether all of its letters had their taps. */
         val asked = mutableListOf<Pair<String, Boolean>>()
@@ -53,12 +55,27 @@ class BarTypingTest {
 
         override fun continuesWord(word: String, next: Char) = word.isNotEmpty() && next == '\''
 
-        override fun correctionAtWordEnd(content: EditorContent, endingChar: Char?): String? {
+        override fun answerAtWordEnd(content: EditorContent, endingChar: Char?): BarTyping.Answer {
             val word = content.composingText
             asked += word to (TouchTrace.pointsFor(word) != null)
-            return corrections[word.lowercase()]
+            val corrected = corrections[word.lowercase()]
+            val before = content.textBeforeSelection.removeSuffix(word)
+            val previous = before.trimEnd(' ').takeLastWhile { it.isLetter() }
+            val revised = revisions["$previous $word".lowercase()] ?: revisions["$previous $corrected"]
+            val revision = revised?.let {
+                WordRevision(
+                    typed = previous,
+                    revised = it,
+                    start = before.trimEnd(' ').length - previous.length,
+                    between = before.takeLastWhile { char -> char == ' ' },
+                    next = corrected ?: word,
+                )
+            }
+            return BarTyping.Answer(corrected, revision)
         }
 
+        override fun revisionBeforePicked(content: EditorContent) = answerAtWordEnd(content, null).revision
+        override fun isUndoneRevision(revision: WordRevision) = revision.typed in meant
         override fun notePicked(typed: String, picked: String) = Unit
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             held.hold(undo, isWordOpen)?.let { meant += it.replaced }
@@ -160,6 +177,30 @@ class BarTypingTest {
         assertEquals("so x|", bar.type("x").text)
     }
 
+    // The word before it
+
+    @Test
+    fun `the next word shows the one before it to be a slip`() {
+        assertEquals("got home and |", bar("got hone and ").text)
+        assertEquals("got home and,|", bar("got hone and,").text)
+        assertEquals("got home from |", bar("got hone frpm ").text)
+        assertEquals("got hone and\n|", bar("got hone and\n").text, "not over a line break")
+    }
+
+    @Test
+    fun `a name of two words gets both capitals`() {
+        assertEquals("in New York |", bar("in new yprk ").text)
+        assertEquals("in New York |", bar("in new ").pick("York").text)
+        assertEquals("in New York |", bar("in ").pick("new").type("yprk ").text)
+        assertEquals("in New York |", bar("in ").glide("new").type(" yprk ").text)
+    }
+
+    @Test
+    fun `a word that was not typed is not revised`() {
+        assertEquals("got hone and |", dictated("got hone |").type("and ").text)
+        assertEquals("got hone and |", bar("got ").pick("hone").type("and ").text)
+    }
+
     // Taking back
 
     @Test
@@ -176,6 +217,14 @@ class BarTypingTest {
     fun `a space that stood there before stays there`() {
         assertEquals("in teh| end", dictated("in teh| end").type(" <").text)
         assertEquals("in the,| end", dictated("in teh| end").type(" ,").text)
+    }
+
+    @Test
+    fun `a backspace takes back the last thing changed`() {
+        assertEquals("got hone and |", bar("got hone and <").text, "the word before the finished one")
+        assertEquals("got home frpm|", bar("got hone frpm <").text, "the one at the cursor, where both were")
+        assertEquals("in new yprk|", bar("in new yprk <").text, "a name whole")
+        assertEquals("got hone and|", bar("got hone and <<").text)
     }
 
     @Test

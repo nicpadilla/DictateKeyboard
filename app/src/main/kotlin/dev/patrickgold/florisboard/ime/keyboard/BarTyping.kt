@@ -2,6 +2,7 @@ package dev.patrickgold.florisboard.ime.keyboard
 
 import dev.patrickgold.florisboard.dictate.field.FieldText
 import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
 import dev.patrickgold.florisboard.ime.editor.materializedSpaceSurvives
 import dev.patrickgold.florisboard.ime.editor.shouldTightenSpaceBefore
@@ -10,10 +11,14 @@ import dev.patrickgold.florisboard.ime.editor.standsApartFromWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
+import dev.patrickgold.florisboard.ime.nlp.RevisionEdit
 import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SilentChange
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
+import dev.patrickgold.florisboard.ime.nlp.revisionEdit
+import dev.patrickgold.florisboard.ime.nlp.revisionStands
 import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
 
 /**
@@ -22,7 +27,8 @@ import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
  *
  * [KeyboardManager] does the same for the app's field, where every edit has to be read back from an editor that may
  * have refused it. The bar's text is the keyboard's own, so here it is a plain change of that text. What decides is
- * shared: the same answers ([Help.correctionAtWordEnd]) and the same record of the taps ([TouchTrace]).
+ * shared: the same answers ([Help.answerAtWordEnd]), the same record of the taps ([TouchTrace]) and the same rules of
+ * what can be revised or taken back ([RevisionTracker]).
  *
  * Told of the keys, not of everything else that writes into the bar. Whatever a dictation, a paste, an Enter that sent
  * the text or the ✕ has made of it is seen at the next key ([begin]).
@@ -38,8 +44,13 @@ internal class BarTyping(private val help: Help) {
         /** Whether [next] goes on with [word] instead of ending it, as the dots of an address do. */
         fun continuesWord(word: String, next: Char): Boolean
 
-        /** What becomes, if anything, of the composing word of [content], which [endingChar] ends, null being Space. */
-        fun correctionAtWordEnd(content: EditorContent, endingChar: Char?): String?
+        /** What becomes of the composing word of [content], which [endingChar] ends, null being Space. */
+        fun answerAtWordEnd(content: EditorContent, endingChar: Char?): Answer
+
+        /** What a picked word, the composing one of [content], shows the word before it to be. */
+        fun revisionBeforePicked(content: EditorContent): WordRevision?
+
+        fun isUndoneRevision(revision: WordRevision): Boolean
 
         /** [picked] was taken from the strip while [typed] stood at the cursor. */
         fun notePicked(typed: String, picked: String)
@@ -61,6 +72,15 @@ internal class BarTyping(private val help: Help) {
         /** Whether a backspace right after a glide deletes the whole word. */
         val deletesGlidesWhole: Boolean
     }
+
+    /**
+     * What a finished word becomes: [corrected], or null where it stays. [revision] is what it shows the word before it
+     * to be.
+     */
+    class Answer(
+        val corrected: String? = null,
+        val revision: WordRevision? = null,
+    )
 
     /** The space between the word before the cursor and the next one, where it was not the user who typed it. */
     private enum class Ahead {
@@ -88,16 +108,19 @@ internal class BarTyping(private val help: Help) {
 
     /** What the key before changed on its own, for the backspace right after it. */
     private var atLastKey: AutoCorrection? = null
+    private var isRevisionAtLastKey = false
 
     /** The change of the word that ended last, until the next one ends. */
     private var last: AutoCorrection? = null
+
+    private val revisions = RevisionTracker()
 
     private val textBefore: String get() = text.substring(0, cursor)
 
     private fun field() = FieldText(text, cursor)
 
     /** What was there for the key that has just gone down: the undo of the one before it, and the space ahead. */
-    private class Start(val correction: AutoCorrection?, val ahead: Ahead)
+    private class Start(val correction: AutoCorrection?, val isRevision: Boolean, val ahead: Ahead)
 
     /**
      * A key goes down in [field]. Where that is not what the last one left, something else has written there or moved
@@ -108,15 +131,17 @@ internal class BarTyping(private val help: Help) {
             letGo()
         } else if (field.cursor != cursor) {
             if (field.cursor < (last?.start ?: 0)) last = null
+            revisions.leftBehind(cursor, field.cursor, field.cursor)
             cursorMoved()
         }
         text = field.text
         cursor = field.cursor
-        return Start(atLastKey, ahead).also { cursorMoved() }
+        return Start(atLastKey, isRevisionAtLastKey, ahead).also { cursorMoved() }
     }
 
     private fun letGo() {
         last = null
+        revisions.letGo()
         cursorMoved()
     }
 
@@ -136,6 +161,7 @@ internal class BarTyping(private val help: Help) {
     /** A key was pressed that writes nothing, and with it the undo of the one before it is over. */
     fun otherKey() {
         atLastKey = null
+        isRevisionAtLastKey = false
     }
 
     /** Space. It ends the word before it, and of the space behind a picked word it is the same one. */
@@ -153,6 +179,7 @@ internal class BarTyping(private val help: Help) {
             isCorrected && text.startsWith(' ', cursor) -> stepOverSpace()
             else -> write(" ")
         }
+        revise()
         return field()
     }
 
@@ -191,6 +218,7 @@ internal class BarTyping(private val help: Help) {
             atLastKey = atLastKey?.withEnding()
             last = last?.withEnding()
         }
+        revise()
         return field()
     }
 
@@ -265,7 +293,7 @@ internal class BarTyping(private val help: Help) {
             TouchTrace.reset()
             return field()
         }
-        if (!byWord && undoCorrection(start) || cursor == 0) return field()
+        if (!byWord && (undoRevision(start) || undoCorrection(start)) || cursor == 0) return field()
         if (byWord || start.ahead == Ahead.GLIDED && help.deletesGlidesWhole) {
             deleteText(textBefore.trimEnd().dropLastWhile { !it.isWhitespace() }.length, cursor)
             TouchTrace.reset()
@@ -299,6 +327,7 @@ internal class BarTyping(private val help: Help) {
     fun pick(field: FieldText, picked: String, isWord: Boolean): FieldText {
         begin(field)
         last = null
+        if (!isWord) revisions.letGo()
         field.selection?.let { return typeOver(it, picked) }
         val content = help.contentOf(field)
         val word = content.composingText
@@ -308,6 +337,7 @@ internal class BarTyping(private val help: Help) {
         cursor += tail
         TouchTrace.reset()
         write(picked, deleteBefore = word.length + tail)
+        val end = cursor
         when {
             !help.writesSpaces -> Unit
             text.startsWith(' ', cursor) -> stepOverSpace()
@@ -317,13 +347,37 @@ internal class BarTyping(private val help: Help) {
             }
             else -> ahead = Ahead.PROMISED
         }
+        if (isWord) endPickedWord(picked, end)
         return field()
+    }
+
+    /** The picked word up to [end] is finished, and may be the first or the last of a name of two. */
+    private fun endPickedWord(picked: String, end: Int) {
+        val word = EditorRange(end - picked.length, end)
+        val revision = if (picked.first().isUpperCase()) {
+            help.revisionBeforePicked(
+                EditorContent(text.substring(0, end), offset = 0, EditorRange.cursor(end), word, word),
+            )
+        } else {
+            null
+        }
+        revisions.wordEnded(
+            word = picked,
+            written = picked,
+            start = word.start,
+            asTyped = false,
+            endingChar = null,
+            revision = revision,
+            isUndone = help::isUndoneRevision,
+        )
+        revise(isNextPicked = true)
     }
 
     /** A glided [word]. The next one is written behind a space. */
     fun glide(field: FieldText, word: String): FieldText {
         begin(field)
         last = null
+        revisions.letGo()
         TouchTrace.reset()
         field.selection?.let { return typeOver(it, word) }
         write(if (textBefore.lastOrNull()?.isWhitespace() != false) word else " $word")
@@ -343,8 +397,19 @@ internal class BarTyping(private val help: Help) {
      */
     private fun endWord(endingChar: Char?, start: Start): Boolean {
         val word = wordBefore(start)
+        val at = if (word.isEmpty()) -1 else cursor - word.length
         val isAsked = word.isNotEmpty() && start.ahead != Ahead.GLIDED
-        val corrected = if (isAsked) help.correctionAtWordEnd(help.contentOf(field()), endingChar) else null
+        val answer = if (isAsked) help.answerAtWordEnd(help.contentOf(field()), endingChar) else Answer()
+        val corrected = answer.corrected
+        revisions.wordEnded(
+            word = word,
+            written = corrected ?: word,
+            start = at,
+            asTyped = corrected == null && TouchTrace.wasFullyTyped(word),
+            endingChar = endingChar,
+            revision = answer.revision.takeIf { endingChar != '\n' },
+            isUndone = help::isUndoneRevision,
+        )
         last = null
         if (corrected != null) {
             correct(word, corrected)
@@ -363,10 +428,50 @@ internal class BarTyping(private val help: Help) {
         last = correction
     }
 
+    /** Writes the revision the word that has just ended allowed, now that what ended it stands. */
+    private fun revise(isNextPicked: Boolean = false) {
+        val revision = revisions.takePending() ?: return
+        val edit = revisionEdit(textBefore, revision, isNextPicked) ?: return
+        val at = cursor - edit.deleteBefore
+        rewrite(at, edit.typed, edit.revised)
+        revisions.revisionWritten(edit, at)
+        moveBehind(at + edit.typed.length, edit.revised.length - edit.typed.length)
+        isRevisionAtLastKey = true
+    }
+
+    private fun asCorrection(edit: RevisionEdit, at: Int) = AutoCorrection(
+        inserted = edit.revised,
+        replaced = edit.typed,
+        change = silentChangeOf(edit.typed, edit.revised),
+        start = at,
+    )
+
     /** [old] at [at], in front of the cursor, becomes [new]. */
     private fun rewrite(at: Int, old: String, new: String) {
         text = text.replaceRange(at, at + old.length, new)
         cursor += new.length - old.length
+    }
+
+    /** The text from [end] on has moved by [delta], and the changes in it with it. */
+    private fun moveBehind(end: Int, delta: Int) {
+        fun AutoCorrection.moved() = copy(start = RevisionTracker.shifted(start, end, delta))
+        atLastKey = atLastKey?.moved()
+        last = last?.moved()
+    }
+
+    /** Takes back the revision the key before made, unless that key has corrected the word at the cursor as well. */
+    private fun undoRevision(start: Start): Boolean {
+        if (!start.isRevision || start.correction?.change == SilentChange.CORRECTION) return false
+        val written = revisionToRestore(help.contentOf(field())) ?: return false
+        takeBack(written)
+        help.hold(asCorrection(written.edit, written.start), isWordOpen = false)
+        return true
+    }
+
+    private fun takeBack(written: RevisionTracker.Written) {
+        rewrite(written.start, written.edit.revised, written.edit.typed)
+        revisions.takenBack(written)
+        moveBehind(written.start + written.edit.revised.length, written.edit.typed.length - written.edit.revised.length)
     }
 
     private fun undoCorrection(start: Start): Boolean {
@@ -378,12 +483,19 @@ internal class BarTyping(private val help: Help) {
         return true
     }
 
-    /** Puts back the word [correction] replaced, with [boundary] behind it. */
+    /**
+     * Puts back the word [correction] replaced, with [boundary] behind it, and with it the capital the same key gave
+     * the first word of the name it is the last of.
+     */
     private fun takeBack(correction: AutoCorrection, boundary: String, isWordOpen: Boolean) {
+        val firstOfName = revisions.written?.takeIf { it.goesWith(correction) }
         last = null
         rewrite(cursor - boundary.length - correction.inserted.length, correction.inserted, correction.replaced)
         TouchTrace.reset()
         help.hold(correction, isWordOpen)
+        revisions.lastTakenBack(correction)
+        if (firstOfName == null) return
+        revisions.written?.takeIf { revisionStands(textBefore, it.edit) }?.let(::takeBack)
     }
 
     /** The full stop or colon behind [correction]'s word ended no word but holds a name together, as [next] shows. */
@@ -394,4 +506,11 @@ internal class BarTyping(private val help: Help) {
         rewrite(cursor - boundary.length - correction.inserted.length, correction.inserted, correction.replaced)
         last = null
     }
+
+    private fun revisionToRestore(content: EditorContent): RevisionTracker.Written? = revisions.toRestore(
+        textBeforeCursor = content.textBeforeSelection,
+        cursor = content.localSelection.start,
+        isSelectionMode = content.localSelection.isSelectionMode,
+        isComposingWord = content.currentWordText.isNotEmpty(),
+    )?.takeUnless { written -> last?.let(written::goesWith) == true }
 }

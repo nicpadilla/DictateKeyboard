@@ -76,6 +76,7 @@ import dev.patrickgold.florisboard.ime.nlp.RevisionTracker
 import dev.patrickgold.florisboard.ime.nlp.SilentChange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.WordOrigin
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.beginsAddress
 import dev.patrickgold.florisboard.ime.nlp.holdsNameTogether
@@ -404,9 +405,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
         override fun continuesWord(word: String, next: Char) = nlpManager.continuesWord(word, next)
 
-        override fun correctionAtWordEnd(content: EditorContent, endingChar: Char?): String? =
-            nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
+        override fun answerAtWordEnd(content: EditorContent, endingChar: Char?): BarTyping.Answer {
+            val corrected = nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
                 ?.takeUnless { nlpManager.isUndoneCorrection(content.composingText, it) }
+            return BarTyping.Answer(corrected, nlpManager.revisionAtWordEnd())
+        }
+
+        override fun revisionBeforePicked(content: EditorContent) =
+            nlpManager.revisionBeforePicked(content, isInBar = true)
+
+        override fun isUndoneRevision(revision: WordRevision) = nlpManager.isUndoneRevision(revision)
 
         override fun notePicked(typed: String, picked: String) = notePickedOver(typed, picked)
 

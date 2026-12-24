@@ -485,11 +485,11 @@ class NlpManager(context: Context) {
      * The same for a word taken from the strip, the composing one of [content], which no suggestions were asked for: it
      * was finished the moment it was there. Called on the main thread, which waits for the answer as at a Space.
      */
-    fun revisionBeforePicked(content: EditorContent): WordRevision? {
+    fun revisionBeforePicked(content: EditorContent, isInBar: Boolean = false): WordRevision? {
         val subtype = subtypeManager.activeSubtype
-        val editorInfo = editorInstance.activeInfo
+        val editorInfo = if (isInBar) null else editorInstance.activeInfo
         val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
-        val asked = scope.async { revisionBefore(subtype, content, null) { editorInfo.mayChangeUnasked(textBefore) } }
+        val asked = scope.async { revisionBefore(subtype, content, null) { mayChangeUnasked(editorInfo, textBefore) } }
         return runBlocking { withTimeoutOrNull(AUTO_COMMIT_WAIT_MS) { asked.await() } }
     }
 
