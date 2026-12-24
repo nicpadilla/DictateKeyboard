@@ -180,8 +180,10 @@ internal fun mayLookForSuggestions(
  * a capital, or for the small letter somebody wants where a sentence begins.
  */
 internal fun isShiftUnused(state: InputShiftState, pressedAt: EditorRange, content: EditorContent): Boolean =
-    (state == InputShiftState.SHIFTED_MANUAL || state == InputShiftState.UNSHIFTED) &&
-        pressedAt.isValid && content.selection == pressedAt
+    isShiftUnused(state, isAtSamePlace = pressedAt.isValid && content.selection == pressedAt)
+
+internal fun isShiftUnused(state: InputShiftState, isAtSamePlace: Boolean): Boolean =
+    (state == InputShiftState.SHIFTED_MANUAL || state == InputShiftState.UNSHIFTED) && isAtSamePlace
 
 /**
  * An undo held back until the next key shows whether the word it put back stays (keyboards phase 4b).
@@ -754,10 +756,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * pressed at that very place is left alone: the report is that of an earlier key, come late.
      */
     fun reevaluateInputShiftState(isReport: Boolean = false) {
-        if (isReport && isShiftUnused(activeState.inputShiftState, shiftPressedAt, editorInstance.activeContent)) return
+        if (isReport && isShiftWaiting()) return
         if (activeState.inputShiftState != InputShiftState.CAPS_LOCK && !inputEventDispatcher.isPressed(KeyCode.SHIFT)) {
             // Its letter is typed, or the cursor somewhere else: the next text at the same place is another one.
             shiftPressedAt = EditorRange.Unspecified
+            shiftPressedIn = null
             // While the translate bar takes the keys, the sentence being typed is the bar's, not the
             // app field's — which ends in the last translation and would capitalise mid-sentence.
             // A field of the keyboard's own (issue #424) capitalises like a fresh app field: its first letter
@@ -2275,8 +2278,19 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
-    /** The cursor's place when Shift was last pressed for one letter. */
+    /** The cursor's place when Shift was last pressed for one letter, or the field of the keyboard's own as it read. */
     private var shiftPressedAt = EditorRange.Unspecified
+    private var shiftPressedIn: FieldText? = null
+
+    /**
+     * Whether the Shift pressed for one letter still waits for it. While a field of the keyboard's own has the keys it
+     * is that one's letter, whatever the app reports: the translation just written there, for one.
+     */
+    private fun isShiftWaiting(): Boolean {
+        val field = activeInternalField()?.let(::fieldText)
+            ?: return isShiftUnused(activeState.inputShiftState, shiftPressedAt, editorInstance.activeContent)
+        return isShiftUnused(activeState.inputShiftState, isAtSamePlace = field == shiftPressedIn)
+    }
 
     /**
      * Handles a [KeyCode.SHIFT] down event.
@@ -2308,6 +2322,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             }
         }
         shiftPressedAt = editorInstance.activeContent.selection
+        shiftPressedIn = activeInternalField()?.let(::fieldText)
     }
 
     /**

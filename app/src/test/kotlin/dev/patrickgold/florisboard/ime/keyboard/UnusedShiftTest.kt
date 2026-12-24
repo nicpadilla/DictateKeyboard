@@ -40,4 +40,12 @@ class UnusedShiftTest {
             assertFalse(isShiftUnused(state, EditorRange.cursor(11), contentAt(11)))
         }
     }
+
+    /** In the bar "the Prince" became "the prince" when a translation was written into the app meanwhile. */
+    @Test
+    fun `a Shift pressed in one of the keyboard's own fields waits while that one reads the same`() {
+        assertTrue(isShiftUnused(InputShiftState.SHIFTED_MANUAL, isAtSamePlace = true))
+        assertFalse(isShiftUnused(InputShiftState.SHIFTED_MANUAL, isAtSamePlace = false))
+        assertFalse(isShiftUnused(InputShiftState.SHIFTED_AUTOMATIC, isAtSamePlace = true))
+    }
 }
