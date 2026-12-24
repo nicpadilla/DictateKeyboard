@@ -998,13 +998,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * ([revisionEdit]) and the cached content holds that text too, which the edit then keeps in step
      * ([EditorInstance.reviseTextBeforeCursor]). A field that does not then read as revised gets no revision again
      * ([RevisionTracker.fieldRefused]), and none is offered back.
+     *
+     * [isNextPicked]: it was a pick that ended the word, and in the middle of a text nothing was written behind it.
      */
-    private fun applyPendingRevision() {
+    private fun applyPendingRevision(isNextPicked: Boolean = false) {
         val revision = revisions.takePending() ?: return
         val before = editorInstance.textBeforeCursorFromEditor(
             revision.typed.length + revision.between.length + revision.next.length + READ_BACK_SLACK,
         ) ?: return
-        val edit = revisionEdit(before, revision) ?: return
+        val edit = revisionEdit(before, revision, isNextPicked) ?: return
         val textBefore = editorInstance.activeContent.textBeforeSelection
         if (!textBefore.endsAsWritten(before)) return
         if (!editorInstance.reviseTextBeforeCursor(before, edit, revision.start)) {
@@ -1213,7 +1215,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             revision = revision,
             isUndone = nlpManager::isUndoneRevision,
         )
-        applyPendingRevision()
+        applyPendingRevision(isNextPicked = true)
     }
 
     /**

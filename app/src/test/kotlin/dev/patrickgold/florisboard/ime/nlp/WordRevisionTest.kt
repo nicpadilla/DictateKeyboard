@@ -86,6 +86,16 @@ class WordRevisionTest {
     }
 
     @Test
+    fun `a next word picked in the middle of a text has ended`() {
+        val name = WordRevision(typed = "new", revised = "New", start = 8, between = " ", next = "York")
+        // "new " typed into "we like now", and York picked: no space is written in front of the one that stands there.
+        val edit = assertNotNull(revisionEdit("we like new York", name, isNextPicked = true))
+        assertEquals(" York", edit.tail)
+        assertTrue(revisionStands("we like New York", edit))
+        assertNull(revisionEdit("we like new Yorker", name, isNextPicked = true), "another word stands there")
+    }
+
+    @Test
     fun `no revision of a text that no longer reads as it was judged`() {
         assertNull(revisionEdit("I just got bone from ", hone), "the typed word changed")
         assertNull(revisionEdit("I just got hone frog ", hone), "the next word changed")

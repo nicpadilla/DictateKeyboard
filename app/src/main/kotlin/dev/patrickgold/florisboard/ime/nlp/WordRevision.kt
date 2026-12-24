@@ -57,12 +57,19 @@ internal class RevisionEdit(val typed: String, val revised: String, val tail: St
  * word, the spaces and the next word — its case aside: a capital such as `I` may have been written at Space — with
  * nothing after them but spaces and marks. Then the revision is not made: the text is not the one it was judged on. An
  * apostrophe the editor has curled is no other text ([readsAs]), and the edit leaves it so.
+ *
+ * A next word that is still being typed has not ended. One [isNextPicked] from the strip has, also where the cursor
+ * stands right behind it, since the text goes on there with a space or a mark of its own.
  */
-internal fun revisionEdit(textBeforeCursor: CharSequence, revision: WordRevision): RevisionEdit? {
+internal fun revisionEdit(
+    textBeforeCursor: CharSequence,
+    revision: WordRevision,
+    isNextPicked: Boolean = false,
+): RevisionEdit? {
     if (revision.typed.isEmpty() || revision.next.isEmpty() || revision.typed == revision.revised) return null
     val text = textBeforeCursor.toString()
     val boundary = text.takeLastWhile { !it.isLetterOrDigit() && it != '\'' && it != '’' }
-    if (boundary.isEmpty()) return null
+    if (boundary.isEmpty() && !isNextPicked) return null
     val body = text.dropLast(boundary.length)
     if (!body.lowercase().endsAsWritten(revision.next.lowercase())) return null
     val beforeNext = body.dropLast(revision.next.length)
