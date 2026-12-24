@@ -34,11 +34,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.kotlin.guardedByLock
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The key codes that repeat while they are held down.
@@ -60,6 +60,23 @@ val RepeatableKeyCodes: Set<Int> = setOf(
     KeyCode.UNDO,
     KeyCode.REDO,
 )
+
+/**
+ * Sends a key again every [intervalMillis] until the coroutine is cancelled, each time [onRepeat] agrees. Both on
+ * [main]: a held Backspace edits the text as a tapped one does, while the editor reports back there, and nothing it
+ * touches is made for two threads.
+ */
+internal suspend fun repeatWhileHeld(
+    intervalMillis: Long,
+    main: CoroutineContext,
+    onRepeat: () -> Boolean,
+    send: () -> Unit,
+) {
+    while (true) {
+        withContext(main) { if (onRepeat()) send() }
+        delay(intervalMillis)
+    }
+}
 
 class InputEventDispatcher private constructor(private val repeatableKeyCodes: IntArray) {
     companion object {
@@ -133,13 +150,9 @@ class InputEventDispatcher private constructor(private val repeatableKeyCodes: I
                     } else if (repeatableKeyCodes.contains(data.code)) {
                         val repeatData = determineRepeatData(data)
                         val repeatDelay = determineRepeatDelay(repeatData)
-                        while (isActive) {
-                            val onRepeatResult = withContext(Dispatchers.Main) { onRepeat() }
-                            if (onRepeatResult) {
-                                keyEventReceiver?.onInputKeyRepeat(repeatData)
-                                pressedKeyInfo.blockUp = true
-                            }
-                            delay(repeatDelay)
+                        repeatWhileHeld(repeatDelay, Dispatchers.Main, onRepeat) {
+                            keyEventReceiver?.onInputKeyRepeat(repeatData)
+                            pressedKeyInfo.blockUp = true
                         }
                     }
                 }
