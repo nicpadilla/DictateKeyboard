@@ -56,6 +56,9 @@ object TouchTrace {
     private val records = Place.entries.associateWith { Record() }
     private var record = records.getValue(Place.APP)
 
+    /** Nothing that is typed into the bar goes into the phone trial's typing log. */
+    private val isInApp get() = record === records.getValue(Place.APP)
+
     private val chars get() = record.chars
     private val xs get() = record.xs
     private val ys get() = record.ys
@@ -104,6 +107,7 @@ object TouchTrace {
         pendingX = p[0]
         pendingY = p[1]
         hasPending = true
+        if (TrialKeys.isOn) TrialKeys.tapped(p[0], p[1])
     }
 
     /**
@@ -115,6 +119,7 @@ object TouchTrace {
         pendingX = EXACT
         pendingY = EXACT
         hasPending = true
+        if (TrialKeys.isOn) TrialKeys.tapped(EXACT, EXACT)
     }
 
     /**
@@ -124,6 +129,7 @@ object TouchTrace {
      */
     @Synchronized
     fun commit(text: String) {
+        if (TrialKeys.isOn && isInApp) text.singleOrNull()?.let(TrialKeys::typed) ?: TrialKeys.clear()
         if (text.length != 1 || chars.length >= MAX_LENGTH) {
             reset()
             return
@@ -157,6 +163,7 @@ object TouchTrace {
     /** A backspace removed the last character; drop its evidence so the trace stays aligned. */
     @Synchronized
     fun pop() {
+        if (TrialKeys.isOn && isInApp) TrialKeys.erased()
         hasPending = false
         if (chars.isNotEmpty()) chars.setLength(chars.length - 1)
     }
@@ -190,6 +197,10 @@ object TouchTrace {
      */
     @Synchronized
     fun forget(place: Place = Place.APP) {
+        if (place == Place.APP) {
+            if (TrialKeys.isOn) TrialKeys.clear()
+            if (TrialReasons.isOn) TrialReasons.clear()
+        }
         val left = records.getValue(place)
         left.finished = null
         left.chars.setLength(0)

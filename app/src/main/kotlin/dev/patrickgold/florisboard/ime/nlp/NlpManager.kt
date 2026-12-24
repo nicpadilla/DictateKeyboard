@@ -45,6 +45,7 @@ import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
 import dev.patrickgold.florisboard.ime.media.emoji.emojiQuerySource
 import dev.patrickgold.florisboard.ime.nlp.han.HanShapeBasedLanguageProvider
 import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
+import dev.patrickgold.florisboard.ime.nlp.latin.TrialKeys
 import dev.patrickgold.florisboard.ime.nlp.math.Calculator
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.key.KeyVariation
@@ -398,6 +399,7 @@ class NlpManager(context: Context) {
         val reqTime = SystemClock.uptimeMillis()
         val request = AutoCommitRequest(content, subtype, requestEditorInfo)
         autoCommitRequest = request
+        val lastKey = if (TrialKeys.isOn) TrialKeys.last() else 0L
         suggestJob?.cancel()
         suggestJob = scope.launch {
             val candidates = workOut(request) ?: return@launch
@@ -406,6 +408,7 @@ class NlpManager(context: Context) {
                     internalSuggestions = reqTime to candidates
                 }
             }
+            if (TrialKeys.isOn) TrialKeys.shown(lastKey)
         }.also { job ->
             // Replaced before it was worked out, a request answers nothing at once rather than keep a Space waiting.
             job.invokeOnCompletion { request.answer.cancel() }
@@ -688,7 +691,13 @@ class NlpManager(context: Context) {
                 ask = { ask(subtype, current) },
                 maxWaitMs = limitMs,
             )
-        }.also { spaceWait.waited(SystemClock.uptimeMillis() - askedAt) } ?: return null
+        }.also {
+            val waited = SystemClock.uptimeMillis() - askedAt
+            spaceWait.waited(waited)
+            if (TrialKeys.isOn && editorInfo != null) {
+                TrialKeys.waited(waited, answeredRequest?.answer?.isCompleted == true)
+            }
+        } ?: return null
         // Shape-based input still needs to commit its selected character when typo correction is off.
         if (!correcting && candidate.sourceProvider?.forcesSuggestionOn != true) return null
         // Never repeat a correction the user took back (keyboards phase 4b). Usually already off the strip's

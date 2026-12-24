@@ -30,6 +30,7 @@ import android.view.inputmethod.CorrectionInfo
 import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.appContext
@@ -366,6 +367,8 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         } else {
             letGoOfSpaces()
         }
+        // While the content still holds the text of a field that starts again empty, which was most often sent.
+        if (BuildConfig.TRIAL_LOG && isRestart) keyboardManager.trial.fieldRestarting(editorInfo)
         super.handleStartInput(editorInfo, isRestart)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
@@ -373,6 +376,8 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     }
 
     override fun handleFinishInputView() {
+        // While the content still holds the text.
+        if (BuildConfig.TRIAL_LOG) keyboardManager.trial.fieldLeft("hidden")
         letGoOfSpaces()
         super.handleFinishInputView()
     }

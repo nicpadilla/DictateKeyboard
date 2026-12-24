@@ -1413,6 +1413,7 @@ class LatinLanguageProvider internal constructor(
         val inName = firstOfName(typed)
         val revised = if (inName != null) {
             if (!takesCapital(typed, inName)) return null
+            if (TrialReasons.isOn) TrialReasons.revision(typed, inName, TrialReasons.NAME)
             inName
         } else if (nextWritten != null && !TouchTrace.wasFullyTyped(composing)) {
             // Picked from the strip or restored, the composing word is none that Space corrects.
@@ -1426,6 +1427,13 @@ class LatinLanguageProvider internal constructor(
             val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), keyed)
             slipOf(subtype, index, keyed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
                 ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
+                ?.also {
+                    if (TrialReasons.isOn) {
+                        val isMixUp = MixUps.isMixUp(index.fold(keyed), it.word)
+                        val by = if (isMixUp) TrialReasons.MIX_UP else TrialReasons.SLIP
+                        TrialReasons.revision(typed, it.word, by, it.nats, limit)
+                    }
+                }
                 ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
                 ?: unlistedSlipOf(subtype, index, typed, textBefore, next)
         }?.let { word ->
@@ -1512,6 +1520,11 @@ class LatinLanguageProvider internal constructor(
         val decision = weighed.outcome.withNextWord { words -> chance.after((before + words).takeLast(2))(nextWord) }
         val strength = prefs.correction.autoCorrectStrength.get()
         if (decision?.isTakenAt(strength, lead = weighed.lead + CorrectionOdds.NEXT_WORD_LEAD) != true) return null
+        if (TrialReasons.isOn) {
+            val limit = CorrectionOdds.bar(strength) + weighed.lead + CorrectionOdds.NEXT_WORD_LEAD
+            weighed.written(decision.lead)
+                ?.let { TrialReasons.revision(typed, it, TrialReasons.DECISION, decision.confidence, limit) }
+        }
         return if (host.tookBack(index.lang, typed)) null else weighed.written(decision.lead)
     }
 
@@ -1569,6 +1582,7 @@ class LatinLanguageProvider internal constructor(
         if (Contractions.isUnclear(folded) || ListedSlips.isAfterItsNumber(folded, textBefore)) return false
         if (areSpellingsOfOneWord(folded, slip.word)) return false
         if (slip.nats <= limit + ENDING_LEAD && areEndingsOfOneWord(folded, slip.word)) return false
+        if (TrialReasons.isOn && host.tookBack(index.lang, folded)) TrialReasons.takenBackBefore(typed)
         if (host.tookBack(index.lang, folded)) return false
         return slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
             !isMeantHere(listedSlipsOver(subtype, index), index, folded, slip.word, textBefore)
@@ -1628,6 +1642,7 @@ class LatinLanguageProvider internal constructor(
         val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next, limit = 0.0) ?: return null
         val text = spelledLike(word, index.canonical[slip.word] ?: slip.word)
         val mustWait = next == null && MixUps.waitsForNextWord(index.fold(word))
+        if (TrialReasons.isOn && mustWait) TrialReasons.kept(word, TrialReasons.WAITS)
         return SlipAtSpace(text, slip.nats, !mustWait && isEnough(subtype, index, word, slip, before))
     }
 
@@ -1749,7 +1764,7 @@ class LatinLanguageProvider internal constructor(
         word, change,
         earlier = earlierPlaces(word, textBefore).map { placeAfter(it, index) },
         learned = if (prefs.wordLearningIsOn) learnedBefore(word, index) else emptyMap(),
-    )
+    ).also { if (TrialReasons.isOn && it) TrialReasons.kept(word, TrialReasons.MEANT) }
 
     /** The words this user wrote [word], folded, after, and how often each: the learned pairs it ends. */
     private suspend fun learnedBefore(word: String, index: LowerIndex): Map<String, Int> {
@@ -1861,6 +1876,7 @@ class LatinLanguageProvider internal constructor(
         val plain = index.fold(typed)
         if (!ApostrophePairs.changesWithNext(plain, context, windows)) return null
         return spelledLike(typed, ApostrophePairs.PAIRS.getValue(plain))
+            .also { if (TrialReasons.isOn) TrialReasons.revision(typed, it, TrialReasons.PAIR) }
     }
 
     /**
@@ -3081,11 +3097,22 @@ class LatinLanguageProvider internal constructor(
         // capitalised word in mid-sentence, most likely a name, only by a change of case or by a word that is no
         // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
         val before = content.textBeforeSelection.removeSuffix(word)
+        if (TrialReasons.isOn) TrialReasons.begin(word, before)
         // Nor any word in a code span, in English: to whoever writes "run `cta", that is a name in code. Nor one in a
         // text of another language.
         val isNoEnglish = index.lang == "en" && (inCodeSpan(before) || isInAnotherLanguage(word, before, index))
         val untouchable = isNoEnglish || isProtectedToken(word, before)
         val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
+        if (TrialReasons.isOn) {
+            val why = when {
+                isNoEnglish && inCodeSpan(before) -> TrialReasons.IN_CODE
+                isNoEnglish -> TrialReasons.IN_ANOTHER_LANGUAGE
+                untouchable -> TrialReasons.TOKEN
+                nameInSentence -> TrialReasons.NAME_IN_SENTENCE
+                else -> TrialReasons.OWN_WORD.takeIf { isOwnAsTyped(word, subtype) }
+            }
+            TrialReasons.kept(word, why)
+        }
         // The user's own words take part in English's decision, and the last filter below has to know the same ones,
         // even when another is learned meanwhile.
         val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
@@ -3126,6 +3153,7 @@ class LatinLanguageProvider internal constructor(
             !isAmongItsLike(word, before, index) &&
             !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
         ) {
+            if (TrialReasons.isOn) TrialReasons.table(word, englishFix)
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
@@ -3294,6 +3322,11 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
+        if (TrialReasons.isOn && index.lang != "en") {
+            out.values.firstOrNull { it.isEligibleForAutoCommit }
+                ?.let { TrialReasons.rule(word, it.text, TrialReasons.ACCENT) }
+        }
+
         // Apostrophe/contraction restoration (issue #212): "whats"→"what's", "cant"→"can't", "dont"→"don't",
         // "im"→"I'm". The apostrophe-less form is often itself a dictionary word (so the generic correction
         // path below skips it), yet the apostrophe form is usually what was meant and more common. Offered at
@@ -3414,6 +3447,9 @@ class LatinLanguageProvider internal constructor(
                 val (freq, canonical) = entry
                 // English "I" contractions are stored lowercase in the dictionary; show them capitalised.
                 val display = if (canonical.startsWith("i'")) "I" + canonical.substring(1) else cased(canonical)
+                if (TrialReasons.isOn && key == autoCommitKey) {
+                    TrialReasons.rule(word, display, TrialReasons.APOSTROPHE)
+                }
                 out.putIfAbsent(
                     display.lowercase(),
                     WordSuggestionCandidate(
@@ -3873,6 +3909,7 @@ class LatinLanguageProvider internal constructor(
                         decision.confidence >= CorrectionOdds.bar(strength) + SHOUTED_LEAD)
                 leadIsThin = isAloneOnItsLine(before) &&
                     decision?.isTakenAt(strength, lead = CorrectionOdds.LONE_WORD_LEAD) != true
+                if (TrialReasons.isOn && outcome != null) TrialReasons.decided(word, outcome, strength, allowLead)
                 // Below the bar, too, the likeliest word leads the strip, one tap away. What the typed letters only
                 // begin is there already, among the completions.
                 val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision?.lead }
@@ -3933,6 +3970,10 @@ class LatinLanguageProvider internal constructor(
                     // so keep the conservative classic rule.
                     touchCorrections != null -> !hadCandidatesBefore
                     else -> !hadCandidatesBefore && !stringReading.distance1Empty
+                }
+                if (TrialReasons.isOn && allowLead) {
+                    val by = if (clearFix == null && topTouchCost != null) TrialReasons.TOUCH else TrialReasons.SPELLING
+                    corrections.firstOrNull()?.let { TrialReasons.rule(word, it, by) }
                 }
                 leadIsThin = isAloneOnItsLine(before)
             }
@@ -4019,6 +4060,7 @@ class LatinLanguageProvider internal constructor(
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion, and becomes the word Space takes.
                 if (english && eligible) {
+                    if (TrialReasons.isOn) TrialReasons.rule(word, text, TrialReasons.DECISION)
                     out[text.lowercase()] = candidate
                     decided = text
                 } else {
@@ -4122,12 +4164,17 @@ class LatinLanguageProvider internal constructor(
                     onlyAtWordEnd = true,
                     mayStillGrow = true,
                 )
+                if (TrialReasons.isOn) TrialReasons.rule(word, fix.text, TrialReasons.RATHER)
                 strip = withSlipAtSpace(strip.map(::notTaken), word, fix)
             }
         }
         if (index.lang == "en" && !untouchable && mayYield) {
             val slip = slipAtSpace(subtype, index, word, before, content.textAfterSelection)
             if (slip != null) {
+                if (TrialReasons.isOn) {
+                    val strength = prefs.correction.autoCorrectStrength.get()
+                    TrialReasons.slip(word, slip.text, slip.nats, strength, isTaken = autoCorrectOn && slip.isEnough)
+                }
                 val goesOn = strip.map { it.text.toString() }.any {
                     it.length > word.length && it.startsWith(word, ignoreCase = true) && it != slip.text
                 }
@@ -4168,6 +4215,7 @@ class LatinLanguageProvider internal constructor(
             candidate.isEligibleForAutoCommit && !candidate.text.toString().equals(word, ignoreCase = true)
         if (index.lang == "en" && strip.any(::becomesAnother) && host.tookBack(index.lang, word)) {
             strip = strip.map { if (becomesAnother(it)) notTaken(it) else it }
+            if (TrialReasons.isOn) TrialReasons.takenBackBefore(word)
         }
 
         // Two capitals or more were typed on purpose, so the strip goes on in them. What Space takes is as it was: in
@@ -4180,6 +4228,7 @@ class LatinLanguageProvider internal constructor(
         }
 
         val candidates = asLastOfName(strip.take(maxCandidateCount), word, before, subtype, index)
+        if (TrialReasons.isOn) TrialReasons.marked(word, candidates.firstOrNull { it.isEligibleForAutoCommit }?.text)
         if (candidates.none { it.isEligibleForAutoCommit }) return candidates
         // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
         // may still go on to a word that needs no change. English only, whose words are all at hand here.

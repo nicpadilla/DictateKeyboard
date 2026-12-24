@@ -56,6 +56,9 @@ object KeyProximityInfo {
     ) {
         val size: Int get() = codes.size
 
+        /** Where each space bar reaches, as left, top, right and bottom, for the phone trial's typing log. */
+        internal val spaceBarBoxes: List<FloatArray> get() = spaceBars
+
         /**
          * From the middle of one letter to the middle of the next, across and down, in the same units: a tenth more
          * than a key is wide, for the gap between two.

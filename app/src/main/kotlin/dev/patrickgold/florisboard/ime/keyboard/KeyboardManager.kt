@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import dev.patrickgold.florisboard.BuildConfig
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -251,6 +252,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private val subtypeManager by context.subtypeManager()
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    /** The phone trial's typing log; every use of it stands behind [BuildConfig.TRIAL_LOG]. */
+    internal val trial by lazy { TrialRecorder(appContext) }
+
     val layoutManager = LayoutManager(context)
     private val keyboardCache = TextKeyboardCache()
 
@@ -968,12 +973,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             null
         }
         val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeUnless { stays }
+        if (BuildConfig.TRIAL_LOG) {
+            trial.wordEnded(content, candidate, endingChar, atSpace, stays, isTypedAgain = typedAgain != null)
+        }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart)
         if (candidate != null) {
             commitAutoCorrection(candidate, promiseSpace = atSpace)
             learning.chainBroken()
         } else if (typedAgain != null) {
+            if (BuildConfig.TRIAL_LOG) trial.takenBack(typedAgain, by = "retyped")
             lastWordCorrection = null
             learning.chainBroken()
             confirmUndo(typedAgain)
@@ -1067,6 +1076,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         isRevisionAtLastKey = true
         // The capital Space may have written behind it moved with it.
         shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
+        if (BuildConfig.TRIAL_LOG) {
+            trial.revised(edit.typed, edit.revised, revision.next, before = textBefore.dropLast(edit.deleteBefore))
+        }
     }
 
     /** A revision in the terms of the word it changed, once there is no difference any more to a word just typed. */
@@ -1190,6 +1202,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         // A word written in front of another is not half of it, and a pick leaves the other one standing.
         val replacesWholeWord = byUser && !editorInstance.activeContent.isInFrontOfAnotherWord()
+        if (BuildConfig.TRIAL_LOG && byUser) trial.picked(candidate, replacesWholeWord)
         // The composing word is being replaced wholesale, so its tap evidence no longer describes what is
         // in the editor (issue #242).
         TouchTrace.reset()
@@ -1337,7 +1350,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         isRevisionAtLastKey = false // the backspace after this tap takes back no other change
         when {
             revision != null -> takeBackRevision(revision, byBackspace = false)
-            last != null -> takeBackWithFirstOfName(last)
+            last != null -> takeBackWithFirstOfName(last, by = "chip")
             recent != null -> takeBackRecent(recent)
         }
     }
@@ -1354,6 +1367,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // A glide produces a whole word at once, so there are no per-character taps to reason about (#242).
         TouchTrace.reset()
         val text = fixCase(word)
+        if (BuildConfig.TRIAL_LOG && !fieldTakesKeys) trial.glided(text)
         // A glide never passes through onInputKeyDown, so the emoji/GIF search interception there never
         // sees it — swiping a word while searching used to drop it into the app's text field instead of
         // the search box. Route it to the query the same way a typed character goes.
@@ -1580,6 +1594,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (!putBack(edit)) return false
         revisions.takenBack(written)
         val correction = revisionAsCorrection(edit, written.start)
+        if (BuildConfig.TRIAL_LOG) {
+            trial.takenBack(correction, by = if (byBackspace) "backspace" else "chip", kind = "revision")
+        }
         if (byBackspace) holdUndo(correction) else noteTakenBack(correction)
         return true
     }
@@ -1636,6 +1653,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         revisions.letGo()
         learning.chainBroken()
         TouchTrace.reset()
+        if (BuildConfig.TRIAL_LOG) trial.takenBack(correction, by = "chip", kind = "later")
         noteTakenBack(correction)
     }
 
@@ -1703,6 +1721,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         editorInstance.phantomSpace.setInactive()
         editorInstance.replaceTextBeforeCursor(token.length, inserted)
         pendingExpansion = SnippetExpansion(inserted = inserted, replaced = replaced)
+        if (BuildConfig.TRIAL_LOG) trial.snippetExpanded(token)
         return true
     }
 
@@ -1728,22 +1747,24 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
         isRevisionAtLastKey = false
-        return takeBackWithFirstOfName(correction)
+        return takeBackWithFirstOfName(correction, by = "backspace")
     }
 
     /**
      * Takes back [correction], and with it what the same Space made of the word before it where the two are one name:
      * both capitals of "New York" were written at once, so they go at once. What that says about the name is counted
-     * with its last word, without whose capital the first one gets none.
+     * with its last word, without whose capital the first one gets none. [by] is for [takeBack].
      */
-    private fun takeBackWithFirstOfName(correction: AutoCorrection): Boolean {
+    private fun takeBackWithFirstOfName(correction: AutoCorrection, by: String): Boolean {
         val goesWith = revisions.written?.goesWith(correction) == true
-        if (!takeBack(correction)) return false
+        if (!takeBack(correction, by)) return false
         revisions.lastTakenBack(correction)
         val firstOfName = revisions.written?.takeIf { goesWith } ?: return true
         if (putBack(firstOfName.edit)) {
             revisions.takenBack(firstOfName)
-            forgetRecent(revisionAsCorrection(firstOfName.edit, firstOfName.start))
+            val first = revisionAsCorrection(firstOfName.edit, firstOfName.start)
+            if (BuildConfig.TRIAL_LOG) trial.takenBack(first, by, kind = "revision", with = correction)
+            forgetRecent(first)
         }
         return true
     }
@@ -1751,12 +1772,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     /**
      * Puts back the word [correction] replaced, if the editor still ends in what it wrote; true when it did.
      * Shared by the backspace ([undoAutoCorrection]) and the strip's restore ([restoreFromStrip]), which take a
-     * correction back in exactly the same way (keyboards phase 4b).
+     * correction back in exactly the same way (keyboards phase 4b). [by] tells the two apart for the typing log.
      */
-    private fun takeBack(correction: AutoCorrection): Boolean {
+    private fun takeBack(correction: AutoCorrection, by: String): Boolean {
         lastWordCorrection = null
         val boundary = boundaryAfter(correction) ?: return false
         if (!writeTypedWord(correction, boundary)) return false
+        if (BuildConfig.TRIAL_LOG) trial.takenBack(correction, by)
         // A space the keyboard wrote behind the mark is still its own, and still goes when another mark follows; the
         // editor reports this edit too, when it moved the cursor.
         if (correction.replaced.length != correction.inserted.length) editorInstance.autoSpace.expectOneMoreUpdate()
@@ -1806,6 +1828,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (correction == null || correction.change == SilentChange.CONVERSION) return
         val boundary = boundaryAfter(correction) ?: return
         if (!holdsNameTogether(boundary, next) || !writeTypedWord(correction, boundary)) return
+        if (BuildConfig.TRIAL_LOG) trial.takenBack(correction, by = "keyboard")
         lastWordCorrection = null
         forgetRecent(correction, byUser = false)
         learning.chainBroken()
@@ -1828,6 +1851,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val before = editorInstance.textBeforeCursorFromEditor(name.length + READ_BACK_SLACK) ?: return
         if (!before.endsWith(name)) return
         if (!editorInstance.replaceBeforeCursorChecked(before, name.length, corrections.takenOutOf(name, start))) return
+        if (BuildConfig.TRIAL_LOG) corrections.forEach { trial.takenBack(it, by = "keyboard") }
         lastWordCorrection = null
         corrections.forEach { forgetRecent(it, byUser = false) }
         learning.chainBroken()
@@ -1848,6 +1872,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /** Counts a correction that was taken back and whose restored word then stood (keyboards phase 4b). */
     private fun confirmUndo(correction: AutoCorrection) {
+        if (BuildConfig.TRIAL_LOG) trial.takeBackStood(correction)
         // Taking a correction back is the plainest thing a user can say about a word: *that spelling
         // was intended* (issue #318). It counts double, and it bypasses the slip reasoning, which would
         // otherwise reject it for certain — a word restored from a correction is one cheap edit from a
@@ -1950,6 +1975,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         letGoOfCorrections()
         letGoOfRecentCorrections()
         nlpManager.endFieldUndos()
+        if (BuildConfig.TRIAL_LOG) trial.fieldFinished()
     }
 
     /**
@@ -2055,6 +2081,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // editor itself.
         if (!content.textBeforeSelection.endsWith(expansion.inserted.takeLast(TAIL_MATCH_LENGTH))) return false
         editorInstance.replaceTextBeforeCursor(expansion.inserted.length, expansion.replaced)
+        if (BuildConfig.TRIAL_LOG) trial.snippetTakenBack(expansion.replaced)
         return true
     }
 
@@ -2169,6 +2196,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     if (action in SENDING_ACTIONS) {
                         learning.sent(editorInstance.activeContent.textBeforeSelection)?.let(::learnKept)
                     }
+                    if (BuildConfig.TRIAL_LOG) trial.fieldLeft(action.name.lowercase())
                     // Deliberately no snippet expansion here (issue #283): this Enter submits the field,
                     // so expanding would insert the block and send it in the same keystroke, unread.
                     editorInstance.performEnterAction(action)
@@ -2248,6 +2276,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (pendingSnippetTrigger() == null) {
             // A word end for the pairs too, of the word before and of this one (keyboards phase 8).
             val content = editorInstance.activeContent
+            if (BuildConfig.TRIAL_LOG) trial.wordSent(content)
             noteWordEndForLearning(content, wordStartOf(content))
             offerFinishedWordForLearning()
         }
@@ -2476,6 +2505,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             start = start,
         )
         lastWordCorrection = pendingAutoCorrection
+        if (BuildConfig.TRIAL_LOG) trial.capitalWritten(word, capitalized)
     }
 
     /** Space on a layer of signs brings the letters back, for the next word. */
@@ -2561,6 +2591,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         prefs.suggestion.forceIncognitoModeFromDynamic.set(!prefs.suggestion.forceIncognitoModeFromDynamic.get())
         val newState = !activeState.isIncognitoMode
         activeState.isIncognitoMode = newState
+        if (BuildConfig.TRIAL_LOG && newState) trial.incognitoOn()
         lastToastReference.get()?.cancel()
         lastToastReference = WeakReference(
             if (newState) {
@@ -2892,6 +2923,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * tap itself — and closes the search the same way.
      */
     fun onAppSelectionChanged(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int) {
+        // While the content still holds the text. A backspace over the only character of a field empties it as well.
+        if (BuildConfig.TRIAL_LOG && newStart == 0 && newEnd == 0 && oldStart > 1) trial.fieldEmptied()
         letGoOfCorrectionsLeftBehind(oldStart, newStart, newEnd)
         if (newStart == 0 && newEnd == 0) {
             noteFieldAfterLineBreak()
