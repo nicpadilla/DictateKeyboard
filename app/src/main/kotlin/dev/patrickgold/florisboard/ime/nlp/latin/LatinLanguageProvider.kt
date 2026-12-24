@@ -1376,6 +1376,8 @@ class LatinLanguageProvider internal constructor(
      * v3 (apostrophe pairs): the ten plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
      * alone ([apostropheRevisionOf]), into their contraction or not at all, and left as typed until their tables are
      * read: the sum above knows neither a clause start nor a greeting, which is what speaks for `We're`.
+     *
+     * The first word of a name of two gets its capital the same way once the last one is there ([NamesOfTwoWords]).
      */
     override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
         val next = content.composingText
@@ -1391,7 +1393,14 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         if (typed.isEmpty()) return null
         val textBefore = untilGap.dropLast(typed.length)
-        val revised = if (index.fold(typed) in ApostrophePairs.PAIRS) {
+        val inName = NamesOfTwoWords.firstWord(index.fold(typed), index.fold(next))
+        val revised = if (inName != null) {
+            val takesCapital = prefs.correction.autoCapitalization.get() && takesCapitalsOf(typed, inName) &&
+                mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
+                !isLowercaseWordInAnotherLanguage(index.fold(typed), subtype)
+            if (!takesCapital) return null
+            inName
+        } else if (index.fold(typed) in ApostrophePairs.PAIRS) {
             if (!apostrophesDecide) return null
             apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
         } else {
@@ -3241,10 +3250,16 @@ class LatinLanguageProvider internal constructor(
         // added by hand, takes its capital as those of the list do ([isOwnName]).
         if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
-            val ending = if (index.lang == "en" && lower !in index.canonical) nameEndingOf(lower, index) else ""
+            // The last word of a name of two is an ordinary word by itself: "Google maps", "south Africa".
+            val lastOfName = if (index.lang == "en") {
+                NamesOfTwoWords.lastWord(wordsBefore(before, index, 2, stopAtLineBreak = true), lower)
+            } else null
+            val ending = if (index.lang == "en" && lastOfName == null && lower !in index.canonical) {
+                nameEndingOf(lower, index)
+            } else ""
             val stem = lower.removeSuffix(ending)
-            val listed = index.canonical[stem]
-            val own = if (index.lang == "en" && (listed == null || hasCapital(listed))) {
+            val listed = lastOfName ?: index.canonical[stem]
+            val own = if (index.lang == "en" && lastOfName == null && (listed == null || hasCapital(listed))) {
                 userVocabularyFor(subtype)?.spellingOf(word.dropLast(ending.length))
                     ?.takeIf { listed != null || isOwnName(it, subtype, index) }
             } else null
@@ -3282,7 +3297,9 @@ class LatinLanguageProvider internal constructor(
                     },
                     sourceProvider = this,
                     // An apostrophe typed next may be that of a contraction with a slip in it: `doj't` is no "DOJ't".
-                    onlyAtWordEnd = index.lang == "en" && isNearContractionStem(lower, index),
+                    // And a word that only the name gives its capital may go on as another.
+                    onlyAtWordEnd = lastOfName != null && lastOfName != index.canonical[lower] ||
+                        index.lang == "en" && isNearContractionStem(lower, index),
                 )
             }
         }

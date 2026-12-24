@@ -1404,7 +1404,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private val recentCorrections = RecentCorrections()
 
-    /** The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). */
+    /**
+     * The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). Not the capital of a
+     * name that a backspace takes back ([undoAutoCorrection]): a capital is not worth a place there.
+     */
     private fun revisionToRestore(): RevisionTracker.Written? {
         val content = editorInstance.activeContent
         return revisions.toRestore(
@@ -1412,7 +1415,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             cursor = cursorOf(content),
             isSelectionMode = content.selection.isSelectionMode,
             isComposingWord = content.currentWordText.isNotEmpty(),
-        )
+        )?.takeIf { written -> lastWordCorrection?.let(written::withLastTakenBack) == null }
     }
 
     /**
@@ -1425,14 +1428,19 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private fun takeBackRevision(written: RevisionTracker.Written) {
         val edit = written.edit
-        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK) ?: return
-        if (!revisionStands(before, edit)) return
-        if (!editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)) {
-            revisions.fieldRefused()
-            return
-        }
+        if (!putBack(edit)) return
         revisions.takenBack(written)
         noteTakenBack(revisionAsCorrection(edit, written.start))
+    }
+
+    /** Writes the typed word of [edit] over the revised one; true when the editor then reads so. */
+    private fun putBack(edit: RevisionEdit): Boolean {
+        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK)
+        if (before == null || !revisionStands(before, edit)) return false
+        val isBack =
+            editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)
+        if (!isBack) revisions.fieldRefused()
+        return isBack
     }
 
     /**
@@ -1540,7 +1548,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
-        return takeBack(correction)
+        val firstOfName = revisions.written
+        val edit = firstOfName?.withLastTakenBack(correction)
+        if (!takeBack(correction)) return false
+        // Both capitals of "New York" were written at one Space, so one backspace takes them back. What that says about
+        // the name is counted with its last word, without whose capital the first one gets none.
+        if (edit != null && putBack(edit)) {
+            revisions.takenBack(firstOfName)
+            forgetRecent(revisionAsCorrection(edit, firstOfName.start))
+        }
+        return true
     }
 
     /**
