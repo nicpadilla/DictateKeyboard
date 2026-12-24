@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * [CorrectionReaders.distance2] exists only to be fast (issue #381), so it must find exactly what the
@@ -90,6 +91,23 @@ class Distance2EquivalenceTest {
                 CorrectionReaders.distance2(typed, alphabet, index),
                 typed,
             )
+        }
+    }
+    @Test
+    fun theWordsThreeEditsAwayBeginWithTheSameLetter() {
+        val words = setOf("tomorrow", "tomorrows", "tomatoes", "borrow", "morrow", "throw", "window")
+        val index = TouchBeamDecoder.PrefixIndex(words.sorted().toTypedArray())
+        val alphabet = ('a'..'z').toSet()
+        fun found(typed: String) = CorrectionReaders.distance3(typed, alphabet, index)
+        // One too many, one missed and one left out; three missed; two swapped and one left out; two and two swapped.
+        for (typed in listOf("tommorqo", "tpnorriw", "otmorow", "tmorrwo")) {
+            assertEquals("tomorrow" in found(typed), typed[0] == 't', typed)
+        }
+        assertEquals(emptySet(), found("tpnprriw"), "four are too many")
+        assertEquals(emptySet(), found(""))
+        for (typed in listOf("tomorow", "tommorow", "borow", "thro", "widnow")) {
+            val near = CorrectionReaders.distance2(typed, alphabet, index).filter { it[0] == typed[0] }
+            assertTrue(found(typed).containsAll(near), typed)
         }
     }
 }

@@ -150,6 +150,18 @@ class CorrectionDecisionTest {
     }
 
     @Test
+    fun `three slips are believed in a long word, and only there`() {
+        // n for m, a second o for the o of `mor`, q for w: no key was missed by a little, and it is still that word.
+        val words = dictionary("tomorrow" to 242, "tomatoes" to 215, "throw" to 236, "there" to 252)
+        assertEquals("tomorrow", decide("tommorqo", words, expected = mapOf("tomorrow" to 2.0)).decision?.lead)
+        assertEquals(emptyList(), decide("threqws", words).readings.filter { it.isRival && it.slips.edits > 2 })
+        // Nor where the word goes on, or something nearer explains it.
+        val investigate = dictionary("investigate" to 205, "investigated" to 201)
+        assertNotEquals("investigate", decide("investig", investigate).decision?.lead)
+        assertTrue(decide("tomatose", words).readings.all { it.slips.edits <= 2 }, "`tomatoes` is nearer")
+    }
+
+    @Test
     fun `a word with one more s may be its plural, unless it ends in s already`() {
         val aliens = dictionary("alien" to 200, "cops" to 229)
         assertTrue(decide("aliens", aliens).readings.single { it.text == "alien" }.losesItsS)
@@ -221,7 +233,7 @@ class CorrectionDecisionTest {
         assertFalse(searched("lnch"), "four letters, one slip from a word")
         assertTrue(searched("jmpx"), "four letters nothing else explains")
         assertTrue(searched("becuaesbecua"), "twelve letters")
-        assertFalse(searched("becuaesbecuae"), "thirteen letters, longer than the walk is allowed")
+        assertTrue(searched("becuaesbecuae"), "thirteen, but only for three slips from the same first letter on")
     }
 
     @Test

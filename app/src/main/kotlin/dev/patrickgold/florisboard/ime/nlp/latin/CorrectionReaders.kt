@@ -389,16 +389,35 @@ internal object CorrectionReaders {
     ): Set<String> {
         val out = HashSet<String>()
         if (!index.words.isEmpty()) {
-            Distance2Walk(folded, alphabet, index, out, checkCancelled).walk(0, 0, index.words.size, 0, 2)
+            EditWalk(folded, alphabet, index, out, checkCancelled).walk(0, 0, index.words.size, 0, 2)
         }
         return out
     }
 
-    /** How many steps of the two-edit walk go between checks for cancellation. */
+    /**
+     * Every word of [index] up to three edits from [folded] that begins with the same letter: from any other, the walk
+     * would go through most of the list. Few words of three slips have one in the first letter.
+     */
+    fun distance3(
+        folded: String,
+        alphabet: Set<Char>,
+        index: TouchBeamDecoder.PrefixIndex,
+        checkCancelled: () -> Unit = {},
+    ): Set<String> {
+        val out = HashSet<String>()
+        val first = if (folded.isEmpty()) -1L else index.narrow(0, index.words.size, 0, folded[0])
+        if (first >= 0) EditWalk(folded, alphabet, index, out, checkCancelled).walk(1, lo(first), hi(first), 1, 3)
+        return out
+    }
+
+    /** How many steps of the walk go between checks for cancellation. */
     private const val CANCEL_CHECK_STEPS = 256
 
-    /** The walk behind [distance2]: [typed] is read at `pos`, the index is narrowed to `[lo, hi)` at `depth`. */
-    private class Distance2Walk(
+    /**
+     * The walk behind [distance2] and [distance3]: [typed] is read at `pos`, the index is narrowed to `[lo, hi)` at
+     * `depth`.
+     */
+    private class EditWalk(
         val typed: String,
         val alphabet: Set<Char>,
         val index: TouchBeamDecoder.PrefixIndex,
@@ -441,7 +460,7 @@ internal object CorrectionReaders {
                     index.forEachChild(lo(first), hi(first), depth + 1) { ch, childLo, childHi ->
                         if (ch in alphabet) {
                             val third = index.narrow(childLo, childHi, depth + 2, typed[pos])
-                            if (third >= 0) walk(pos + 2, lo(third), hi(third), depth + 3, 0)
+                            if (third >= 0) walk(pos + 2, lo(third), hi(third), depth + 3, budget - 2)
                         }
                     }
                 }
@@ -451,7 +470,7 @@ internal object CorrectionReaders {
                 val first = index.narrow(lo, hi, depth, typed[pos + 2])
                 if (first >= 0) {
                     val second = index.narrow(lo(first), hi(first), depth + 1, typed[pos])
-                    if (second >= 0) walk(pos + 3, lo(second), hi(second), depth + 2, 0)
+                    if (second >= 0) walk(pos + 3, lo(second), hi(second), depth + 2, budget - 2)
                 }
             }
         }

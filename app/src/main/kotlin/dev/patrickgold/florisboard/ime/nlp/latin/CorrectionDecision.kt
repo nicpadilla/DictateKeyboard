@@ -142,11 +142,14 @@ internal class Reading(
     }
 
     /**
-     * Whether so many slips may have led to [typed]: two of any kind, and more only where the taps bear out every one
-     * of them, on half of the letters at most. Three keys missed by a little make `ronirrow` of "tomorrow"; three
-     * letters wrong in a word of four leave nothing to tell which it was.
+     * Whether so many slips may have led to [typed]: two of any kind, three in a long word that is more than the
+     * beginning of this one (`inveskgaged`), and more only where the taps bear out every one of them, on half of the
+     * letters at most. Three keys missed by a little make `ronirrow` of "tomorrow"; three letters wrong in a word of
+     * four leave nothing to tell which it was.
      */
     private fun isWithinReach(typed: UnlistedWord): Boolean = slips.edits <= 2 ||
+        slips.edits == 3 && typed.folded.length >= CorrectionDecision.THREE_EDITS_FROM &&
+        !text.startsWith(typed.folded) ||
         typed.points != null && slips.edits == slips.misHit && 2 * slips.edits <= typed.folded.length
 }
 
@@ -170,6 +173,9 @@ internal object CorrectionDecision {
 
     /** Shorter words have more words two edits away than two slips ever explain. */
     const val TWO_EDITS_FROM = 5
+
+    /** And a word has to be this long for three slips to leave enough of it. */
+    const val THREE_EDITS_FROM = 8
 
     /** How strongly frequency counts in the rough choice, beside the slips' own cost ([Slips.cost]) and the context. */
     private const val ROUGH_FREQUENCY = 1.2
@@ -226,7 +232,9 @@ internal object CorrectionDecision {
     ): Outcome {
         val folded = typed.folded
         val chanceHere = chance.after(before)
-        var readings = readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, tuning, checkCancelled)
+        val asTyped = CorrectionOdds.asTyped(typed, words.letters)
+        var readings =
+            readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, tuning, asTyped, checkCancelled)
         // Not while the letters begin a word, most often one cut short: `butto` is no "but to". But few words begin
         // with a capital I, and the pronoun always does: `Ican` is not the start of `ICANN`.
         val beginsWord = words.index.rangeOf(folded) >= 0
@@ -238,7 +246,6 @@ internal object CorrectionDecision {
                 .filter { !beginsWord || it.split?.first == "i" }
             readings = (readings + splits).sortedByDescending { it.odds }
         }
-        val asTyped = CorrectionOdds.asTyped(typed, words.letters)
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
         val stays = CorrectionReaders.beginsContraction(folded, words.index)
         return Outcome(typed, readings, asTyped, if (stays) null else leadOf(typed, readings, asTyped))
@@ -253,6 +260,7 @@ internal object CorrectionDecision {
         chance: (String) -> Double,
         rules: Rules,
         tuning: CorrectionReaders.Tuning,
+        asTyped: Double,
         checkCancelled: () -> Unit,
     ): List<Reading> {
         val folded = typed.folded
@@ -290,9 +298,20 @@ internal object CorrectionDecision {
             CorrectionReaders.distance2(folded, words.alphabet, words.index, checkCancelled).forEach(::offer)
         }
         words.own.near(folded).forEach { offer(it.key) }
-        return found.values.sortedByDescending(::roughOrder).take(WEIGHED)
+        fun weighed() = found.values.sortedByDescending(::roughOrder).take(WEIGHED)
             .onEach { it.weighFor(typed, rules, chance(it.text)) }
             .sortedByDescending { it.odds }
+        val readings = weighed()
+        // Three slips in a long word (`tommorqo`): a search as wide only where nothing nearer is likelier than the word
+        // as typed, and that is not meant.
+        if (folded.length < THREE_EDITS_FROM || typed.isMeant || typed.isKnown || words.index.rangeOf(folded) >= 0 ||
+            readings.any { it.isPossible && it.odds > asTyped }
+        ) {
+            return readings
+        }
+        checkCancelled()
+        CorrectionReaders.distance3(folded, words.alphabet, words.index, checkCancelled).forEach(::offer)
+        return weighed()
     }
 
     private fun roughOrder(reading: Reading): Double =
