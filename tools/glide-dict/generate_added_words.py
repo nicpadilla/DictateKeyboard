@@ -9,6 +9,7 @@ not at all. Puts them into en.json as well (add_words.py), where they complete, 
     python generate_rare_forms.py
     python generate_left_as_typed.py
     python generate_corrections.py --refit
+    python pack_tables.py
 
 Three ways in:
   * en_words_of_today.txt: slang, brands, names and words of other Englishes, chosen by hand. The words of the last few

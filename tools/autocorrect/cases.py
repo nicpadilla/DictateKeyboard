@@ -33,7 +33,7 @@ import unicodedata
 import urllib.request
 from pathlib import Path
 
-ASSETS = Path(__file__).resolve().parents[2] / "app/src/main/assets/ime/dict"
+TABLES = Path(__file__).resolve().parents[1] / "glide-dict/bundled"
 TATOEBA = "https://downloads.tatoeba.org/exports/per_language/{0}/{0}_sentences.tsv.bz2"
 CENSUS = "https://www2.census.gov/topics/genealogy/1990surnames/"
 SOURCES = {
@@ -227,9 +227,9 @@ class Cases:
     def __init__(self, sources, seed):
         self.sources = sources
         self.rng = random.Random(seed)
-        self.listed = {w.lower().replace("’", "'") for w in json.loads((ASSETS / "en.json").read_text("utf-8"))}
+        self.listed = {w.lower().replace("’", "'") for w in json.loads((TABLES / "en.json").read_text("utf-8"))}
         self.common = {
-            w.lower() for w, f in json.loads((ASSETS / "en.json").read_text("utf-8")).items() if f >= 150
+            w.lower() for w, f in json.loads((TABLES / "en.json").read_text("utf-8")).items() if f >= 150
         }
         # What people are known to write for another word is no right word, even where somebody left it in a sentence.
         self.misspelt = {
@@ -420,7 +420,7 @@ class Cases:
             for m in WORD.finditer(sentence):
                 if m.group().isascii() and len(m.group()) > 1 and m.group().lower() not in self.listed:
                     self.add("text-right", sentence[:m.start()], m.group(), m.group())
-        rare = [w for w in (ASSETS / "en_rare_forms.txt").read_text("utf-8").split() if w.isalpha() and w.islower()]
+        rare = [w for w in (TABLES / "en_rare_forms.txt").read_text("utf-8").split() if w.isalpha() and w.islower()]
         for word in rng.sample(rare, 3000):
             self.add("rare-right", next(places)[0], word, word)
         no_noun = re.compile(".*(s|x|z|ch|sh|[^aeiou]y|ed|ing|ly)")

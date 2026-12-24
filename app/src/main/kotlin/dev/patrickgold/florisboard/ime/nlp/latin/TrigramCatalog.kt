@@ -51,13 +51,12 @@ object TrigramCatalog {
     const val REL = "https://github.com/DevEmperor/DictateKeyboard/releases/download/trigram-dicts-v1"
 
     /**
-     * Languages whose trigram file ships in the APK ([ime/dict/<lang>_trigrams.txt]) — never
-     * downloaded, never deleted.
+     * Languages whose triples ship in the APK ([PackedContext]) — never downloaded, never deleted.
      *
      * English, so the keyboard is whole the moment it is installed: its word list and both context
      * tables are all in the APK, and someone who types English on a fresh phone with no connection
-     * gets the finished engine rather than a version of it that improves later. It costs 1.8 MB of
-     * download size once, against 1.8 MB fetched by nearly every user anyway.
+     * gets the finished engine rather than a version of it that improves later. It adds less
+     * to the APK, packed, than the 1.8 MB of text nearly every user would fetch anyway.
      */
     val BUNDLED = setOf("en")
 

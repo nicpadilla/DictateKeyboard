@@ -35,7 +35,8 @@ internal object OffensiveWords {
     /** Whether no rule may write the English [word] in place of what was typed. */
     fun neverWritten(word: String): Boolean = word.lowercase().let { it in NEVER_OFFERED || it in NEVER_WRITTEN }
 
-    private val NEVER_OFFERED = words(
+    /** The words of [neverOffered], in lower case. */
+    val NEVER_OFFERED = words(
         """
         arsehole arseholes asshole assholes bastard bastards bitch bitches bitching bitchy bollocks bullshit
         bullshitter bullshitting clusterfuck cock cocks cocksucker cocksuckers cunt cunts dick dickhead dickheads dicks

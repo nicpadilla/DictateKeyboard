@@ -16,6 +16,8 @@ import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.Locale
 import kotlin.test.Test
 
@@ -31,7 +33,8 @@ class ContextSpeedTest {
 
     /** The shipped files, but no context tables at all. */
     private class NoTablesHost(private val shipped: ShippedHost) : LatinLanguageProvider.Host by shipped {
-        override fun tableText(lang: String, kind: String): String? = null
+        override fun openAsset(path: String): InputStream =
+            if (path.endsWith("en_context.bin")) throw FileNotFoundException(path) else shipped.openAsset(path)
     }
 
     private val typed = listOf(

@@ -66,10 +66,10 @@ class EnglishTypingCorrectionsTest {
                 "abbout" to "about", "alot" to "a lot", "febuary" to "February", "adress" to "address",
                 "carmel" to "caramel",
             ),
-            EnglishTypingCorrections.parseTable(text),
+            SourceTables.corrections(text),
         )
-        assertEquals(setOf("carmel"), EnglishTypingCorrections.lowerCaseOnly(text))
-        assertEquals(emptyMap(), EnglishTypingCorrections.parseTable(""))
+        assertEquals(setOf("carmel"), SourceTables.lowerCaseOnly(text))
+        assertEquals(emptyMap(), SourceTables.corrections(""))
     }
 
     @Test
@@ -122,7 +122,7 @@ class EnglishTypingCorrectionsTest {
         val lowerWords = words.mapTo(HashSet()) { it.lowercase() }
         val text = EvalKeyboard.dictFile("en_corrections.txt").readText()
         assertTrue("CC BY-SA 4.0" in text && "CC BY-SA 3.0" in text, "the header must carry both licences")
-        val table = EnglishTypingCorrections.parseTable(text)
+        val table = SourceTables.corrections(text)
         assertTrue(table.size > 10_000, "only ${table.size} entries")
         for ((typed, correction) in table) {
             assertFalse(typed in lowerWords, "$typed is a word in en.json")
@@ -147,7 +147,7 @@ class EnglishTypingCorrectionsTest {
         }
         // A misspelling the corpus also writes as a name is corrected only in lower case (keyboards phase 4a), and
         // every such mark is on a misspelling of the table.
-        val names = EnglishTypingCorrections.lowerCaseOnly(text)
+        val names = SourceTables.lowerCaseOnly(text)
         assertTrue("carmel" in names && "cleary" in names, "the name marks are missing")
         assertTrue(names.all { it in table }, "a mark on a misspelling the table does not hold")
         assertEquals("caramel", EnglishTypingCorrections.correctionFor("carmel", "en", true, merged, names))

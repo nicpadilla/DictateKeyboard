@@ -18,46 +18,16 @@ import kotlin.math.roundToInt
  * over the dictionary's words, each word once. `yeezy` and `shado` read like words and are left alone more readily than
  * `tjhe` or `wirk`, which nobody means.
  *
- * Built from a few hundred thousand letters in some milliseconds, and kept in under 20 kB: one byte for each three
- * letters in a row, their cost in steps of [STEP].
+ * Kept in under 20 kB: one byte for each three letters in a row, their cost in steps of [STEP]. A list that ships has them
+ * counted beforehand (`letter_costs` in tools/glide-dict/pack_tables.py, which has to count as [counted] does); one that
+ * was downloaded has a few hundred thousand letters to count, which a slow phone should not do at a key press.
  *
- * @param words the dictionary's words, folded; those with anything but the letters `a` to `z` are left out
+ * @param costs what the third letter costs after the first two, for every three of [SYMBOLS]
  */
-internal class LetterModel(words: Iterable<String>) {
+internal class LetterModel(private val costs: ByteArray) {
 
-    /** What the third letter costs after the first two, for every three of [SYMBOLS]. */
-    private val costs = ByteArray(SYMBOLS * SYMBOLS * SYMBOLS)
-
-    init {
-        val triples = IntArray(costs.size)
-        for (word in words) {
-            if (word.isEmpty() || word.any { it !in 'a'..'z' }) continue
-            var history = EDGE * SYMBOLS + EDGE
-            for (i in 0..word.length) {
-                val letter = if (i < word.length) word[i] - 'a' else EDGE
-                triples[history * SYMBOLS + letter]++
-                history = history % SYMBOLS * SYMBOLS + letter
-            }
-        }
-        // A pair stands behind the triples it begins, a single letter behind its pairs: rare histories fall back on
-        // shorter ones instead of ruling a letter out.
-        val pairs = IntArray(SYMBOLS * SYMBOLS)
-        val singles = IntArray(SYMBOLS)
-        for (first in 0 until SYMBOLS) {
-            for (rest in pairs.indices) pairs[rest] += triples[first * pairs.size + rest]
-        }
-        for (pair in pairs.indices) singles[pair / SYMBOLS] += pairs[pair]
-        for (history in pairs.indices) {
-            var seen = 0
-            for (letter in 0 until SYMBOLS) seen += triples[history * SYMBOLS + letter]
-            val before = history % SYMBOLS
-            for (letter in 0 until SYMBOLS) {
-                val byPair = (pairs[before * SYMBOLS + letter] + PRIOR / SYMBOLS) / (singles[before] + PRIOR)
-                val byTriple = (triples[history * SYMBOLS + letter] + PRIOR * byPair) / (seen + PRIOR)
-                costs[history * SYMBOLS + letter] = (-ln(byTriple) / STEP).roundToInt().coerceIn(0, 255).toByte()
-            }
-        }
-    }
+    /** [words] are the dictionary's words, folded; those with anything but the letters `a` to `z` are left out. */
+    constructor(words: Iterable<String>) : this(counted(words))
 
     /** The mean natural logarithm of how likely each letter of [folded], and its end, is after the two before it. */
     fun meanLog(folded: String): Double {
@@ -77,17 +47,53 @@ internal class LetterModel(words: Iterable<String>) {
         return sum / (folded.length + 1)
     }
 
-    private companion object {
+    companion object {
         /** The letters and the edge of a word. */
-        const val SYMBOLS = 27
-        const val EDGE = 26
+        private const val SYMBOLS = 27
+        private const val EDGE = 26
+
+        /** The bytes of a model. */
+        const val SIZE = SYMBOLS * SYMBOLS * SYMBOLS
 
         /** How many sightings the shorter history is worth. */
-        const val PRIOR = 5.0
+        private const val PRIOR = 5.0
 
-        const val STEP = 1.0 / 12
+        private const val STEP = 1.0 / 12
 
         /** Anything else, an apostrophe or an accented letter, says nothing: as likely as any letter. */
-        val UNKNOWN = -ln(SYMBOLS.toDouble())
+        private val UNKNOWN = -ln(SYMBOLS.toDouble())
+
+        private fun counted(words: Iterable<String>): ByteArray {
+            val triples = IntArray(SIZE)
+            for (word in words) {
+                if (word.isEmpty() || word.any { it !in 'a'..'z' }) continue
+                var history = EDGE * SYMBOLS + EDGE
+                for (i in 0..word.length) {
+                    val letter = if (i < word.length) word[i] - 'a' else EDGE
+                    triples[history * SYMBOLS + letter]++
+                    history = history % SYMBOLS * SYMBOLS + letter
+                }
+            }
+            // A pair stands behind the triples it begins, a single letter behind its pairs: rare histories fall back on
+            // shorter ones instead of ruling a letter out.
+            val pairs = IntArray(SYMBOLS * SYMBOLS)
+            val singles = IntArray(SYMBOLS)
+            for (first in 0 until SYMBOLS) {
+                for (rest in pairs.indices) pairs[rest] += triples[first * pairs.size + rest]
+            }
+            for (pair in pairs.indices) singles[pair / SYMBOLS] += pairs[pair]
+            val costs = ByteArray(SIZE)
+            for (history in pairs.indices) {
+                var seen = 0
+                for (letter in 0 until SYMBOLS) seen += triples[history * SYMBOLS + letter]
+                val before = history % SYMBOLS
+                for (letter in 0 until SYMBOLS) {
+                    val byPair = (pairs[before * SYMBOLS + letter] + PRIOR / SYMBOLS) / (singles[before] + PRIOR)
+                    val byTriple = (triples[history * SYMBOLS + letter] + PRIOR * byPair) / (seen + PRIOR)
+                    costs[history * SYMBOLS + letter] = (-ln(byTriple) / STEP).roundToInt().coerceIn(0, 255).toByte()
+                }
+            }
+            return costs
+        }
     }
 }

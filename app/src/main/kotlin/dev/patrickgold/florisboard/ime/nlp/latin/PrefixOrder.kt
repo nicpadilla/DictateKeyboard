@@ -10,6 +10,25 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+/** The ranks of the words of a list that start with a prefix, its most frequent word at 0. */
+internal fun interface PrefixOrder {
+    /**
+     * The ranks of every word starting with [prefix], whatever the capitals of either, most frequent first — or null
+     * when there are more than [limit]. A prefix that common is better served by the walk down the list, which finds
+     * its first few matches among the first few hundred words anyway.
+     */
+    fun ranksStartingWith(prefix: String, limit: Int): IntArray?
+
+    companion object {
+        /**
+         * One character as a case-insensitive comparison sees it. `startsWith(…, ignoreCase = true)` counts two
+         * characters equal when their upper cases, lowered again, are — so ordering by exactly that makes a
+         * range of an order the set the walk would have matched, character for character.
+         */
+        fun withoutCase(c: Char): Char = c.uppercaseChar().lowercaseChar()
+    }
+}
+
 /**
  * The frequency-ranked word list, also sorted by spelling, so the words that start with a prefix can be
  * found without reading the whole list (issue #381).
@@ -25,19 +44,24 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * @param keys the words' fold keys, aligned with [words], when the walk compares those instead ([DictFold]
  *   for Arabic script and French); null when it compares `startsWith(prefix, ignoreCase = true)`.
  */
-internal class PrefixOrder(private val words: List<String>, private val keys: List<String>?) {
+internal class ListPrefixOrder(private val words: List<String>, private val keys: List<String>?) : PrefixOrder {
 
-    private val byKey: IntArray = words.indices.sortedWith { a, b -> compare(keyOf(a), keyOf(b)) }.toIntArray()
+    private val byKey: IntArray = run {
+        // Each word as it is compared, made once: the sort asks for every one of them some fifteen times.
+        val compared = Array(words.size) { rank -> keys?.get(rank) ?: withoutCase(words[rank]) }
+        words.indices.sortedWith { a, b -> compared[a].compareTo(compared[b]) }.toIntArray()
+    }
 
     private fun keyOf(rank: Int): String = keys?.get(rank) ?: words[rank]
 
-    /**
-     * One character as a case-insensitive comparison sees it. `startsWith(…, ignoreCase = true)` counts two
-     * characters equal when their upper cases, lowered again, are — so ordering by exactly that makes a
-     * range of this order the set the walk would have matched, character for character. Only used when
-     * there are no fold keys: those are compared as they are.
-     */
-    private fun unit(c: Char): Char = if (keys == null) c.uppercaseChar().lowercaseChar() else c
+    /** Fold keys are compared as they are, words without regard to case ([PrefixOrder.withoutCase]). */
+    private fun unit(c: Char): Char = if (keys == null) PrefixOrder.withoutCase(c) else c
+
+    /** [word] with every [unit] in place, the same string where nothing changes, which is most of them. */
+    private fun withoutCase(word: String): String = when {
+        word.all { PrefixOrder.withoutCase(it) == it } -> word
+        else -> String(CharArray(word.length) { PrefixOrder.withoutCase(word[it]) })
+    }
 
     private fun compare(a: String, b: String): Int {
         val n = minOf(a.length, b.length)
@@ -54,12 +78,7 @@ internal class PrefixOrder(private val words: List<String>, private val keys: Li
         return true
     }
 
-    /**
-     * The ranks of every word starting with [prefix] (compared like the walk compares it), most frequent
-     * first — or null when there are more than [limit]. A prefix that common is better served by the walk
-     * itself, which finds its first few matches among the first few hundred words anyway.
-     */
-    fun ranksStartingWith(prefix: String, limit: Int): IntArray? {
+    override fun ranksStartingWith(prefix: String, limit: Int): IntArray? {
         // The first entry whose key is not smaller than the prefix: every match follows it contiguously.
         var lo = 0
         var hi = byKey.size

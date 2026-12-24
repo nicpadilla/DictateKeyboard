@@ -346,7 +346,7 @@ class GlideAccentTest {
      */
     @Test
     fun `none of the words added to the English list takes the place of a common one`() {
-        val english = EvalKeyboard.parseDict(requireNotNull(repoFile("app/src/main/assets/ime/dict/en.json")).readText())
+        val english = EvalKeyboard.parseDict(requireNotNull(repoFile("tools/glide-dict/bundled/en.json")).readText())
         val added = requireNotNull(repoFile("tools/glide-dict/en_added_words.tsv")).readLines()
             .filterNot { it.startsWith("#") }.map { it.substringBefore('\t') }.toSet()
         assertTrue(added.all { it in english }, "the list holds the words of the table")
@@ -381,7 +381,7 @@ class GlideAccentTest {
         println("lang  words  top-1    edge words  edge top-1  edge nothing  ms/swipe")
         for (lang in langs) {
             val dictFile = repoFile("tools/glide-dict/dist/${lang.code}.json")
-                ?: repoFile("app/src/main/assets/ime/dict/${lang.code}.json")
+                ?: repoFile("${EvalKeyboard.PACKED_FROM}/${lang.code}.json")
             if (dictFile == null) {
                 println("${lang.code.padEnd(5)} skipped: no dictionary")
                 continue

@@ -42,14 +42,20 @@ sealed interface NlpProvider {
     val providerId: String
 
     /**
-     * Is called exactly once before any [preload] or task specific requests, which allows to make one-time setups, set
-     * up necessary native bindings, threads, etc.
+     * Is called exactly once, before any [preload], which allows to make one-time setups, set up necessary native
+     * bindings, threads, etc.
+     *
+     * A task specific request may come before this has ended, or before it is called: the first letters after a start
+     * do not wait for it. Only where [SuggestionProvider.forcesSuggestionOn] is set does telling what is being composed
+     * wait ([ProviderPreloader.providerForComposing]).
      */
     suspend fun create()
 
     /**
-     * Is called at least once before a task specific request occurs, to allow for locale-specific preloading of
-     * dictionaries and language models.
+     * Is called whenever [subtype] becomes the active one, or the spell checker's, in the background: the place to find
+     * out which data serves the language and to fetch what is missing. Nothing that takes long to read belongs here, as
+     * the spell checker asks for it too; see [SuggestionProvider.warm] for that. A task specific request may come
+     * before this has ended, or before it is called.
      *
      * @param subtype Information about the subtype to preload, primarily used for getting the primary and secondary
      *  language for correct dictionary selection.
@@ -112,6 +118,38 @@ interface SpellingProvider : NlpProvider {
  * Interface for an NLP provider specializing in next/current-word suggestion and autocorrect services.
  */
 interface SuggestionProvider : NlpProvider {
+    /**
+     * Reads ahead what typing in [subtype] is going to ask for, so that the first word does not wait for it. Called in
+     * the background after [preload], and only where the keyboard is there to be typed on; again whenever a feature is
+     * switched on that needs more. What is there already costs nothing.
+     *
+     * No request relies on it: whatever is missing when it is needed is read then.
+     *
+     * @param forTyping False where words are swiped but none are suggested: the word list alone is needed then
+     *  ([getListOfWords]).
+     */
+    suspend fun warm(subtype: Subtype, forTyping: Boolean) {}
+
+    /**
+     * Reads what typing in [subtype] needs beyond [warm] and what takes too long to be read at every start, also for
+     * somebody who only dictates: waits for the first letter typed in [subtype]'s language, however long that takes,
+     * and reads it then. Called after [warm], in the background. Where [warm] reads everything, this has nothing to do.
+     */
+    suspend fun warmOnceTyped(subtype: Subtype) {}
+
+    /**
+     * Whether all that typing in [subtype] needs has been read ([warm], [warmOnceTyped]), or tried in vain: whether
+     * waiting for a suggestion is a matter of working it out, not of reading tables first. Asked by Space on the main
+     * thread.
+     */
+    fun isWarm(subtype: Subtype): Boolean = true
+
+    /** Whether something that is there could not be read, for want of memory say, so that another [warm] may. */
+    val isIncomplete: Boolean get() = false
+
+    /** Housekeeping for [subtype]'s language that nobody waits for, called in the background after everything else. */
+    suspend fun tidy(subtype: Subtype) {}
+
     /**
      * Callback from the editor logic that the editor content has changed and that new suggestions should be generated
      * for the new user input. There is no guarantee that candidates returned are actually used, as there may be sudden

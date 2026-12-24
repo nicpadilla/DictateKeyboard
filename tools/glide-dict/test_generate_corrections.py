@@ -7,7 +7,7 @@ split holds out, and which of the rest make the table.
 """
 import collections, hashlib, os, tempfile, unittest
 
-from generate_corrections import (ASSETS, build_table, held_out, hunspell_forms, make_pairs, marked_lower, name_keys,
+from generate_corrections import (TABLES, build_table, held_out, hunspell_forms, make_pairs, marked_lower, name_keys,
                                   parse_codespell, parse_wikipedia, prune_keys, refit, sightings, stem, write_table)
 from generate_left_as_typed import read_table
 from app_words import NEVER_WRITTEN
@@ -187,14 +187,14 @@ class NameKeys(unittest.TestCase):
 
 
 class Refit(unittest.TestCase):
-    TABLE = "# (ime/dict/en.json, sha256 " + "0" * 64 + ") and Hunspell\nalot\ta lot\nfebuary\tfebruary\tlower\n"
+    TABLE = "# (en.json, sha256 " + "0" * 64 + ") and Hunspell\nalot\ta lot\nfebuary\tfebruary\tlower\n"
 
     def test_only_the_spelling_of_corrections_and_the_list_named_change(self):
         words = b'{"a": 250, "lot": 240, "February": 200}'
         text, changed, gone = refit(self.TABLE, words)
         self.assertEqual((1, 0), (changed, gone))
         self.assertEqual(["alot\ta lot", "febuary\tFebruary\tlower"], text.splitlines()[1:])
-        self.assertIn(f"(ime/dict/en.json, sha256 {hashlib.sha256(words).hexdigest()}) and", text)
+        self.assertIn(f"(en.json, sha256 {hashlib.sha256(words).hexdigest()}) and", text)
 
     def test_a_misspelling_the_list_holds_or_left_out_by_hand_goes(self):
         words = b'{"a": 250, "lot": 240, "February": 200, "alot": 130, "did": 250}'
@@ -234,7 +234,7 @@ class FinishedTable(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(ASSETS, "en_corrections.txt"), encoding="utf-8") as f:
+        with open(os.path.join(TABLES, "en_corrections.txt"), encoding="utf-8") as f:
             cls.fixes = {line.split("\t")[0]: line.rstrip("\n").split("\t")[1] for line in f if not line.startswith("#")}
 
     def test_it_changes_nothing_people_write_on_purpose(self):

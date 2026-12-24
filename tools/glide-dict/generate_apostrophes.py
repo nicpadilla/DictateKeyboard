@@ -9,6 +9,7 @@ the words around it, and puts the apostrophe back where the contraction leads by
 
     python generate_apostrophes.py windows         en_apostrophe_windows.txt, from the Leipzig sentences
     python generate_apostrophes.py ngrams --arpa FILE   en_apostrophe_ngrams.txt, from the Imagine AAC 3-gram model
+    python pack_tables.py                               the pack the app reads, from both
 
 windows: the window table. For each of the 20 forms, as the Leipzig packages eng_news_2024_1M, eng_web_2014_1M and
 eng-com_web-public_2018_1M write it, how often it stands with the word before it (`L`), with the words before and
@@ -24,8 +25,11 @@ EMNLP 2011), what the probability of a form after the two words before it and of
 read: every word of the vocabulary, the 2-grams that end or begin with a form, the 2-grams before a form in a
 3-gram (for their back-off weights), and the 3-grams that end in a form or hold one in the middle. The 3-grams that
 begin with a form, which only the word after the next one would read, are left out. An ARPA file, so any ARPA
-reader gives the same probabilities for what the keyboard asks; each section is sorted by its n-grams' words, and
-every value is checked to be one the keyboard keeps exactly.
+reader gives the same probabilities for what the keyboard asks; each section is sorted by its n-grams' words. The
+values are rounded to three decimals, which is what a pack holds in 16 bits and moved the weighing by at
+most 0.007 nats: one decision in 168,187 real uses of the twenty forms came out differently. Leaving out the
+n-grams that shorter ones nearly foretell would save more, but it changed more right words and brought back no more
+apostrophes.
 
 Both are the tables the offline check measured (keyboards project, reports/apostrophe-offline-check.md; its script,
 benchmark/lm/apostrophe_check.py, counts the windows the same way, and this script's tokens are its tokens), so its
@@ -36,12 +40,13 @@ Sources: the Leipzig Corpora Collection, CC BY — (c) Universitaet Leipzig / Sa
 Per Ola Kristensson, "The Imagination of Crowds: Conversational AAC Language Modeling using Crowdsourcing and Large
 Data Sources", EMNLP 2011 (https://aactext.org/imagine/). Standard library only.
 """
-import argparse, collections, gzip, hashlib, io, os, re, sys, tarfile, unicodedata
+import argparse, collections, decimal, gzip, hashlib, io, os, re, sys, tarfile, unicodedata
 
 from ngramcount import package_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
+# The text tables that ship, packed by pack_tables.py.
+TABLES = os.path.join(HERE, "bundled")
 
 PAIRS = [("were", "we're"), ("its", "it's"), ("your", "you're"), ("well", "we'll"), ("lets", "let's"),
          ("cant", "can't"), ("wont", "won't"), ("ill", "i'll"), ("hell", "he'll"), ("wed", "we'd")]
@@ -242,23 +247,53 @@ def arpa_lines(path: str):
                 yield order, tuple(parts[1].split(" ")), line.rstrip("\n")
 
 
-# A probability or back-off weight as the keyboard keeps it (BackoffModel.kt): the decimal as written, its digits as
-# a whole number below 2^27 and the places after the point, so that it reads back as exactly the double it is.
-DECIMAL = re.compile(r"^-?(\d+)(?:\.(\d+))?$")
+DECIMAL = re.compile(r"^-?\d+(?:\.\d+)?$")
 
 
-def check_values(line: str):
-    parts = line.split("\t")
-    for value in [parts[0]] + parts[2:]:
-        m = DECIMAL.match(value)
-        if not m or len(m.group(2) or "") > 15 or int(m.group(1) + (m.group(2) or "")) >= 1 << 27:
-            raise SystemExit(f"a value the keyboard cannot keep exactly: {value!r} in {line!r}")
+def rounded(value: str) -> str:
+    """A probability or back-off weight to three decimals, without zeros at its end; -99, never, stays as it is."""
+    if not DECIMAL.match(value):
+        raise SystemExit(f"a value the keyboard cannot read: {value!r}")  # BackoffModel.kt knows no exponents
+    whole, _, places = str(decimal.Decimal(value).quantize(decimal.Decimal("0.001"))).partition(".")
+    text = whole + ("." + places).rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
+def rounded_line(line: str) -> str:
+    value, words, *backoff = line.split("\t")
+    return "\t".join([rounded(value), words, *map(rounded, backoff)])
 
 
 def sorted_by_words(lines: list) -> list:
     """[lines] in the order of their n-grams' words, each word by its UTF-8 bytes: the order the keyboard gives the
     words their places in, so that it reads the n-grams already sorted."""
     return sorted(lines, key=lambda line: [w.encode("utf-8") for w in line.split("\t")[1].split(" ")])
+
+
+def ngram_file(digest: str, unigrams: list, bigrams: list, trigrams: list) -> list:
+    """The lines of the file, from the n-grams kept as the model with that [digest] writes them."""
+    unigrams, bigrams, trigrams = ([rounded_line(line) for line in sorted_by_words(section)]
+                                   for section in (unigrams, bigrams, trigrams))
+    return [
+        "# Conversational n-grams for the apostrophe pairs (keyboards project): of the Imagine AAC 3-gram model",
+        f"# {ARPA_NAME} (sha256 {digest[:16]}...), every word and the 2-grams and 3-grams",
+        "# that the probability of a form after the two words before it, and of the next word after the form, can",
+        "# read. Changed from the original: every other n-gram is left out, and the values are rounded to three",
+        "# decimals. Licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); Keith Vertanen and Per Ola",
+        "# Kristensson, \"The Imagination of Crowds: Conversational AAC Language Modeling using Crowdsourcing and",
+        "# Large Data Sources\", EMNLP 2011, https://aactext.org/imagine/. Written by",
+        "# tools/glide-dict/generate_apostrophes.py.",
+        "",
+        "\\data\\",
+        f"ngram 1={len(unigrams)}",
+        f"ngram 2={len(bigrams)}",
+        f"ngram 3={len(trigrams)}",
+        "",
+        "\\1-grams:", *unigrams, "",
+        "\\2-grams:", *bigrams, "",
+        "\\3-grams:", *trigrams, "",
+        "\\end\\",
+    ]
 
 
 def cmd_ngrams(a):
@@ -284,29 +319,7 @@ def cmd_ngrams(a):
     words = [line.split("\t")[1] for line in unigrams]
     if len(set(words)) != len(words) or any(" " in w or not w for w in words):
         raise SystemExit("the model's words are not one each, or one holds a space")
-    for line in unigrams + bigrams + trigrams:
-        check_values(line)
-    unigrams, bigrams, trigrams = sorted_by_words(unigrams), sorted_by_words(bigrams), sorted_by_words(trigrams)
-    header = [
-        "# Conversational n-grams for the apostrophe pairs (keyboards project): of the Imagine AAC 3-gram model",
-        f"# {ARPA_NAME} (sha256 {digest[:16]}...), every word and the 2-grams and 3-grams",
-        "# that the probability of a form after the two words before it, and of the next word after the form, can",
-        "# read. Changed from the original: every other n-gram is left out. Licensed CC BY 4.0",
-        "# (https://creativecommons.org/licenses/by/4.0/); Keith Vertanen and Per Ola Kristensson, \"The Imagination",
-        "# of Crowds: Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources\", EMNLP 2011,",
-        "# https://aactext.org/imagine/. Written by tools/glide-dict/generate_apostrophes.py.",
-        "",
-        "\\data\\",
-        f"ngram 1={len(unigrams)}",
-        f"ngram 2={len(bigrams)}",
-        f"ngram 3={len(trigrams)}",
-        "",
-        "\\1-grams:", *unigrams, "",
-        "\\2-grams:", *bigrams, "",
-        "\\3-grams:", *trigrams, "",
-        "\\end\\",
-    ]
-    write(a.out, header)
+    write(a.out, ngram_file(digest, unigrams, bigrams, trigrams))
     print(f"{len(unigrams)} words, {len(bigrams)} 2-grams ({len(histories)} histories of a form), "
           f"{len(trigrams)} 3-grams; {os.path.getsize(a.out)} bytes, {gzip_size(a.out)} gzipped -> {a.out}")
 
@@ -328,11 +341,11 @@ def main():
     w = sub.add_parser("windows", help="the window table, from the Leipzig sentences")
     w.add_argument("--train", nargs="+", default=TRAIN, help="the Leipzig packages counted")
     w.add_argument("--cache", default=os.path.join(HERE, "dist", "corpora"), help="where the packages are kept")
-    w.add_argument("--out", default=os.path.join(ASSETS, "en_apostrophe_windows.txt"))
+    w.add_argument("--out", default=os.path.join(TABLES, "en_apostrophe_windows.txt"))
     n = sub.add_parser("ngrams", help="the conversational n-grams, from the Imagine AAC 3-gram model")
     n.add_argument("--arpa", required=True, help=f"{ARPA_NAME}, as downloaded")
     n.add_argument("--any-model", action="store_true", help="build from another model than the one tuned with")
-    n.add_argument("--out", default=os.path.join(ASSETS, "en_apostrophe_ngrams.txt"))
+    n.add_argument("--out", default=os.path.join(TABLES, "en_apostrophe_ngrams.txt"))
     a = ap.parse_args()
     {"windows": cmd_windows, "ngrams": cmd_ngrams}[a.step](a)
 

@@ -76,8 +76,12 @@ internal object EvalKeyboard {
 
     // ── Dictionaries ─────────────────────────────────────────────────────────────────────────────
 
+    /** A text table that ships: one of those the packs are made of, or one of the few that ship as text. */
     fun dictFile(name: String): File =
-        inRepository("app/src/main/assets/ime/dict/$name", "src/main/assets/ime/dict/$name")
+        inRepository(*listOf(PACKED_FROM, "app/src/main/assets/ime/dict").map { "$it/$name" }.toTypedArray())
+
+    /** Where the text is that `tools/glide-dict/pack_tables.py` packs. */
+    const val PACKED_FROM = "tools/glide-dict/bundled"
 
     /** The first of [paths] there is. */
     private fun inRepository(vararg paths: String): File {

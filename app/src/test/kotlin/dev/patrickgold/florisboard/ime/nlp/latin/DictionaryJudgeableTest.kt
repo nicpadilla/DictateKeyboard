@@ -125,26 +125,9 @@ class DictionaryJudgeableTest {
         /** `AUTOCORRECT_MIN_FREQ`: what a correction needs before it may be swapped in without asking. */
         const val MIN_FREQ = 170
 
-        /**
-         * The shipped dictionary, found by walking up from wherever the test was started — the working
-         * directory is the module under Gradle and the repository root in some IDE run configurations.
-         * Same approach as [AutocorrectEvalTest], which measures against the same file.
-         */
-        fun dictFile(name: String): File {
-            var dir = File(".").absoluteFile
-            repeat(5) {
-                val candidate = File(dir, "app/src/main/assets/ime/dict/$name")
-                if (candidate.isFile) return candidate
-                val here = File(dir, "src/main/assets/ime/dict/$name")
-                if (here.isFile) return here
-                dir = dir.parentFile ?: return@repeat
-            }
-            error("could not locate ime/dict/$name — run from the repository or the app module")
-        }
-
         /** `{"word": 231, …}` into a map. Hand-parsed to keep the test off the serialization runtime. */
         fun readDict(name: String): Map<String, Int> {
-            val text = dictFile(name).readText()
+            val text = EvalKeyboard.dictFile(name).readText()
             val out = HashMap<String, Int>(70_000)
             var i = 0
             while (i < text.length) {

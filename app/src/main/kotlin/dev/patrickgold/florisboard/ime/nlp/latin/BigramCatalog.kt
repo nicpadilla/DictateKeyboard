@@ -16,7 +16,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * removed alongside the glide-typing dictionary (same trigger: adding/removing an input language), so the
  * device never holds bigram data for languages the user doesn't use.
  *
- * English ships bundled in the APK ([ime/dict/en_bigrams.txt]); every other language is downloaded on
+ * English ships in the APK (packed, [PackedContext]); every other language is downloaded on
  * demand. Data is generated from the Leipzig Corpora Collection (wortschatz-leipzig.de, CC BY) by
  * `tools/glide-dict/generate_ngrams.py`, which also writes that language's trigram table; paste the
  * script-printed catalog line here after uploading the files as assets of the release named below.
@@ -53,7 +53,7 @@ data class BigramDict(
 object BigramCatalog {
     const val REL = "https://github.com/DevEmperor/DictateKeyboard/releases/download/bigram-dicts-v1"
 
-    /** Languages whose bigram file ships in the APK ([ime/dict/<lang>_bigrams.txt]) — never downloaded/deleted. */
+    /** Languages whose pairs ship in the APK ([PackedContext]) — never downloaded/deleted. */
     val BUNDLED = setOf("en")
 
     val all: List<BigramDict> = listOf(

@@ -39,7 +39,7 @@ import argparse, collections, csv, gzip, hashlib, io, json, os, re, sys, time, u
 from typing import NamedTuple
 
 import phone_slips
-from generate_corrections import ASSETS, source_pairs
+from generate_corrections import TABLES, source_pairs
 from phone_slips import Remote
 from slips import slips
 
@@ -485,7 +485,7 @@ def joined_words(pairs: dict, words: dict) -> dict:
     return out
 
 
-def read_pairs(path: str = os.path.join(ASSETS, "en_bigrams.txt")) -> dict:
+def read_pairs(path: str = os.path.join(TABLES, "en_bigrams.txt")) -> dict:
     """The pair table: (first, second) in lower case to their count."""
     pairs = collections.Counter()
     with open(path, encoding="utf-8") as f:
@@ -557,7 +557,7 @@ class Sources:
         )
 
 
-def load_list(path: str = os.path.join(ASSETS, "en.json")) -> dict:
+def load_list(path: str = os.path.join(TABLES, "en.json")) -> dict:
     """The English word list: word in lower case to value."""
     with open(path, encoding="utf-8") as f:
         return {w.lower(): value for w, value in json.load(f).items()}

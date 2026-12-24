@@ -53,6 +53,8 @@ holds, those of LEFT_OUT and those en_left_as_typed.txt always leaves as typed. 
 
     python generate_corrections.py --refit
 
+The app reads the table from a pack: after either, run pack_tables.py.
+
 The table is shared under CC BY-SA 4.0: it adapts Wikipedia's text (CC BY-SA 4.0) and codespell's
 dictionary (CC BY-SA 3.0, which allows an adaptation to be shared under a later version).
 
@@ -65,6 +67,8 @@ import argparse, bisect, collections, hashlib, json, os, re, sys, urllib.request
 import generate
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The text tables that ship, packed by pack_tables.py, and where the packs and the tables that ship as text are.
+TABLES = os.path.join(HERE, "bundled")
 ASSETS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "dict")
 CACHE = os.path.join(HERE, "dist", "corrections")
 
@@ -521,7 +525,7 @@ def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, in
     header, entries, changed, gone = [], {}, 0, 0
     for line in text.splitlines():
         if line.startswith("#"):
-            header.append(re.sub(r"(ime/dict/en\.json, sha256 )[0-9a-f]{64}",
+            header.append(re.sub(r"(en\.json, sha256 )[0-9a-f]{64}",
                                 lambda m: m[1] + hashlib.sha256(words_blob).hexdigest(), line))
             continue
         typed, correction, *mark = line.split("\t")
@@ -540,13 +544,13 @@ def refit(text: str, words_blob: bytes, meant=frozenset()) -> tuple[str, int, in
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--words", default=os.path.join(ASSETS, "en.json"), help="the English word list it must agree with")
+    ap.add_argument("--words", default=os.path.join(TABLES, "en.json"), help="the English word list it must agree with")
     ap.add_argument("--hold-out",
                     help="a benchmark's split of Wikipedia's list, whose held-out pairs then stay out of the table")
     ap.add_argument("--refit", action="store_true", help="only fit the table at --out to the word list (refit)")
     ap.add_argument("--corpus-case", default="",
                     help="a Leipzig package whose mid-sentence spellings show more misspellings that are names")
-    ap.add_argument("--out", default=os.path.join(ASSETS, "en_corrections.txt"))
+    ap.add_argument("--out", default=os.path.join(TABLES, "en_corrections.txt"))
     a = ap.parse_args()
     words_blob = open(a.words, "rb").read()
 
@@ -588,7 +592,7 @@ def main():
         f"  codespell, codespell_lib/data/dictionary.txt at commit {CODESPELL_COMMIT}, by the codespell contributors.",
         "    https://github.com/codespell-project/codespell",
         "    License: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/",
-        "Filtered against the English word list (ime/dict/en.json, sha256 "
+        "Filtered against the English word list (en.json, sha256 "
         f"{hashlib.sha256(words_blob).hexdigest()}) and Hunspell en_US and en_GB from wooorm/dictionaries at commit "
         f"{WOOORM_COMMIT}.",
         "Without what people write on purpose (ime/dict/en_left_as_typed.txt).",

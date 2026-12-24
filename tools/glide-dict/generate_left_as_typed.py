@@ -61,7 +61,7 @@ import argparse, collections, json, os, re, sys, zlib
 
 from add_words import read_words, with_capitals
 from generate_capitals import Witness, has_more_capitals, with_big_letter
-from generate_corrections import ASSETS
+from generate_corrections import ASSETS, TABLES
 from app_words import NEVER_WRITTEN
 from slips import NEAR
 from word_evidence import SPELLING, WEB_PAGES, Evidence, Sources, load_list, read_pairs
@@ -336,7 +336,7 @@ def write(classes: list, path: str) -> int:
 
 def read_rare() -> frozenset:
     """The forms of en_rare_forms.txt that are written small, as the keyboard finds them."""
-    with open(os.path.join(ASSETS, "en_rare_forms.txt"), encoding="utf-8") as f:
+    with open(os.path.join(TABLES, "en_rare_forms.txt"), encoding="utf-8") as f:
         return frozenset(w for w in (line.rstrip("\n") for line in f) if w.isascii() and w.isalpha() and w.islower())
 
 
@@ -374,7 +374,7 @@ def main():
         sys.stderr.write(f"  {n:>8}  {where}: {why}\n")
     swearing = sorted(w for w in NEVER_WRITTEN if w not in always and mostly_a_slip(sources.of(w)))
     sys.stderr.write(f"  swear words and slurs phones hit by mistake more often than people write them: {' '.join(swearing)}\n")
-    with open(os.path.join(ASSETS, "en.json"), encoding="utf-8") as f:
+    with open(os.path.join(TABLES, "en.json"), encoding="utf-8") as f:
         anywhere, in_sentence = big_letters(json.load(f), sources)
     packed = write([always, odd - always, anywhere, in_sentence], a.out)
     sys.stderr.write(f"  wrote {a.out}: {len(always)} words always, {len(odd - always)} among odd words, {len(anywhere)} and "

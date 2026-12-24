@@ -102,7 +102,7 @@ has not reached yet.
   are unchanged.
 
 ## Misspelling table (English)
-`en_corrections.txt` ships inside the app beside `en.json`. `generate_corrections.py` builds it from two lists
+`en_corrections.txt` ships inside the app, packed. `generate_corrections.py` builds it from two lists
 of common misspellings, keeping only pairs whose misspelling is not a word (by the word list and by
 Hunspell en_US and en_GB) and whose correction is one, never in a spelling only en_GB accepts:
 - **Wikipedia**, "Lists of common misspellings/For machines" (revision 1199637275), by the Wikipedia
@@ -124,7 +124,7 @@ The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, n
 the code; its header says so and names the exact sources.
 
 ## Rare words (English)
-`en_rare_forms.txt` ships beside `en.json`: the forms Hunspell en_US or en_GB accepts that the word list leaves out, of
+`en_rare_forms.txt` ships inside the app, packed: the forms Hunspell en_US or en_GB accepts that the word list leaves out, of
 four letters or more (keyboards project, phase 5). The keyboard changes one of seven letters or more only when a
 correction leads by a wider margin, reads none of them as two words typed as one (phase 7), and never corrects
 into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
@@ -136,7 +136,7 @@ copyright and permission notice in its header, and the script writes SCOWL's ful
     python generate_rare_forms.py
 
 ## Spellings left as typed (English)
-`en_left_as_typed.txt` ships beside `en.json`: some 137,000 spellings the word list lacks that people mean (`tryna`,
+`en_left_as_typed.txt` ships inside the app: some 137,000 spellings the word list lacks that people mean (`tryna`,
 `chillin`, `Davido`, `semaglutide`). Nothing changes one at Space, and the keyboard never offers one. Beside them stand some
 130 words the list has in capitals that are as right with a big first letter alone (`Dupont`, `Ikea`), by the same spellings
 of subtitles and web pages as the capitals below.
@@ -190,6 +190,7 @@ code.
     python generate_rare_forms.py
     python generate_left_as_typed.py
     python generate_corrections.py --refit
+    python pack_tables.py
 
 ## Capitals (English)
 `english_words.py`'s sources leave many names and brands small, and never put a capital inside a word. `generate_capitals.py`
@@ -203,9 +204,10 @@ more frequent word).
     python web_counts.py             # as above
     python generate_capitals.py
     python generate_corrections.py --refit
+    python pack_tables.py
 
 ## Apostrophe pairs (English)
-Two tables ship beside `en.json` for the ten words that are words with and without their apostrophe (`were` and
+Two tables ship inside the app, packed, for the ten words that are words with and without their apostrophe (`were` and
 `we're`, `its` and `it's`, ...), which the keyboard revises once the next word is typed (keyboards project, apostrophe
 pairs). `generate_apostrophes.py` writes both:
 
@@ -221,10 +223,14 @@ pairs). `generate_apostrophes.py` writes both:
   Kristensson, **CC BY 4.0** (<https://creativecommons.org/licenses/by/4.0/>): K. Vertanen and P. O. Kristensson,
   *The Imagination of Crowds: Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources*
   (EMNLP 2011). Changed from the original: only the n-grams the rule reads are kept, every word and the 2-grams and
-  3-grams that hold a form or stand before one; the file's header says so.
+  3-grams that hold a form or stand before one, and their values are rounded to three decimals; the file's header
+  says so.
 
 ## Bundled languages
-English (`en`) and German (`de`) ship inside the app; all other languages download on demand. English is
+English (`en`) and German (`de`) ship inside the app; all other languages download on demand. The text of what ships,
+with the English tables above, is in `bundled/`, and `pack_tables.py` packs it into `app/src/main/assets/ime/dict/*.bin`,
+which is all the app reads: run it after every change there. (`en_capitals.txt` and the `*_case_mixed.txt` lists are
+small enough to ship as text, and `en_left_as_typed.txt` is searched as the text it is.) The packs hold the same data under the same licences. English is
 built like the others, but finished by `english_words.py`:
 
     python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \
@@ -233,8 +239,10 @@ built like the others, but finished by `english_words.py`:
         --top-k 0 --drop-junk --british \
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \
-        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out ../../app/src/main/assets/ime/dict/en.json
+        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out bundled/en.json
+    python generate_rare_forms.py
     python generate_corrections.py      # after web_counts.py and generate_left_as_typed.py
+    python pack_tables.py
 
 `generate.py --leipzig` merges the `.com` word counts into the OPUS
 ones (`--fold-apostrophes` counts `it’s` and `it's` as one word), and `english_words.py --leipzig` repeats that

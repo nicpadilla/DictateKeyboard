@@ -48,6 +48,15 @@ class NgramIndexTest {
         assertEquals(emptyList<String>(), index.topContinuations("in the", 0))
     }
 
+    /** The strip would otherwise offer other words than before wherever a table is stored in another form. */
+    @Test
+    fun `of continuations as common as each other, those that sort first are offered`() {
+        val index = NgramIndex.parse(table("so be\t5", "so do\t9", "so far\t5", "so good\t5", "so many\t9"))
+        assertEquals(listOf("do", "many", "be", "far", "good"), index.topContinuations("so", 8))
+        assertEquals(listOf("do", "many", "be"), index.topContinuations("so", 3))
+        assertEquals(listOf("do"), index.topContinuations("so", 1))
+    }
+
     /**
      * The separator is part of the needle, which is the whole reason a prefix lookup can be trusted:
      * "in the" must not reach "in theory", and it is the one boundary an off-by-one would get wrong

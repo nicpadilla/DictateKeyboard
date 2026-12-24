@@ -3,8 +3,9 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 import java.util.Locale
 
 /**
- * Common English typing errors: a few chosen by hand, over the bundled table of common misspellings (see
- * [parseTable]).
+ * Common English typing errors: a few chosen by hand, over the bundled table of common misspellings
+ * ([PackedFixes.corrections]), built by tools/glide-dict/generate_corrections.py so that no misspelling in it is a word
+ * and every correction is.
  */
 internal object EnglishTypingCorrections {
     // Keep ambiguous words (its, were, well, ill, hell, shell, shed, wed, cant, wont, lets) out.
@@ -23,59 +24,28 @@ internal object EnglishTypingCorrections {
     )
 
     /**
-     * Reads the bundled table of common misspellings, `ime/dict/en_corrections.txt`: one
-     * `misspelling<TAB>correction` per line, built by tools/glide-dict/generate_corrections.py so that no
-     * misspelling in it is a word and every correction is. Lines starting with `#` are its header — the
-     * sources and their licences — and a line without both halves is skipped rather than guessed at. A third
-     * field, [LOWER_CASE_ONLY], is read by [lowerCaseOnly].
+     * The table as the provider keeps it: [withTable]'s merged fixes, and the misspellings of the table that are also a
+     * name's spelling (`carmel`, `cleary`). Those are answered only when typed in lower case (keyboards project, phase
+     * 4a): capitalised they are most likely the name, at the start of a sentence as anywhere else.
      */
-    fun parseTable(text: String): Map<String, String> {
-        val out = HashMap<String, String>(text.length / 16) // lines average about 20 bytes
-        for (line in text.lineSequence()) {
-            if (line.startsWith("#")) continue
-            val tab = line.indexOf('\t')
-            val end = line.indexOf('\t', tab + 1).let { if (it < 0) line.length else it }
-            if (tab <= 0 || end == tab + 1) continue
-            out[line.substring(0, tab).lowercase(Locale.ROOT)] = line.substring(tab + 1, end)
-        }
-        return out
-    }
-
-    /**
-     * The misspellings of the table that are also a name's spelling (`carmel`, `cleary`), marked
-     * `misspelling<TAB>correction<TAB>lower`: they are answered only when typed in lower case (keyboards project,
-     * phase 4a). Capitalised they are most likely the name, at the start of a sentence as anywhere else.
-     */
-    fun lowerCaseOnly(text: String): Set<String> {
-        val out = HashSet<String>()
-        for (line in text.lineSequence()) {
-            if (line.startsWith("#") || !line.endsWith("\t$LOWER_CASE_ONLY")) continue
-            val tab = line.indexOf('\t')
-            // Skipped as [parseTable] skips it when the line has no correction.
-            if (tab > 0 && line.indexOf('\t', tab + 1) > tab + 1) out.add(line.substring(0, tab).lowercase(Locale.ROOT))
-        }
-        return out
-    }
-
-    /** The third field of a table line whose misspelling is answered only in lower case ([lowerCaseOnly]). */
-    const val LOWER_CASE_ONLY = "lower"
-
-    /** The table as the provider keeps it: [withTable]'s merged fixes, and [lowerCaseOnly]'s misspellings. */
     class Table(val fixes: Map<String, String>, val lowerCaseOnly: Set<String>)
 
+    /** The entries above on their own, for when the table could not be read. */
+    val HAND_PICKED = Table(replacements, emptySet())
+
     /**
-     * [table] with the entries above laid over it. They win a clash because each was chosen by hand for
-     * this keyboard, and merging the two once, when the table is read, keeps a key press to one lookup.
+     * [table] with the entries above laid over it. They win a clash because each was chosen by hand for this keyboard.
+     * Asked one after the other and not merged into a third map, since the table is tens of thousands of entries that
+     * are packed.
      */
-    fun withTable(table: Map<String, String>): Map<String, String> =
-        if (table.isEmpty()) {
-            replacements
-        } else {
-            HashMap<String, String>(table.size + replacements.size).apply {
-                putAll(table)
-                putAll(replacements)
-            }
-        }
+    fun withTable(table: Map<String, String>): Map<String, String> = object : AbstractMap<String, String>() {
+        override fun containsKey(key: String): Boolean = key in replacements || table.containsKey(key)
+
+        override fun get(key: String): String? = replacements[key] ?: table[key]
+
+        // Only for whoever wants to see them all; no key press does.
+        override val entries: Set<Map.Entry<String, String>> get() = (table + replacements).entries
+    }
 
     /**
      * [corrections] is the merged map from [withTable]; without one, only the entries above apply. A misspelling in

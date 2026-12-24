@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -128,35 +129,23 @@ class NgramMemoryTest {
     }
 
     /**
-     * What the apostrophe pairs add (keyboards project): the window table, read through the same index, and the
-     * conversational n-grams, read by [BackoffModel] from the file's bytes; with how long each takes to read here.
+     * What a keyboard holds that is set to English: all four packs, with everything that is built of them. Read as text
+     * they took some 40 MB, which is what this is there to keep from coming back.
      */
     @Test
-    fun `the apostrophe pairs' tables`() {
+    fun `the packed English tables`() {
         println()
-        println("=== the apostrophe pairs' tables, JVM heap ===")
-        val windowsText = EvalKeyboard.dictFile("en_apostrophe_windows.txt").readText()
-        val ngramBytes = EvalKeyboard.dictFile("en_apostrophe_ngrams.txt").readBytes()
-        var start = System.nanoTime()
-        val (_, windows) = cost("windows") { NgramIndex.parse(windowsText) }
-        val windowsMillis = (System.nanoTime() - start) / 1e6
-        start = System.nanoTime()
-        val (_, ngrams) = cost("n-grams") { BackoffModel.parse(ngramBytes) }
-        val ngramMillis = (System.nanoTime() - start) / 1e6
-        println("%-28s %.2f MB on the heap (%.1f MB of text), read with the heap measured in %.0f ms".format(
-            "en_apostrophe_windows.txt", windows / 1e6, windowsText.length / 1e6, windowsMillis,
-        ))
-        println("%-28s %.2f MB on the heap (%.1f MB of text), read with the heap measured in %.0f ms".format(
-            "en_apostrophe_ngrams.txt", ngrams / 1e6, ngramBytes.size / 1e6, ngramMillis,
-        ))
-        // Read again alone, for how long reading takes without the heap measured around it.
-        val times = (1..5).map {
-            val t = System.nanoTime()
-            BackoffModel.parse(ngramBytes)
-            NgramIndex.parse(windowsText)
-            (System.nanoTime() - t) / 1e6
-        }
-        println("both read, median of 5: %.0f ms".format(times.sorted()[2]))
-        assertTrue(windows > 0 && ngrams > 0)
+        println("=== the packed English tables, JVM heap ===")
+        val packs = PackedTables { path -> ShippedHost.assetFile(path).inputStream() }
+        val results = listOf(
+            cost("words") { runBlocking { packs.words("en") } },
+            cost("context") { packs.context },
+            cost("misspellings and rare forms") { packs.fixes },
+            cost("apostrophe pairs") { packs.apostrophes },
+        )
+        for ((label, bytes) in results) println("%-28s %8.2f MB".format(label, bytes / 1e6))
+        val total = results.sumOf { it.second }
+        println("%-28s %8.2f MB".format("all of it", total / 1e6))
+        assertTrue(total in 5_000_000..12_000_000, "$total bytes")
     }
 }

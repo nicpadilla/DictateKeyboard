@@ -74,7 +74,7 @@ internal object ApostrophePairs {
     data class Limits(val seen: Double, val unseen: Double)
 
     /** The bundled tables: the window counts, and the conversational n-grams as an ARPA model. */
-    class Tables(val windows: NgramIndex, val ngrams: BackoffModel) {
+    class Tables(val windows: NgramCounts, val ngrams: BackoffModel) {
         internal val sentenceStart = ngrams.idOf("<s>")
         internal val sentenceEnd = ngrams.idOf("</s>")
         internal val unknown = ngrams.idOf("<unk>")

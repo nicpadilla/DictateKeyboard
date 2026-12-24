@@ -213,6 +213,11 @@ tasks.withType<Test> {
     // finishes shutting down (issue #331).
     maxHeapSize = "2g"
     useJUnitPlatform()
+    // Outside the sources, so Gradle has to be told: PackedTablesTest compares these tables with the packs made of
+    // them, and would else count as up to date after a table was changed and not packed.
+    inputs.dir(rootProject.file("tools/glide-dict/bundled"))
+        .withPropertyName("bundledTables")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // DevSetReplayTest (keyboards project, phase 3a) takes its input and output paths from these and skips without

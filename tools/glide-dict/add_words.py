@@ -17,10 +17,10 @@ When a table changes, undo the old one first: a word it no longer names would st
 """
 import argparse, json, os
 
-from generate_corrections import ASSETS
+from generate_corrections import TABLES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIST = os.path.join(ASSETS, "en.json")
+LIST = os.path.join(TABLES, "en.json")
 WORDS = os.path.join(HERE, "en_added_words.tsv")
 CAPITALS = os.path.join(HERE, "en_added_capitals.tsv")
 
