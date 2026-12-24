@@ -108,6 +108,18 @@ class CapitalsTest {
     }
 
     @Test
+    fun `a word begun in capitals is completed in them`() {
+        fun offered(prefix: String, word: String) =
+            candidates(prefix, word, on = asShipped).map { it.text.toString() }
+        assertTrue(offered("That is ", "TOMOR").first() == "TOMORROW", "${offered("That is ", "TOMOR")}")
+        assertTrue("Tomorrow" in offered("", "Tomor"))
+        // One letter may be the keyboard's own capital.
+        assertTrue("The" in offered("", "T"))
+        val german = candidates("Das ist ", "MORG", german, asShipped).map { it.text.toString() }
+        assertTrue("MORGEN" !in german, "$german")
+    }
+
+    @Test
     fun `a name gets them before an ending as well, but where that is a contraction with a slip in it`() {
         for ((typed, written) in listOf(
             "dan's" to "Dan's", "nasa's" to "NASA's", "mccarthy's" to "McCarthy's", "chatgpt's" to "ChatGPT's",

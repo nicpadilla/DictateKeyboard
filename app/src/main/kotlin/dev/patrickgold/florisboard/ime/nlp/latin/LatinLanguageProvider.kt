@@ -3955,6 +3955,15 @@ class LatinLanguageProvider internal constructor(
             strip = strip.map { if (becomesAnother(it)) notTaken(it) else it }
         }
 
+        // Two capitals or more were typed on purpose, so the strip goes on in them. What Space takes is as it was: in
+        // capitals only among others ([isShouted]).
+        if (index.lang == "en" && word.length > 1 && word.all { it.isUpperCase() }) {
+            strip = strip.map { candidate ->
+                val goesOn = !candidate.isEligibleForAutoCommit && candidate.text.startsWith(word, ignoreCase = true)
+                if (goesOn) inCapitals(candidate, word) else candidate
+            }.distinctBy { it.text.toString() }
+        }
+
         val candidates = strip.take(maxCandidateCount)
         if (candidates.none { it.isEligibleForAutoCommit }) return candidates
         // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
