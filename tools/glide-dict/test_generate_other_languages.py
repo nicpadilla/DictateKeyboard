@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""
+The table of the commonest words of other languages (generate_other_languages.py): how a word is written in it, and the
+table as it ships.
+
+    python -m unittest test_generate_other_languages      (from tools/glide-dict; standard library only)
+"""
+import json, os, unittest
+
+from generate_corrections import TABLES
+from generate_other_languages import ASSETS, ENGLISH, HEAD, WORDS, commonest, names_in
+
+
+class Commonest(unittest.TestCase):
+    def test_as_written_on_an_english_keyboard_in_order_and_once(self):
+        self.assertEqual(["des", "deja", "ou"], commonest(["des", "à", "déjà", "où", "ou", "3", "l'eau"], 9))
+        self.assertEqual(["cok", "hayir"], commonest(["çok", "hayır", "güzel"], 2))
+
+    def test_what_has_no_letter_of_ours_is_left_out(self):
+        self.assertEqual(["und"], commonest(["и", "daß", "und", "x"], 9))
+
+    def test_what_english_has_as_a_name_is_left_out(self):
+        self.assertEqual({"tom", "rio"}, names_in(["the", "Tom", "Rio", "Will", "will"]))
+        self.assertEqual(["de", "will"], commonest(["rio", "de", "will"], 9, {"tom", "rio"}))
+
+
+class Shipped(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ASSETS, "en_other_languages.txt"), encoding="ascii") as f:
+            cls.text = f.read()
+        cls.languages = dict(line.split("\t") for line in cls.text.removeprefix(HEAD).splitlines())
+
+    def test_english_comes_first_with_the_words_of_the_list(self):
+        self.assertEqual("en", next(iter(self.languages)))
+        with open(os.path.join(TABLES, "en.json"), encoding="utf-8") as f:
+            self.assertEqual(commonest(json.load(f), ENGLISH), self.languages["en"].split(" "))
+
+    def test_every_language_has_its_words_once(self):
+        self.assertEqual(28, len(self.languages))
+        for language, line in self.languages.items():
+            words = line.split(" ")
+            self.assertEqual(len(words), len(set(words)), language)
+            self.assertTrue(all(w.isalpha() and w.islower() and len(w) > 1 for w in words), language)
+            if language not in ("en", "hi"):
+                self.assertEqual(WORDS, len(words), language)
+
+
+if __name__ == "__main__":
+    unittest.main()

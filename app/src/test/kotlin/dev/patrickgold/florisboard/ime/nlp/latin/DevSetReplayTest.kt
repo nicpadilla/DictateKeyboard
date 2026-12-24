@@ -1842,7 +1842,7 @@ class DevSetReplayTest {
         }
         assertEquals("the", taken("we read ", "teh"), "a listed English typo is corrected")
         assertNull(taken("say ", "hello"), "a dictionary word is left alone")
-        assertEquals("I", provider.standaloneCapitalization("i", Subtype.DEFAULT))
+        assertEquals("I", provider.standaloneCapitalization("i", before = "", Subtype.DEFAULT))
         assertEquals(0, host.contextReads, "the suggestion path read around the host")
 
         // With multilingual typing on, the provider asks the host for the subtype list too (since the apostrophe pairs;

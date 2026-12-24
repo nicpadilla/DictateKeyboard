@@ -2178,7 +2178,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Not a handle or a hashtag, `@i` or `#monday`, which are written as they are (keyboards phase 4a).
         val before = content.textBeforeSelection.removeSuffix(word)
         if (before.endsWith('@') || before.endsWith('#')) return null
-        val capitalized = nlpManager.standaloneCapitalization(word) ?: return null
+        val capitalized = nlpManager.standaloneCapitalization(word, before) ?: return null
         // A silent change like any other: not in a field that asked for none, and not in code, where `i` is a name.
         if (!editorInstance.activeInfo.mayChangeUnasked(before)) return null
         return word to capitalized

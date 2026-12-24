@@ -74,6 +74,13 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
         LeftAsTyped.parse(text.readBytes()).also { if (it === LeftAsTyped.EMPTY) throw IOException("no such table") }
     }
 
+    /** What another language in the text is known by, as text because it is small. */
+    private val otherLanguagesText = Table(OTHER_LANGUAGES) { text ->
+        OtherLanguages.parse(text.reader().readText()).also {
+            if (it === OtherLanguages.EMPTY) throw IOException("no such table")
+        }
+    }
+
     private val wordListReading = Mutex()
 
     /**
@@ -94,7 +101,13 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
 
     val leftAsTyped: LeftAsTyped? get() = leftAsTypedText.get()
 
-    private val asked get() = wordLists.values + contextPack + fixesPack + apostrophesPack + leftAsTypedText
+    val otherLanguages: OtherLanguages? get() = otherLanguagesText.get()
+
+    /** [otherLanguages] for whoever cannot wait for the file. */
+    val otherLanguagesIfRead: OtherLanguages? get() = otherLanguagesText.ifRead
+
+    private val asked
+        get() = wordLists.values + contextPack + fixesPack + apostrophesPack + leftAsTypedText + otherLanguagesText
 
     /** Whether one that was asked for could not be read. */
     val hasFailed: Boolean get() = asked.any { it.failed }
@@ -105,6 +118,7 @@ internal class PackedTables(private val open: (path: String) -> InputStream) {
         const val DIRECTORY = "ime/dict"
 
         const val LEFT_AS_TYPED = "en_left_as_typed.txt"
+        const val OTHER_LANGUAGES = "en_other_languages.txt"
 
         /** What the name of a packed word list ends in, after its language. */
         private const val WORD_LIST_SUFFIX = "_words.bin"

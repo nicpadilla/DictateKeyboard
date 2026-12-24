@@ -321,14 +321,14 @@ class NlpManager(context: Context) {
     }
 
     /**
-     * The capitalised form the active language insists on for [word], or null — see
+     * The capitalised form the active language insists on for [word], typed after [before], or null — see
      * [SuggestionProvider.standaloneCapitalization]. Reached once per word boundary, on the same terms
      * as [continuesWord].
      */
-    fun standaloneCapitalization(word: String): String? {
+    fun standaloneCapitalization(word: String, before: String): String? {
         if (word.isEmpty()) return null
         val subtype = subtypeManager.activeSubtype
-        return getSuggestionProvider(subtype).standaloneCapitalization(word, subtype)
+        return getSuggestionProvider(subtype).standaloneCapitalization(word, before, subtype)
             // …unless the user took this very capital back with the backspace (keyboards phase 4b).
             ?.takeUnless { isUndoneCorrection(word, it, subtype) }
     }

@@ -593,7 +593,7 @@ internal class DevSetReplay(
             val hadTaps = TouchTrace.pointsFor(word) != null
             val handle = text.dropLast(word.length).let { it.endsWith('@') || it.endsWith('#') }
             val capital = if (prefs.correction.autoCapitalization.get() && word.isNotEmpty() && !handle) {
-                provider.standaloneCapitalization(word, subtype)
+                provider.standaloneCapitalization(word, before = text.dropLast(word.length), subtype)
                     ?.takeUnless { undone.contains(lang, word, it, withStored = prefs.wordLearningIsOn) }
             } else {
                 null

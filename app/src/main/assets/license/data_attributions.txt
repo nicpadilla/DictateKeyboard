@@ -330,3 +330,16 @@ of their text is in it:
     (https://github.com/fivethirtyeight/data).
 The table is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), not under
 the Apache-2.0 license of the app's code. Regenerate it with tools/glide-dict/generate_left_as_typed.py.
+
+
+16. The commonest words of other languages (autocorrect)
+--------------------------------------------------------
+File: ime/dict/en_other_languages.txt  (bundled)
+
+By the 400 commonest words of 26 languages, and those of Hindi as people write it in Latin letters,
+the English autocorrect tells that a text is in another language and leaves it as it is. None of the
+words is ever suggested. From wordfreq, by Robyn Speer (https://github.com/rspeer/wordfreq). Data:
+CC BY-SA 4.0. Changed: only the commonest words are kept, in their order and without accents. The
+Hindi words were chosen by hand, the English ones are those of section 1.
+The table is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), not under
+the Apache-2.0 license of the app's code. Regenerate it with tools/glide-dict/generate_other_languages.py.

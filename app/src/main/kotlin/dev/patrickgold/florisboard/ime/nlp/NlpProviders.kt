@@ -296,9 +296,11 @@ interface SuggestionProvider : NlpProvider {
      * other language on the list. Polish writes "i" for *and* and Italian uses it as a plural article,
      * so this has to be a per-language statement rather than a dictionary entry.
      *
+     * [before] is the text before [word], which may be in another language than the keyboard's.
+     *
      * Default null, so a provider without an opinion changes nothing.
      */
-    fun standaloneCapitalization(word: String, subtype: Subtype): String? = null
+    fun standaloneCapitalization(word: String, before: String, subtype: Subtype): String? = null
 
     /**
      * The word before the one composing in [content], revised because it was most likely a slip that spelled

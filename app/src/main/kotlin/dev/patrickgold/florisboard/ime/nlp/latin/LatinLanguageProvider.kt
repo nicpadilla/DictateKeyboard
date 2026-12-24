@@ -1341,7 +1341,7 @@ class LatinLanguageProvider internal constructor(
         if (between.isEmpty()) return null
         val untilGap = untilNext.dropLast(between.length)
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
-        if (typed.isEmpty()) return null
+        if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
         val textBefore = untilGap.dropLast(typed.length)
         val revised = if (index.fold(typed) in ApostrophePairs.PAIRS) {
             if (!apostrophesDecide) return null
@@ -2545,6 +2545,7 @@ class LatinLanguageProvider internal constructor(
         inOrder(
             { packs.fixes },
             { packs.leftAsTyped },
+            { packs.otherLanguages },
             // Both come with the list that ships; one that was downloaded has them made of its words.
             { prefixIndexFor(subtype)?.letters },
             { lowerIndexFor(subtype).placeOf("") },
@@ -2701,11 +2702,12 @@ class LatinLanguageProvider internal constructor(
      *
      * Strictly English. Polish `i` means *and*, Italian `i` is a plural article; both are among the
      * commonest words in those languages, and capitalising them would be a visible regression rather
-     * than a fix. The language is the active subtype's, which is also the limit of what this can know
-     * while multilingual typing (issue #190) has more than one language in play.
+     * than a fix. The language is the active subtype's, and beyond that what the text before says: many who
+     * write Polish and English do so on the English keyboard ([OtherLanguages]).
      */
-    override fun standaloneCapitalization(word: String, subtype: Subtype): String? =
+    override fun standaloneCapitalization(word: String, before: String, subtype: Subtype): String? =
         standaloneCapitalizationIn(word, subtype.primaryLocale.language)
+            ?.takeUnless { packs.otherLanguagesIfRead?.isOneOfThem(word, before) == true }
 
     /**
      * The composing region, widened to keep an e-mail or web address in one piece (issue #318).
@@ -2806,8 +2808,10 @@ class LatinLanguageProvider internal constructor(
         // capitalised word in mid-sentence, most likely a name, only by a change of case or by a word that is no
         // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
         val before = content.textBeforeSelection.removeSuffix(word)
-        // Nor any word in a code span, in English: to whoever writes "run `cta", that is a name in code.
-        val untouchable = isProtectedToken(word, before) || index.lang == "en" && inCodeSpan(before)
+        // Nor any word in a code span, in English: to whoever writes "run `cta", that is a name in code. Nor one in a
+        // text of another language.
+        val isNoEnglish = index.lang == "en" && (inCodeSpan(before) || isInAnotherLanguage(word, before, index))
+        val untouchable = isNoEnglish || isProtectedToken(word, before)
         val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
         // The user's own words take part in English's decision, and the last filter below has to know the same ones,
         // even when another is learned meanwhile.
@@ -2815,7 +2819,7 @@ class LatinLanguageProvider internal constructor(
         fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
             // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
             // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
-            untouchable -> index.lang == "en" && !isTag(before) && !inCodeSpan(before) &&
+            untouchable -> index.lang == "en" && !isNoEnglish && !isTag(before) &&
                 (OwnWords.hasCapitalsOf(fix, word) || isShiftHitFor(fix, word))
             nameInSentence -> isOwn || isPronounAndWord(word, fix) || mayReplaceName(word, fix, index)
             else -> true
@@ -4014,7 +4018,8 @@ class LatinLanguageProvider internal constructor(
      *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]), as
      *    `habe` after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name
      *    (`Neve`), or may have made it one if the text were not all in capitals (`MR ROYER`);
-     *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`).
+     *  - a contraction of a word the list holds without it, or of a chat spelling (`why're`, `u'll`);
+     *  - any word where the text is in another language ([isInAnotherLanguage]).
      *
      * A possessive is asked for as its noun (`zoya's`), and that of a name the list holds without it stays too
      * (`Kiran's`, no slip of "Iran's"). Not that of any listed noun, which English's corrector weighs
@@ -4024,7 +4029,14 @@ class LatinLanguageProvider internal constructor(
         isFormMeant(word, before, index) || isKnownSpelling(word, before, index) ||
             index.lang == "en" && word.removeSuffix("'s").removeSuffix("’s").let {
                 isRareForm(it, before) && !englishLeftAsTyped.amongOddWords(index.fold(it))
-            }
+            } || isInAnotherLanguage(word, before, index)
+
+    /**
+     * Whether [word] and the text [before] it are in another language than this keyboard's English ([OtherLanguages]).
+     * There nothing is a slip because English lacks it, and an English word is most likely one of theirs.
+     */
+    private fun isInAnotherLanguage(word: String, before: CharSequence, index: LowerIndex): Boolean =
+        index.lang == "en" && packs.otherLanguages?.isOneOfThem(word, before) == true
 
     /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
