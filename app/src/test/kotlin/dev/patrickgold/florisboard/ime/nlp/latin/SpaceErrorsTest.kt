@@ -306,7 +306,7 @@ class SpaceErrorsTest {
     @Test
     fun `chat spellings, code and addresses are not split`() {
         for (chat in listOf("shoulda", "coulda", "woulda", "tryna", "kinda", "sorta", "outta", "lotta")) {
-            assertTrue(RealWords.isChatSpelling(chat), chat)
+            assertTrue(chat in ChatSpellings, chat)
         }
         assertNotEquals("try a", taken("I'm ", "tryna"))
         // After an odd number of backticks on the line, a word is code.

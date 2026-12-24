@@ -209,10 +209,10 @@ internal object SlipOdds {
             typed.getOrNull(i + 1)?.let { it in CorrectionReaders.VOWELS } == true
 
     /**
-     * Whether [word], folded, is never put in for a slip: a spelling of chat ([RealWords.isChatSpelling]), or a swear
-     * word. A keyboard that turns `sec` into `sex` is not forgiven.
+     * Whether [word], folded, is never put in for a slip: a spelling of chat ([ChatSpellings]), or a swear word. A
+     * keyboard that turns `sec` into `sex` is not forgiven.
      */
-    fun isNeverPutIn(word: String): Boolean = RealWords.isChatSpelling(word) || AutoCommitGate.isTaboo(word)
+    fun isNeverPutIn(word: String): Boolean = word in ChatSpellings || AutoCommitGate.isTaboo(word)
 
     /**
      * Whether [word], folded, is never changed as a slip: the same words, written so on purpose. A keyboard that turns
