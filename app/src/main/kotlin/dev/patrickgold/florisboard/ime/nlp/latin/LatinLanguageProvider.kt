@@ -354,6 +354,8 @@ class LatinLanguageProvider internal constructor(
         private const val UNLISTED_SLIP_MIN_LENGTH = 3
         // The words before a person, an animal or a time that owns something ([ownersNameOf]).
         private val BEFORE_AN_OWNER = setOf("my", "your", "his", "her", "our", "their", "last", "next", "this")
+        // The fewest letters of a user's own name that is written with its capital ([isOwnName]).
+        private const val OWN_NAME_MIN_LENGTH = 4
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
         // And those a name does take ([nameEndingOf]).
@@ -3235,14 +3237,16 @@ class LatinLanguageProvider internal constructor(
         // word another way (`nasa`, or `Nasa`) says so by storing it that way in the personal dictionary. In English,
         // the strip alone offers them where they do not belong ([mayTakeCapitals]), and for a word typed with a big
         // first letter that is as good a spelling: `Dupont`, `Isis`. A name takes them before an ending as well
-        // (`dan's`), which the list has for one name in seven only.
+        // (`dan's`), which the list has for one name in seven only. And a name only the user has, from the contacts or
+        // added by hand, takes its capital as those of the list do ([isOwnName]).
         if (prefs.correction.autoCapitalization.get() && word.length >= 2) {
             val lower = index.fold(word)
             val ending = if (index.lang == "en" && lower !in index.canonical) nameEndingOf(lower, index) else ""
             val stem = lower.removeSuffix(ending)
             val listed = index.canonical[stem]
-            val own = if (index.lang == "en" && listed != null && hasCapital(listed)) {
+            val own = if (index.lang == "en" && (listed == null || hasCapital(listed))) {
                 userVocabularyFor(subtype)?.spellingOf(word.dropLast(ending.length))
+                    ?.takeIf { listed != null || isOwnName(it, subtype, index) }
             } else null
             val canonical = (own ?: listed)?.plus(ending)
             if (canonical != null && takesCapitalsOf(word, canonical) &&
@@ -4120,6 +4124,15 @@ class LatinLanguageProvider internal constructor(
         return isUnlistedPlural(word, index) || nameEndingOf(folded, index).isNotEmpty() ||
             isUnlistedContraction(folded, index)
     }
+
+    /**
+     * Whether [own], a word of the user's dictionary that the list lacks, is a name that is written with its capital
+     * also where it is typed small. One picked up from typing may have its capital from a sentence it once began, and
+     * three letters are too often something else.
+     */
+    private suspend fun isOwnName(own: String, subtype: Subtype, index: LowerIndex): Boolean =
+        own.length >= OWN_NAME_MIN_LENGTH && hasCapital(own) &&
+            (learnedSnapshotFor(subtype)?.scoreOfKey(index.fold(own.removeSuffix("'s"))) ?: 0.0) <= 0.0
 
     /**
      * What [folded], a word the list lacks, adds to a name it has: the `'s` of `dan's`, the `'ll` of `dan'll`, or

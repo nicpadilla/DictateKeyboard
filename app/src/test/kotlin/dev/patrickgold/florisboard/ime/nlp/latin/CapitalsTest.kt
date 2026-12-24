@@ -90,6 +90,24 @@ class CapitalsTest {
     }
 
     @Test
+    fun `a name of the contacts gets its capital, and none that typing alone has taught`() {
+        val names = ShippedHost(prefs).apply { subtypes = listOf(Subtype.DEFAULT) }
+        for (name in listOf("Kaelani", "Nordwick", "Bex", "kubectl")) names.learned.promote(name, -1, "en_US")
+        val seen = names.learned.noteWord("Quendor", "quendor", "en", 8)
+        names.learned.promote("Quendor", seen.id, "en_US")
+        val keyboard = LatinLanguageProvider(names)
+        for ((typed, written) in listOf(
+            "kaelani" to "Kaelani", "nordwick" to "Nordwick", "nordwick's" to "Nordwick's", "Kaelani" to "Kaelani",
+            "bex" to "bex", "kubectl" to "kubectl", "quendor" to "quendor",
+        )) {
+            assertEquals(written, atSpace("Please call ", typed, on = keyboard))
+        }
+        assertEquals("kaelani", atSpace("Ask @", "kaelani", on = keyboard))
+        assertTrue(candidates("Please call ", "kaelani", on = keyboard).take(2).any { it.text.toString() == "kaelani" })
+        assertEquals("kaelani", atSpace("Please call ", "kaelani", on = asShipped))
+    }
+
+    @Test
     fun `a name gets them before an ending as well, but where that is a contraction with a slip in it`() {
         for ((typed, written) in listOf(
             "dan's" to "Dan's", "nasa's" to "NASA's", "mccarthy's" to "McCarthy's", "chatgpt's" to "ChatGPT's",
