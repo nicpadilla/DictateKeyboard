@@ -352,11 +352,11 @@ class SpaceErrorsTest {
     fun `the strength moves the threshold for splits too`() {
         val was = prefs.correction.autoCorrectStrength.get()
         try {
-            assertEquals("it is", taken("Well ", "itis"))
+            assertEquals("have a", taken("We ", "havea"))
             assertEquals(AutoCommitGate.Path.SPLIT, provider.lastDecision?.path)
             runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
-            assertNull(taken("Well ", "itis"))
-            assertEquals("it is", suggestions("Well ", "itis")[1].text.toString(), "still offered in the strip")
+            assertNull(taken("We ", "havea"))
+            assertEquals("have a", suggestions("We ", "havea")[1].text.toString(), "still offered in the strip")
         } finally {
             runBlocking { prefs.correction.autoCorrectStrength.set(was) }
         }

@@ -138,6 +138,7 @@ class CorrectionEvidenceDump {
         put("text", reading.text)
         put("freq", reading.freq)
         put("context", reading.context)
+        put("chance", reading.chance)
         put("possible", reading.isPossible)
         put("rival", reading.isRival)
         put("barred", reading.isBarred)

@@ -117,6 +117,7 @@ class ReaderMergeEvalTest {
         val merged = CorrectionReaders.merge(touchWords, shipped.words, MAX)
         val decided = CorrectionDecision.decide(
             UnlistedWord(typed, typed, taps, layout), dict.words, sqDistance, contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(dict.words.freq),
         ).readings.take(MAX).map { it.text }
         return Reading(
             intended = intended,

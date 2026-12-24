@@ -71,8 +71,10 @@ class HalfTypedWordTest {
     @Test
     fun `half of a word waits, whichever rule changes it`() {
         // On the way to `replacing`, `having` and `important`: the last one is the apostrophe's, not the corrector's.
-        for ((typed, now) in listOf("replac" to "replace", "hav" to "have", "im" to "I'm")) {
-            val taken = provider.taken("They are ", typed)
+        for ((before, typed, now) in listOf(
+            Triple("They are ", "replac", "replace"), Triple("They ", "hav", "have"), Triple("They are ", "im", "I'm"),
+        )) {
+            val taken = provider.taken(before, typed)
             assertEquals(now, taken.text)
             assertTrue(taken.mayStillGrow, typed)
         }

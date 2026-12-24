@@ -11,6 +11,7 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 import java.io.File
+import kotlin.math.exp
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -118,6 +119,35 @@ internal object EvalKeyboard {
                 if ((out[key] ?: -1) < f) out[key] = f
             }
         }
+    }
+
+    /**
+     * [WordChance] over the words of [freq] with no words before: each has the place its frequency has in the shipped
+     * list, so that a list made of a few words says of them what the whole one does. After [BEFORE] those in [expected]
+     * are as probable as makes the context's score of them ([CorrectionReaders.Tuning.context]) what is given there.
+     */
+    fun chanceOf(freq: Map<String, Int>, expected: Map<String, Double> = emptyMap()): WordChance {
+        val seen = 10_000_000
+        val reference = CorrectionReaders.Tuning().contextReference
+        val pairs = expected.entries.joinToString("\n") { (word, score) ->
+            "$BEFORE $word\t${(seen * reference * (exp(score) - 1)).toInt()}"
+        }
+        return WordChance(
+            placeOf = { word -> freq[word]?.let { placeOfFrequency[it] } ?: -1 },
+            pairs = NgramIndex.parse(pairs),
+            triples = NgramIndex.EMPTY,
+            totals = if (expected.isEmpty()) NgramIndex.EMPTY else NgramIndex.parse("$BEFORE\t$seen"),
+        )
+    }
+
+    /** The word before in [chanceOf]. */
+    const val BEFORE = "so"
+
+    /** For each frequency, how many words of the shipped list are more frequent. */
+    private val placeOfFrequency: IntArray by lazy {
+        val words = IntArray(257)
+        for (freq in readDict("en.json").values) words[freq]++
+        IntArray(256).also { places -> for (freq in 254 downTo 0) places[freq] = places[freq + 1] + words[freq + 1] }
     }
 
     /**

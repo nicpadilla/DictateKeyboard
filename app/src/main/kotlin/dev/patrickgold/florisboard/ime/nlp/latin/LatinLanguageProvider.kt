@@ -1197,6 +1197,17 @@ class LatinLanguageProvider internal constructor(
             contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
         }
 
+    /** [WordChance] after [context], whose tables are only read once there is a word before, too. */
+    private fun wordChanceAfter(index: LowerIndex, context: List<String>): WordChance {
+        val tables = if (context.isEmpty()) null else packs.context
+        return WordChance(
+            placeOf = index::placeOf,
+            pairs = tables?.pairs ?: NgramIndex.EMPTY,
+            triples = tables?.triples ?: NgramIndex.EMPTY,
+            totals = tables?.totals ?: NgramIndex.EMPTY,
+        )
+    }
+
     /**
      * v3 (phase 8): the keys the decoder measures taps against, laid out as on screen ([KeyProximityInfo.snapshot]),
      * each aimed where this user's taps on its group land once enough have been learned ([TapOffsets.applyTo]). In
@@ -1302,6 +1313,8 @@ class LatinLanguageProvider internal constructor(
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
             sqDistance = keyDistances(index.lang),
             contextScore = contextScore,
+            chance = wordChanceAfter(index, context),
+            before = context,
             rules = rules,
             splitContext = splitContextFor(subtype, index, word, before, context),
             tuning = tuning,

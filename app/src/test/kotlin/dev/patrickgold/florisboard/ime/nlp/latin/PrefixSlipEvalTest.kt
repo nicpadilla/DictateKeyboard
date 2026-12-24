@@ -133,6 +133,7 @@ class PrefixSlipEvalTest {
 
         val decided = CorrectionDecision.decide(
             UnlistedWord(typed, typed, taps, layout), dict.words, sqDistance, contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(dict.words.freq),
         ).readings.take(CorrectionReaders.MAX_CORRECTIONS).map { it.text }
 
         return placements.map { p ->

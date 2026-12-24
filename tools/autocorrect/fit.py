@@ -13,7 +13,8 @@ refuses to go on when that no longer gives the confidence the keyboard came to.
 Four fifths of the cases are fitted. The table shows the other fifth, so what it says is not learned by heart.
 
 How sure Space has to be follows from what a mistake costs: PRICE says how many slips have to be put right for one
-right word changed, and the bar of a strength is the one that gains most at its price.
+right word changed, and the bar that gains most at its price is shown for each strength. It is only shown: these cases
+hold fewer kinds of right words than people write, and the bars in CorrectionOdds.kt are set by hand, over whole texts.
 
 Standard library only. A minute or two, and about 1 GB for 80,000 cases.
 """
@@ -91,6 +92,7 @@ def reading(candidate, word):
         "FREQUENCY": prior,
         "FREQUENCY_NO_CONTEXT": 0 if word["context"] else prior,
         "CONTEXT": candidate["context"],
+        "CHANCE": candidate["chance"],
     }
     if "split" in candidate:
         evidence["TWO_WORDS"] = 1
@@ -382,23 +384,23 @@ def main():
     args = parser.parse_args()
     source = args.odds.read_text("utf-8")
     old, fixed = constants(source)
-    old_bars = {name: old.pop(name) for name in PRICE}
+    bar = fixed["BALANCED_BAR"]
     model = Model(old, fixed)
     cases, total = read(args.evidence, model)
     weigh(cases, total)
     shown = [case for case in cases if zlib.crc32(case.id.encode()) % 5 == 0]
     values = fit(model, [case for case in cases if zlib.crc32(case.id.encode()) % 5])
-    new_bars = bars([Choice(model, case, values) for case in cases], total)
     print("Space at Balanced, old > new, in the fifth of the cases that was not fitted\n")
-    show(table([Choice(model, case, model.values) for case in shown], old_bars["BALANCED_BAR"]),
-         table([Choice(model, case, values) for case in shown], new_bars["BALANCED_BAR"]))
+    show(table([Choice(model, case, model.values) for case in shown], bar),
+         table([Choice(model, case, values) for case in shown], bar))
     print()
     for name, was, now in zip(list(old), model.values, values):
         print(f"{name:26s}{was:8.2f} > {now:6.2f}")
-    for name in PRICE:
-        print(f"{name:26s}{old_bars[name]:8.1f} > {new_bars[name]:6.1f}")
+    print("\nThe bars as they are set, and what these cases alone would make of them")
+    for name, best in bars([Choice(model, case, values) for case in cases], total).items():
+        print(f"{name:26s}{fixed[name]:8.1f}   {best:6.1f}")
     if args.write:
-        args.odds.write_text(with_constants(source, {**dict(zip(old, values)), **new_bars}), "utf-8")
+        args.odds.write_text(with_constants(source, dict(zip(old, values))), "utf-8")
 
 
 if __name__ == "__main__":

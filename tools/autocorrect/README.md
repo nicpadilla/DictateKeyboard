@@ -26,7 +26,9 @@ A new kind of evidence goes into four places: `Slips` or `Reading`, `CorrectionO
 two sums at the top of `fit.py`. If one is forgotten, `fit.py` says that its sum is not the keyboard's, and stops.
 
 A few weights are set by hand, because these cases say nothing about them or too little, and `fit.py` fits the rest
-around them. They stand below its block, each with the reason.
+around them. They stand below its block, each with the reason. So are the bars, which say how sure Space has to be at
+each strength: `fit.py` shows what the cases alone would make of them. When one of these numbers is changed, write the
+evidence down again and fit the rest around it.
 
 The tests of the scripts: `cd tools/autocorrect && python3 -m unittest`.
 

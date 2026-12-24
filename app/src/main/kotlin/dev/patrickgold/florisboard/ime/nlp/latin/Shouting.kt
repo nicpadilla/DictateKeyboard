@@ -46,7 +46,7 @@ private fun isInCapitals(word: String): Boolean =
 /**
  * How much further than elsewhere a correction must lead in such a text before Space takes it. A surname the list lacks
  * has a capital to show for itself in other texts and none here (`FARLESS`). Measured on surnames and on slips people
- * made: this lead spares four in ten of the surnames that would be changed, for one corrected slip in thirty.
+ * made: this lead spares nearly half of the surnames that would be changed, for one corrected slip in 26.
  */
 internal const val SHOUTED_LEAD = 0.75
 

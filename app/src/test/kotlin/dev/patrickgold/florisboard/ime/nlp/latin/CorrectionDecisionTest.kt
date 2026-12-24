@@ -61,6 +61,8 @@ class CorrectionDecisionTest {
         words = words,
         sqDistance = ::keySq,
         contextScore = { expected?.get(it) ?: 0.0 },
+        chance = EvalKeyboard.chanceOf(words.freq, expected.orEmpty()),
+        before = listOfNotNull(EvalKeyboard.BEFORE.takeIf { expected != null }),
         rules = Rules(mayBecome, isNamesSpelling),
         splitContext = splits?.let(::everyPairAt),
         checkCancelled = checkCancelled,
@@ -275,6 +277,7 @@ class CorrectionDecisionTest {
             words = words,
             sqDistance = ::keySq,
             contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(words.freq),
             rules = Rules(isNamesSpelling = { !isSmall }),
         ).decision!!.confidence
         assertTrue(confidence(isName = true, isSmall = true) < confidence(isName = true, isSmall = false) - 1)
@@ -300,6 +303,7 @@ class CorrectionDecisionTest {
             words = words,
             sqDistance = ::keySq,
             contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(words.freq),
             rules = Rules(isContractionInS = { it.text == "that's" }),
         )
         assertEquals(setOf("that's", "hat's", "tat"), decide(isPossessive = false).rivals())

@@ -74,8 +74,9 @@ class AddedWordsTest {
         assertEquals("situationship", atSpace("I read about ", "situatoinship"))
         assertEquals("doomscrolling", atSpace("I was ", "doomscrollimg"))
         assertEquals("biosecurity", atSpace("I read about ", "biosecurty"))
+        assertEquals("Mamdani", atSpace("I read about ", "Mamdnai"))
         // It may as well be somebody else's name.
-        val strip = candidates("I read about ", "Mamdnai")
+        val strip = candidates("I read about ", "Mamdami")
         assertTrue(strip.any { it.text.toString() == "Mamdani" }, "${strip.map { it.text }}")
         assertFalse(strip.any { it.isEligibleForAutoCommit }, "${strip.first().text}")
     }

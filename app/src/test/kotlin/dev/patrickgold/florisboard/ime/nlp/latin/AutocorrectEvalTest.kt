@@ -283,6 +283,7 @@ class AutocorrectEvalTest {
         fun taken(typed: String, taps: FloatArray, strength: AutoCorrectStrength): String? =
             CorrectionDecision.decide(
                 UnlistedWord(typed, typed, taps, EvalKeyboard.layout), dictionary, ::keySq, contextScore = { 0.0 },
+                chance = EvalKeyboard.chanceOf(en),
             ).decision?.takeIf { it.isTakenAt(strength) }?.lead
 
         /**

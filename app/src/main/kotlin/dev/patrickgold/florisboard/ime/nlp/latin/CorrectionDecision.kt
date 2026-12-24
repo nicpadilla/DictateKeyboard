@@ -96,6 +96,10 @@ internal class Reading(
     var isSmallForName: Boolean = false
         private set
 
+    /** How probable the words before make it, or both of its words together ([WordChance]). */
+    var chance: Double = 0.0
+        private set
+
     /** What [CorrectionOdds.reading] makes of it. */
     var odds: Double = 0.0
         private set
@@ -130,8 +134,9 @@ internal class Reading(
     val isRare: Boolean
         get() = split == null && !isOnlyTheirs && freq < CorrectionOdds.RARE_BELOW
 
-    /** Weighs it as what [typed] may have been meant to be. */
-    fun weighFor(typed: UnlistedWord, rules: Rules) {
+    /** Weighs it, [chance] as probable as the words before make it, as what [typed] may have been meant to be. */
+    fun weighFor(typed: UnlistedWord, rules: Rules, chance: Double) {
+        this.chance = if (own == null) chance else maxOf(chance, CorrectionOdds.OWN_CHANCE)
         losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
         isSmallForName = typed.isName && !rules.isNamesSpelling(this)
         odds = CorrectionOdds.reading(this, typed)
@@ -210,6 +215,7 @@ internal object CorrectionDecision {
 
     /**
      * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])
+     * @param chance how probable a word is after [before], the words before that the tables pair
      * @param splitContext for two words typed as one, what the first says about the second, asked only when it is
      * needed; null where the word is not to be split
      */
@@ -218,16 +224,21 @@ internal object CorrectionDecision {
         words: Words,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (String) -> Double,
+        chance: WordChance,
+        before: List<String> = emptyList(),
         rules: Rules = Rules(),
         splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
         tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning(),
         checkCancelled: () -> Unit = {},
     ): Outcome {
         val folded = typed.folded
-        var readings = readingsOf(typed, words, sqDistance, contextScore, rules, checkCancelled)
+        val chanceHere = chance.after(before)
+        var readings = readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, checkCancelled)
         // Not while the letters begin a word, most often one cut short: `butto` is no "but to".
         if (splitContext != null && words.index.rangeOf(folded) < 0) {
-            readings = (readings + splitsOf(typed, words, contextScore, rules, splitContext, tuning))
+            fun chanceOf(split: CorrectionReaders.Split) =
+                chanceHere(split.first) + chance.after(before + split.first)(split.second)
+            readings = (readings + splitsOf(typed, words, contextScore, ::chanceOf, rules, splitContext, tuning))
                 .sortedByDescending { it.odds }
         }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
@@ -242,6 +253,7 @@ internal object CorrectionDecision {
         words: Words,
         sqDistance: (Char, Char) -> Float?,
         contextScore: (String) -> Double,
+        chance: (String) -> Double,
         rules: Rules,
         checkCancelled: () -> Unit,
     ): List<Reading> {
@@ -279,7 +291,7 @@ internal object CorrectionDecision {
         }
         words.own.near(folded).forEach { offer(it.key) }
         return found.values.sortedByDescending(::roughOrder).take(WEIGHED)
-            .onEach { it.weighFor(typed, rules) }
+            .onEach { it.weighFor(typed, rules, chance(it.text)) }
             .sortedByDescending { it.odds }
     }
 
@@ -294,6 +306,7 @@ internal object CorrectionDecision {
         typed: UnlistedWord,
         words: Words,
         contextScore: (String) -> Double,
+        chance: (CorrectionReaders.Split) -> Double,
         rules: Rules,
         splitContext: () -> ((first: String) -> (second: String) -> Double)?,
         tuning: CorrectionReaders.Tuning,
@@ -314,7 +327,7 @@ internal object CorrectionDecision {
             val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
             val first = split.first
             Reading(split.text, words.freq[first] ?: 0, contextScore(first), split = split, missedSpace = missed)
-                .apply { weighFor(typed, rules) }
+                .apply { weighFor(typed, rules, chance(split)) }
         }
     }
 
