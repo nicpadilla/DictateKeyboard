@@ -10,6 +10,9 @@
 
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.endsAsWritten
+import dev.patrickgold.florisboard.ime.editor.readsAs
+
 /**
  * A word revised one word back (keyboards project, phase 6): [typed], a real word that was most likely a slip of
  * [revised], judged once the word after it, [next], is finished — Gboard's way with "a while lot".
@@ -28,7 +31,7 @@ class WordRevision(
     val next: String,
 ) {
     /** Whether nothing but the case changes: `new` in front of `york`. */
-    val isCapitalAlone: Boolean get() = revised.equals(typed, ignoreCase = true)
+    val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
 }
 
 /**
@@ -43,13 +46,17 @@ internal class RevisionEdit(val typed: String, val revised: String, val tail: St
 
     /** The characters before the cursor taking it back replaces, while it still stands ([revisionStands]). */
     val restoreDeleteBefore: Int get() = revised.length + tail.length
+
+    /** Whether nothing but the case changed ([WordRevision.isCapitalAlone]). */
+    val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
 }
 
 /**
  * The edit that writes [revision], read off [textBeforeCursor], the text the editor holds before the cursor once the
  * word after the revised one has ended (keyboards project, phase 6). Null when that text no longer ends in the typed
  * word, the spaces and the next word — its case aside: a capital such as `I` may have been written at Space — with
- * nothing after them but spaces and marks. Then the revision is not made: the text is not the one it was judged on.
+ * nothing after them but spaces and marks. Then the revision is not made: the text is not the one it was judged on. An
+ * apostrophe the editor has curled is no other text ([readsAs]), and the edit leaves it so.
  */
 internal fun revisionEdit(textBeforeCursor: CharSequence, revision: WordRevision): RevisionEdit? {
     if (revision.typed.isEmpty() || revision.next.isEmpty() || revision.typed == revision.revised) return null
@@ -57,19 +64,20 @@ internal fun revisionEdit(textBeforeCursor: CharSequence, revision: WordRevision
     val boundary = text.takeLastWhile { !it.isLetterOrDigit() && it != '\'' && it != '’' }
     if (boundary.isEmpty()) return null
     val body = text.dropLast(boundary.length)
-    if (!body.endsWith(revision.next, ignoreCase = true)) return null
+    if (!body.lowercase().endsAsWritten(revision.next.lowercase())) return null
     val beforeNext = body.dropLast(revision.next.length)
     val typedAndBetween = revision.typed + revision.between
-    if (!beforeNext.endsWith(typedAndBetween)) return null
+    if (!beforeNext.endsAsWritten(typedAndBetween)) return null
     // The typed word as a whole word: what stands before it, if anything is left of the text, is no letter.
     val before = beforeNext.dropLast(typedAndBetween.length)
     if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\'' || it == '’' } == true) return null
-    return RevisionEdit(revision.typed, revision.revised, text.substring(before.length + revision.typed.length))
+    val tailStart = before.length + revision.typed.length
+    return RevisionEdit(text.substring(before.length, tailStart), revision.revised, text.substring(tailStart))
 }
 
 /** Whether the revision [edit] wrote still stands right before the cursor, as [textBeforeCursor] reads. */
 internal fun revisionStands(textBeforeCursor: CharSequence, edit: RevisionEdit): Boolean =
-    textBeforeCursor.endsWith(edit.revised + edit.tail)
+    textBeforeCursor.endsAsWritten(edit.revised + edit.tail)
 
 /**
  * What the keyboard keeps to revise a word one word back (keyboards project, phase 6): the word finished last, the
@@ -90,11 +98,12 @@ internal class RevisionTracker {
          * back: "new york" of `New york`. Null where this revision is no such capital right before [last].
          */
         fun withLastTakenBack(last: AutoCorrection): RevisionEdit? {
-            fun isCapital(typed: String, written: String) = typed != written && typed.equals(written, ignoreCase = true)
-            val isName = isCapital(edit.typed, edit.revised) && isCapital(last.replaced, last.inserted) &&
-                edit.tail.trim { !it.isLetter() } == last.inserted
+            val space = edit.tail.takeWhile { it == ' ' }
+            val lastAndEnd = edit.tail.substring(space.length)
+            val isName = edit.isCapitalAlone && silentChangeOf(last.replaced, last.inserted) == SilentChange.CAPITAL &&
+                lastAndEnd.trimEnd { !it.isLetter() }.readsAs(last.inserted)
             if (!isName) return null
-            return RevisionEdit(edit.typed, edit.revised, edit.tail.replaceFirst(last.inserted, last.replaced))
+            return RevisionEdit(edit.typed, edit.revised, space + last.replaced + lastAndEnd.drop(last.inserted.length))
         }
     }
 
@@ -150,7 +159,7 @@ internal class RevisionTracker {
             asTyped && previous.asTyped
         }
         if (!isAllowed) return null
-        if (revision.typed != previous.text) return null
+        if (!revision.typed.readsAs(previous.text)) return null
         if (previous.start >= 0 && revision.start >= 0 && previous.start != revision.start) return null
         if (isUndone(revision)) return null
         return revision.also { pending = it }

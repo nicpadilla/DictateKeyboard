@@ -215,6 +215,10 @@ class RevisionTrackerTest {
         val york = AutoCorrection(inserted = "York", replaced = "york", change = SilentChange.CORRECTION, start = 7)
         assertEquals("new york ", taken("new", "New", " York ", york))
         assertEquals("new york, ", taken("new", "New", " York, ", york))
+        // In an editor that curls the apostrophe.
+        val joes = york.copy(inserted = "Joe's", replaced = "joe's")
+        assertEquals("trader joe's ", taken("trader", "Trader", " Joe’s ", joes))
+        assertEquals("father’s day ", taken("father’s", "Father's", " Day ", york.copy("Day", "day")))
         assertNull(taken("hone", "home", " York ", york), "a slip")
         assertNull(taken("new", "New", " City ", york), "another word")
         assertNull(taken("new", "New", " York ", york.copy(replaced = "yprk")), "a word that was wrong as well")

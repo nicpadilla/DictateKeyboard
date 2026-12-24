@@ -1386,11 +1386,12 @@ class LatinLanguageProvider internal constructor(
      * The first word of a name of two gets its capital the same way once the last one is there ([NamesOfTwoWords]).
      */
     override suspend fun revisionBefore(subtype: Subtype, content: EditorContent): WordRevision? {
-        val next = content.composingText
+        // With straight apostrophes, as [suggest] reads English.
+        val next = content.composingText.replace('’', '\'')
         if (next.isEmpty()) return null
         val index = lowerIndexFor(subtype)
         if (index.lang != "en" || host.isAddressField()) return null
-        val textBeforeCursor = content.textBeforeSelection
+        val textBeforeCursor = content.textBeforeSelection.replace('’', '\'')
         if (!textBeforeCursor.endsWith(next)) return null
         val untilNext = textBeforeCursor.dropLast(next.length)
         val between = untilNext.takeLastWhile { it == ' ' }
@@ -1416,7 +1417,14 @@ class LatinLanguageProvider internal constructor(
                 ?.let { spelledLike(typed, index.canonical[it.word] ?: it.word) }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
-        return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
+        val asHeld = content.textBeforeSelection.substring(textBefore.length, untilGap.length)
+        return WordRevision(
+            typed = asHeld,
+            revised = if ('’' in asHeld) revised.replace('\'', '’') else revised,
+            start = start,
+            between = between,
+            next = next,
+        )
     }
 
     /**

@@ -90,6 +90,11 @@ class NamesOfTwoWordsTest {
     }
 
     @Test
+    fun `an apostrophe the editor has curled is no hindrance`() {
+        assertEquals("on Mother’s Day", written("on mother’s day"))
+    }
+
+    @Test
     fun `the word may go on, so an apostrophe does not take the capital`() {
         fun taken(text: String) = runBlocking { provider.suggest(Subtype.DEFAULT, content(text), 8, true, true) }
             .single { it.isEligibleForAutoCommit }

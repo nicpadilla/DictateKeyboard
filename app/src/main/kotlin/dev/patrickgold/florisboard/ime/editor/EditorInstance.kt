@@ -689,17 +689,20 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     /**
      * Writes the revision [edit] of a word one word back (keyboards phase 6) over [before], the text the editor held
      * before the cursor when the revision was decided on: the typed word and the text after it are replaced in one
-     * batch edit, the revised word marked with the typed one as a silent correction is ([markedCorrection]), and the
-     * cursor stays where it was. True when the editor then reads as revised ([replaceBeforeCursorChecked]); false
-     * when there is no connection or the field did not take the edit as sent. [start] is where the word begins in the
-     * editor, or -1 where that is not known.
+     * batch edit, the revised word marked with the typed one as a silent correction is ([markedCorrection]), but for a
+     * capital, and the cursor stays where it was. True when the editor then reads as revised
+     * ([replaceBeforeCursorChecked]); false when there is no connection or the field did not take the edit as sent.
+     * [start] is where the word begins in the editor, or -1 where that is not known.
      */
     internal fun reviseTextBeforeCursor(before: String, edit: RevisionEdit, start: Int): Boolean =
         replaceBeforeCursorChecked(
             before = before,
             deleteBefore = edit.deleteBefore,
-            text = markedCorrection(edit.revised, edit.typed)?.append(edit.tail) ?: edit.revised + edit.tail,
-        ).also { isWritten -> if (isWritten) reportCorrection(start, edit.typed, edit.revised) }
+            text = markedCorrection(edit.revised, edit.typed.takeUnless { edit.isCapitalAlone })?.append(edit.tail)
+                ?: edit.revised + edit.tail,
+        ).also { isWritten ->
+            if (isWritten && !edit.isCapitalAlone) reportCorrection(start, edit.typed, edit.revised)
+        }
 
     /**
      * Tells the app that the keyboard has just made [corrected] of the word [typed] at [start]. A plain Android text

@@ -1000,7 +1000,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         ) ?: return
         val edit = revisionEdit(before, revision) ?: return
         val textBefore = editorInstance.activeContent.textBeforeSelection
-        if (!textBefore.endsWith(before)) return
+        if (!textBefore.endsAsWritten(before)) return
         if (!editorInstance.reviseTextBeforeCursor(before, edit, revision.start)) {
             revisions.fieldRefused()
             return
@@ -1020,8 +1020,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /** A revision in the terms of the word it changed, once there is no difference any more to a word just typed. */
-    private fun revisionAsCorrection(edit: RevisionEdit, start: Int) =
-        AutoCorrection(inserted = edit.revised, replaced = edit.typed, change = SilentChange.CORRECTION, start = start)
+    private fun revisionAsCorrection(edit: RevisionEdit, start: Int) = AutoCorrection(
+        inserted = edit.revised,
+        replaced = edit.typed,
+        change = silentChangeOf(edit.typed, edit.revised),
+        start = start,
+    )
 
     /**
      * Moves the corrections kept for the backspace and the strip ([pendingAutoCorrection], [lastWordCorrection],
@@ -1183,7 +1187,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     fun restoreCandidates(): List<SuggestionCandidate> {
         // A word revised one word back is offered back the same way, until the next word begins (keyboards phase 6).
-        val typed = revisionToRestore()?.edit?.typed ?: lastCorrectionToRestore()?.replaced
+        // The capital of a name's first word is not: a capital is not worth a slot ([lastCorrectionToRestore]).
+        val revised = revisionToRestore()?.edit?.takeUnless { it.isCapitalAlone }
+        val typed = revised?.typed ?: lastCorrectionToRestore()?.replaced
         if (typed != null) return listOf(RestoreSuggestionCandidate(typed))
         val found = recentCorrectionToRestore() ?: return emptyList()
         return listOf(RestoreSuggestionCandidate(found.entry.correction.replaced)) + found.others
@@ -1443,8 +1449,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private val recentCorrections = RecentCorrections()
 
     /**
-     * The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). Not the capital of a
-     * name that a backspace takes back ([undoAutoCorrection]): a capital is not worth a place there.
+     * The revision written last, while it can be taken back by itself ([RevisionTracker.toRestore]). Not the capital of
+     * a name's first word where that of the last goes with it ([undoAutoCorrection]).
      */
     private fun revisionToRestore(): RevisionTracker.Written? {
         val content = editorInstance.activeContent
@@ -2324,7 +2330,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Read from the editor and written so that the cached content keeps up (keyboards phase 6): `i` to `I` moves
         // no cursor, and the cache would keep `i` for every word read after it, a revision's among them.
         val before = editorInstance.textBeforeCursorFromEditor(word.length + READ_BACK_SLACK) ?: return
-        if (!before.endsWith(word)) return
+        if (!before.endsAsWritten(word)) return
         if (!editorInstance.replaceBeforeCursorChecked(before, word.length, capitalized)) return
         pendingAutoCorrection = AutoCorrection(
             inserted = capitalized,

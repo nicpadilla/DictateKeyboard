@@ -1,6 +1,7 @@
 package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.editor.endsAsWritten
+import dev.patrickgold.florisboard.ime.editor.readsAs
 
 /**
  * A silent change the keyboard made to the word that had just been typed: [replaced] is what was typed, [inserted] the
@@ -54,7 +55,7 @@ internal enum class SilentChange { CORRECTION, CAPITAL, CONVERSION }
 
 /** What it is to write [corrected] for the word [typed], in a language that converts nothing. */
 internal fun silentChangeOf(typed: String, corrected: String): SilentChange =
-    if (typed.equals(corrected, ignoreCase = true)) SilentChange.CAPITAL else SilentChange.CORRECTION
+    if (typed.lowercase().readsAs(corrected.lowercase())) SilentChange.CAPITAL else SilentChange.CORRECTION
 
 /**
  * The correction the user turned down before it was made: [picked] in the strip is the very word they [typed], while
