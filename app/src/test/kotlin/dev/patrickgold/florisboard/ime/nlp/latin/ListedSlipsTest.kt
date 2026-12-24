@@ -390,6 +390,26 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `words people say and hardly write stay`() {
+        for (text in listOf(
+            "who ate", "I love to sew", "the perfect gif", "you nerd", "such a goof", "I think he's a bot", "Bot",
+            "a few tears", "raise your fist", "under oath", "a vase", "a good mmo", "Thus",
+        )) {
+            assertNull(atSpace(text), text)
+        }
+        for (text in listOf(
+            "who ate my", "can you sew this", "that gif is", "you nerd is", "please pet me", "nut allergy", "a vase of",
+            "rebase on",
+        )) {
+            assertNull(revised(text), text)
+        }
+        // They are slips still where the words around say so.
+        assertEquals("first", revised("the fist time", 1 to 'i'))
+        assertEquals("not", revised("I am bot sure", 0 to 'n'))
+        assertEquals("good", revised("have a goof day", 3 to 'd'))
+    }
+
+    @Test
     fun `an age, a graphics card and a unit stay as they are after their number`() {
         assertEquals("to", atSpace("I want ti", 1 to 'o'))
         for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)

@@ -154,9 +154,14 @@ internal class ListedSlips(
          *
          * Two letters or one ask for half a nat more ([FEW_LETTERS]), or it would be only three: people write more of
          * them than the list knows of ("the og set up", "gb s"), and all are a key away from the commonest words.
+         *
+         * And three nats more for [UNDERRATED].
          */
-        fun limit(strength: AutoCorrectStrength, typed: String): Double =
-            limit(strength) + if (typed.length > 2) 0.0 else FEW_LETTERS
+        fun limit(strength: AutoCorrectStrength, typed: String): Double = limit(strength) + when {
+            typed.length <= 2 -> FEW_LETTERS
+            typed.lowercase() in UNDERRATED -> UNDERRATED_BY
+            else -> 0.0
+        }
 
         private fun limit(strength: AutoCorrectStrength): Double = when (strength) {
             AutoCorrectStrength.CAUTIOUS -> 5.5
@@ -165,6 +170,18 @@ internal class ListedSlips(
         }
 
         private const val FEW_LETTERS = 0.5
+
+        /**
+         * Words that are far more common in what people say to one another than in the news and web pages the words
+         * around are counted in, each a key from one that is common there: "you nerd" was "you need", "who ate my
+         * yogurt" was "who are", "the perfect gif" was "gift". Phones hit most of them by mistake less often than
+         * people mean them, some fifty times less.
+         */
+        private val UNDERRATED = setOf(
+            "ate", "bot", "gif", "goof", "mmo", "nerd", "nut", "oath", "pet", "rebase", "sew", "tears",
+            "thus", "tuned", "vase",
+        )
+        private const val UNDERRATED_BY = 3.0
 
         /**
          * How much likelier typed letters that are a word already are all of it than the beginning of a longer one,
