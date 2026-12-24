@@ -21,7 +21,8 @@ import dev.patrickgold.florisboard.ime.editor.readsAs
  * from the text before it, and written by the keyboard only once [next] ends at Space or at a mark that ends words.
  *
  * @property start where [typed] begins in the editor, or -1 where the editor's place in its text is not known.
- * @property between what stood between [typed] and [next]: spaces only.
+ * @property between what stood between [typed] and [next]: spaces, and a word where that one did not tell yet: "were
+ *   all going".
  * @property next the word after it, as it stands once Space has ended it: as typed, or what that was corrected to.
  */
 class WordRevision(
@@ -106,10 +107,10 @@ internal class RevisionTracker {
          * frpm" of `home frpm`. Null where [last] is not that word.
          */
         fun withLastTakenBack(last: AutoCorrection): Written? {
-            val space = edit.tail.takeWhile { it == ' ' }
-            val lastAndEnd = edit.tail.substring(space.length)
-            if (!lastAndEnd.trimEnd { !it.isLetter() }.readsAs(last.inserted)) return null
-            val tail = space + last.replaced + lastAndEnd.drop(last.inserted.length)
+            val end = edit.tail.takeLastWhile { !it.isLetter() }
+            val untilEnd = edit.tail.dropLast(end.length)
+            if (!untilEnd.endsAsWritten(" ${last.inserted}")) return null
+            val tail = untilEnd.dropLast(last.inserted.length) + last.replaced + end
             return Written(RevisionEdit(edit.typed, edit.revised, tail), start)
         }
 
@@ -122,6 +123,9 @@ internal class RevisionTracker {
 
     var lastFinished: Finished? = null
         private set
+
+    /** The word finished before that one, for a revision of a word two back. */
+    private var finishedBefore: Finished? = null
 
     /** The letters before the apostrophe or hyphen of the word being typed, where all of them came from key presses. */
     private var begunAsTyped: Finished? = null
@@ -146,9 +150,9 @@ internal class RevisionTracker {
      *
      * Returns that revision, kept as [pending], when it may be made: at a real end (after an apostrophe or a hyphen
      * the word may go on, and then it is not kept either), of a word that stood as typed, the very one finished before
-     * at its own place, in a field that took every revision so far, and not a change the user took back before
-     * ([isUndone]). This word stood as typed too, or Space corrected it to the word the revision was judged by. A word
-     * picked from the strip, glided or restored never stood as typed.
+     * at its own place, or the one before that ([WordRevision.between]), in a field that took every revision so far,
+     * and not a change the user took back before ([isUndone]). This word stood as typed too, or Space corrected it to
+     * the word the revision was judged by. A word picked from the strip, glided or restored never stood as typed.
      *
      * The capital of a name's first word goes with that of its last instead, whether Space has just written that one or
      * it was typed or picked, and not where the user has taken it back. How the first word came to stand there does not
@@ -169,7 +173,13 @@ internal class RevisionTracker {
         val goesOn = endingChar != null && endingChar in WORD_GOES_ON
         begunAsTyped = if (goesOn && isTyped) Finished(word, start, asTyped = true) else null
         if (word.isEmpty() || goesOn) return null
-        val previous = lastFinished
+        val last = lastFinished
+        val previous = if (revision == null || revision.between.isBlank()) {
+            last
+        } else {
+            finishedBefore.takeIf { last != null && revision.between.trim().readsAs(last.text) }
+        }
+        finishedBefore = last
         // A capital Space put on it (`Hus`) makes it no other word.
         val isOnlyCapitalised = written != word && written.equals(word, ignoreCase = true)
         lastFinished = Finished(written, start, asTyped || isOnlyCapitalised)
@@ -200,7 +210,7 @@ internal class RevisionTracker {
     /** [edit] was written for the revision of the word at [start]: offered back, and the word after it moved. */
     fun revisionWritten(edit: RevisionEdit, start: Int) {
         written = Written(edit, start)
-        moveLastFinished(edit.revised.length - edit.typed.length)
+        moveFinished(after = start, delta = edit.revised.length - edit.typed.length)
     }
 
     /**
@@ -238,12 +248,13 @@ internal class RevisionTracker {
     /** [taken] was taken back from the strip: nothing left to offer, and the word after it moved back. */
     fun takenBack(taken: Written) {
         if (written === taken) written = null
-        moveLastFinished(taken.edit.typed.length - taken.edit.revised.length)
+        moveFinished(after = taken.start, delta = taken.edit.typed.length - taken.edit.revised.length)
     }
 
     /** A word was glided, or something else than a word picked: nothing to revise, and nothing to offer back. */
     fun letGo() {
         lastFinished = null
+        finishedBefore = null
         begunAsTyped = null
         pending = null
         written = null
@@ -267,9 +278,11 @@ internal class RevisionTracker {
         if (behind(lastFinished?.start)) lastFinished = null
     }
 
-    private fun moveLastFinished(delta: Int) {
-        val last = lastFinished ?: return
-        if (delta != 0 && last.start >= 0) lastFinished = Finished(last.text, last.start + delta, last.asTyped)
+    /** The finished words behind the one at [after], which is now longer by [delta], move with it. */
+    private fun moveFinished(after: Int, delta: Int) {
+        fun Finished.moved() = if (start > after && start >= 0) Finished(text, start + delta, asTyped) else this
+        lastFinished = lastFinished?.moved()
+        finishedBefore = finishedBefore?.moved()
     }
 
     companion object {

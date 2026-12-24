@@ -1396,6 +1396,9 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
         val textBefore = untilGap.dropLast(typed.length)
+        if (nextWritten == null || TouchTrace.wasFullyTyped(composing)) {
+            revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
+        }
         // Not the second half of a word: "south-east Asia".
         fun firstOfName(word: String): String? = NamesOfTwoWords.firstWord(index.fold(word), index.fold(next))
             .takeUnless { textBefore.endsWith('-') }
@@ -1435,6 +1438,29 @@ class LatinLanguageProvider internal constructor(
             between = between,
             next = next,
         )
+    }
+
+    /**
+     * [revisionBefore] for the word two back, the last one of [textBefore], where the one behind it, [middle] with its
+     * spaces, had left open what it is ([ApostrophePairs.isLeftOpen]) and [next] tells: "were all going".
+     */
+    private suspend fun revisionLeftOpen(
+        subtype: Subtype,
+        index: LowerIndex,
+        content: EditorContent,
+        textBefore: String,
+        middle: String,
+        next: String,
+    ): WordRevision? {
+        val untilGap = textBefore.trimEnd(' ')
+        if (!apostrophesDecide || untilGap.length == textBefore.length) return null
+        val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
+        if (!ApostrophePairs.isLeftOpen(index.fold(typed), index.fold(middle.trimEnd()))) return null
+        val before = untilGap.dropLast(typed.length)
+        val between = textBefore.substring(untilGap.length) + middle
+        val revised = apostropheRevisionOf(subtype, index, typed, before, between, next) ?: return null
+        val start = if (content.offset >= 0) content.offset + before.length else -1
+        return WordRevision(typed, revised, start, between, next)
     }
 
     /** A word the list lacks as the corrector weighed it last, and how each reading is written in its place. */

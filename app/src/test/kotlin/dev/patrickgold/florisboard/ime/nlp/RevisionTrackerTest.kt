@@ -182,6 +182,54 @@ class RevisionTrackerTest {
         assertEquals(-1, RevisionTracker.shifted(-1, editEnd = 11, delta = 1))
     }
 
+    // "Were all gping": `Were` at 0, `all` at 5, and what `going`, two words on, tells about it.
+    private val were = WordRevision(typed = "Were", revised = "We're", start = 0, between = " all ", next = "going")
+
+    private fun RevisionTracker.wereAll(wereAsTyped: Boolean = true, all: String = "all") {
+        wordEnded("Were", "Were", 0, wereAsTyped, null, null, never)
+        wordEnded(all, all, 5, true, null, null, never)
+    }
+
+    @Test
+    fun `a word two back is revised where the one between left it open`() {
+        val tracker = RevisionTracker().apply { wereAll() }
+        assertSame(were, tracker.wordEnded("going", "going", 9, true, null, were, never))
+        val edit = assertNotNull(revisionEdit("Were all going ", were))
+        assertEquals(" all going ", edit.tail)
+        tracker.revisionWritten(edit, were.start)
+        assertEquals(10, tracker.lastFinished?.start)
+        val written = assertNotNull(tracker.toRestore("We're all going ", 16, false, false), "offered back")
+        tracker.takenBack(written)
+        assertEquals(9, tracker.lastFinished?.start)
+        // Not where it was picked, where another word stands between, or where the keyboard let go of it.
+        val picked = RevisionTracker().apply { wereAll(wereAsTyped = false) }
+        assertNull(picked.wordEnded("going", "going", 9, true, null, were, never))
+        val other = RevisionTracker().apply { wereAll(all = "ill") }
+        assertNull(other.wordEnded("going", "going", 9, true, null, were, never))
+        val moved = RevisionTracker().apply {
+            wereAll()
+            leftBehind(oldStart = 9, newStart = 2, newEnd = 2)
+        }
+        assertNull(moved.wordEnded("going", "going", 9, true, null, were, never))
+        val left = RevisionTracker().apply {
+            wereAll()
+            letGo()
+        }
+        assertNull(left.wordEnded("going", "going", 9, true, null, were, never))
+    }
+
+    @Test
+    fun `a word two back stays revised when the last one is taken back`() {
+        val tracker = RevisionTracker().apply { wereAll() }
+        assertSame(were, tracker.wordEnded("gping", "going", 9, true, null, were, never))
+        tracker.revisionWritten(assertNotNull(revisionEdit("Were all going ", were)), were.start)
+        val going = AutoCorrection(
+            inserted = "going", replaced = "gping", change = SilentChange.CORRECTION, start = 10,
+        )
+        tracker.lastTakenBack(going)
+        assertNotNull(tracker.toRestore("We're all gping ", 16, false, false))
+    }
+
     @Test
     fun `a revision the user took back is not made again`() {
         val undone: (WordRevision) -> Boolean = { it.typed == "hone" && it.revised == "home" }

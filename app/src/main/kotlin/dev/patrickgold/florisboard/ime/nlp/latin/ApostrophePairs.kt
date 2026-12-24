@@ -94,14 +94,20 @@ internal object ApostrophePairs {
      * The words around a plain word as the table counts them: [l1] the one before it, [r1] the one after, each a word
      * in lower case, a clause mark in its place ([SENTENCE_START], [CLAUSE_START], [AFTER_GREETING] before,
      * [CLAUSE_END] after), or null where nothing can be counted (a number, a symbol, nothing typed yet). [l2] is what
-     * stands before [l1] in the same way, where that is a word. No window asks for it: it tells whether a question
-     * begins there ([opensQuestion]).
+     * stands before [l1] in the same way, where that is a word, and [r2] the word behind [r1] as it is written, once it
+     * is there. No window asks for either: they tell a question ([opensQuestion], [mayBeQuestion]).
      *
      * [eligible]: whether the word was typed as the keyboard treats a typed word, so that the pairs may weigh it at
      * all — in lower case, or capitalised where a sentence starts, as the keyboard's own capital. A word in capitals
      * and a capital in mid-sentence (a name, "Wed" for Wednesday) are left alone.
      */
-    class Context(val l1: String?, val r1: String?, val eligible: Boolean, val l2: String? = null)
+    class Context(
+        val l1: String?,
+        val r1: String?,
+        val eligible: Boolean,
+        val l2: String? = null,
+        val r2: String? = null,
+    )
 
     /** A word of the text with what surrounds it, as [tokens] reads it. */
     class Token(val start: Int, val core: String, val word: String?, val opens: Boolean) {
@@ -129,7 +135,8 @@ internal object ApostrophePairs {
         val start = clauseStart(toks, k)
         val l2 = if (start == null) clauseStart(toks, k - 1) ?: toks.getOrNull(k - 2)?.word else null
         val r1 = if (clauseEnd(toks, k)) CLAUSE_END else toks[k + 1].word
-        return Context(start ?: prev?.word, r1, isEligible(token, sentenceStart), l2)
+        val r2 = if (r1 == CLAUSE_END || clauseEnd(toks, k + 1)) null else toks[k + 2].core
+        return Context(start ?: prev?.word, r1, isEligible(token, sentenceStart), l2, r2)
     }
 
     /** Titles, as written, whose full stop ends the abbreviation and not the sentence ([LatinLanguageProvider.startsSentence]). */
@@ -384,6 +391,25 @@ internal object ApostrophePairs {
         else -> ASKED_INSIDE
     }
 
+    /** Whether [next] leaves open what [plain] is, at the start of a clause, until the word behind it is there. */
+    fun isLeftOpen(plain: String, next: String): Boolean = plain == "were" && (next == "all" || next == "both")
+
+    /**
+     * Whether "were all" or "were both" at the start of a clause is a question, or may still become one: "were all the
+     * kids there", "were both of them late", "were both Tom and Mary there", but "we're all going" and "we're both
+     * tired". Many more messages begin with "we're all" than with "were all", so it cannot stay for good either.
+     */
+    private fun mayBeQuestion(plain: String, context: Context): Boolean {
+        if (context.l1 !in STARTS || context.r1 == null || !isLeftOpen(plain, context.r1)) return false
+        val second = context.r2 ?: return true
+        return second.lowercase() in BEFORE_THEM || context.r1 == "both" && second.first().isUpperCase()
+    }
+
+    private val BEFORE_THEM = setOf(
+        "the", "of", "these", "those", "this", "that", "my", "your", "his", "her", "its", "our", "their", "you", "they",
+        "it",
+    )
+
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -418,6 +444,7 @@ internal object ApostrophePairs {
     /** Whether the contraction of [plain] takes its place now that the next word is typed, by its pair's [Limits]. */
     fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
         if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
+        if (mayBeQuestion(plain, context)) return false
         val limits = limitsOf(plain, context)
         val leads = leads(plain, context, windows)
         return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen

@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -240,8 +241,32 @@ class ApostrophePairsTest {
             assertNull(revised(text, next), text)
         }
         assertEquals("We'd", revised("Wed love", "love"))
-        assertEquals("We're", revised("Were all", "all"))
+        assertEquals("We're", revised("Were all going", "going"))
         assertEquals("we're", revised("where were going", "going"))
+    }
+
+    @Test
+    fun `were all and were both wait for the word behind them`() {
+        for ((text, next) in listOf(
+            "Were all" to "all", "were both" to "both", "Ok, were all" to "all", "Were all the" to "the",
+            "Were all of" to "of", "were all these" to "these", "were all your" to "your", "Were both of" to "of",
+            "Were both Tom" to "Tom", "were both his" to "his", "Wow. Were all those" to "those",
+        )) {
+            assertNull(revision(text, next), text)
+        }
+        for ((text, next) in listOf(
+            "Were all going" to "going", "were all fine" to "fine", "Ok. Were all here" to "here",
+            "Were both tired" to "tired", "Yes. Were both off" to "off", "Were all so" to "so",
+        )) {
+            val revision = assertNotNull(revision(text, next), text)
+            assertEquals("we're", revision.revised.lowercase(), text)
+            assertEquals(text.indexOf("were", ignoreCase = true), revision.start, text)
+            assertTrue(text.endsWith(revision.typed + revision.between + revision.next), text)
+        }
+        // The word before tells enough inside a sentence, and no other word is looked at two words back.
+        assertNull(revision("they were all going", "going"))
+        assertNull(revision("Its all going", "going"))
+        assertNull(revision("Were  all, going", "going"))
     }
 
     @Test
