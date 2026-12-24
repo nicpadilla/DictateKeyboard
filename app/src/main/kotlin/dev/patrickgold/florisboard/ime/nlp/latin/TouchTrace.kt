@@ -38,9 +38,27 @@ object TouchTrace {
     /** Marks a character the user chose deliberately (long-press accent picker), where position is moot. */
     private const val EXACT = Float.NaN
 
-    private val chars = StringBuilder(MAX_LENGTH)
-    private val xs = FloatArray(MAX_LENGTH)
-    private val ys = FloatArray(MAX_LENGTH)
+    /**
+     * Where the keys write: the app's field, or the bar that translates what is typed into it. A word begun in one of
+     * them stands there still when the other gets the keys in the middle of it.
+     */
+    enum class Place { APP, BAR }
+
+    /** What is recorded of the words typed in one [Place]. */
+    private class Record {
+        val chars = StringBuilder(MAX_LENGTH)
+        val xs = FloatArray(MAX_LENGTH)
+        val ys = FloatArray(MAX_LENGTH)
+        var coordsValid = true
+        var finished: Finished? = null
+    }
+
+    private val records = Place.entries.associateWith { Record() }
+    private var record = records.getValue(Place.APP)
+
+    private val chars get() = record.chars
+    private val xs get() = record.xs
+    private val ys get() = record.ys
 
     // Position of the touch-down that is about to produce a character, in key-width units. Set when a key
     // is pressed and consumed when the resulting character is committed, so the coordinate travels with the
@@ -58,12 +76,22 @@ object TouchTrace {
      * word may enter the user's vocabulary. Before this the two were one thing, so a character without a
      * tap threw the record away entirely.
      */
-    private var coordsValid = true
+    private var coordsValid: Boolean
+        get() = record.coordsValid
+        set(value) { record.coordsValid = value }
 
     /** The word finished last with where each of its taps landed; never changed once made. */
     private class Finished(val word: String, val points: FloatArray)
 
-    private var finished: Finished? = null
+    private var finished: Finished?
+        get() = record.finished
+        set(value) { record.finished = value }
+
+    /** The keys write into [place] from here on, and its words are asked about. The tap just made goes along. */
+    @Synchronized
+    fun typeInto(place: Place) {
+        record = records.getValue(place)
+    }
 
     /** A character key was pressed at the given raw touch position (pixels). */
     @Synchronized
@@ -156,11 +184,17 @@ object TouchTrace {
         reset()
     }
 
-    /** The keyboard works on another field, where neither the composing word nor the one before it stands. */
+    /**
+     * Neither the composing word nor the one before it stands in [place] any more: the keyboard works on another field
+     * of an app, or the bar was closed. What is typed into the other one stands as it did.
+     */
     @Synchronized
-    fun forget() {
-        finished = null
-        reset()
+    fun forget(place: Place = Place.APP) {
+        val left = records.getValue(place)
+        left.finished = null
+        left.chars.setLength(0)
+        left.coordsValid = true
+        if (record === left) hasPending = false
     }
 
     /**

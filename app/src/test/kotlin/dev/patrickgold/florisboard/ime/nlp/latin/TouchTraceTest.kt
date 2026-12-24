@@ -30,6 +30,8 @@ class TouchTraceTest {
 
     @AfterTest
     fun end() {
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        TouchTrace.typeInto(TouchTrace.Place.APP)
         TouchTrace.forget()
         KeyProximityInfo.reset()
     }
@@ -144,5 +146,38 @@ class TouchTraceTest {
         assertNotNull(TouchTrace.finishedPointsFor("form"), "the word being typed went, not the one before it")
         TouchTrace.forget()
         assertNull(TouchTrace.finishedPointsFor("form"))
+    }
+
+    @Test
+    fun `the translate bar and the app's field keep their taps apart`() {
+        type("won", 0.25f)
+        TouchTrace.wordEnded()
+        type("hon")
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
+        assertNull(TouchTrace.finishedPointsFor("won"), "the bar knows nothing of it")
+        type("hone", 0.1f)
+        TouchTrace.wordEnded()
+        type("an")
+        TouchTrace.typeInto(TouchTrace.Place.APP)
+        assertEquals(0.25f, finishedOffset("won")!!, 0.001f)
+        type("e")
+        assertEquals(8, TouchTrace.pointsFor("hone")?.size, "the word begun before the bar was opened")
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
+        assertEquals(0.1f, finishedOffset("hone")!!, 0.001f)
+        assertEquals(4, TouchTrace.pointsFor("an")?.size)
+    }
+
+    @Test
+    fun `another field of the app leaves the word in the bar as it is`() {
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
+        type("got")
+        TouchTrace.wordEnded()
+        type("hone")
+        TouchTrace.forget()
+        assertNotNull(TouchTrace.finishedPointsFor("got"))
+        assertTrue(TouchTrace.wasFullyTyped("hone"))
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        assertNull(TouchTrace.finishedPointsFor("got"), "closed")
+        assertFalse(TouchTrace.wasFullyTyped("hone"))
     }
 }

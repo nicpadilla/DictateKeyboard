@@ -1,0 +1,184 @@
+package dev.patrickgold.florisboard.ime.keyboard
+
+import dev.patrickgold.florisboard.dictate.field.FieldText
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
+import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
+import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
+import dev.patrickgold.florisboard.ime.text.key.KeyCode
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The translate bar with a small dictionary behind it, and the keys as `KeyboardManager` hands them on. */
+class BarTypingTest {
+    @BeforeTest
+    fun start() = TouchTrace.typeInto(TouchTrace.Place.BAR)
+
+    @AfterTest
+    fun end() {
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        TouchTrace.typeInto(TouchTrace.Place.APP)
+    }
+
+    private class Bar : BarTyping.Help {
+        val typing = BarTyping(this)
+        var field = FieldText("")
+        val text get() = field.text.replaceRange(field.cursor, field.cursor, "|")
+
+        /** What Space makes of a word. */
+        val corrections = mutableMapOf("teh" to "the", "cornel" to "colonel")
+
+        /** Every word that was asked about, with whether all of its letters had their taps. */
+        val asked = mutableListOf<Pair<String, Boolean>>()
+
+        /** What the user is known to have meant, as typed. */
+        val meant = mutableListOf<String>()
+        private val held = PendingUndo<AutoCorrection>()
+
+        override var convertsInput = false
+        override var writesSpaces = true
+        override var tightensSpaces = false
+        override val punctuation = PunctuationRule.Fallback.copy(id = "test", symbolsTighteningSpace = ".,?!:;")
+
+        override fun contentOf(field: FieldText): EditorContent {
+            val before = field.text.substring(0, field.cursor)
+            val start = before.length - before.takeLastWhile { it.isLetterOrDigit() || it == '\'' }.length
+            val range = if (start == before.length) EditorRange.Unspecified else EditorRange(start, before.length)
+            return EditorContent(field.text, 0, EditorRange.cursor(field.cursor), range, range)
+        }
+
+        override fun continuesWord(word: String, next: Char) = word.isNotEmpty() && next == '\''
+
+        override fun correctionAtWordEnd(content: EditorContent, endingChar: Char?): String? {
+            val word = content.composingText
+            asked += word to (TouchTrace.pointsFor(word) != null)
+            return corrections[word.lowercase()]
+        }
+
+        override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
+            held.hold(undo, isWordOpen)?.let { meant += it.replaced }
+        }
+
+        private fun press(code: Int, write: () -> FieldText) {
+            held.onKey(code)?.let { meant += it.replaced }
+            field = write()
+        }
+
+        /** Types [text], where `<` is a Backspace and a line break is Enter. */
+        fun type(text: String) = apply {
+            for (char in text) {
+                if (char.isLetter()) TouchTrace.markPendingExact()
+                when (char) {
+                    ' ' -> press(KeyCode.SPACE) { typing.space(field) }
+                    '<' -> press(KeyCode.DELETE) { typing.delete(field) }
+                    '\n' -> press(KeyCode.ENTER) { typing.breakLine(field) }
+                    else -> press(char.code) { typing.type(field, char.toString()) }
+                }
+            }
+        }
+
+        /** One key that writes all of [text]. */
+        fun key(text: String) = apply { press(text.codePointAt(0)) { typing.type(field, text) } }
+        fun at(cursor: Int) = apply { field = FieldText(field.text, cursor) }
+    }
+
+    private fun bar(text: String) = Bar().type(text)
+
+    /** The bar holding [text], with the cursor at `|`, that came there by no key. */
+    private fun dictated(text: String) = Bar().apply { field = FieldText(text.replace("|", ""), text.indexOf('|')) }
+
+    // The word at the cursor
+
+    @Test
+    fun `a word typed in the bar is asked about with its taps`() {
+        assertEquals(listOf("so" to true, "cant" to true, "wait" to true), bar("so cant wait ").asked)
+        assertEquals("cart" to true, bar("cat<rt ").asked.last(), "a backspace takes its tap along")
+    }
+
+    @Test
+    fun `words that were not typed are asked about without taps`() {
+        assertEquals("cant" to false, dictated("so ca|").type("nt ").asked.last())
+    }
+
+    @Test
+    fun `Space corrects the word it ends`() {
+        assertEquals("so the cat |", bar("so teh cat ").text)
+        assertEquals("in the |end", dictated("in teh| end").type(" ").text, "the space that stands there is that one")
+        assertEquals("in the  |end", dictated("in teh| end").type("  ").text, "but not of a second one")
+    }
+
+    @Test
+    fun `a mark or an emoji ends a word as well`() {
+        assertEquals("so the, cat|", bar("so teh, cat").text)
+        assertEquals("(the)|", bar("(teh)").text)
+        assertEquals("so the❤️|", bar("so teh").key("❤️").text)
+        assertEquals("so the!!|", bar("so teh").key("!!").text)
+    }
+
+    @Test
+    fun `a mark takes the space that ended a corrected word`() {
+        assertEquals("so the,|", bar("so teh ,").text)
+        assertEquals("so cat ,|", bar("so cat ,").text, "but not one behind a word typed right")
+        assertEquals("so the (|", bar("so teh (").text)
+        val tightening = Bar().apply { tightensSpaces = true }
+        assertEquals("so cat,|", tightening.type("so cat ,").text)
+    }
+
+    @Test
+    fun `a line break corrects what was just typed`() {
+        assertEquals("so the\n|", bar("so teh\n").text)
+        assertEquals("so teh\n|", dictated("so teh|").type("\n").text, "not what was dictated or pasted")
+    }
+
+    @Test
+    fun `a name that goes on behind a mark is put back`() {
+        assertEquals("ask cornel.holton|", bar("ask cornel.holton").text)
+        assertEquals("ask colonel. Holton|", bar("ask cornel. Holton").text)
+    }
+
+    @Test
+    fun `a shape-based language converts its letters and writes no space`() {
+        val bar = Bar().apply { convertsInput = true; writesSpaces = false; corrections["ni"] = "你" }
+        assertEquals("你|", bar.type("ni ").text)
+        assertEquals("ni|", bar.type("<").text)
+        assertEquals("你|", bar.type(" ").text, "taken back, it can still be converted")
+    }
+
+    @Test
+    fun `text written over what is marked belongs to no word`() {
+        val bar = bar("so teh cat")
+        bar.field = FieldText("so teh cat", cursor = 6, selection = 6..10)
+        assertEquals("so teh |", bar.type(" ").text)
+        bar.field = FieldText("so teh", cursor = 3, selection = 3..6)
+        assertEquals("so x|", bar.type("x").text)
+    }
+
+    // Taking back
+
+    @Test
+    fun `a backspace takes the correction back`() {
+        val bar = bar("so teh <")
+        assertEquals("so teh|", bar.text)
+        assertEquals(listOf("teh"), bar.type(" ").meant, "which shows that the word is to stand")
+        assertEquals("so teh,|", bar("so teh,<").text)
+        assertEquals("so teh\n|", bar("so teh\n<").text)
+        assertEquals("so teh❤️|", bar("so teh").key("❤️").type("<").text)
+    }
+
+    @Test
+    fun `a space that stood there before stays there`() {
+        assertEquals("in teh| end", dictated("in teh| end").type(" <").text)
+        assertEquals("in the,| end", dictated("in teh| end").type(" ,").text)
+    }
+
+    @Test
+    fun `only the next key takes back`() {
+        val bar = bar("so teh ")
+        bar.typing.otherKey()
+        assertEquals("so the|", bar.type("<").text)
+        assertEquals("so the|", bar("so teh ").at(2).also { it.typing.cursorMoved() }.at(7).type("<").text)
+    }
+}

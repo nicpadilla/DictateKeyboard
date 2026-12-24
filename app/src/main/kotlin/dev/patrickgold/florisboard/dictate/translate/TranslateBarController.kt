@@ -18,6 +18,7 @@ import android.view.textclassifier.TextLanguage
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.editorInstance
+import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.subtypeManager
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,7 @@ class TranslateBarController(
         cursor.value = 0
         selection.value = null
         focused.value = true
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
         startLive()
     }
 
@@ -164,6 +166,8 @@ class TranslateBarController(
         cursor.value = 0
         selection.value = null
         focused.value = true
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        TouchTrace.typeInto(TouchTrace.Place.APP)
         stopLive()
         val before = finishing
         finishing = scope.launch {
@@ -219,6 +223,7 @@ class TranslateBarController(
     fun unfocus() {
         if (query.value == null || !focused.value) return
         focused.value = false
+        TouchTrace.typeInto(TouchTrace.Place.APP)
         _state.update { it.copy(picking = null) }
         stopLive()
     }
@@ -241,6 +246,7 @@ class TranslateBarController(
         }
         if (focused.value) return
         focused.value = true
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
         startLive()
     }
 

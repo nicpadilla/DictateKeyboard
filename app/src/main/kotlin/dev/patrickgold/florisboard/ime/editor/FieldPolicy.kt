@@ -185,8 +185,12 @@ internal fun mayChangeUnasked(
             else -> !attributes.flagTextAutoComplete && !namesIdentifier(hint)
         }
     }
-    return fieldAllows && !isInsideAddress(textBefore) && !looksLikeCode(textBefore)
+    return fieldAllows && mayChangeUnasked(textBefore)
 }
+
+/** The part of that which the text says of itself: all of it in the translate bar, which is no field of the app's. */
+internal fun mayChangeUnasked(textBefore: CharSequence): Boolean =
+    !isInsideAddress(textBefore) && !looksLikeCode(textBefore)
 
 /** The marks that make an address, a path, a handle or a tag of the characters they stand between. */
 private const val ADDRESS_MARKS = "/@#_\\=~"

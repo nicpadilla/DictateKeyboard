@@ -1,6 +1,5 @@
 package dev.patrickgold.florisboard.ime.keyboard
 
-import dev.patrickgold.florisboard.dictate.field.FieldAutoCorrection
 import dev.patrickgold.florisboard.dictate.field.FieldText
 
 /**
@@ -18,15 +17,4 @@ internal fun FieldText.replaceAnswered(word: String, replacement: String): Field
     val replaced = replaceBeforeCursor(word.length, replacement)
     val whole = replaced.wordRange()
     return replaced.replaceWord(replaced.text.substring(whole.first, whole.last))
-}
-
-/**
- * The correction Space makes in one of the keyboard's own fields: [word], which the strip answers and which ends at the
- * cursor of [field], becomes [corrected]. Null where there is nothing to change.
- */
-internal fun fieldCorrection(field: FieldText, word: String, corrected: String): FieldAutoCorrection? {
-    val endsHere = field.selection == null && field.cursor == field.wordRange().last &&
-        field.text.substring(0, field.cursor).endsWith(word)
-    if (!endsHere || word.isEmpty() || corrected == word) return null
-    return FieldAutoCorrection(field.cursor - word.length, word, corrected)
 }

@@ -32,6 +32,7 @@ import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
 import dev.patrickgold.florisboard.ime.editor.isInsideAddress
+import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
@@ -164,7 +165,8 @@ class NlpManager(context: Context) {
 
     /**
      * One request for suggestions as Space sees it (keyboards phase 4b): the field it was made for and, once worked
-     * out, the candidate it marked for auto-commit — null when it marked none.
+     * out, the candidate it marked for auto-commit — null when it marked none. Without [editorInfo] it is one for the
+     * translate bar, whose text is the keyboard's own.
      *
      * A request rather than the finished result Space used to read, because a result can only say "ready" or "not
      * ready", and a Space that came a moment before it was ready wrote the typed word as it stood.
@@ -172,7 +174,7 @@ class NlpManager(context: Context) {
     private class AutoCommitRequest(
         val content: EditorContent,
         val subtype: Subtype,
-        val editorInfo: FlorisEditorInfo,
+        val editorInfo: FlorisEditorInfo?,
     ) {
         val answer = CompletableDeferred<SuggestionCandidate?>()
 
@@ -191,6 +193,10 @@ class NlpManager(context: Context) {
     /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
     @Volatile
     private var autoCommitRequest: AutoCommitRequest? = null
+
+    /** The same for the translate bar, whose word is worked out beside the app's. */
+    @Volatile
+    private var barRequest: AutoCommitRequest? = null
 
     /**
      * The request the last [getAutoCommitCandidate] took its answer from, for the revision worked out with it
@@ -394,25 +400,7 @@ class NlpManager(context: Context) {
         autoCommitRequest = request
         suggestJob?.cancel()
         suggestJob = scope.launch {
-            // First of all: before this nothing is known of the language, the settings or what was taken back.
-            if (!suggestionStart.settled(subtype)) {
-                request.answer.complete(null)
-                return@launch
-            }
-            // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
-            // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
-            val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
-            val mayChange = { requestEditorInfo.mayChangeUnasked(textBefore) }
-            // Nor is a word changed that the user has just put back, or typed again after deleting what the keyboard
-            // made of it.
-            val candidates = suggestionsFor(subtype, content)
-                .markedWhere { mayChange() && !keyboardManager.staysAsTyped(content) }
-            // The word before this one, revised once this one ends (keyboards phase 6). Worked out here, off the main
-            // thread, so that Space only has to read it.
-            val nextWritten = candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
-            request.revision = revisionBefore(subtype, content, nextWritten, mayChange)
-            request.others = candidates.otherReadings(typed = content.composingText)
-            request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
+            val candidates = workOut(request) ?: return@launch
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
                     internalSuggestions = reqTime to candidates
@@ -422,6 +410,52 @@ class NlpManager(context: Context) {
             // Replaced before it was worked out, a request answers nothing at once rather than keep a Space waiting.
             job.invokeOnCompletion { request.answer.cancel() }
         }
+    }
+
+    /** Answers [request] and returns all that was found for it, or null where nothing is known yet to answer it by. */
+    private suspend fun workOut(request: AutoCommitRequest): List<SuggestionCandidate>? {
+        val content = request.content
+        val subtype = request.subtype
+        // First of all: before this nothing is known of the language, the settings or what was taken back.
+        if (!suggestionStart.settled(subtype)) {
+            request.answer.complete(null)
+            return null
+        }
+        // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
+        // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        val mayChange = { mayChangeUnasked(request.editorInfo, textBefore) }
+        // Nor is a word changed that the user has just put back, or typed again after deleting what the keyboard
+        // made of it.
+        val candidates = suggestionsFor(subtype, content)
+            .markedWhere { mayChange() && (request.editorInfo == null || !keyboardManager.staysAsTyped(content)) }
+        // The word before this one, revised once this one ends (keyboards phase 6). Worked out here, off the main
+        // thread, so that Space only has to read it.
+        val nextWritten = candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+        request.revision = revisionBefore(subtype, content, nextWritten, mayChange)
+        request.others = candidates.otherReadings(typed = content.composingText)
+        request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
+        return candidates
+    }
+
+    /** What a field of the app says of itself does not count in the translate bar, where [editorInfo] is null. */
+    private fun mayChangeUnasked(editorInfo: FlorisEditorInfo?, textBefore: String): Boolean =
+        editorInfo?.mayChangeUnasked(textBefore) ?: mayChangeUnasked(textBefore)
+
+    /**
+     * [suggest] for the translate bar, whose list goes into the strip by [showFieldCandidates]. It leaves the app's
+     * request alone, and what is worked out here is what Space takes in the bar ([getAutoCommitCandidateInBar]).
+     */
+    suspend fun suggestInBar(content: EditorContent): List<SuggestionCandidate> = workOutInBar(newBarRequest(content))
+
+    private fun newBarRequest(content: EditorContent) =
+        AutoCommitRequest(content, subtypeManager.activeSubtype, editorInfo = null).also { barRequest = it }
+
+    private suspend fun workOutInBar(request: AutoCommitRequest): List<SuggestionCandidate> = try {
+        workOut(request).orEmpty()
+    } finally {
+        // Replaced before it was worked out, as by the next letter, it answers nothing at once.
+        request.answer.cancel()
     }
 
     /**
@@ -599,22 +633,49 @@ class NlpManager(context: Context) {
      * [endingChar] is the mark that ends the word, or null for a space. At an apostrophe or a hyphen the word may
      * go on, and what fits only a finished word is not taken there (keyboards phase 4a, see [mayTakeAtMark]).
      */
-    fun getAutoCommitCandidate(endingChar: Char? = null): SuggestionCandidate? {
+    fun getAutoCommitCandidate(endingChar: Char? = null): SuggestionCandidate? = takeAnswer(
+        current = editorInstance.activeContent,
+        editorInfo = editorInstance.activeInfo,
+        endingChar = endingChar,
+        newest = { autoCommitRequest },
+        heldBack = holdNextSuggest,
+        ask = ::suggest,
+    )
+
+    /** [getAutoCommitCandidate] for the word that is ending in the translate bar, which reads [current]. */
+    fun getAutoCommitCandidateInBar(current: EditorContent, endingChar: Char?): SuggestionCandidate? = takeAnswer(
+        current = current,
+        editorInfo = null,
+        endingChar = endingChar,
+        newest = { barRequest },
+        heldBack = false,
+        ask = { _, content ->
+            val request = newBarRequest(content)
+            scope.launch { workOutInBar(request) }
+        },
+    )
+
+    private fun takeAnswer(
+        current: EditorContent,
+        editorInfo: FlorisEditorInfo?,
+        endingChar: Char?,
+        newest: () -> AutoCommitRequest?,
+        heldBack: Boolean,
+        ask: (Subtype, EditorContent) -> Unit,
+    ): SuggestionCandidate? {
         answeredRequest = null
         if (!wordSuggestionsWanted()) return null
         val subtype = subtypeManager.activeSubtype
         val correcting = prefs.suggestion.autoCorrect.get()
         // Nothing could be taken, so there is nothing to wait for: shape-based input is the one exception below.
         if (!correcting && !providerForcesSuggestionOn(subtype)) return null
-        val current = editorInstance.activeContent
-        val editorInfo = editorInstance.activeInfo
         val limitMs = spaceWait.limitMs(undoLangOf(subtype), getSuggestionProvider(subtype).isWarm(subtype))
         val askedAt = SystemClock.uptimeMillis()
         // The wait blocks the main thread, so it relies on what it waits for being worked out elsewhere: the
         // suggestions run in [scope], on the Default dispatcher, and nothing they do needs the main thread.
         val candidate = runBlocking {
             awaitAnswerAtSpace(
-                newest = { autoCommitRequest },
+                newest = newest,
                 isForThisWord = { request ->
                     val forThisWord = request.editorInfo === editorInfo && request.subtype == subtype &&
                         autoCommitContextMatches(request.content, current)
@@ -623,8 +684,8 @@ class NlpManager(context: Context) {
                     forThisWord
                 },
                 answerOf = { it.answer },
-                mayAsk = mayAskAtSpace(current, heldBack = holdNextSuggest),
-                ask = { suggest(subtype, current) },
+                mayAsk = mayAskAtSpace(current, heldBack),
+                ask = { ask(subtype, current) },
                 maxWaitMs = limitMs,
             )
         }.also { spaceWait.waited(SystemClock.uptimeMillis() - askedAt) } ?: return null
