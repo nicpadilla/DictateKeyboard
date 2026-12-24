@@ -4368,8 +4368,8 @@ class LatinLanguageProvider internal constructor(
         if (index.lang != "en") return false
         val noun = word.removeSuffix("'s").removeSuffix("’s")
         val folded = index.fold(noun)
-        return folded in ChatSpellings || englishLeftAsTyped.always(folded) ||
-            englishLeftAsTyped.amongOddWords(folded) &&
+        return folded in ChatSpellings || ChatSpellings.isMeantAfter(before, folded) ||
+            englishLeftAsTyped.always(folded) || englishLeftAsTyped.amongOddWords(folded) &&
             (hasCapitalInSentence(word, before) || isShouting(before, index) || isAmongItsLike(noun, before, index))
     }
 

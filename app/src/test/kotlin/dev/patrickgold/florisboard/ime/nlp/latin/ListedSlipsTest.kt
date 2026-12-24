@@ -364,6 +364,23 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `js stays behind what programmers write it with`() {
+        for (text in listOf("the react js", "a Node js", "html css js", "vue js")) assertNull(atSpace(text), text)
+        assertNull(revised("a node js server"))
+        assertEquals("is", atSpace("this js", 0 to 'i'))
+        assertEquals("is", atSpace("what js", 0 to 'i'))
+    }
+
+    @Test
+    fun `thu stays behind another day and what is said of days`() {
+        for (text in listOf("wed or thu", "tue, thu", "Mon and thu", "see you thu", "this thu", "are you free thu")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in thu"))
+        assertEquals("the", atSpace("this and thu"))
+    }
+
+    @Test
     fun `an age, a graphics card and a unit stay as they are after their number`() {
         assertEquals("to", atSpace("I want ti", 1 to 'o'))
         for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)
