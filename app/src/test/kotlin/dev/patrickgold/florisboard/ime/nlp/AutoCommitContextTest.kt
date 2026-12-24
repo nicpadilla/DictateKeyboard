@@ -103,6 +103,31 @@ class AutoCommitContextTest {
     }
 
     @Test
+    fun `what one key writes at once makes an address as if it were typed letter by letter`() {
+        for ((name, next) in listOf(
+            "cornel-holton" to "@gmail.com", "my-site" to ".com", "my-site" to ".co.uk", "my-site" to ".7",
+            "tim-one" to ".github.io/x", "cornel-" to "holton@web.de", "my-site.com" to "/home",
+        )) {
+            assertTrue(beginsAddress(name, next), name + next)
+        }
+        for ((name, next) in listOf(
+            "" to "@gmail.com", "well-known" to "...", "well-known" to "!!", "well-known" to "->",
+            "well-known" to "/home", "well-known" to ". ", "well-known" to " me@web.de", "well-known" to "",
+            "well-known" to ".Net", "wait.." to ".com",
+        )) {
+            assertFalse(beginsAddress(name, next), name + next)
+        }
+    }
+
+    @Test
+    fun `an ending of its own key goes on with the word before it`() {
+        for (key in listOf(".com", ".co.uk", ".de/", ":8080", ".7")) assertTrue(holdsNameTogether(key), key)
+        for (key in listOf(".", "...", "!!", "->", ":)", ":D", ". ", "", "s", "'s", "\uD83D\uDE00")) {
+            assertFalse(holdsNameTogether(key), key)
+        }
+    }
+
+    @Test
     fun `a small letter or a digit right behind a stop holds a name together`() {
         for (next in listOf("s", "7", "ß", "é")) {
             assertTrue(holdsNameTogether(".", next), next)

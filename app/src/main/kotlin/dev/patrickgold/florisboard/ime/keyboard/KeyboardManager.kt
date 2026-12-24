@@ -868,9 +868,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * path needs to know, and asking [NlpManager] a second time after the commit would be a different
      * question.
      *
-     * [endingChar] is the mark that ends the word, or null for a space: at an apostrophe or a hyphen the word
-     * goes on, and what fits only a finished word is left for its end (keyboards phase 4a). A line break counts as a
-     * mark ([endWordAtEnter]).
+     * [endingChar] is the mark that ends the word, the first one where a key writes several, or null for a space: at an
+     * apostrophe or a hyphen the word goes on, and what fits only a finished word is left for its end (keyboards phase
+     * 4a). A line break counts as a mark ([endWordAtEnter]).
      */
     private fun endOfWord(endingChar: Char? = null): SuggestionCandidate? {
         // Read while the word still composes, for the revision one word back (keyboards phase 6).
@@ -3059,11 +3059,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                 else -> {
                                     val composing = editorInstance.activeContent.composingText
                                     putBackInsideAddress(text)
-                                    if (text.length == 1 && nlpManager.continuesWord(composing, text[0])) {
+                                    if (nlpManager.continuesWord(composing, text[0]) ||
+                                        composing.isNotEmpty() && holdsNameTogether(text)
+                                    ) {
                                         // Not every separator separates. An e-mail or web address runs
                                         // through its `@`, its dots and its slashes, and the provider is
                                         // asked rather than told so that this decision and the composing
-                                        // region are the same decision (issue #318).
+                                        // region are the same decision (issue #318). A key that writes several
+                                        // characters, `@web.de` or `.com`, is asked by the first of them, as if
+                                        // they were typed one by one.
                                         //
                                         // Recorded as deliberately chosen rather than as a tap: the `@`
                                         // key sits on the symbol layer, where a coordinate means nothing
@@ -3080,7 +3084,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                             lastWordCorrection?.let { boundaryAfter(it) } == " "
                                         // Punctuation ends the word: correct it or learn it, then drop
                                         // the tap evidence (issues #242, #318).
-                                        val corrected = endOfWord(text.singleOrNull()) != null
+                                        val corrected = endOfWord(text[0].takeUnless { it == ' ' }) != null
                                         typing { editorInstance.commitChar(text, spaceConfirmedCorrection) }
                                         if (corrected) noteSpaceAfterMark()
                                         // …and the word before it may be revised now (keyboards phase 6).

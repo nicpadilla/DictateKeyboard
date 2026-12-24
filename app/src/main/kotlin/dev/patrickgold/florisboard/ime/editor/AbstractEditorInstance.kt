@@ -373,18 +373,22 @@ abstract class AbstractEditorInstance(context: Context) {
         val isSingleChar = runBlocking {
             breakIterators.measureUChars(char, 1, subtypeManager.activeSubtype.primaryLocale)
         } == char.length
-        if (!isSingleChar || selection.isNotValid || selection.isSelectionMode || activeInfo.isRawInputEditor) {
+        // Several characters written by one key are nothing for a composer and get no space around them. But one that
+        // the keyboard wrote ahead of them, or that is to go before a mark, goes before `!!` as it does before `!`.
+        if (!isSingleChar && !deletePreviousSpace || selection.isNotValid || selection.isSelectionMode ||
+            activeInfo.isRawInputEditor
+        ) {
             return commitTextInternal(char)
         }
         val ic = currentInputConnection() ?: return false
         val composer = determineComposer(subtypeManager.activeSubtype.composer)
         val previous = content.textBeforeSelection.takeLast(composer.toRead.coerceAtLeast(if (deletePreviousSpace) 1 else 0))
-        val (tempRm, tempText) = composer.getActions(previous, char)
+        val (tempRm, tempText) = if (isSingleChar) composer.getActions(previous, char) else 0 to char
         val rm = if (deletePreviousSpace && previous.isNotEmpty() && previous.last() == ' ') tempRm + 1 else tempRm
         val finalText = buildString(tempText.length + 2) {
-            if (insertSpaceBeforeChar) append(' ')
+            if (insertSpaceBeforeChar && isSingleChar) append(' ')
             append(tempText)
-            if (insertSpaceAfterChar) append(' ')
+            if (insertSpaceAfterChar && isSingleChar) append(' ')
         }
         if (rm <= 0) {
             commitTextInternal(finalText)
