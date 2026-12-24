@@ -346,6 +346,13 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a word a big dictionary has stays where nothing says that it is a slip`() {
+        // Thumbs hit both for a commoner word more often than anybody writes them, which by itself changes nothing.
+        assertNull(taken("copies of paper being ", "provably"))
+        assertNull(taken("Hugs and ", "snogs"))
+    }
+
+    @Test
     fun `what is mostly a slip in plain English stays where the text before is none`() {
         assertEquals("wrote", taken("They ", "worte"))
         // After a word of another language, though the misspelling table has this one.

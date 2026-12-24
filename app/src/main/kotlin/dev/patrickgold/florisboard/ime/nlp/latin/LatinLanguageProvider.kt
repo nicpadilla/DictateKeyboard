@@ -1297,7 +1297,8 @@ class LatinLanguageProvider internal constructor(
                 folded = index.fold(word),
                 points = TouchTrace.pointsFor(word),
                 layout = layout,
-                isRareForm = isRareFormMeant(word, before, index),
+                // A slur is nearly always a slip, and no slip is worse to leave standing: `kike` for `like`.
+                isRareForm = isRareForm(word, before) && !OffensiveWords.neverOffered(word),
                 isMeant = isFormMeant(word, before, index) || isFormOfOwn(word, index, own),
                 isKnown = isKnownSpelling(word, before, index),
                 isPossessive = isUnlistedPossessive(word, index),
@@ -3994,7 +3995,8 @@ class LatinLanguageProvider internal constructor(
      *  - a spelling of chat ([ChatSpellings]);
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake
      *    ([LeftAsTyped]);
-     *  - a word Hunspell accepts ([isRareFormMeant]);
+     *  - a word Hunspell accepts ([isRareForm]), unless thumbs hit it by mistake more often than people mean it: the
+     *    spell checker underlines `wold`;
      *  - one of those that are mostly a slip in plain English, where the text before is none ([isAmongOddWords]), as
      *    `habe` after "ich" and `jus` after "u" and "tryna", or where a capital in mid-sentence makes it a name
      *    (`Neve`), or may have made it one if the text were not all in capitals (`MR ROYER`);
@@ -4006,11 +4008,9 @@ class LatinLanguageProvider internal constructor(
      */
     private fun staysAsTyped(word: String, before: CharSequence, index: LowerIndex): Boolean =
         isFormMeant(word, before, index) || isKnownSpelling(word, before, index) ||
-            index.lang == "en" && isRareFormMeant(word.removeSuffix("'s").removeSuffix("’s"), before, index)
-
-    /** Whether Hunspell accepts [word], and thumbs do not hit it by mistake more often than people mean it (`wold`). */
-    private fun isRareFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean =
-        isRareForm(word, before) && !englishLeftAsTyped.amongOddWords(index.fold(word))
+            index.lang == "en" && word.removeSuffix("'s").removeSuffix("’s").let {
+                isRareForm(it, before) && !englishLeftAsTyped.amongOddWords(index.fold(it))
+            }
 
     /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
