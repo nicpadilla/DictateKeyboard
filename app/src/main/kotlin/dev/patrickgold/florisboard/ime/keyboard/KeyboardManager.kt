@@ -878,14 +878,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val word = content.composingText
         val wordStart = wordStartOf(content)
         val fullyTyped = TouchTrace.wasFullyTyped(word)
-        // Deleted after it was changed, and typed again as before: that says what a backspace would have said, and the
+        // Taken back at this place, or deleted after it was changed and typed again as before, which says the same: the
         // word stays. The answer is asked for all the same, as the revision of the word before comes with it.
+        val stays = staysAsTyped(content)
         val typedAgain = if (endingChar == null || endingChar !in RevisionTracker.WORD_GOES_ON) {
             recentCorrections.wordEnded(word, wordStart)
         } else {
             null
         }
-        val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeIf { typedAgain == null }
+        val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeUnless { stays }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
@@ -1466,9 +1467,17 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         confirmUndo(correction)
     }
 
-    /** The word [correction] replaced stands again: nothing is left to take back there, and what follows it moved. */
-    private fun forgetRecent(correction: AutoCorrection) {
-        recentCorrections.forget(correction)
+    /**
+     * The word [correction] replaced stands again: nothing is left to take back there, and what follows it moved. Where
+     * it was the user who took it back ([byUser]), it is not changed again there either, but for the letters of a
+     * shape-based language, which the next Space must still turn into its characters.
+     */
+    private fun forgetRecent(correction: AutoCorrection, byUser: Boolean = true) {
+        if (byUser && correction.change != SilentChange.CONVERSION) {
+            recentCorrections.takenBack(correction)
+        } else {
+            recentCorrections.forget(correction)
+        }
         shiftCorrectionsAfter(
             correction.start, correction.inserted.length, correction.replaced.length - correction.inserted.length,
         )
@@ -1586,7 +1595,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val boundary = boundaryAfter(correction) ?: return
         if (!holdsNameTogether(boundary, next) || !writeTypedWord(correction, boundary)) return
         lastWordCorrection = null
-        forgetRecent(correction)
+        forgetRecent(correction, byUser = false)
         learning.chainBroken()
     }
 
@@ -1608,7 +1617,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (!before.endsWith(name)) return
         if (!editorInstance.replaceBeforeCursorChecked(before, name.length, corrections.takenOutOf(name, start))) return
         lastWordCorrection = null
-        corrections.forEach(::forgetRecent)
+        corrections.forEach { forgetRecent(it, byUser = false) }
         learning.chainBroken()
     }
 
@@ -1787,11 +1796,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Whether the word being typed in [content] is one the keyboard changed there and the user has deleted and typed
-     * again, so that Space will leave it ([endOfWord]) and the strip marks nothing in its place.
+     * Whether the word being typed in [content] is one the keyboard changed there and the user has put back, or deleted
+     * and typed again, so that Space will leave it ([endOfWord]) and the strip marks nothing in its place.
      */
-    fun isTypedAgain(content: EditorContent): Boolean =
-        recentCorrections.isTypedAgain(content.composingText, wordStartOf(content))
+    fun staysAsTyped(content: EditorContent): Boolean =
+        recentCorrections.staysAsTyped(content.composingText, wordStartOf(content))
 
     /**
      * Lets go of a correction once the app's cursor has left it behind (keyboards phase 4b): moved back in front of
@@ -2190,6 +2199,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val before = content.textBeforeSelection.removeSuffix(word)
         if (before.endsWith('@') || before.endsWith('#')) return null
         val capitalized = nlpManager.standaloneCapitalization(word) ?: return null
+        if (staysAsTyped(content)) return null
         // A silent change like any other: not in a field that asked for none, and not in code, where `i` is a name.
         if (!editorInstance.activeInfo.mayChangeUnasked(before)) return null
         return word to capitalized

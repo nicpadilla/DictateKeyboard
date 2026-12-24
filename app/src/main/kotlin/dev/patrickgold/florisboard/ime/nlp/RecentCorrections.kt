@@ -14,7 +14,8 @@ import dev.patrickgold.florisboard.ime.editor.wordTailLength
  * change proves itself by the text around the cursor before it is offered or taken back ([find]).
  *
  * A changed word can also be taken back by hand, as everybody does who knows of no other way: deleted, and typed again
- * as before. Whoever does that has said what was meant ([deleted], [wordEnded]).
+ * as before. Whoever does that has said what was meant ([deleted], [wordEnded]). And one taken back at once stays so
+ * where it stands ([takenBack]), also when the user only wanted the space behind it gone.
  *
  * Written on the main thread only. The strip asks from another one, so the list is replaced as a whole.
  */
@@ -22,14 +23,22 @@ internal class RecentCorrections(private val limit: Int = 20) {
     /**
      * A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]), with
      * the [others] its word could have become ([otherReadings]). [isReopened] once the user has begun to delete the
-     * word: it is no longer the keyboard's, and what is typed there next shows what was wrong with it.
+     * word: it is no longer the keyboard's, and what is typed there next shows what was wrong with it. [isTakenBack]
+     * once the typed word stands there again.
      */
     data class Entry(
         val correction: AutoCorrection,
         val before: String,
         val others: List<SuggestionCandidate> = emptyList(),
         val isReopened: Boolean = false,
-    )
+        val isTakenBack: Boolean = false,
+    ) {
+        /** Where the word that stands there now ends. */
+        val end: Int get() = correction.start + (if (isTakenBack) correction.replaced else correction.inserted).length
+
+        /** Whether the keyboard's word stands there, whole as it was written. */
+        val isStanding: Boolean get() = !isReopened && !isTakenBack
+    }
 
     /**
      * The word of [entry] at the cursor: [behindCursor] of its characters stand in front of the cursor and
@@ -73,9 +82,8 @@ internal class RecentCorrections(private val limit: Int = 20) {
     ) {
         if (correction.start < 0) return
         val replacedUpTo = correction.start + correction.replaced.length
-        val standing = entries.filter { (known) ->
-            val isBefore = known.start + known.inserted.length <= correction.start
-            isBefore || !atEndOfText && known.start >= replacedUpTo
+        val standing = entries.filter {
+            it.end <= correction.start || !atEndOfText && it.correction.start >= replacedUpTo
         }
         entries = (listOf(Entry(correction, textBefore.takeLast(CONTEXT_LENGTH), others)) + standing).take(limit)
         isEmptiedByUser = false
@@ -107,7 +115,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
      */
     fun find(textBefore: String, selected: String, textAfter: String, start: Int): Found? =
         entries.firstNotNullOfOrNull { entry ->
-            if (entry.isReopened) {
+            if (!entry.isStanding) {
                 null
             } else if (selected.isEmpty()) {
                 entry.atCursor(textBefore, textAfter, start)
@@ -121,7 +129,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     /** The changes that still stand in [text], which begins at [start] in the editor, from the last to the first. */
     fun within(text: String, start: Int): List<AutoCorrection> = entries
-        .filter { !it.isReopened && it.correction.start >= start && start >= 0 }
+        .filter { it.isStanding && it.correction.start >= start && start >= 0 }
         .map { it.correction }
         .filter { text.startsWith(it.inserted, it.start - start) }
         .sortedByDescending { it.start }
@@ -163,11 +171,10 @@ internal class RecentCorrections(private val limit: Int = 20) {
         isEmptiedByUser = leavesEmpty
         entries = entries.mapNotNull { entry ->
             val start = entry.correction.start
-            val end = start + entry.correction.inserted.length
             when {
-                to >= end -> entry
+                to >= entry.end -> entry
                 from <= start -> entry.copy(correction = entry.correction.copy(start = start - (from - to)))
-                to < start || deletedFrom > end + MARK_AND_SPACE_LENGTH -> null
+                to < start || deletedFrom > entry.end + MARK_AND_SPACE_LENGTH -> null
                 else -> entry.copy(isReopened = true)
             }
         }
@@ -188,31 +195,58 @@ internal class RecentCorrections(private val limit: Int = 20) {
     }
 
     /**
-     * [word], which began at [start], has ended. Returns the change that is thereby taken back: it was reopened there,
-     * and the word reads again as it was typed at first. Reopened is not again, whatever the word reads.
+     * [word], which began at [start], has ended. Returns the change that is thereby taken back for good: it was
+     * reopened there, and the word reads again as it was typed at first. Reopened is not again, whatever the word
+     * reads.
+     *
+     * A word taken back and only ended anew, because the space behind it went, stays as well ([staysAsTyped]), but says
+     * nothing yet of the next time: the backspace may have been meant for the space all along.
      */
     fun wordEnded(word: String, start: Int): AutoCorrection? {
-        val entry = entries.firstOrNull { it.isReopenedAt(start) } ?: return null
+        val entry = entries.firstOrNull { it.isOpenAt(start) } ?: return null
+        val isAsTyped = entry.correction.replacedReads(word)
+        if (isAsTyped && !entry.isReopened) return null
         entries = entries - entry
-        return entry.correction.takeIf { it.replacedReads(word) }
+        return entry.correction.takeIf { isAsTyped }
     }
 
-    /** Whether [word] at [start], were it to end now, would take a change back ([wordEnded]). */
-    fun isTypedAgain(word: String, start: Int): Boolean =
-        entries.any { it.isReopenedAt(start) && it.correction.replacedReads(word) }
+    /** Whether [word] at [start], were it to end now, is one the user took back or typed again: Space leaves it. */
+    fun staysAsTyped(word: String, start: Int): Boolean =
+        entries.any { it.isOpenAt(start) && it.correction.replacedReads(word) }
+
+    private fun Entry.isOpenAt(start: Int) = !isStanding && start >= 0 && correction.start == start
 
     private fun Entry.isReopenedAt(start: Int) = isReopened && start >= 0 && correction.start == start
 
-    /** Whether [word] is the typed one again; its case only counts where the case was all that was changed. */
-    private fun AutoCorrection.replacedReads(word: String) =
-        word.equals(replaced, ignoreCase = change != SilentChange.CAPITAL)
-
-    /** [correction] was taken back, or no longer matters. */
-    fun forget(correction: AutoCorrection) {
-        entries = entries.filterNot { (known) ->
-            known.start == correction.start && known.inserted == correction.inserted
-        }
+    /**
+     * Whether [word] is the typed one again, or that goes on behind an apostrophe or a hyphen: whoever took back
+     * `colonel` means `cornel` in `cornel's` too. Its case only counts where the case was all that was changed, and
+     * then `i` says nothing of `i'm`.
+     */
+    private fun AutoCorrection.replacedReads(word: String): Boolean {
+        if (change == SilentChange.CAPITAL) return word == replaced
+        val next = word.getOrNull(replaced.length)
+        return word.startsWith(replaced, ignoreCase = true) && (next == null || next in RevisionTracker.WORD_GOES_ON)
     }
+
+    /**
+     * The typed word of [correction] was put back by the user. It is not to be changed again where it stands, although
+     * the next key may show that nothing is to be learned from it.
+     */
+    fun takenBack(correction: AutoCorrection) {
+        if (correction.start < 0) return
+        val known = entries.firstOrNull { it.isOf(correction) }
+        val entry = (known ?: Entry(correction, before = "")).copy(isTakenBack = true)
+        entries = (listOf(entry) + entries.filterNot { it.isOf(correction) }).take(limit)
+    }
+
+    /** [correction] no longer matters. */
+    fun forget(correction: AutoCorrection) {
+        entries = entries.filterNot { it.isOf(correction) }
+    }
+
+    private fun Entry.isOf(other: AutoCorrection) =
+        correction.start == other.start && correction.inserted == other.inserted
 
     /** The field was left, or its text is gone. */
     fun clear() {

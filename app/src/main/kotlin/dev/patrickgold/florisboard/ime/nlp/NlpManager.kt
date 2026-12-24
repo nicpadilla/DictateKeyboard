@@ -397,9 +397,10 @@ class NlpManager(context: Context) {
             // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val mayChange = { requestEditorInfo.mayChangeUnasked(textBefore) }
-            // Nor is a word changed that the user has just typed again after deleting what the keyboard made of it.
+            // Nor is a word changed that the user has just put back, or typed again after deleting what the keyboard
+            // made of it.
             val candidates = computeSuggestions(subtype, content)
-                .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
+                .markedWhere { mayChange() && !keyboardManager.staysAsTyped(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
             // Space corrects, with a switch of its own, and not where the earlier word is part of an address itself.
             // Worked out here, off the main thread, so that Space only has to read it.
