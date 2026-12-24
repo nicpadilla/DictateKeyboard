@@ -242,3 +242,221 @@ nyou	never	a line break and `you`
 nwho	never	a line break and `who`
 nget	never	a line break and `get`
 nlets	never	a line break and `lets`
+#
+# Swear words written so on purpose, to get past a filter or for how they sound, where slips of the same word are put
+# right (OffensiveTypos.kt). A tweet holds each several times as often as thumbs hit it, or it goes with one of those.
+fuk	always	`fuck` on purpose, eleven times as often as by mistake
+fuks	always	as `fuk`
+fuked	always	as `fuk`
+fuker	always	as `fuk`
+fukers	always	as `fuk`
+fuking	always	as `fuk`
+fck	always	`fuck` on purpose, thirteen times as often as by mistake
+fcks	always	as `fck`
+fcked	always	as `fck`
+fcker	always	as `fck`
+fckers	always	as `fck`
+fckin	always	as `fck`
+fcking	always	as `fck`
+fckng	always	as `fck`
+fcuk	always	a brand, and on purpose
+fcuks	always	as `fcuk`
+fcuked	always	as `fcuk`
+fcuker	always	as `fcuk`
+fcukers	always	as `fcuk`
+fcukin	always	as `fcuk`
+fcuking	always	as `fcuk`
+fcuck	always	as `fcuk`, seven times as often as by mistake
+fvcks	always	as `fvck`
+fvcked	always	as `fvck`
+fvcker	always	as `fvck`
+fvckers	always	as `fvck`
+fvckin	always	as `fvck`
+fxcks	always	as `fxck`
+fxcked	always	as `fxck`
+fxcker	always	as `fxck`
+fuqk	always	on purpose; nobody hits `q` for `c`
+fuqked	always	as `fuqk`
+fuqkin	always	as `fuqk`
+fuqking	always	as `fuqk`
+fuccing	always	as `fucced`
+fucq	always	on purpose; nobody hits `q` for `k`
+fucx	always	on purpose
+fuckinq	always	on purpose, as others write `q` for `g`
+fuckd	always	on purpose, three times as often as by mistake
+phucked	always	as `phuck`
+phucking	always	as `phuck`
+phuk	always	as `phuck`
+phuking	always	as `phuck`
+focking	always	an accent, four times as often as by mistake
+fockin	always	as `focking`
+focker	always	as `focking`, and the family of three films
+fockers	always	as `focker`
+facking	always	an accent, eleven times as often as by mistake
+fackin	always	as `facking`
+feckin	always	Irish, as `feck`
+motherfucken	always	on purpose
+motherfuckn	always	on purpose
+motherfukin	always	as `fuk`
+motherfuker	always	as `fuk`
+motherfukers	always	as `fuk`
+motherfocker	always	as `focker`
+motherfockers	always	as `focker`
+motherfucked	always	a form the lists lack
+mutherfucker	always	an accent, 37 times as often as by mistake
+mutherfuckers	always	as `mutherfucker`
+mutherfuckin	always	as `mutherfucker`
+mutherfucking	always	as `mutherfucker`
+mothafucker	always	as `mothafucka`, which is counted
+mothafuckers	always	as `mothafucker`
+mothafucking	always	as `mothafucker`
+sht	always	`shit` on purpose, three times as often as by mistake
+shvt	always	on purpose
+bullsht	always	as `sht`
+bullshyt	always	as `shyt`
+bullshxt	always	as `shxt`
+bullshet	always	an accent, as `shet`
+btch	always	`bitch` on purpose, three times as often as by mistake
+btches	always	as `btch`
+bich	always	on purpose, and a surname
+biches	always	as `bich`
+bytches	always	as `bytch`
+bvtch	always	on purpose
+shitt	always	drawn out on purpose, 28 times as often as `shitty` ends early; `shirt` is a key away
+cnut	always	a king of England, and on purpose
+cnuts	always	as `cnut`
+pxssy	always	on purpose
+pssy	always	on purpose
+dikhead	always	on purpose
+dikheads	always	as `dikhead`
+hrny	always	on purpose
+sexc	always	on purpose
+yitties	always	as `yitty`
+assholed	always	a form the lists lack
+pussied	always	a form the lists lack, "pussied out"
+mothertucker	always	a joke
+mothertuckers	always	as `mothertucker`
+mothertucking	always	as `mothertucker`
+bullshot	always	a drink, and a picture that promises too much of a game
+fucket	always	"fuck it" in one word
+asshoe	always	a joke
+asshoes	always	as `asshoe`
+asshoie	always	as `asshoe`
+asswhole	always	on purpose, 37 times as often as by mistake
+asswholes	always	as `asswhole`
+ballshit	always	a joke
+bullshat	always	a joke, the past of `bullshit`
+bullhit	always	a joke; `hit` is too short for the rule that knows the others (OffensiveTypos.kt)
+bullsnit	always	on purpose, not to say the other; the word list has no `snit`
+motherfcker	always	as `fcker`
+motherfckers	always	as `fcker`
+motherfcking	always	as `fcker`
+motherfckin	always	as `fcker`
+motherfecker	always	as `feck`
+motherfeckers	always	as `feck`
+motherfecking	always	as `feck`
+motherfudger	always	on purpose, not to say the other; `fudge` is two keys away from it
+motherfudgers	always	as `motherfudger`
+motherfudging	always	as `motherfudger`
+motherfunker	always	on purpose, not to say the other
+motherfunkers	always	as `motherfunker`
+motherfunking	always	as `motherfunker`
+mothersucker	always	on purpose, not to say the other
+mothersuckers	always	as `mothersucker`
+mothersucking	always	as `mothersucker`
+clocksucker	always	a joke
+clocksuckers	always	as `clocksucker`
+biotches	always	as `biotch`
+basturd	always	a joke
+basturds	always	as `basturd`
+fuckerz	always	on purpose
+bastarz	always	on purpose, as others write `z` for `s`
+fruck	always	on purpose, not to say the other, as `frick`
+frucked	always	as `fruck`
+fruckin	always	as `fruck`
+frucking	always	as `fruck`
+tittiez	always	on purpose
+booba	always	on purpose
+fuhkin	always	an accent
+fuhking	always	as `fuhkin`
+#
+# One slip from a swear word or a slur, and something else: none of them may become one.
+jsps	always	Java's pages, a key from a slur
+fbck	always	"follow back" in tweets
+shittu	always	a surname of Nigeria
+sehit	always	a martyr in Turkish
+sahit	always	a witness in Turkish
+pyssy	always	a gun in Finnish
+vagona	always	of a railway car, in Latvian and Croatian
+vagonas	always	a railway car in Lithuanian
+clitoria	always	a genus of plants
+tapists	always	who make tapes; nobody is to be called the other for it
+shito	always	a sauce of Ghana
+shita	always	a branch of Islam
+shig	always	a first name of Japan
+fucik	always	a Czech surname
+ficker	always	a German surname
+fick	odd	German; in English a slip
+guck	always	what is sticky, and German
+duckin	always	said without the g
+tuckin	always	said without the g
+rucking	always	walking with a load, and rugby
+rucked	always	as `rucking`
+rucks	always	as `rucking`
+cucking	always	a word of its own, and `cooking` misspelt
+nucking	always	a joke
+shotty	always	a shotgun in games
+bustards	always	birds
+dexy	always	a band, and a first name
+secy	always	short for "secretary"
+crsp	always	prices of shares
+pisd	always	a school district
+bastarda	always	Spanish and Italian
+bastardas	always	Spanish
+bastarde	always	Italian and German
+bastara	always	Spanish and Italian, "will be enough"
+bastare	always	Italian, "to be enough"
+prostituto	always	Spanish and Italian
+prostitutos	always	Spanish
+prostituye	always	Spanish
+prostituee	always	French and Dutch without its accent
+prostitutie	always	Dutch
+pornographie	always	French and German
+masturbacion	always	Spanish without its accent
+genitales	always	Spanish
+vaginale	always	French, German and Italian
+orgasmes	always	French and Dutch
+vibratore	always	Italian
+pissig	always	German, "cross"
+negres	always	French without its accent
+bastad	always	a town in Sweden with a tennis tournament
+vitch	always	the end of Russian names; "with", "which" in an accent
+fufkin	always	a surname in a film
+nugga	always	between `nugget` and a slur; of a slur nothing is made that is not certain
+nuggas	always	as `nugga`
+nogga	always	as `nugga`; German writes `Nogger`, an ice cream
+noggas	always	as `nogga`
+nighers	always	an old word; of a slur nothing is made that is not certain
+duckhead	always	a brand of clothes, and people who hunt ducks
+duckheads	always	as `duckhead`
+pudsy	always	the bear Pudsey, a dog in a film
+vagins	always	French
+nippel	always	German
+nippled	always	a word the list lacks
+orgazm	always	Polish
+szex	always	Hungarian
+zexy	always	a magazine; `sexy` on purpose
+masturbarte	always	Spanish
+genials	always	Catalan; `genial` in chat
+totties	always	British for pretty people
+emaculation	always	`emasculation` as often as the other word
+shirtiest	always	from the British `shirty`
+shothole	always	a hole for blasting, a beetle, a disease of leaves
+shotholes	always	as `shothole`
+#
+# Slips in swear words that tweets hold no more often than thumbs make them: nothing to leave alone among slang either.
+fuvk	never	a slip six times as often as it is written
+fuxk	never	a slip twice as often as it is written
+fuxking	never	as `fuxk`
+bitxh	never	a slip nearly as often as it is written, and no other word
+bicth	never	as `bitxh`
