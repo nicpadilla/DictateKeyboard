@@ -590,6 +590,36 @@ class ListedSlipsTest {
         assertEquals("his", runBlocking { provider.revisionBefore(Subtype.DEFAULT, text) }?.revised)
     }
 
+    /** What the word before [next] becomes, a word the list lacks that Space left as it was after [before]. */
+    private fun onceMore(
+        before: String,
+        word: String,
+        next: String,
+        standing: String = word,
+        on: LatinLanguageProvider = provider,
+    ): String? {
+        assertNull(atSpace("$before$word", on = on), "$word is changed at Space already")
+        TouchTrace.wordEnded()
+        next.forEach { TouchTrace.commit(it.toString()) }
+        return runBlocking { on.revisionBefore(Subtype.DEFAULT, composing("$before$standing $next", next)) }?.revised
+    }
+
+    @Test
+    fun `a word the list lacks is weighed once more with the next word`() {
+        assertEquals("talk", onceMore("Did you ", "talt", "to"))
+        assertEquals("there", onceMore("Because ", "ther", "is"))
+        assertNull(onceMore("Did you ", "talt", "xylophone"), "nothing is known of that word")
+        assertNull(onceMore("Did you ", "talt", "to", standing = "tolt"), "another word stands there now")
+        val undone = UndoneCorrections()
+        val on = LatinLanguageProvider(
+            object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+                override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+            },
+        )
+        undone.note("en", "talt", "tale", learningAllowed = true)
+        assertNull(onceMore("Did you ", "talt", "to", on = on), "a change of it was taken back")
+    }
+
     @Test
     fun `im is in where the words before and the tap say so`() {
         assertEquals("in", atSpace("I am very interested im", 1 to 'n'))

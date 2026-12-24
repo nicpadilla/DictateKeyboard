@@ -162,6 +162,20 @@ class CorrectionDecisionTest {
     }
 
     @Test
+    fun `the next word is weighed with the rest, once it is there`() {
+        val words = dictionary("talk" to 245, "take" to 252, "taken" to 243)
+        val chance = mapOf("talk" to -9.0, "take" to -5.0, "taken" to -3.0)
+        val alone = decide("takn", words)
+        fun after(own: Double) = alone.withNextWord { word -> chance[word.last()] ?: own }
+        assertEquals("taken", after(-7.0)?.lead, "\"over\" follows it far more often")
+        assertTrue(after(-7.0)!!.confidence > after(-3.0)!!.confidence, "less where it follows the typed word as well")
+        val same = alone.withNextWord { -4.0 }!!
+        assertEquals(alone.decision!!.lead, same.lead)
+        assertEquals(alone.decision!!.confidence, same.confidence, 1e-9, "a word that follows all alike says nothing")
+        assertNull(decide("hadn", dictionary("hadn't" to 227, "hand" to 244)).withNextWord { -4.0 }, "nothing to weigh")
+    }
+
+    @Test
     fun `a word with one more s may be its plural, unless it ends in s already`() {
         val aliens = dictionary("alien" to 200, "cops" to 229)
         assertTrue(decide("aliens", aliens).readings.single { it.text == "alien" }.losesItsS)

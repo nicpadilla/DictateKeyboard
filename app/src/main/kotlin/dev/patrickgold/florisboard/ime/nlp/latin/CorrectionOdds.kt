@@ -171,6 +171,15 @@ internal object CorrectionOdds {
     const val LONE_WORD_LEAD = 0.9
 
     /**
+     * What a nat of the next word is worth, once that is finished: less than one, as the taps, the letters and the
+     * words before were weighed without it.
+     */
+    const val NEXT_WORD = 0.8
+
+    /** How much surer than at Space a word has to be to be changed then, while the user is a word further on. */
+    const val NEXT_WORD_LEAD = 0.6
+
+    /**
      * Word learning remembers a word only while the odds that another was meant are below this
      * ([CorrectionDecision.Outcome.slipOdds]): while it is likelier to be meant than not. Asking for more loses the own
      * words that have a neighbour in the list (`agentic`, `rebar`), whose slips are then left standing.

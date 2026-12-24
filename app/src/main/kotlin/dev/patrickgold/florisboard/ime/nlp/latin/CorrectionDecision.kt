@@ -210,6 +210,17 @@ internal object CorrectionDecision {
             get() = -CorrectionOdds.confidence(
                 asTyped - CorrectionOdds.caution(typed), readings.filter { it.isPossible }.map { it.odds },
             )
+
+        /**
+         * What becomes of the word once the next one is finished, too, by how probable [nextAfter] makes that one after
+         * each word it may be, and null where nothing could take its place before either.
+         */
+        fun withNextWord(nextAfter: (List<String>) -> Double): AutoCommitGate.Decision? {
+            if (decision == null) return null
+            return leadOf(typed, readings, asTyped + CorrectionOdds.NEXT_WORD * nextAfter(listOf(typed.folded))) {
+                it.odds + CorrectionOdds.NEXT_WORD * nextAfter(it.text.split(' '))
+            }
+        }
     }
 
     /**
@@ -411,15 +422,20 @@ internal object CorrectionDecision {
     private const val HALVES = 4
 
     /** The likeliest of [readings] that may take the word's place, and how much likelier it is than everything else. */
-    private fun leadOf(typed: UnlistedWord, readings: List<Reading>, asTyped: Double): AutoCommitGate.Decision? {
-        val rivals = readings.filter { it.isRival }
-        val lead = rivals.maxByOrNull { it.odds } ?: return null
-        val others = rivals.mapNotNullTo(arrayListOf(asTyped)) { reading -> reading.odds.takeIf { reading !== lead } }
+    private fun leadOf(
+        typed: UnlistedWord,
+        readings: List<Reading>,
+        asTyped: Double,
+        oddsOf: (Reading) -> Double = Reading::odds,
+    ): AutoCommitGate.Decision? {
+        val rivals = readings.filter { it.isRival }.map { it to oddsOf(it) }
+        val (lead, odds) = rivals.maxByOrNull { it.second } ?: return null
+        val others = rivals.mapNotNullTo(arrayListOf(asTyped)) { (reading, its) -> its.takeIf { reading !== lead } }
         return AutoCommitGate.Decision(
             word = typed.word,
             lead = lead.text,
             path = pathOf(lead, typed.folded),
-            confidence = CorrectionOdds.confidence(lead.odds, others),
+            confidence = CorrectionOdds.confidence(odds, others),
             hasContext = typed.hasContext,
             isBarred = lead.isBarred,
             isRare = lead.isRare,

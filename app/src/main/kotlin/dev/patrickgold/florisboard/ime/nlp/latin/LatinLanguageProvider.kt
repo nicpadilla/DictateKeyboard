@@ -331,6 +331,8 @@ class LatinLanguageProvider internal constructor(
         // The fewest letters of a word the list lacks to be read as a contraction with a slip in it: as few as the
         // corrector asks for.
         private const val UNLISTED_SLIP_MIN_LENGTH = 3
+        // How much of the text before a word tells that it is the same place in the field ([WeighedWord]).
+        private const val SAME_PLACE = 64
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
         // And those a name does take ([nameEndingOf]).
@@ -1351,9 +1353,57 @@ class LatinLanguageProvider internal constructor(
             slipOf(subtype, index, keyed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
                 ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
                 ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
+                ?: unlistedSlipOf(subtype, index, typed, textBefore, next)
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         return WordRevision(typed = typed, revised = revised, start = start, between = between, next = next)
+    }
+
+    /** A word the list lacks as the corrector weighed it last, and how each reading is written in its place. */
+    private class WeighedWord(
+        val word: String,
+        val before: String,
+        val outcome: CorrectionDecision.Outcome,
+        /** How much surer than elsewhere it has to be here, in nats ([isShouting]). */
+        val lead: Double,
+        val written: (String) -> String?,
+    )
+
+    /** The word weighed last, and the one before it, which stays while the letters of the next one are typed. */
+    @Volatile
+    private var weighedWords: List<WeighedWord> = emptyList()
+
+    private fun note(weighed: WeighedWord) {
+        weighedWords = listOf(weighed) + weighedWords.filter { it.before != weighed.before }.take(1)
+    }
+
+    /**
+     * What [typed], a word the list lacks that Space left as it was after [textBefore], is to become now that [next]
+     * follows it: the corrector's sum ([CorrectionDecision]) with what the next word says added to it. `takn` in "has
+     * takn over" was as likely "talk" before "over" came.
+     */
+    private suspend fun unlistedSlipOf(
+        subtype: Subtype,
+        index: LowerIndex,
+        typed: String,
+        textBefore: String,
+        next: String,
+    ): String? {
+        if (index.fold(typed) in index.freq) return null
+        val nextWord = index.fold(next.substringBefore(' '))
+        if (!nextWord.all { it.isLetter() || it == '\'' }) return null
+        // The field is read only so far back, and the text moves on by the letters typed since.
+        val weighed = weighedWords.firstOrNull {
+            it.word == typed && it.before.takeLast(SAME_PLACE) == textBefore.takeLast(SAME_PLACE)
+        } ?: return null
+        // What was remembered as a word of theirs a moment ago is not changed now.
+        if (weighed.outcome.slipOdds < CorrectionOdds.LEARNED_BELOW) return null
+        val before = wordsBefore(textBefore, index, 1, stopAtLineBreak = true)
+        val chance = wordChances(index)
+        val decision = weighed.outcome.withNextWord { words -> chance.after((before + words).takeLast(2))(nextWord) }
+        val strength = prefs.correction.autoCorrectStrength.get()
+        if (decision?.isTakenAt(strength, lead = weighed.lead + CorrectionOdds.NEXT_WORD_LEAD) != true) return null
+        return if (host.tookBack(index.lang, typed)) null else weighed.written(decision.lead)
     }
 
     /**
@@ -3510,6 +3560,13 @@ class LatinLanguageProvider internal constructor(
                 outcome?.let {
                     onOutcome?.invoke(it)
                     slipOddsSeen.note(foldedTyped, it.slipOdds)
+                    if (autoCorrectOn && !slotClaimed) {
+                        val lead = if (isShouting(before, index)) SHOUTED_LEAD.toDouble() else 0.0
+                        note(WeighedWord(word, before.toString(), it, lead) { text ->
+                            it.readings.firstOrNull { reading -> reading.text == text }
+                                ?.let { reading -> asTheyWrite(reading)?.writtenFor(word) ?: cased(written(reading)) }
+                        })
+                    }
                 }
                 decision = outcome?.decision
                 lastDecision = decision
