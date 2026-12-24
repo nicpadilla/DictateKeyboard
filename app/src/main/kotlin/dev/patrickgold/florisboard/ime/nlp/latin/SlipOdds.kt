@@ -209,16 +209,22 @@ internal object SlipOdds {
             typed.getOrNull(i + 1)?.let { it in CorrectionReaders.VOWELS } == true
 
     /**
-     * Whether [word], folded, is never put in for a slip: a spelling of chat ([ChatSpellings]), or a swear word. A
-     * keyboard that turns `sec` into `sex` is not forgiven.
+     * Whether [word], folded, is never put in for a slip: a swear word, since a keyboard that turns `sec` into `sex` is
+     * not forgiven, or a spelling of chat ([ChatSpellings]) so short that many a slip hits one (`ur`,
+     * `np`, `r`). Longer ones people miss a key in like in any word: `lok` is `lol`, `img` is `omg`.
      */
-    fun isNeverPutIn(word: String): Boolean = word in ChatSpellings || AutoCommitGate.isTaboo(word)
+    fun isNeverPutIn(word: String): Boolean =
+        word.length <= SHORT_CHAT_SPELLING && word in ChatSpellings || AutoCommitGate.isTaboo(word)
 
     /**
-     * Whether [word], folded, is never changed as a slip: the same words, written so on purpose. A keyboard that turns
-     * `shit` into `shut` is laughed at for years. But `hoe` was "how" 56 times of 60 that people typed it.
+     * Whether [word], folded, is never changed as a slip: a spelling of chat or a swear word, written so on purpose. A
+     * keyboard that turns `shit` into `shut` is laughed at for years. But `hoe` was "how" 56 times of 60 that people
+     * typed it.
      */
-    fun isLeftAlone(word: String): Boolean = word != "hoe" && isNeverPutIn(word)
+    fun isLeftAlone(word: String): Boolean =
+        word != "hoe" && (word in ChatSpellings || AutoCommitGate.isTaboo(word))
+
+    private const val SHORT_CHAT_SPELLING = 2
 
     // How often each slip is made, per letter typed.
     /** The key beside the right one, in the same row, where no tap says how close it was. */

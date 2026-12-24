@@ -282,6 +282,15 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `a slip in a spelling of chat is put right, where it is no short one`() {
+        assertEquals("Lol", atSpace("Lok", 2 to 'l'))
+        assertEquals("Omg", atSpace("Img", 0 to 'o'))
+        assertNull(atSpace("Lol", 2 to 'k'))
+        assertNull(atSpace("I hope yr", 0 to 'u', 1 to 't'))
+        assertNull(atSpace("We went to the dam", 2 to 'n'))
+    }
+
+    @Test
     fun `Space leaves right words, near misses among them`() {
         for (text in listOf(
             "Let's go hiking on", "I put it in", "We are not", "He had", "turn the hob",

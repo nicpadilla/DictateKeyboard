@@ -218,8 +218,10 @@ class SlipOddsTest {
     }
 
     @Test
-    fun `chat spellings and swear words are neither changed nor put in`() {
-        for (word in listOf("ur", "thx", "shit", "sex", "ass", "crap")) assertTrue(SlipOdds.isLeftAlone(word), word)
+    fun `chat spellings and swear words are not changed, nor put in but for the longer spellings`() {
+        for (word in listOf("ur", "thx", "lol", "shit", "sex", "ass")) assertTrue(SlipOdds.isLeftAlone(word), word)
         for (word in listOf("shut", "sec", "duck", "as", "the")) assertFalse(SlipOdds.isLeftAlone(word), word)
+        for (word in listOf("ur", "np", "r", "shit", "sex", "hoe")) assertTrue(SlipOdds.isNeverPutIn(word), word)
+        for (word in listOf("lol", "omg", "nah", "btw", "the")) assertFalse(SlipOdds.isNeverPutIn(word), word)
     }
 }
