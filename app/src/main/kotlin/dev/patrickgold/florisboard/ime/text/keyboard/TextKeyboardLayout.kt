@@ -476,6 +476,19 @@ private fun isTouchExplorationEnabled(context: Context): Boolean {
 private fun TextKey.isOwnMultiTextKey(): Boolean =
     ownPopupsOnly && computedData.code == KeyCode.MULTIPLE_CODE_POINTS
 
+/**
+ * Whether a finger on Space or Backspace ([code]) is done with that key once the next finger lands, as one on a
+ * character key is. Two thumbs overlap in fast typing. Written only when it is lifted, the space would come behind the
+ * letter that follows it, or take the place of that letter's tap with it ([TouchTrace]).
+ *
+ * Not while it moves the cursor or marks text ([isGliding]), nor once it has held the key long enough for something
+ * else ([isHeld]), such as deleting on and on. And not when the next finger lands on the same key ([nextCode]): both
+ * thumbs on the space bar are one space, and not two, which would write a full stop.
+ */
+internal fun isDoneAtNextTouch(code: Int, nextCode: Int?, isGliding: Boolean, isHeld: Boolean): Boolean =
+    !isGliding && !isHeld && code != nextCode &&
+        (code == KeyCode.SPACE || code == KeyCode.CJK_SPACE || code == KeyCode.DELETE)
+
 private class TextKeyboardLayoutController(
     context: Context,
 ) : SwipeGesture.Listener, GlideTypingGesture.Listener {
@@ -581,10 +594,17 @@ private class TextKeyboardLayoutController(
                     onTouchCancelInternal(event, oldPointer)
                     pointerMap.removeById(oldPointer.id)
                 }
-                // Search for active character keys and cancel them
+                // Search for active character keys and release them, and Space and Backspace likewise
+                val nextKey = keyboard.getKeyForPos(event.getX(pointerIndex), event.getY(pointerIndex))
                 for (pointer in pointerMap) {
-                    val activeKey = pointer.activeKey
-                    if (activeKey != null && popupUiController.isSuitableForPopups(activeKey)) {
+                    val activeKey = pointer.activeKey ?: continue
+                    val isDone = popupUiController.isSuitableForPopups(activeKey) || isDoneAtNextTouch(
+                        code = activeKey.computedData.code,
+                        nextCode = nextKey?.computedData?.code,
+                        isGliding = pointer.hasTriggeredGestureMove,
+                        isHeld = pointer.hasTriggeredLongPress,
+                    )
+                    if (isDone) {
                         swipeGestureDetector.onTouchCancel(event, pointer)
                         onTouchUpInternal(event, pointer)
                     }
