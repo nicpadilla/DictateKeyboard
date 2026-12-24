@@ -16,6 +16,9 @@ import dev.patrickgold.florisboard.ime.editor.wordTailLength
  * Told of what the keyboard writes and deletes, but not of all of it, and of nothing the app does to the text. So a
  * change proves itself by the text around the cursor before it is offered or taken back ([find]).
  *
+ * A word may be changed twice: `nwe` to "new" at its own Space, and to "New" once "york" follows. Both changes are kept,
+ * so that the last one can be taken back alone, and whoever comes back to the word later is offered what was typed.
+ *
  * A changed word can also be taken back by hand, as everybody does who knows of no other way: deleted, and typed again
  * as before. Whoever does that has said what was meant ([deleted], [wordEnded]). And one taken back at once stays so
  * where it stands ([takenBack]), also when the user only wanted the space behind it gone.
@@ -88,13 +91,15 @@ internal class RecentCorrections(private val limit: Int = 20) {
     ) {
         if (correction.start < 0) return
         val replacedUpTo = correction.start + correction.replaced.length
-        val standing = entries.filter {
-            it.end <= correction.start || !atEndOfText && it.correction.start >= replacedUpTo
+        val behind = maxOf(textBehind, MARK_AND_SPACE_LENGTH)
+        val standing = entries.mapNotNull {
+            when {
+                it.leadsTo(correction) -> it.copy(textBehind = maxOf(it.textBehind, behind))
+                it.end <= correction.start || !atEndOfText && it.correction.start >= replacedUpTo -> it
+                else -> null
+            }
         }
-        val entry = Entry(
-            correction, textBefore.takeLast(CONTEXT_LENGTH), others,
-            textBehind = maxOf(textBehind, MARK_AND_SPACE_LENGTH),
-        )
+        val entry = Entry(correction, textBefore.takeLast(CONTEXT_LENGTH), others, textBehind = behind)
         entries = (listOf(entry) + standing).take(limit)
         isEmptiedByUser = false
     }
@@ -124,7 +129,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * which finds it again after something was written further up. The same word elsewhere is the user's own.
      */
     fun find(textBefore: String, selected: String, textAfter: String, start: Int): Found? =
-        entries.firstNotNullOfOrNull { entry ->
+        entries.asSequence().map(::sinceTyped).firstNotNullOfOrNull { entry ->
             if (!entry.isStanding) {
                 null
             } else if (selected.isEmpty()) {
@@ -140,9 +145,26 @@ internal class RecentCorrections(private val limit: Int = 20) {
     /** The changes that still stand in [text], which begins at [start] in the editor, from the last to the first. */
     fun within(text: String, start: Int): List<AutoCorrection> = entries
         .filter { it.isStanding && it.correction.start >= start && start >= 0 }
-        .map { it.correction }
+        .map { sinceTyped(it).correction }
         .filter { text.holdsAsWritten(it.inserted, it.start - start) }
         .sortedByDescending { it.start }
+
+    /** Whether this change stands and wrote the very word that [later] changed once more. */
+    private fun Entry.leadsTo(later: AutoCorrection): Boolean =
+        isStanding && correction.start == later.start && correction.inserted.readsAs(later.replaced)
+
+    /** [entry] with all that was changed at its word before: from what the user typed to what stands there. */
+    private fun sinceTyped(entry: Entry): Entry {
+        val older = entries.dropWhile { it !== entry }.drop(1)
+        val earlier = older.firstOrNull { it.leadsTo(entry.correction) } ?: return entry
+        val typed = sinceTyped(earlier)
+        val replaced = typed.correction.replaced
+        val correction = entry.correction
+        return entry.copy(
+            correction = correction.copy(replaced = replaced, change = silentChangeOf(replaced, correction.inserted)),
+            others = entry.others.ifEmpty { typed.others },
+        )
+    }
 
     private fun Entry.atCursor(textBefore: String, textAfter: String, cursor: Int): Found? {
         val word = correction.inserted
@@ -214,11 +236,11 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * nothing yet of the next time: the backspace may have been meant for the space all along.
      */
     fun wordEnded(word: String, start: Int): AutoCorrection? {
-        val entry = entries.firstOrNull { it.isOpenAt(start) } ?: return null
-        val isAsTyped = entry.correction.replacedReads(word)
-        if (isAsTyped && !entry.isReopened) return null
-        entries = entries - entry
-        return entry.correction.takeIf { isAsTyped }
+        val open = entries.filter { it.isOpenAt(start) }.ifEmpty { return null }
+        val asTyped = open.firstOrNull { it.correction.replacedReads(word) }
+        if (asTyped?.isReopened == false) return null
+        entries = entries - open.toSet()
+        return asTyped?.correction
     }
 
     /** Whether [word] at [start], were it to end now, is one the user took back or typed again: Space leaves it. */
@@ -243,13 +265,16 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     /**
      * The typed word of [correction] was put back by the user. It is not to be changed again where it stands, although
-     * the next key may show that nothing is to be learned from it.
+     * the next key may show that nothing is to be learned from it. A change of that very word before this one stands.
      */
     fun takenBack(correction: AutoCorrection) {
         if (correction.start < 0) return
         val known = entries.firstOrNull { it.isOf(correction) }
-        val entry = (known ?: Entry(correction, before = "")).copy(isTakenBack = true)
-        entries = (listOf(entry) + entries.filterNot { it.isOf(correction) }).take(limit)
+        val entry = (known ?: Entry(correction, before = "")).copy(correction = correction, isTakenBack = true)
+        val others = entries.filterNot {
+            it.isOf(correction) || it.correction.start == correction.start && !it.leadsTo(correction)
+        }
+        entries = (listOf(entry) + others).take(limit)
     }
 
     /** [correction] no longer matters. */

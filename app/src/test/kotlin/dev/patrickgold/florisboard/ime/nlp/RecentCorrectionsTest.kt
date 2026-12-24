@@ -67,12 +67,12 @@ class RecentCorrectionsTest {
         }
 
         /** The word before the last one is revised once the last one has ended, as in "a while lot ". */
-        fun revise(typed: String, revised: String) {
+        fun revise(typed: String, revised: String, change: SilentChange = SilentChange.CORRECTION) {
             val start = text.lastIndexOf(typed)
             text = text.replaceRange(start, start + typed.length, revised)
             at(cursor + revised.length - typed.length)
             recent.noted(
-                AutoCorrection(revised, typed, SilentChange.CORRECTION, start), text.take(start), atEndOfText = false,
+                AutoCorrection(revised, typed, change, start), text.take(start), atEndOfText = false,
                 textBehind = text.length - start - revised.length,
             )
             recent.moved(start + typed.length, revised.length - typed.length)
@@ -461,6 +461,51 @@ class RecentCorrectionsTest {
         longer.type("s")
         assertTrue(!longer.stays("cornels".length))
         assertNull(longer.end("cornels".length))
+    }
+
+    /** "nwe" becomes "new" at its own Space, and "New" once "york" stands behind it. */
+    private fun nweYork() = Field("to ").apply {
+        correct("nwe", "new")
+        type("York ")
+        revise("new", "New", SilentChange.CAPITAL)
+    }
+
+    @Test
+    fun `a word changed twice is offered back as it was typed`() {
+        val field = nweYork()
+        assertEquals("to New York ", field.text)
+        assertEquals("to nwe York ", field.recent.within(field.text, 0).takenOutOf(field.text, 0))
+        field.behind("New")
+        val change = assertNotNull(field.found()).entry.correction
+        assertEquals(AutoCorrection("New", "nwe", SilentChange.CORRECTION, start = 3), change)
+        field.takeBack()
+        assertEquals("to nwe York ", field.text)
+        assertNull(field.offered(), "nothing is left to take back")
+        assertTrue(field.stays(length = 3))
+    }
+
+    @Test
+    fun `the last change of a word changed twice can be taken back alone`() {
+        val field = nweYork()
+        field.undo("new", "New", ending = " York ")
+        assertEquals("to new York ", field.text)
+        field.behind("new")
+        assertTrue(field.stays(length = 3), "Space gives it no capital again")
+        assertEquals("nwe", field.offered(), "and what it was before is still there")
+        field.takeBack()
+        assertEquals("to nwe York ", field.text)
+        assertNull(field.offered())
+    }
+
+    @Test
+    fun `a word changed twice and typed again as at first is taken back`() {
+        fun deleted() = nweYork().apply {
+            backspace(times = "New York ".length)
+            assertEquals("to ", text)
+        }
+        assertEquals("new", deleted().write("nwe"), "the first change of it")
+        assertEquals("New", deleted().write("new"), "the second")
+        assertNull(deleted().write("now"))
     }
 
     @Test
