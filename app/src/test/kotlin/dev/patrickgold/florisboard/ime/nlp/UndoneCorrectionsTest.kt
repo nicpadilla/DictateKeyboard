@@ -219,4 +219,19 @@ class UndoneCorrectionsTest {
         assertNull(UndoneCorrections.keyOf("en", "hurt", "hurt"))
         assertFalse(undone.contains("en", "", "", withStored = true))
     }
+
+    @Test
+    fun `the kind of apostrophe makes no difference`() {
+        for ((kept, asked) in listOf("dodn’t" to "dodn't", "dodn't" to "dodn’t")) {
+            val undone = UndoneCorrections()
+            undone.note("en", kept, "didn’t", learningAllowed = true)
+            assertTrue(undone.tookBack("en", asked, withStored = false), "$asked, kept as $kept")
+            assertTrue(undone.contains("en", asked, "didn't", withStored = false))
+            assertTrue(undone.forget("en", asked, "didn't"), "picked from the strip after all")
+            assertFalse(undone.tookBack("en", kept, withStored = false))
+        }
+        val undone = UndoneCorrections()
+        undone.replaceStored(listOf(Triple("en", "dodn’t", "didn’t")))
+        assertTrue(undone.tookBack("en", "Dodn't", withStored = true))
+    }
 }
