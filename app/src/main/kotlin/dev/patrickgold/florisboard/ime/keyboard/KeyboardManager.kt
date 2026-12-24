@@ -56,6 +56,8 @@ import dev.patrickgold.florisboard.ime.editor.WATCH_MS
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.endsAsWritten
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
+import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
+import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
 import dev.patrickgold.florisboard.ime.input.InputEventDispatcher
@@ -427,7 +429,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             localCurrentWord = composing,
         )
         val candidates = nlpManager.suggestionsFor(subtypeManager.activeSubtype, content)
-        fieldCandidatesFor = FieldCandidatesFor(field, content.composingText)
+        fieldCandidatesFor = FieldCandidatesFor(field, (content.withCursorBehindWord() ?: content).composingText)
         // The copied text is offered in the translate bar (issue #433), by the app field's own rule: copy,
         // open the bar, paste is how translating something starts. Not in the searches, whose results
         // are already on screen — and the clipboard search lists the clip itself.
@@ -1138,6 +1140,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // learned if that one still stands as typed.
             learning.picked(picked, wordStartOf(content), textBefore, previous, mayLearnHere())?.let(::learnKept)
         }
+        // A word written in front of another is not half of it, and a pick leaves the other one standing.
+        val replacesWholeWord = byUser && !editorInstance.activeContent.isInFrontOfAnotherWord()
         // The composing word is being replaced wholesale, so its tap evidence no longer describes what is
         // in the editor (issue #242).
         TouchTrace.reset()
@@ -1153,10 +1157,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> {
                 val content = editorInstance.activeContent
                 editorInstance.commitCompletion(
-                    candidate, wholeWord = byUser, correctionOf = correctionOf, promiseSpace = promiseSpace,
+                    candidate, wholeWord = replacesWholeWord, correctionOf = correctionOf, promiseSpace = promiseSpace,
                 )
                 if (byUser) {
-                    val tail = if (content.currentWordText.isEmpty()) 0 else wordTailLength(content.textAfterSelection)
+                    val isWithTail = replacesWholeWord && content.currentWordText.isNotEmpty()
+                    val tail = if (isWithTail) wordTailLength(content.textAfterSelection) else 0
                     noteMovedAlong(content.selection.end + tail)
                 }
             }
@@ -1434,7 +1439,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private val recentCorrections = RecentCorrections()
 
-    /** The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). */
+    /**
+     * The revision written last, while the strip may offer it back ([RevisionTracker.toRestore]). Not the capital of a
+     * name that a backspace takes back ([undoAutoCorrection]): a capital is not worth a place there.
+     */
     private fun revisionToRestore(): RevisionTracker.Written? {
         val content = editorInstance.activeContent
         return revisions.toRestore(
@@ -1442,7 +1450,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             cursor = cursorOf(content),
             isSelectionMode = content.selection.isSelectionMode,
             isComposingWord = content.currentWordText.isNotEmpty(),
-        )
+        )?.takeIf { written -> lastWordCorrection?.let(written::withLastTakenBack) == null }
     }
 
     /**
@@ -1455,13 +1463,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private fun takeBackRevision(written: RevisionTracker.Written, byBackspace: Boolean): Boolean {
         val edit = written.edit
-        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK)
-            ?: return false
-        if (!revisionStands(before, edit)) return false
-        if (!editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)) {
-            revisions.fieldRefused()
-            return false
-        }
+        if (!putBack(edit)) return false
         revisions.takenBack(written)
         val correction = revisionAsCorrection(edit, written.start)
         if (byBackspace) holdUndo(correction) else noteTakenBack(correction)
@@ -1481,6 +1483,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (written.edit.typed.length != written.edit.revised.length) editorInstance.autoSpace.expectOneMoreUpdate()
         pendingAutoCorrection = null
         return true
+    }
+
+    /** Writes the typed word of [edit] over the revised one; true when the editor then reads so. */
+    private fun putBack(edit: RevisionEdit): Boolean {
+        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK)
+        if (before == null || !revisionStands(before, edit)) return false
+        val isBack =
+            editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)
+        if (!isBack) revisions.fieldRefused()
+        return isBack
     }
 
     /**
@@ -1596,7 +1608,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private fun undoAutoCorrection(): Boolean {
         val correction = pendingAutoCorrection ?: return false
         pendingAutoCorrection = null
-        return takeBack(correction)
+        val firstOfName = revisions.written
+        val edit = firstOfName?.withLastTakenBack(correction)
+        if (!takeBack(correction)) return false
+        // Both capitals of "New York" were written at one Space, so one backspace takes them back. What that says about
+        // the name is counted with its last word, without whose capital the first one gets none.
+        if (edit != null && putBack(edit)) {
+            revisions.takenBack(firstOfName)
+            forgetRecent(revisionAsCorrection(edit, firstOfName.start))
+        }
+        return true
     }
 
     /**

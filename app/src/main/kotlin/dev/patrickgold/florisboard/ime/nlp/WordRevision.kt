@@ -26,7 +26,10 @@ class WordRevision(
     val start: Int,
     val between: String,
     val next: String,
-)
+) {
+    /** Whether nothing but the case changes: `new` in front of `york`. */
+    val isCapitalAlone: Boolean get() = revised.equals(typed, ignoreCase = true)
+}
 
 /**
  * The edit that writes a [WordRevision] (keyboards project, phase 6): the [typed] word and everything after it before
@@ -81,7 +84,19 @@ internal class RevisionTracker {
     class Finished(val text: String, val start: Int, val asTyped: Boolean)
 
     /** A revision written into the field as [edit], the revised word starting at [start]. */
-    class Written(val edit: RevisionEdit, val start: Int)
+    class Written(val edit: RevisionEdit, val start: Int) {
+        /**
+         * What puts back the first word of a name as well, once the capital Space gave its last one, [last], is taken
+         * back: "new york" of `New york`. Null where this revision is no such capital right before [last].
+         */
+        fun withLastTakenBack(last: AutoCorrection): RevisionEdit? {
+            fun isCapital(typed: String, written: String) = typed != written && typed.equals(written, ignoreCase = true)
+            val isName = isCapital(edit.typed, edit.revised) && isCapital(last.replaced, last.inserted) &&
+                edit.tail.trim { !it.isLetter() } == last.inserted
+            if (!isName) return null
+            return RevisionEdit(edit.typed, edit.revised, edit.tail.replaceFirst(last.inserted, last.replaced))
+        }
+    }
 
     var lastFinished: Finished? = null
         private set
@@ -108,6 +123,10 @@ internal class RevisionTracker {
      * the word may go on, and then it is not kept either), between two words that stood as typed, of the very word
      * finished before at its own place, in a field that took every revision so far, and not a change the user took
      * back before ([isUndone]). A word picked from the strip, glided or restored never stood as typed.
+     *
+     * The capital of a name's first word goes with that of its last instead, whether Space has just written that one or
+     * it was typed, and not where the user has taken it back. How the first word came to stand there does not matter:
+     * `nwe` was put right, and of `mother's` the taps before the apostrophe are gone.
      */
     fun wordEnded(
         word: String,
@@ -124,7 +143,13 @@ internal class RevisionTracker {
         lastFinished = Finished(written, start, asTyped)
         // A new word has ended: the revision before it is no longer the last thing written.
         this.written = null
-        if (refused || revision == null || !asTyped || previous == null || !previous.asTyped) return null
+        if (refused || revision == null || previous == null) return null
+        val isAllowed = if (revision.isCapitalAlone) {
+            written.equals(word, ignoreCase = true) && written.first().isUpperCase()
+        } else {
+            asTyped && previous.asTyped
+        }
+        if (!isAllowed) return null
         if (revision.typed != previous.text) return null
         if (previous.start >= 0 && revision.start >= 0 && previous.start != revision.start) return null
         if (isUndone(revision)) return null

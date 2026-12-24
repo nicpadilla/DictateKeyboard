@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.ime.editor
 
+import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -19,8 +20,8 @@ import kotlin.test.assertTrue
  * (issue #393).
  *
  * The pair of rules has one job between them: the field must end up holding exactly the text it held
- * before, only a keystroke earlier. So the two lists they read are the two halves of the phantom
- * space's own rule — what may stand in front of a promised space, and what may stand behind one.
+ * before, only a keystroke earlier. So they read the phantom space's own rule — what may stand in front
+ * of a promised space, and what may stand behind one.
  */
 class MaterializedPhantomSpaceTest {
 
@@ -39,7 +40,17 @@ class MaterializedPhantomSpaceTest {
         symbolsPrecedingPhantomSpace = preceding,
     )
 
-    private fun survives(next: String) = materializedSpaceSurvives(next, following)
+    private val rule = PunctuationRule(
+        id = "default",
+        symbolsPrecedingAutoSpace = "",
+        symbolsFollowingAutoSpace = "",
+        symbolsPrecedingPhantomSpace = preceding,
+        symbolsFollowingPhantomSpace = following,
+        symbolsTerminatingSentence = "",
+    )
+
+    private fun survives(next: String, textBefore: String = "hello ") =
+        materializedSpaceSurvives(next, textBefore, rule)
 
     @Test
     fun `a picked word gets its space at once`() {
@@ -80,9 +91,15 @@ class MaterializedPhantomSpaceTest {
     }
 
     @Test
-    fun `completing a word right in front of a punctuation mark does`() {
-        // The mark takes the space back when it is typed; what is already standing there does not.
-        assertTrue(materializes("hello", textAfter = ", world"))
+    fun `completing a word right in front of a mark does not part the two`() {
+        for (after in listOf(", world", "? Yes", ") and", "'s", "-book", "\u2764\uFE0F")) {
+            assertFalse(materializes("hello", textAfter = after), after)
+        }
+    }
+
+    @Test
+    fun `completing a word right in front of another one does`() {
+        assertTrue(materializes("hello", textAfter = "world"))
     }
 
     @Test
@@ -105,10 +122,28 @@ class MaterializedPhantomSpaceTest {
 
     @Test
     fun `punctuation takes it back`() {
-        assertFalse(survives(","))
-        assertFalse(survives("."))
-        assertFalse(survives(")"))
-        assertFalse(survives("'"))
+        for (mark in ".,;:?!)]}%'\u2019-\u2013/_\u2026\u201D\u00B0\u2122") {
+            assertFalse(survives(mark.toString()), "expected $mark to take the space back")
+        }
+    }
+
+    @Test
+    fun `what is written apart from a word keeps it`() {
+        // Lunch £12, see you ❤️, thanks @dana, salt & pepper, two + two: glued to the word before it.
+        for (next in listOf("$", "£", "€", "#", "@", "&", "+", "=", "\u2764\uFE0F", "\uD83D\uDE00", "\uD83C\uDDEC")) {
+            assertTrue(survives(next), "expected $next to keep the space")
+        }
+    }
+
+    @Test
+    fun `a quotation mark keeps it where it opens and takes it back where it closes`() {
+        assertTrue(survives("\"", textBefore = "she said "))
+        assertFalse(survives("\"", textBefore = "she said \"hello "))
+        assertTrue(survives("\"", textBefore = "she said \"hello\" and "))
+        assertTrue(survives("\"", textBefore = "a 5\" pipe\nshe said "))
+        // Bold in a messenger.
+        assertTrue(survives("*", textBefore = "this is "))
+        assertFalse(survives("*", textBefore = "this is *very "))
     }
 
     @Test

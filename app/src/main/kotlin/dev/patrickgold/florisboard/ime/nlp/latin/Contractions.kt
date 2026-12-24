@@ -24,9 +24,10 @@ internal object Contractions {
     private val byLetters: Map<String, String> = listOf(
         "i'm", "i've", "i'll", "i'd", "you're", "you've", "you'll", "you'd", "he's", "he'll", "he'd", "she's", "she'll",
         "she'd", "it's", "it'll", "it'd", "we're", "we've", "we'll", "we'd", "they're", "they've", "they'll", "they'd",
-        "that's", "that'll", "that'd", "there's", "there'll", "here's", "what's", "who's", "where's", "how's", "let's",
-        "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't", "mustn't", "isn't",
-        "aren't", "wasn't", "weren't", "ain't", "haven't", "hasn't", "hadn't", "could've", "would've", "should've",
+        "that's", "that'll", "that'd", "there's", "there'll", "here's", "what's", "who's", "where's", "how's", "when's",
+        "let's", "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't", "mustn't",
+        "isn't", "aren't", "wasn't", "weren't", "ain't", "haven't", "hasn't", "hadn't",
+        "could've", "would've", "should've",
     ).associateBy { it.replace("'", "") }
 
     /**
