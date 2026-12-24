@@ -28,7 +28,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  *
  * tools/glide-dict reads the sets out of this file (app_words.py), so that no generator puts one of these words into
  * the word list or on the right side of a misspelling. It takes the words between the triple quotes: keep them there,
- * in lower case, one form each.
+ * in lower case, one form each. A form the shipped list holds and this file does not is a word like any other:
+ * OffensiveWordsTest looks for those.
  */
 internal object OffensiveWords {
 
@@ -47,11 +48,12 @@ internal object OffensiveWords {
     /** Those of [NEVER_OFFERED] that call people something for what they are. */
     private val SLURS = words(
         """
-        abo abos beaner beaners boong chink chinks chinky coolie coolies coon coons dago dagos darkie darkies dyke
-        dykes fag faggot faggots fagot fagots fags gook gooks gyppo gyppos honkies honky jap japs kaffir kaffirs kike
-        kikes lesbo lesbos lezzie mong mongs nigga niggas nigger niggers paki pakis poof poofs poofter poofters raghead
-        ragheads retard retarded retards shemale shemales spastic spastics spaz spic spics squaw squaws tard tards
-        towelhead towelheads trannies tranny wetback wetbacks wog wogs wop wops yid yids
+        abo abos beaner beaners boong chink chinks chinky coolie coolies coon coons dago dagos darkie darkies dyke dykes
+        fag faggot faggots fagot fagots fags gook gooks gyp gyppo gyppos honkies honky jap japs kaffir kaffirs kike
+        kikes kraut krauts lesbo lesbos lezzie mong mongoloid mongs mulatto nigga niggas nigger niggers paki pakis poof
+        poofs poofter poofters queers raghead ragheads retard retarded retards shemale shemales spastic spastics spaz
+        spic spics squaw squaws tard tards towelhead towelheads trannies tranny wetback wetbacks wog wogs wop wops yid
+        yids
         """,
     )
 
@@ -61,15 +63,19 @@ internal object OffensiveWords {
     /** The words of [neverOffered], in lower case. */
     val NEVER_OFFERED = words(
         """
-        arsehole arseholes asshole assholes bastard bastards bitch bitches bitching bitchy bollocks bullshit
-        bullshitter bullshitting clusterfuck cock cocks cocksucker cocksuckers cunt cunts dick dickhead dickheads dicks
-        douchebag douchebags fuck fucked fucken fucker fuckers fuckface fuckin fucking fucks fucktard horseshit
-        motherfucker motherfuckers motherfuckin motherfucking pissed pussies pussy shit shite shithead shitheads
-        shithole shits shitter shittiest shitting shitty slag slags slut sluts slutty twat twats wank wanked wanker
-        wankers wanking whore whores whoring
+        arsehole arseholes asshole assholes bastard bastards bat-shit batshit bitch bitch-ass bitched bitches bitching
+        bitchy bollocks bullshit bullshitter bullshitting chicken-shit chickenshit clusterfuck cock cocks cocksucker
+        cocksuckers cunt cunts dick dickhead dickheads dicks dipshit douchebag douchebags dumb-ass dumbass fuck fuck's
+        fuck-all fuck-up fuck-ups fucked fucked-up fucken fucker fuckers fuckery fuckface fuckhead fuckin fucking fucks
+        fucktard horseshit man-whore motherfucker motherfuckers motherfuckin motherfucking piece-of-shit pissed
+        pissed-off pussies pussy pussy-whipped shit shit's shit-eating shit-faced shit-for-brains shit-hole shit-ton
+        shite shitfaced shithead shitheads shithole shitless shitload shits shitter shittiest shitting shitty skank slag
+        slags slut sluts slutty son-of-a-bitch twat twats un-fucking-believable wank wanked wanker wankers wanking whore
+        whorehouse whorehouses whores whoring
 
-        blowjob blowjobs bukkake creampie cumshot cumshots deepthroat dildo dildos gangbang gangbangs handjob handjobs
-        jizz milf milfs porn porno pornos pornstar pornstars rapist rapists rimjob tits titties titty upskirt
+        blowjob blowjobs bukkake creampie cumshot cumshots cunnilingus deepthroat dildo dildos fellatio gangbang
+        gangbangs handjob handjobs jizz milf milfs nympho porn porno pornos pornstar pornstars rapist rapists rimjob
+        tits titties titty upskirt
         """,
     ) + SLURS
 

@@ -84,7 +84,10 @@ class OffensiveWordsTest {
             assertTrue(fixes.none { OffensiveWords.neverOffered(it) }, "$slip, underlined: $fixes")
         }
         // One slip away and ordinary enough to be offered, they are not written for it either.
-        for ((prefix, slip) in listOf("" to "seex", "A " to "penid", "It was " to "rspe", "What a " to "creap", "All about " to "thesex")) {
+        for ((prefix, slip) in listOf(
+            "a " to "shiload", "the " to "whrehouse", "such a " to "dumbas", "" to "seex", "A " to "penid",
+            "It was " to "rspe", "What a " to "creap", "All about " to "thesex",
+        )) {
             val taken = candidates(prefix, slip).firstOrNull { it.isEligibleForAutoCommit }?.text?.split(' ').orEmpty()
             assertTrue(taken.none { OffensiveWords.neverWritten(it) }, "$slip: $taken")
         }
@@ -92,6 +95,17 @@ class OffensiveWordsTest {
         assertEquals("like", candidates("I ", "kike").firstOrNull { it.isEligibleForAutoCommit }?.text?.toString())
         // Irish, and once changed into the other word at Space.
         assertNull(candidates("Oh ", "feck").firstOrNull { it.isEligibleForAutoCommit })
+    }
+
+    @Test
+    fun `no form of the worst of them is forgotten`() = runBlocking {
+        // What is swiped, completed and offered comes out of these words. A form nobody thought of shows here.
+        val worst = listOf("fuck", "shit", "bitch", "whore", "cunt", "nigg", "fagg", "slut", "asshol", "arsehol", "wank")
+        val harmless = setOf("enshittification", "Ishita", "shishito", "niggle", "niggling", "swank", "swanky", "Bookslut")
+        val found = provider.getListOfWords(Subtype.DEFAULT).filter { word ->
+            worst.any { it in word.lowercase() } && harmless.none { it.equals(word, ignoreCase = true) }
+        }
+        assertEquals(emptyList(), found)
     }
 
     @Test

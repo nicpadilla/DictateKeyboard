@@ -32419,7 +32419,6 @@ nigthmares	nightmares
 nigthtime	nighttime
 nihther	neither
 nimph	nymph
-nimpho	nympho
 nimphomaniac	nymphomaniac
 nimphs	nymphs
 nimute	minute
