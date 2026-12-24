@@ -122,6 +122,7 @@ fun TypingScreen() = FlorisScreen {
                 title = stringRes(R.string.pref__suggestion__contact_names__label),
                 summary = stringRes(R.string.pref__suggestion__contact_names__summary),
                 onClick = { navController.navigate(Routes.Settings.UserDictionary(UserDictionaryType.FLORIS)) },
+                enabledIf = { prefs.dictionary.enableFlorisUserDictionary isEqualTo true },
             )
             SwitchPreference(
                 prefs.suggestion.multilingualTyping,
