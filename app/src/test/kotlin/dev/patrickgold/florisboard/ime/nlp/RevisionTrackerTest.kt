@@ -66,6 +66,23 @@ class RevisionTrackerTest {
     }
 
     @Test
+    fun `a next word with an apostrophe or a hyphen in it stood as typed too`() {
+        // "I hope hone isn't": the keyboard knows the taps of `isn't` only from the apostrophe on.
+        val isnt = WordRevision(typed = "hone", revised = "home", start = 7, between = " ", next = "isn't")
+        fun ends(vararg parts: Pair<String, Boolean>, last: Boolean = false): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded("hone", "hone", 7, true, null, null, never)
+            for ((part, asTyped) in parts) assertNull(tracker.wordEnded(part, part, 12, asTyped, '\'', isnt, never))
+            return tracker.wordEnded("isn't", "isn't", 12, last, null, isnt, never)
+        }
+        assertSame(isnt, ends("isn" to true))
+        // Not where its beginning was picked, or is another word's.
+        assertNull(ends("isn" to false))
+        assertNull(ends("is" to true))
+        assertNull(ends())
+    }
+
+    @Test
     fun `a next word that Space corrected counts as what it was corrected to`() {
         // "I just got hone fron ": both words have a slip, and the revision was judged by "from".
         val tracker = RevisionTracker()

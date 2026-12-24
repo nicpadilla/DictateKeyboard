@@ -123,6 +123,9 @@ internal class RevisionTracker {
     var lastFinished: Finished? = null
         private set
 
+    /** The letters before the apostrophe or hyphen of the word being typed, where all of them came from key presses. */
+    private var begunAsTyped: Finished? = null
+
     /** The revision the word that just ended allows, until the space or mark that ended it is written. */
     var pending: WordRevision? = null
         private set
@@ -161,7 +164,11 @@ internal class RevisionTracker {
         isUndone: (WordRevision) -> Boolean,
     ): WordRevision? {
         pending = null
-        if (word.isEmpty() || (endingChar != null && endingChar in WORD_GOES_ON)) return null
+        // The taps of a word with an apostrophe in it are known only from there on.
+        val isTyped = asTyped || begunAsTyped?.let { it.start == start && isMoreOf(it.text, word) } == true
+        val goesOn = endingChar != null && endingChar in WORD_GOES_ON
+        begunAsTyped = if (goesOn && isTyped) Finished(word, start, asTyped = true) else null
+        if (word.isEmpty() || goesOn) return null
         val previous = lastFinished
         // A capital Space put on it (`Hus`) makes it no other word.
         val isOnlyCapitalised = written != word && written.equals(word, ignoreCase = true)
@@ -175,7 +182,7 @@ internal class RevisionTracker {
             written.first().isUpperCase()
         } else {
             // What Space made of this word is as good as typed.
-            previous.asTyped && (asTyped || written != word)
+            previous.asTyped && (isTyped || written != word)
         }
         if (!isAllowed) return null
         if (!revision.typed.readsAs(previous.text)) return null
@@ -183,6 +190,9 @@ internal class RevisionTracker {
         if (isUndone(revision)) return null
         return revision.also { pending = it }
     }
+
+    private fun isMoreOf(begun: String, word: String): Boolean =
+        begun.isNotEmpty() && word.startsWith(begun) && word.getOrNull(begun.length)?.let { it in WORD_GOES_ON } == true
 
     /** The [pending] revision, for writing now that the space or mark that ended its word stands. */
     fun takePending(): WordRevision? = pending.also { pending = null }
@@ -234,6 +244,7 @@ internal class RevisionTracker {
     /** A word was glided, or something else than a word picked: nothing to revise, and nothing to offer back. */
     fun letGo() {
         lastFinished = null
+        begunAsTyped = null
         pending = null
         written = null
     }
