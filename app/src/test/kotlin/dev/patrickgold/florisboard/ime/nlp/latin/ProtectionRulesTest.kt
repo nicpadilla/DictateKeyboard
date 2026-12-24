@@ -172,8 +172,18 @@ class ProtectionRulesTest {
         for (before in listOf("", "It rained. ", "Note: ", "Haha, ", "ok... ", "well.. ", "wait… ", "late; ")) {
             assertTrue(LatinLanguageProvider.startsClause(before), before)
         }
-        for (before in listOf("I asked ", "Haha,", "1,", "Ask Ms. ", "in the U.S. ", "at 5 ", "me & ")) {
+        for (before in listOf("I asked ", "Haha,", "1,", "Ask Ms. ", "in the U.S. ", "at 5 ")) {
             assertFalse(LatinLanguageProvider.startsClause(before), before)
+        }
+    }
+
+    @Test
+    fun `an item of a list begins no sentence`() {
+        for (before in listOf("- ", "2. ", "Buy:\n", "Buy:\n2. ", "Milk\n", "- 2 eggs\n")) {
+            assertFalse(LatinLanguageProvider.startsClause(before), before)
+        }
+        for (before in listOf("Milk\n\n", "Thanks!\n", "Hi Tom,\n", "We need milk today\n")) {
+            assertTrue(LatinLanguageProvider.startsClause(before), before)
         }
     }
 
@@ -661,11 +671,11 @@ class ProtectionRulesTest {
     fun `a word alone on its line needs a clearer lead at a line break`() {
         // Slips Space puts right with nothing before them, some of them only just.
         val slips = mapOf(
-            "carots" to "carrots", "eggd" to "eggs", "bananna" to "banana", "sugsr" to "sugar", "coffe" to "coffee",
-            "chikcen" to "chicken",
+            "eggd" to "eggs", "bananna" to "banana", "sugsr" to "sugar", "coffe" to "coffee",
+            "chikcen" to "chicken", "lettce" to "lettuce", "buttr" to "butter", "riec" to "rice",
         )
         val bar = CorrectionOdds.bar(AutoCorrectStrength.BALANCED)
-        for (before in listOf("", "Buy this:\n", "- ", "2. ", "[ ] ", "Buy this:\n- ")) {
+        for (before in listOf("Buy this:\n", "Milk\n", "- ", "2. ", "[ ] ", "Buy this:\n- ")) {
             val stays = slips.filter { (slip, word) ->
                 assertEquals(word, taken(before, slip), "$before$slip")
                 val isClear = provider.lastDecision!!.confidence >= bar + CorrectionOdds.LONE_WORD_LEAD

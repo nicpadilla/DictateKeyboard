@@ -681,13 +681,29 @@ class LatinLanguageProvider internal constructor(
         /**
          * Whether the word after [before] is one people begin a sentence with: where one starts or may start
          * ([startsSentence]), and after a comma, a semicolon or dots, where people go on with the same words: "Haha,
-         * did you", "ok... hey".
+         * did you", "ok... hey". Not in a list, whose items are things and no sentences.
          */
         internal fun startsClause(before: CharSequence): Boolean {
+            if (startsListItem(before)) return false
             if (startsSentence(before, orMaybe = true)) return true
             val text = before.trimEnd(' ')
             return text.length < before.length && (text.last() in ",;…" || text.endsWith(".."))
         }
+
+        /** Whether a list item begins after [before]: behind its number, or below a colon or a line of few words. */
+        private fun startsListItem(before: CharSequence): Boolean {
+            val line = before.takeLastWhile { it != '\n' }
+            if (LIST_NUMBER.matches(line)) return true
+            if (line.isNotBlank() || line.length == before.length) return false
+            val above = before.dropLast(line.length + 1).takeLastWhile { it != '\n' }.trim()
+            if (above.endsWith(':')) return true
+            return above.isNotEmpty() && above.last().isLetterOrDigit() && above.count { it == ' ' } < LIST_ITEM_WORDS
+        }
+
+        private val LIST_NUMBER = Regex("""\s*\d+[.)] *""")
+
+        /** The most words a line has that is taken for an item of a list. */
+        private const val LIST_ITEM_WORDS = 3
 
         /** Titles, as written, whose full stop ends the abbreviation and not the sentence. */
         private val TITLES = setOf("Mr", "Ms", "Mrs", "Dr", "St")
