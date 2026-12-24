@@ -341,32 +341,7 @@ object LearnedWordsStore {
         words: List<LearnedWordEntry>,
         bigrams: List<LearnedBigramEntry>,
     ) {
-        val dao = db(context).dao()
-        for (entry in words) {
-            // Matched on the folded key, like every other write since issue #375 — a backup taken before
-            // that change still holds `Prateek` and `prateek` as separate rows, and looking them up by
-            // spelling would file them apart again on the way back in.
-            val existing = dao.findWordByKey(entry.lang, entry.key)
-            if (existing == null) {
-                dao.insertWord(entry.copy(id = 0))
-            } else {
-                dao.setWordCount(
-                    existing.id,
-                    maxOf(existing.count, entry.count),
-                    maxOf(existing.lastUsed, entry.lastUsed),
-                )
-                // The newer sighting also decides the spelling, for the same reason the migration keeps
-                // the most recent one: it is what the user is writing now.
-                if (entry.lastUsed > existing.lastUsed && entry.word != existing.word) {
-                    dao.retitleWord(existing.id, entry.word)
-                }
-                if (entry.promoted && !existing.promoted) dao.setPromoted(existing.id, true)
-            }
-        }
-        for (entry in bigrams) {
-            val existing = dao.findBigram(entry.lang, entry.prev, entry.word)
-            if (existing == null) dao.insertBigram(entry.copy(id = 0)) else dao.bumpBigram(existing.id, entry.lastUsed)
-        }
+        db(context).dao().merge(words, bigrams) { lang, word -> DictFold.foldKey(lang, word) }
         invalidate()
     }
 }

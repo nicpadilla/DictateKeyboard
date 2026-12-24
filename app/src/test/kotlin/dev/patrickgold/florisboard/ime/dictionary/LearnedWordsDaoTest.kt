@@ -114,4 +114,29 @@ class LearnedWordsDaoTest {
         follow("das", "Wetter", lang = "de")
         assertEquals(setOf("en", "de"), runBlocking { dao.languages() }.toSet())
     }
+
+    // ── Backup ───────────────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `what a backup holds is filed under the keys of today`() {
+        val fold = { lang: String, word: String -> DictFold.foldKey(lang, word) }
+        type("O'Shea")
+        // As a version of the keyboard wrote them that still told the two kinds of apostrophe apart.
+        val words = listOf(
+            LearnedWordEntry(7, "O’Shea", "o’shea", "en", count = 5, lastUsed = 10, promoted = true),
+            LearnedWordEntry(8, "D’Souza", "d’souza", "en", count = 2, lastUsed = 20),
+        )
+        val pairs = listOf(LearnedBigramEntry(9, "d’souza", word = "said", lang = "en", count = 3, lastUsed = 20))
+        runBlocking { dao.merge(words, pairs, fold) }
+        val rows = dao.words.associateBy { it.key }
+        assertEquals(setOf("o'shea", "d'souza"), rows.keys)
+        assertEquals("O'Shea", rows.getValue("o'shea").word, "typed after the backup was made")
+        assertEquals(5, rows.getValue("o'shea").count)
+        assertTrue(rows.getValue("o'shea").promoted)
+        assertEquals("D’Souza", rows.getValue("d'souza").word)
+        assertEquals("d'souza", dao.pairs.single().prev)
+        // Restored a second time, it adds no rows.
+        runBlocking { dao.merge(words, pairs, fold) }
+        assertEquals(2 to 1, dao.words.size to dao.pairs.size)
+    }
 }

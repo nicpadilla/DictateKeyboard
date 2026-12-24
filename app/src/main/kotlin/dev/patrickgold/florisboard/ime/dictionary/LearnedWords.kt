@@ -273,6 +273,49 @@ abstract class LearnedWordsDao {
         insertBigram(LearnedBigramEntry(prev = prev, word = word, lang = lang, count = 1, lastUsed = now))
     }
 
+    // ── Backup ───────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Adds what a backup holds to what is here ([LearnedWordsStore.importAll]). Every row is filed under the key [fold]
+     * gives its word today, not under the one it had when the backup was made: the rows here were brought up to today's
+     * long ago ([refold]), and an `O’Shea` under an older key is found by nobody.
+     */
+    @Transaction
+    open suspend fun merge(
+        words: List<LearnedWordEntry>,
+        bigrams: List<LearnedBigramEntry>,
+        fold: (lang: String, word: String) -> String,
+    ) {
+        for (backedUp in words) {
+            val entry = backedUp.copy(id = 0, key = fold(backedUp.lang, backedUp.word))
+            // Matched on the folded key, like every other write since issue #375 — a backup taken before
+            // that change still holds `Prateek` and `prateek` as separate rows, and looking them up by
+            // spelling would file them apart again on the way back in.
+            val existing = findWordByKey(entry.lang, entry.key)
+            if (existing == null) {
+                insertWord(entry)
+            } else {
+                setWordCount(
+                    existing.id,
+                    maxOf(existing.count, entry.count),
+                    maxOf(existing.lastUsed, entry.lastUsed),
+                )
+                // The newer sighting also decides the spelling, for the same reason the migration keeps
+                // the most recent one: it is what the user is writing now.
+                if (entry.lastUsed > existing.lastUsed && entry.word != existing.word) {
+                    retitleWord(existing.id, entry.word)
+                }
+                if (entry.promoted && !existing.promoted) setPromoted(existing.id, true)
+            }
+        }
+        for (backedUp in bigrams) {
+            // The previous word is all there is of its spelling ([LearnedRefold.bigrams]).
+            val entry = backedUp.copy(id = 0, prev = fold(backedUp.lang, backedUp.prev))
+            val existing = findBigram(entry.lang, entry.prev, entry.word)
+            if (existing == null) insertBigram(entry) else bumpBigram(existing.id, entry.lastUsed)
+        }
+    }
+
     // ── Re-keying ────────────────────────────────────────────────────────────────────────────────
 
     @Update
