@@ -295,6 +295,15 @@ class LatinLanguageProvider internal constructor(
         private const val LISTED_TYPO_MAX_FREQ = 170
         private const val LISTED_TYPO_TARGET_MIN_FREQ = 240
         private const val LISTED_TYPO_GAP = 70
+
+        /**
+         * Those that people write several times as often as thumbs swap two letters of the commoner word: "a bale of
+         * hay", "a lien on the house", "she was a prefect". The words around judge them, as they do any listed word.
+         */
+        private val NO_LISTED_TYPOS = setOf(
+            "acme", "bale", "boko", "byu", "coed", "colo", "dei", "gao", "gnu", "hari", "hera", "horus", "hwy", "lien",
+            "mena", "mien", "minuet", "mmo", "otp", "pap", "pats", "prefect", "romo", "wto",
+        )
         // A missing apostrophe is restored on Space when the apostrophe form is this much more frequent,
         // except for bare forms people often mean as typed.
         private const val CONTRACTION_MARGIN = 12
@@ -2095,7 +2104,7 @@ class LatinLanguageProvider internal constructor(
         // A name typed with the capital the list gives it, `Horus`, is no slip of "hours".
         if (word != folded && word == index.canonical[folded]) return false
         val own = index.freq[folded] ?: return false
-        if (own >= LISTED_TYPO_MAX_FREQ) return false
+        if (own >= LISTED_TYPO_MAX_FREQ || folded in NO_LISTED_TYPOS) return false
         val nearCommon = (0 until folded.length - 1).any { i ->
             folded[i] != folded[i + 1] && run {
                 val swapped = folded.substring(0, i) + folded[i + 1] + folded[i] + folded.substring(i + 2)

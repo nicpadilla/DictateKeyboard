@@ -381,6 +381,15 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `a rare word is not taken for the commoner one with two of its letters swapped`() {
+        for (text in listOf("a hay bale", "put a lien", "she was a prefect", "Acme", "a coed", "on hwy")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in teh"))
+        assertEquals("able", atSpace("I will be bale"))
+    }
+
+    @Test
     fun `an age, a graphics card and a unit stay as they are after their number`() {
         assertEquals("to", atSpace("I want ti", 1 to 'o'))
         for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)
