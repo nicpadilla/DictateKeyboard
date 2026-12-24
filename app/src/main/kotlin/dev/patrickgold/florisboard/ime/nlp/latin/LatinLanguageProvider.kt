@@ -1585,23 +1585,21 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether [word], typed after [before], is likelier what [slip] says than the beginning of [than], a candidate of
-     * the strip. Never likelier than a word of the user's own, which is not in the list.
+     * What a slip must lead [word], typed after [before], by to be likelier than that this is the beginning of [than],
+     * a candidate of the strip. None is likelier than a word of the user's own, which is not in the list.
      */
-    private suspend fun isLikelier(
+    private suspend fun leadOver(
+        than: SuggestionCandidate?,
         subtype: Subtype,
         index: LowerIndex,
-        slip: Double,
-        than: SuggestionCandidate?,
         word: String,
         before: String,
-    ): Boolean {
-        if (than == null) return true
-        if (than.isLearned) return false
-        val context = placeAfter(before, index)
-        val slips = listedSlipsOver(subtype, index)
+    ): Double {
+        if (than == null) return Double.NEGATIVE_INFINITY
+        if (than.isLearned) return Double.POSITIVE_INFINITY
         val longer = index.fold(than.text.toString())
-        return slip + ListedSlips.FINISHED > slips.leadOfLonger(index.fold(word), longer, context)
+        return listedSlipsOver(subtype, index).leadOfLonger(index.fold(word), longer, placeAfter(before, index)) -
+            ListedSlips.FINISHED
     }
 
     /** [word] of the list as the two words English writes it as, or null ([EnglishTypingCorrections.apart]). */
@@ -1638,10 +1636,13 @@ class LatinLanguageProvider internal constructor(
         fun List<ListedSlips.Lead>.offered() =
             filter { isCapitalOf(it.word, word, before) && it.word in index.freq && mayBringUp(it.word, index.lang) }
         val mixUp = slips.offeredMixUps(folded, context).offered()
-        val slip = slips.leads(folded, taps, context, over = ListedSlips.LEAST_OFFERED).offered()
+        val least = if (isTyped) leadOver(third, subtype, index, word, before) else Double.NEGATIVE_INFINITY
+        // Most of what a word may be a slip of is less likely than that, and need not be looked for at every letter.
+        val over = if (next == null) maxOf(least, ListedSlips.LEAST_OFFERED) else ListedSlips.LEAST_OFFERED
+        val slip = slips.leads(folded, taps, context, over).offered()
             .let { slips.byNextWord(folded, it, context, next, ListedSlips.LEAST_OFFERED) }
             .take(if (third == null) 2 else 1)
-            .filter { !isTyped || isLikelier(subtype, index, it.nats, third, word, before) }
+            .filter { it.nats > least }
         val others = (mixUp + slip).sortedByDescending { it.nats }.map { it.word }.distinct()
             .map { spelledLike(word, index.canonical[it] ?: it) }
         return listOfNotNull(ownersNameOf(word, context.lastOrNull(), index)) + others
@@ -1716,11 +1717,22 @@ class LatinLanguageProvider internal constructor(
             override val letters get() = index.alphabet
             override fun mayBeMeant(word: String) = index.canonical[word] == word && !SlipOdds.isNeverPutIn(word)
             override fun contractionOf(letters: String) = Contractions.of(letters)?.takeIf { it in index.freq }
+            override fun isNearContraction(typed: String) = Contractions.isNear(typed)
         },
         placeOf = index::placeOf,
         chance = wordChances(index),
-        keys = KeyProximityInfo.snapshot()?.let { SlipOdds.Keys(it) },
+        keys = KeyProximityInfo.snapshot()?.let(::slipKeysOf),
     )
+
+    private class SlipKeys(val layout: KeyProximityInfo.Layout, val keys: SlipOdds.Keys)
+
+    /** Those of the layout on the screen, which every key asks for. */
+    @Volatile
+    private var lastSlipKeys: SlipKeys? = null
+
+    private fun slipKeysOf(layout: KeyProximityInfo.Layout): SlipOdds.Keys =
+        lastSlipKeys?.takeIf { it.layout === layout }?.keys
+            ?: SlipOdds.Keys(layout).also { lastSlipKeys = SlipKeys(layout, it) }
 
     /** The word judged last, by everything its leads were worked out from. */
     private class JudgedWord(
@@ -4082,7 +4094,7 @@ class LatinLanguageProvider internal constructor(
                 strip = when {
                     slip.isEnough -> withSlipAtSpace(strip.map(::notTaken), word, fix)
                     foldedWord in index.freq -> strip
-                    taken == null && isLikelier(subtype, index, slip.nats, strip.getOrNull(2), word, before) ->
+                    taken == null && slip.nats > leadOver(strip.getOrNull(2), subtype, index, word, before) ->
                         withOffers(strip, word, listOf(fix))
                     else -> strip
                 }

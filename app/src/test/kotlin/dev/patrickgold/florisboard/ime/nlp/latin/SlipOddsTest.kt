@@ -218,6 +218,30 @@ class SlipOddsTest {
     }
 
     @Test
+    fun `whatever one slip makes of a contraction is near one`() {
+        for (letters in listOf("dont", "youre", "im", "wouldnt", "its")) {
+            for (i in letters.indices) {
+                val (head, letter, tail) = Triple(letters.take(i), letters[i], letters.drop(i + 1))
+                val slips = listOf(head + tail, "$head$letter$letter$tail", "${head}x$tail", "${head}x$letter$tail") +
+                    listOfNotNull(tail.firstOrNull()?.let { "$head$it$letter${tail.drop(1)}" })
+                for (typed in slips) assertTrue(Contractions.isNear(typed), "$typed for $letters")
+            }
+        }
+        assertFalse(Contractions.isNear("keyboard"))
+    }
+
+    @Test
+    fun `two letters are as far apart as their keys`() {
+        val layout = EvalKeyboard.layout
+        for (a in 'a'..'z') for (b in 'a'..'z') {
+            val between = layout.sqDistanceBetween(layout.indexOf(a), layout.indexOf(b))
+            assertEquals(between, layout.sqDistanceBetween(a, b), "$a to $b")
+            assertEquals(between, layout.sqDistanceBetween(a.uppercaseChar(), b), "whatever their case")
+        }
+        assertNull(layout.sqDistanceBetween('a', '\''), "it has no key")
+    }
+
+    @Test
     fun `chat spellings and swear words are not changed, nor put in but for the longer spellings`() {
         for (word in listOf("ur", "thx", "lol", "shit", "sex", "ass")) assertTrue(SlipOdds.isLeftAlone(word), word)
         for (word in listOf("shut", "sec", "duck", "as", "the")) assertFalse(SlipOdds.isLeftAlone(word), word)

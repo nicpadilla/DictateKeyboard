@@ -85,6 +85,9 @@ internal object NamesOfTwoWords {
         others.split(',').map { "${first.trim()} ${it.trim()}" }
     }.associateBy { it.lowercase() }
 
+    /** What they end with. Hardly a word asked about does, and most of them are asked about at every key. */
+    private val lastWords: Set<String> = byWords.keys.mapTo(HashSet()) { it.substringAfterLast(' ') }
+
     /**
      * How [word], folded, is written where it ends one of the names after [before], the words right before it, or null:
      * `York` after "new", and `City` after "new york". Its possessive too.
@@ -99,8 +102,10 @@ internal object NamesOfTwoWords {
     fun firstWord(word: String, next: String): String? =
         (named(listOf(word), next) ?: named(listOf(word), next.removeSuffix("'s")))?.substringBefore(' ')
 
-    private fun named(before: List<String>, word: String): String? =
-        (minOf(2, before.size) downTo 1).firstNotNullOfOrNull { count ->
+    private fun named(before: List<String>, word: String): String? {
+        if (word !in lastWords) return null
+        return (minOf(2, before.size) downTo 1).firstNotNullOfOrNull { count ->
             byWords[(before.takeLast(count) + word).joinToString(" ")]
         }
+    }
 }

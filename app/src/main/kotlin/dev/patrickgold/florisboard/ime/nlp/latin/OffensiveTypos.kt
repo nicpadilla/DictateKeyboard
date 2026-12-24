@@ -66,6 +66,8 @@ internal object OffensiveTypos {
         checkCancelled: () -> Unit = {},
     ): Reading? {
         if (typed.folded.length < SHORTEST || typed.folded.any { it !in 'a'..'z' } || mayBeMeant(typed)) return null
+        // Before any word is weighed: it settles most letters of most words.
+        if (beginsAnotherWord(typed.folded, words.index)) return null
         val evidence = SlipEvidence(typed.folded, typed.points, typed.layout, sqDistance)
         fun weighed(word: String, freq: Int, chance: Double): Reading? {
             val slips = evidence.of(word) ?: return null
@@ -78,7 +80,6 @@ internal object OffensiveTypos {
         val isSlur = OffensiveWords.isSlur(lead.text)
         if (lead.odds - asTyped < (if (isSlur) SLUR_OVER_AS_TYPED else OVER_AS_TYPED)) return null
         if (isWrittenSo(typed.folded, lead) || isMilderForm(typed.folded, lead.text, words)) return null
-        if (beginsAnotherWord(typed.folded, words.index)) return null
         val bar = if (isSlur) SLUR_OVER_WORDS else OVER_WORDS
         fun leads(others: List<Reading>) = CorrectionOdds.confidence(lead.odds, others.map { it.odds }) >= bar
         if (!leads(ordinary)) return null
@@ -171,11 +172,30 @@ internal object OffensiveTypos {
     fun isNear(typed: String, sqDistance: (Char, Char) -> Float?): Boolean {
         val evidence = SlipEvidence(typed, points = null, layout = null, sqDistance)
         val most = if (typed.length < CorrectionDecision.TWO_EDITS_FROM) 1 else 2
-        return ofLengthNear(typed).any { word -> evidence.of(word)?.let { it.edits <= most } == true }
+        return within(most, typed).any { word -> evidence.of(word)?.let { it.edits <= most } == true }
     }
 
-    private fun ofLengthNear(typed: String): List<String> =
-        OffensiveWords.ALL.filter { abs(it.length - typed.length) <= 1 }
+    /**
+     * The words that [most] slips may make [typed] of, by their length and by the letters only one of the two has: a
+     * glance at each, where to weigh one takes a hundred times as long.
+     */
+    private fun within(most: Int, typed: String): List<String> {
+        val letters = lettersOf(typed)
+        return WORDS.filter {
+            abs(it.text.length - typed.length) <= 1 && (letters and it.letters.inv()).countOneBits() <= most &&
+                (it.letters and letters.inv()).countOneBits() <= most
+        }.map { it.text }
+    }
+
+    private class Word(val text: String) {
+        val letters = lettersOf(text)
+    }
+
+    private val WORDS = OffensiveWords.ALL.map(::Word)
+
+    /** Which letters [word] has, one bit each. */
+    private fun lettersOf(word: String): Int =
+        word.fold(0) { letters, c -> if (c in 'a'..'z') letters or (1 shl (c - 'a')) else letters }
 
     /**
      * The words the list leaves out, as readings of [typed]. Only here: among the ordinary readings they would keep
@@ -185,7 +205,7 @@ internal object OffensiveTypos {
         typed: UnlistedWord,
         words: CorrectionDecision.Words,
         weighed: (word: String, freq: Int, chance: Double) -> Reading?,
-    ): List<Reading> = ofLengthNear(typed.folded)
+    ): List<Reading> = within(Reading.mostSlips(typed.folded), typed.folded)
         .filter { it !in words.freq && words.own[it] == null }
         .mapNotNull { word ->
             val freq = UNLISTED[word] ?: UNLISTED_LEAST

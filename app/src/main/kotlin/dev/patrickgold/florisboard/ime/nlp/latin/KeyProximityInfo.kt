@@ -172,6 +172,16 @@ object KeyProximityInfo {
 
         /** The same for the keys of two letters, or null where one of them has none. */
         fun sqDistanceBetween(a: Char, b: Char): Float? {
+            if (a in 'a'..'z' && b in 'a'..'z') return sqBetweenLetters[(a - 'a') * LETTERS + (b - 'a')]
+            return measured(a, b)
+        }
+
+        /** That of every two letters from a to z. As objects: a word asks thousands of times, and each would be new. */
+        private val sqBetweenLetters: Array<Float?> by lazy {
+            Array(LETTERS * LETTERS) { measured('a' + it / LETTERS, 'a' + it % LETTERS) }
+        }
+
+        private fun measured(a: Char, b: Char): Float? {
             if (a == b) return 0f
             val ia = indexOf(a)
             if (ia < 0) return null
@@ -228,6 +238,9 @@ object KeyProximityInfo {
             return -1
         }
     }
+
+    /** The letters from a to z. */
+    private const val LETTERS = 26
 
     /** How far apart two key centres may lie, in key widths, and still count as one row. */
     private const val SAME_ROW = 0.25f

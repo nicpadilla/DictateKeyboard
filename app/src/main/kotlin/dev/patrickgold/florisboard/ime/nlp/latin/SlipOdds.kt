@@ -46,6 +46,9 @@ internal object SlipOdds {
          * The contraction it lists that is written with these [letters] alone: `I'd` for `id`, and nothing for `dogs`.
          */
         fun contractionOf(letters: String): String?
+
+        /** Whether one slip in [typed] may have made it of a contraction's letters. */
+        fun isNearContraction(typed: String): Boolean = true
     }
 
     /**
@@ -71,7 +74,11 @@ internal object SlipOdds {
          * The letters whose keys are near enough to [letter]'s to be hit in its place
          * ([CorrectionReaders.NEAR_KEY_SQ]).
          */
-        fun near(letter: Char): List<Char> = letters.filter { it != letter && isNear(it, letter) }
+        fun near(letter: Char): List<Char> = nearLetters[letter] ?: nearTo(letter)
+
+        private val nearLetters: Map<Char, List<Char>> = letters.associateWith(::nearTo)
+
+        private fun nearTo(letter: Char): List<Char> = letters.filter { it != letter && isNear(it, letter) }
 
         fun isNear(a: Char, b: Char): Boolean = sqBetween(a, b) <= CorrectionReaders.NEAR_KEY_SQ
 
@@ -108,9 +115,11 @@ internal object SlipOdds {
         fun put(word: String, slip: Double) {
             best[word] = maxOf(slip, best[word] ?: slip)
         }
+        // Asked once, as each of the hundreds of spellings below would be looked up for nothing.
+        var mayBeContraction = words.isNearContraction(typed)
         fun read(word: String, slip: Double) {
             if (word != typed && words.mayBeMeant(word)) put(word, slip)
-            words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
+            if (mayBeContraction) words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
         }
         read(typed, 0.0)
         val leftOut = if (typed.length == 1) LEFT_OUT_OF_TWO else LEFT_OUT
@@ -131,6 +140,7 @@ internal object SlipOdds {
                 for (vowel in CorrectionReaders.VOWELS) read(head + vowel + rest, VOWEL)
             }
         }
+        mayBeContraction = true
         if (taps != null) readSeveral(typed, missed, ::read)
         return best.map { (word, slip) -> Reading(word, slip) }
     }

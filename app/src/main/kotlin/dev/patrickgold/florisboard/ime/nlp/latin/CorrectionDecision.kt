@@ -152,6 +152,12 @@ internal class Reading(
         slips.edits == 3 && typed.folded.length >= CorrectionDecision.THREE_EDITS_FROM &&
         !text.startsWith(typed.folded) ||
         typed.points != null && slips.edits == slips.misHit && 2 * slips.edits <= typed.folded.length
+
+    companion object {
+        /** More than this [isWithinReach] never allows in [typed]. */
+        fun mostSlips(typed: String): Int =
+            maxOf(if (typed.length >= CorrectionDecision.THREE_EDITS_FROM) 3 else 2, typed.length / 2)
+    }
 }
 
 /**
