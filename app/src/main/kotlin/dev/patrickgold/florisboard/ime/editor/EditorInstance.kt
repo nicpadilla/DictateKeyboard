@@ -255,8 +255,12 @@ internal fun isAutoSpaceTypedAgain(text: String, isAutoSpace: Boolean, textBefor
  * An empty commit changes nothing and therefore takes nothing away — deleting a selection is a commit
  * of `""`, and it has no opinion about the space in front of it.
  */
-internal fun materializedSpaceSurvives(next: String, textBefore: String, rule: PunctuationRule): Boolean =
-    next.isEmpty() || standsApartFromWord(next, textBefore, rule)
+internal fun materializedSpaceSurvives(
+    next: String,
+    textBefore: String,
+    rule: PunctuationRule,
+    maySpaceMarks: Boolean = true,
+): Boolean = next.isEmpty() || standsApartFromWord(next, textBefore, rule, maySpaceMarks)
 
 /**
  * Whether [next] is written with a space between it and the finished word that [textBefore] ends in.
@@ -265,18 +269,27 @@ internal fun materializedSpaceSurvives(next: String, textBefore: String, rule: P
  * themselves: `$`, `£`, `#`, `@`, `&`, `+` and an emoji, which stood as `Lunch£12` and `you❤️` behind a word taken from
  * the strip. A quotation mark is where it opens, and so is `*` for bold text; where one of them is still open in this
  * line, the next one closes it. Every other mark belongs to the word.
+ *
+ * In an address and in code, where [maySpaceMarks] is false, every sign belongs to it: `jannis@`, `page#top`, `count+`.
+ * So does the end of an address that one key writes, `@gmail.com`, in any text.
  */
-internal fun standsApartFromWord(next: String, textBefore: String, rule: PunctuationRule): Boolean {
+internal fun standsApartFromWord(
+    next: String,
+    textBefore: String,
+    rule: PunctuationRule,
+    maySpaceMarks: Boolean = true,
+): Boolean {
     val first = next.first()
     if (first.isLetterOrDigit() || first in rule.symbolsFollowingPhantomSpace) return true
+    val type = Character.getType(next.codePointAt(0)).toByte()
+    // An emoji newer than the device's Unicode tables is unassigned there.
+    val isEmoji = type == Character.OTHER_SYMBOL || type == Character.UNASSIGNED
+    if (isEmoji && first !in MARKS_OF_WORDS) return true
+    if (!maySpaceMarks || first == '@' && '.' in next) return false
     if (first in PAIRED_MARKS) return textBefore.takeLastWhile { it != '\n' }.count { it == first } % 2 == 0
     if (first in MARKS_APART) return true
-    if (first in rule.symbolsPrecedingPhantomSpace || first in MARKS_OF_WORDS) return false
-    return when (Character.getType(next.codePointAt(0)).toByte()) {
-        // An emoji newer than the device's Unicode tables is unassigned there.
-        Character.CURRENCY_SYMBOL, Character.MATH_SYMBOL, Character.OTHER_SYMBOL, Character.UNASSIGNED -> true
-        else -> false
-    }
+    if (first in rule.symbolsPrecedingPhantomSpace) return false
+    return type == Character.CURRENCY_SYMBOL || type == Character.MATH_SYMBOL
 }
 
 private const val PAIRED_MARKS = "\"*~`"
@@ -1334,7 +1347,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
          return textBefore.isNotEmpty() &&
              (punctuationRule.symbolsPrecedingPhantomSpace.contains(textBefore[textBefore.length - 1]) ||
                  textBefore[textBefore.length - 1].isLetterOrDigit()) &&
-             standsApartFromWord(text, content.textBeforeSelection, punctuationRule)
+             standsApartFromWord(text, content.textBeforeSelection, punctuationRule, maySpaceMarks())
     }
 
     /**
@@ -1358,7 +1371,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     private fun PhantomSpaceState.shouldDropMaterialized(text: String): Boolean {
         if (!hasStandingMaterializedSpace()) return false
         return !materializedSpaceSurvives(
-            text, activeContent.textBeforeSelection, nlpManager.getActivePunctuationRule(),
+            text, activeContent.textBeforeSelection, nlpManager.getActivePunctuationRule(), maySpaceMarks(),
         )
     }
 

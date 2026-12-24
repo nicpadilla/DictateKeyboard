@@ -136,6 +136,18 @@ class MaterializedPhantomSpaceTest {
     }
 
     @Test
+    fun `an address and code are written without it`() {
+        assertFalse(survives("@gmail.com"), "the end of an address, written by one key")
+        assertTrue(survives("@dana"))
+        for (next in listOf("@", "#", "&", "+", "=", "~", "\"", "$", "/", ".")) {
+            assertFalse(materializedSpaceSurvives(next, "jannis ", rule, maySpaceMarks = false), next)
+        }
+        for (next in listOf("w", "\uD83D\uDE00")) {
+            assertTrue(materializedSpaceSurvives(next, "best ", rule, maySpaceMarks = false), "$next, as in any text")
+        }
+    }
+
+    @Test
     fun `a quotation mark keeps it where it opens and takes it back where it closes`() {
         assertTrue(survives("\"", textBefore = "she said "))
         assertFalse(survives("\"", textBefore = "she said \"hello "))
