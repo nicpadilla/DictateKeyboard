@@ -1232,6 +1232,8 @@ class LatinLanguageProvider internal constructor(
                 isRareForm = isRareForm(word, before) && !OffensiveWords.neverOffered(word),
                 isMeant = isFormMeant(word, before, index) || isFormOfOwn(word, index, own),
                 isKnown = isKnownSpelling(word, before, index),
+                // Not a swear word phones hit by mistake: as a slip it must not stand in the message.
+                isHalfKnown = !AutoCommitGate.isTaboo(word) && englishLeftAsTyped.amongOddWords(index.fold(word)),
                 isPossessive = isUnlistedPossessive(word, index),
                 isMadeOfWords = isMadeOfWords(word, index),
                 isName = isName,

@@ -35,8 +35,12 @@ class CorrectionOddsTest {
         context: Boolean = true,
         unknown: Double = 0.0,
         before: Boolean = false,
+        halfKnown: Boolean = false,
     ) = "becuaseinterestingkeyboard".take(length).let {
-        UnlistedWord(it, it, isRareForm = rare, hasContext = context, unknownBefore = unknown, isWrittenBefore = before)
+        UnlistedWord(
+            it, it, isRareForm = rare, isHalfKnown = halfKnown, hasContext = context, unknownBefore = unknown,
+            isWrittenBefore = before,
+        )
     }
 
     private fun reading(freq: Int = 220, chance: Double = -8.0, slips: Slips = Slips(swapped = 1)) =
@@ -92,6 +96,7 @@ class CorrectionOddsTest {
         assertTrue(confidence(reading(), typed(unknown = 1.0)) < confidence(reading(), typed(unknown = 1.0 / 3)))
         assertTrue(confidence(reading(), typed(before = true)) < base, "it stands in the text already")
         assertTrue(confidence(reading(), typed(rare = true)) < base, "Hunspell knows it")
+        assertTrue(confidence(reading(), typed(halfKnown = true)) < base, "some people write it")
         val short = confidence(reading(), typed(5)) - confidence(reading(), typed(5, rare = true))
         val long = confidence(reading(), typed(9)) - confidence(reading(), typed(9, rare = true))
         assertTrue(long > short, "the more so the longer it is")

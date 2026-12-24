@@ -382,6 +382,15 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a word some people mean needs more before it is changed`() {
+        for ((prefix, word) in listOf("see you at my " to "hse", "I'll phone you " to "tomo")) {
+            assertNull(taken(prefix, word), word)
+        }
+        assertEquals("have", taken("They ", "habe"), "what hardly anybody means")
+        assertEquals("like", taken("I don't ", "kike"), "nor does this one stand in a message for want of proof")
+    }
+
+    @Test
     fun `a contraction the list lacks stays, of a word it holds or of a chat spelling`() {
         for ((prefix, word) in listOf(
             "When " to "u'll", "If " to "u're", "So " to "what're", "" to "Why're", "How " to "ya'll",

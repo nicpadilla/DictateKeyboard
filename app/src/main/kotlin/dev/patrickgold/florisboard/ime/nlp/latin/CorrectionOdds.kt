@@ -112,6 +112,13 @@ internal object CorrectionOdds {
     private const val AS_TYPED_KNOWN = 2.5
 
     /**
+     * Meant by some, and more often a slip ([UnlistedWord.isHalfKnown]): `hse`, `tomo`. Set by hand, as the sentences
+     * the rest is fitted to hold few of them. In real typing it spares 14 right words and leaves 52 slips; twice as
+     * much would spare 23 and leave 131.
+     */
+    private const val AS_TYPED_HALF_KNOWN = 0.7
+
+    /**
      * Everyday words set together with capitals inside. Set by hand, as nothing the rest is fitted to has any: the
      * capitals say already which of the user's own words was meant, but one name in code often stands a slip from
      * another (`getDate`, `getData`). Of 132 such right ones that would become the other, this keeps 128, for 23 of
@@ -185,6 +192,7 @@ internal object CorrectionOdds {
         if (n in 2..3 && '\'' !in typed.folded) sum += AS_TYPED_FEW_LETTERS
         if (typed.isName) sum += AS_TYPED_NAME
         if (typed.isKnown) sum += AS_TYPED_KNOWN
+        if (typed.isHalfKnown) sum += AS_TYPED_HALF_KNOWN
         if (typed.isMadeOfWords) sum += AS_TYPED_MADE_OF_WORDS
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM

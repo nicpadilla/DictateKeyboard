@@ -30,6 +30,8 @@ internal class UnlistedWord(
      * one of the user's own, and to that less readily than another.
      */
     val isKnown: Boolean = false,
+    /** Meant so in slang, by some or in another language, and more often a slip ([LeftAsTyped.amongOddWords]). */
+    val isHalfKnown: Boolean = false,
     /** The possessive of a word the list holds: only ever a slip of a contraction ([Rules.isContractionInS]). */
     val isPossessive: Boolean = false,
     /** Everyday words set together with capitals, as code names things: `getValue`. */
