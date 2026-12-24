@@ -416,9 +416,13 @@ LEFT_OUT = {word: reason for reason, words in {
 
 # Misspellings put in by hand, which only one thing can be meant by. codespell names a second correction for the first two
 # (`allot`, `obit`) and has none of the greetings, which would leave them to the search. That one asks the words around, and
-# after a verb seldom seen before `a` (`she talks alot`) it let `alot` stand.
+# after a verb seldom seen before `a` (`she talks alot`) it let `alot` stand. For the others, which no list names
+# (en_left_reviewed.txt), it finds a commoner word (`dispose`, `murder`, `noise`), or cannot tell two forms apart.
 READ_BY_HAND = {"abit": "a bit", "alot": "a lot", "goodafternoon": "good afternoon", "goodevening": "good evening",
-                "goodmorning": "good morning"}
+                "goodmoring": "good morning", "goodmorning": "good morning", "goodmorningg": "good morning",
+                "catridge": "cartridge", "dispise": "despise", "firey": "fiery", "lastime": "last time",
+                "licenced": "licensed", "licencing": "licensing", "murmer": "murmur", "noisey": "noisy",
+                "shuttup": "shut up"}
 
 
 def read_by_hand(spelled: dict, meant=frozenset()) -> dict:

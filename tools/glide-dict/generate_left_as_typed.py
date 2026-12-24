@@ -36,9 +36,9 @@ they are slips more often.
 
 Never in either, whatever the counts say: what a list of misspellings holds, but for the two kinds people write on purpose
 (on_purpose); contractions without their apostrophe, and the stems a tokeniser leaves of them (`theyll`, `doesn`); two
-listed words typed as one (`thebest`, `itis`), which would switch off the split of a missed space; `nn` before a word, which
-is what the source made of line breaks; and the possessive of a word that takes no plural, or spells it another way
-(`tonights`, `daddys`).
+listed words typed as one (`thebest`, `itis`), which would switch off the split of a missed space; `nn` before a word or `n`
+behind one (`todayn`), which is what the source made of line breaks; and the possessive of a word that takes no plural, or
+spells it another way (`tonights`, `daddys`).
 
 **With a big first letter**: words the list has with other capitals that are as right with that letter alone, where they are
 typed so: `Dupont`, `Ikea` (generate_capitals.with_big_letter). Some of them only in mid-sentence, where the user typed the
@@ -152,14 +152,25 @@ class Listed:
         return any("i".join(parts[:n]) + "l" + "i".join(parts[n:]) in self.ordinary for n in range(1, len(parts))) or \
             "i" in word and "l".join(parts) in self.ordinary
 
+    def breaks_off(self, word: str) -> bool:
+        """Whether [word] is a listed one and the `n` that is left of a line break: `peoplen`, `todayn`. No dropped g
+        (`whoopin`), and not behind a verb, where people write `lookn` for "looking"."""
+        stem = next((word[:-i] for i in (1, 2) if word.endswith("n" * i) and word[:-i] in self.words), "")
+        return len(stem) >= 4 and self.words.keys().isdisjoint(
+            (word + "g", stem + "ing", stem + stem[-1] + "ing", stem.removesuffix("e") + "ing"))
+
     def rubbish(self, word: str, evidence: Evidence) -> str:
         """Which kind of non-word [word] is that the counts cannot tell from one, or ""."""
         if word in self.contractions:
             return "a contraction without its apostrophe, or its stem"
         if word.startswith("nn") and word[2:] in self.words or word[0] == "n" and word[1:] in self.words and only_old_tweets(evidence):
             return "a line break and a word"
+        if self.breaks_off(word) and only_old_tweets(evidence):
+            return "a word and a line break"
         noun = word[:-1] if word.endswith("s") else ""
-        if noun in NO_PLURAL or noun in self.words and noun[-1] == "y" and noun[-2:-1] not in "aeiou" and not evidence.is_name:
+        # Wiktionary has every surname's plural as a name: `babys` is one only where the list has no `baby`.
+        is_name = evidence.is_name and noun not in self.ordinary or evidence.is_borne
+        if noun in NO_PLURAL or noun in self.words and noun[-1] == "y" and noun[-2:-1] not in "aeiou" and not is_name:
             return "a possessive without its apostrophe"
         known = evidence.kinds & {"word", "name", "slang"} or evidence.is_name or evidence.abroad >= 3e-7
         dropped_g = word.endswith("in") and word + "g" in self.words

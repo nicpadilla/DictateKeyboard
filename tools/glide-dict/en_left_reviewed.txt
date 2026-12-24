@@ -78,6 +78,62 @@ fkd	always	chat, coarse; not turned into another word
 goodmorning	never	"good morning"
 goodafternoon	never	"good afternoon"
 goodevening	never	"good evening"
+goodmoring	never	"good morning"
+goodmorningg	never	"good morning"
+#
+# Misspellings that neither Wikipedia nor codespell names, common enough in tweets or on web pages to pass for words.
+avallable	never	`available`
+bullyng	never	`bullying`
+catridge	never	`cartridge`
+chronilogical	never	`chronological`
+colledge	odd	a surname; else `college`
+countter	never	`counter`
+craftmanship	never	`craftsmanship`
+cryed	never	`cried`
+deffinately	never	`definitely`
+definatley	never	`definitely`
+dispise	never	`despise`
+dontt	never	`don't`
+emabarass	never	`embarrass`
+enjoa	never	`enjoy`
+entention	never	`intention`
+exacltly	never	`exactly`
+exemplory	never	`exemplary`
+fabolous	odd	a rapper; else `fabulous`
+feamales	never	`females`
+firey	never	`fiery`
+hankerchief	never	`handkerchief`
+happyness	odd	a film; else `happiness`
+humourous	never	`humorous`
+karoke	never	`karaoke`
+lastime	never	`last time`
+leptop	never	`laptop`
+licenced	never	`licensed`
+licencing	never	`licensing`
+lillies	never	`lilies`
+murmer	never	`murmur`
+mystake	never	`mistake`
+noisey	never	`noisy`
+nowdays	never	`nowadays`
+obsecion	never	`obsession`
+pijamas	odd	Spanish and Portuguese; else `pajamas`
+plateform	never	`platform`
+porlbem	never	`problem`
+quaility	never	`quality`
+rideing	never	`riding`
+ridiculas	odd	Spanish; else `ridiculous`
+roullete	never	`roulette`
+seriuss	never	`serious`
+servent	odd	French; else `servant`
+shuttup	never	`shut up`
+tawards	never	`towards`
+thristy	never	`thirsty`
+tommarow	never	`tomorrow`
+twetts	never	`tweets`
+umberella	never	`umbrella`
+undoubtably	never	`undoubtedly`
+wierdo	never	`weirdo`
+willys	odd	the make of the first jeep; else `willy's`
 #
 # English of other countries.
 feck	always	Irish; today's keyboard makes a swear word of it

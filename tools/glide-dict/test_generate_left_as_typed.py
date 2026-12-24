@@ -16,7 +16,7 @@ from word_evidence import Evidence, load_list
 
 WORDS = {"have": 240, "world": 220, "they'll": 200, "didn't": 215, "the": 255, "best": 230, "chilling": 160, "bigger": 200,
          "tonight": 215, "alarm": 200, "daddy": 180, "lucky": 200, "grieve": 175, "robyn": 175, "tally": 160, "guitar": 190,
-         "like": 230, "looking": 220, "yet": 220, "yeet": 140}
+         "like": 230, "look": 225, "looking": 220, "yet": 220, "yeet": 140}
 LISTED = Listed(WORDS, {("the", "best"), ("have", "i")}, rare=frozenset({"wold", "modulo"}), capitals=frozenset({"robyn"}))
 
 
@@ -88,11 +88,18 @@ class Questions(unittest.TestCase):
         for word in ("theyll", "didn", "didnt", "thebest", "havei", "nnhave", "tonights", "daddys"):
             self.assertEqual("", where(word, tweets=1e-3), word)
         self.assertEqual("always", where("daddys", tweets=1e-3, surname=500), "a name for all that")
+        plural = {"tweets": 1e-3, "kinds": frozenset({"name"})}
+        self.assertEqual("", where("daddys", **plural), "Wiktionary has the plural of any surname as a name")
+        self.assertEqual("always", where("tallys", **plural), "of no ordinary word")
         self.assertEqual("always", where("thebest", tweets=1e-3, kinds=frozenset({"name"})))
         self.assertEqual("", where("heyyy", tweets=1e-3), "left alone without the table")
         self.assertEqual("", where("nthe", tweets=1e-3), "a line break and a word")
         self.assertEqual("always", where("nthe", tweets=1e-3, pages=9, web=1e-6), "the web has it too")
         self.assertEqual("", where("iike", spoken=1e-5), "read off the screen with an i for an l")
+        self.assertEqual("", where("worldn", tweets=1e-3), "a word and a line break")
+        self.assertEqual("", where("worldnn", tweets=1e-3), "or two")
+        self.assertEqual("always", where("lookn", tweets=1e-3), "behind a verb a dropped `ing`")
+        self.assertEqual("always", where("worldn", tweets=1e-3, surname=500), "a name")
         self.assertEqual("always", where("iike", spoken=1e-5, tweets=1e-5))
 
     def test_a_word_that_is_far_more_often_two_with_the_space_missed(self):
@@ -179,13 +186,14 @@ class FinishedTable(unittest.TestCase):
         slips = """teh adn recieve wierd hte thier taht jsut becuase definately seperate alot untill wich waht whta
             hav yuo youu lovee tge tje uou yiu ahve hace wouls coulf promot proj conc toge confi brithday coffe favorit
             tommorow tomorow freind beleive accidently eachother noone nigger iwas sucha kike kikes nmy ncan nthe nget dowh wouid iike
-            iove wasent betther trailor guiter docters cheak samual morring todai beeter fransisco thf thg dhis""".split()
+            iove wasent betther trailor guiter docters cheak samual morring todai beeter fransisco thf thg dhis deffinately
+            colledge hankerchief umberella rideing plateform nowdays goodmoring goodmorningg""".split()
         self.assertEqual([], [w for w in slips if w in self.always])
 
     def test_what_people_mean_stays(self):
         meant = """tryna finna chillin gettin nothin lil thot davido khadija yeet yeeting gatekeep wya heyy yayy arvo feck
             openai semaglutide pickleball neurodivergent zelensky tiktok nollywood lookin playin thinkin workin tryin sleepin
-            makin havin drivin livin grifting photogs doomer forgor carrd""".split()
+            makin havin drivin livin grifting photogs doomer forgor carrd whoopin lookn""".split()
         self.assertEqual([], [w for w in meant if w not in self.always and w not in self.words])
         names = "kaiden fynn zoya remi yeung saad hodnett".split()
         self.assertEqual([], [w for w in names if w not in self.always and w not in self.words])
@@ -194,7 +202,8 @@ class FinishedTable(unittest.TestCase):
 
     def test_no_contraction_no_two_words_and_no_line_break(self):
         rubbish = """iknow thebest ithink idont nnwhat nnandroid didn wouldn hasn isn youll theyll theyve aint yall cmon thats
-            dont everyones tonights somebodys daddys companys partys itis thati dueto tomy andi newyork""".split()
+            dont everyones tonights somebodys daddys companys partys babys flys itis thati dueto tomy andi newyork peoplen
+            todayn friendsn worldnn""".split()
         self.assertEqual([], [w for w in rubbish if w in self.always | self.odd])
 
     def test_the_reviewed_file_is_followed(self):

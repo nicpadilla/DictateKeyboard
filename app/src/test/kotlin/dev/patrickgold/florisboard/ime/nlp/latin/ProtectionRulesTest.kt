@@ -346,6 +346,23 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a misspelling that no list names is put right and underlined`() {
+        for ((prefix, typed, meant) in listOf(
+            Triple("I will ", "deffinately", "definitely"), Triple("Take an ", "umberella", "umbrella"),
+            Triple("People ", "nowdays", "nowadays"), Triple("I was ", "rideing", "riding"),
+            Triple("She goes to ", "colledge", "college"), Triple("I ", "dispise", "despise"),
+            Triple("Hey, ", "goodmoring", "good morning"),
+            // An `n` behind a word is the key beside the space bar.
+            Triple("With my ", "friendsn", "friends"), Triple("Not ", "todayn", "today"),
+            Triple("On the ", "babys", "baby's"),
+        )) {
+            assertEquals(meant, taken(prefix, typed), typed)
+            assertNotNull(runBlocking { provider.spellingFixesFor(typed, Subtype.DEFAULT, emptyList(), 5) }, typed)
+        }
+        assertNull(taken("I met Cecilia ", "Colledge"), "a surname, too")
+    }
+
+    @Test
     fun `what is mostly a slip in plain English stays where the text before is none`() {
         assertEquals("wrote", taken("They ", "worte"))
         // After a word of another language, though the misspelling table has this one.
