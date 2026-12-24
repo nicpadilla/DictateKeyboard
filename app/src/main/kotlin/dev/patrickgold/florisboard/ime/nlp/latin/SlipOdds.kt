@@ -31,8 +31,11 @@ import kotlin.math.ln
  */
 internal object SlipOdds {
 
-    /** A word the typed one may be a slip of: ln P(typed so | [word] meant) − ln P(typed so | meant as typed). */
-    class Reading(val word: String, val slip: Double)
+    /**
+     * A word the typed one may be a slip of: ln P(typed so | [word] meant) − ln P(typed so | meant as typed), and
+     * whether that is [byTap], what the places of the taps say of a key beside the one hit, and no rate.
+     */
+    class Reading(val word: String, val slip: Double, val byTap: Boolean = false)
 
     /** What the readings ask of the word list, all in its folded spelling. */
     interface Words {
@@ -111,15 +114,16 @@ internal object SlipOdds {
         words: Words,
         over: Double = Double.NEGATIVE_INFINITY,
     ): List<Reading> {
-        val best = LinkedHashMap<String, Double>()
-        fun put(word: String, slip: Double) {
-            best[word] = maxOf(slip, best[word] ?: slip)
+        val best = LinkedHashMap<String, Reading>()
+        fun put(word: String, slip: Double, byTap: Boolean) {
+            val known = best[word]
+            if (known == null || slip > known.slip) best[word] = Reading(word, slip, byTap)
         }
         // Asked once, as each of the hundreds of spellings below would be looked up for nothing.
         var mayBeContraction = words.isNearContraction(typed)
-        fun read(word: String, slip: Double) {
-            if (word != typed && words.mayBeMeant(word)) put(word, slip)
-            if (mayBeContraction) words.contractionOf(word)?.let { put(it, slip + APOSTROPHE) }
+        fun read(word: String, slip: Double, byTap: Boolean = false) {
+            if (word != typed && words.mayBeMeant(word)) put(word, slip, byTap)
+            if (mayBeContraction) words.contractionOf(word)?.let { put(it, slip + APOSTROPHE, byTap) }
         }
         read(typed, 0.0)
         val leftOut = if (typed.length == 1) LEFT_OUT_OF_TWO else LEFT_OUT
@@ -134,15 +138,15 @@ internal object SlipOdds {
             extraLetter(typed, i, keys)?.takeIf { it > over }?.let { read(head + rest, it) }
             if (rest.isNotEmpty() && SWAPPED > over) read(head + rest[0] + tail[0] + rest.substring(1), SWAPPED)
             for (key in missed.getOrNull(i).orEmpty()) {
-                if (key.odds > over) read(head + key.letter + rest, key.odds)
+                if (key.odds > over) read(head + key.letter + rest, key.odds, byTap = taps != null)
             }
             if (typed[i] in CorrectionReaders.VOWELS && VOWEL > over) {
                 for (vowel in CorrectionReaders.VOWELS) read(head + vowel + rest, VOWEL)
             }
         }
         mayBeContraction = true
-        if (taps != null) readSeveral(typed, missed, ::read)
-        return best.map { (word, slip) -> Reading(word, slip) }
+        if (taps != null) readSeveral(typed, missed) { word, slip -> read(word, slip, byTap = true) }
+        return best.values.toList()
     }
 
     /**

@@ -25,7 +25,8 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
  * each less the same of the word as typed ([WordChance]). Nothing else is asked: no least frequency for either word, no
  * least agreement of one side, no rule for first letters or endings. Each of those was tried beside the sum, and gave
  * up as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well
- * already count against the change in the sum.
+ * already count against the change in the sum. Only of what the words around say a part is left out where they speak
+ * very loudly for a key beside the one that was hit ([Lead]).
  *
  * Of a hundred changes in what people really type about 97 are right, and in text without slips it changes one word in
  * 10,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
@@ -42,8 +43,22 @@ internal class ListedSlips(
     private val chance: WordChance,
     private val keys: SlipOdds.Keys?,
 ) {
-    /** A word the typed one was more likely, or less, than itself: how far it leads the typed word, in nats. */
-    class Lead(val word: String, val nats: Double)
+    /**
+     * A word the typed one was more likely, or less, than itself: how far it leads the typed word, in nats.
+     *
+     * That is the [sum] of what speaks for it, less a part of what the words around say beyond [PLAINLY_SAID].
+     * [around] is what they say, that is how much better the word goes with them than the typed one does, over how much
+     * commoner it is anyway; and minus infinity where they are taken at their word. A tap on the border between two
+     * keys says nothing, so they decide alone there, and the louder they speak the more they exaggerate: a pair the
+     * tables left out for being rare counts as next to impossible. "The last rays" became "days", "lick up" "pick up"
+     * and "have you dug into" "dig".
+     */
+    class Lead(val word: String, private val sum: Double, private val around: Double = Double.NEGATIVE_INFINITY) {
+        val nats: Double = sum - EXAGGERATED * maxOf(0.0, around - PLAINLY_SAID)
+
+        /** The same once the next word is there and says [next] for it. */
+        fun with(next: Double) = Lead(word, sum + next, around + next)
+    }
 
     /**
      * How far each reading of [typed] leads it by the slip and by [before], the words before it. The same for every
@@ -77,7 +92,14 @@ internal class ListedSlips(
         if (readings.isEmpty()) return emptyList()
         val here = chance.after(before)
         val asTyped = here(typed)
-        return readings.map { Lead(it.word, it.slip + here(it.word) - asTyped) }
+        return readings.map {
+            val lead = here(it.word) - asTyped
+            if (it.byTap && typed.length > SHORT) {
+                Lead(it.word, it.slip + lead, around = lead - chance.alone(it.word) + chance.alone(typed))
+            } else {
+                Lead(it.word, it.slip + lead)
+            }
+        }
     }
 
     /** How far [word] leads [typed] after [before] if no slip was made and [typed] is only its beginning. */
@@ -107,7 +129,7 @@ internal class ListedSlips(
         val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
         if (near.isEmpty()) return emptyList()
         val asTyped = nextAfter(typed)
-        return near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }
+        return near.map { it.with(next = nextAfter(it.word) - asTyped) }
             .filter { it.nats > limit }.sortedByDescending { it.nats }
     }
 
@@ -162,7 +184,7 @@ internal class ListedSlips(
          * And for [UNDERRATED] more than that.
          */
         fun limit(strength: AutoCorrectStrength, typed: String): Double =
-            limit(strength) + if (typed.length > 2) UNDERRATED[typed.lowercase()] ?: 0.0 else FEW_LETTERS
+            limit(strength) + if (typed.length > SHORT) UNDERRATED[typed.lowercase()] ?: 0.0 else FEW_LETTERS
 
         private fun limit(strength: AutoCorrectStrength): Double = when (strength) {
             AutoCorrectStrength.CAUTIOUS -> 5.5
@@ -171,6 +193,23 @@ internal class ListedSlips(
         }
 
         private const val FEW_LETTERS = 0.5
+
+        /**
+         * The most letters of a short word. Those are taken for slips as readily as the words around say, as most are:
+         * leaving out a part of that as well would leave nine more standing for each right one kept.
+         */
+        private const val SHORT = 2
+
+        /**
+         * What the words around say for another word is taken for what it is up to [PLAINLY_SAID] nats, and half of
+         * what they say beyond that ([EXAGGERATED]) is left out ([Lead]). Of the last changes made, those the words
+         * around say little for are right ten times for each right word they change, and those they are eight nats
+         * sure of not even once. In 800,000 words of posts and messages with the taps of 16 people this keeps one in
+         * thirteen of the right words that were changed, and leaves one slip more standing in four hundred. Beyond
+         * five nats it would keep one in nine for one slip in 160, which pays only for people who make few.
+         */
+        private const val PLAINLY_SAID = 6.0
+        private const val EXAGGERATED = 0.5
 
         /**
          * Words that are far more common in what people say to one another than in the news and web pages the words

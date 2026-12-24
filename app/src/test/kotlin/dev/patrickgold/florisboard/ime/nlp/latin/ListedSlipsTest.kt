@@ -90,6 +90,18 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `the louder the words around speak, the less of it counts`() {
+        val quiet = ListedSlips.Lead("job", 6.0, around = 4.0)
+        val loud = ListedSlips.Lead("job", 6.0, around = 9.0)
+        assertEquals(ListedSlips.Lead("job", 6.0).nats, quiet.nats)
+        assertTrue(loud.nats < quiet.nats)
+        assertTrue(ListedSlips.Lead("job", 6.0, around = 12.0).nats < loud.nats)
+        // The next word is one of them, and what it says against the change speaks at full weight.
+        assertEquals(loud.nats, ListedSlips.Lead("job", 1.0, around = 4.0).with(next = 5.0).nats, 1e-9)
+        assertEquals(quiet.nats - 1.0, quiet.with(next = -1.0).nats, 1e-9)
+    }
+
+    @Test
     fun `a stricter strength asks for more`() {
         val limits = AutoCorrectStrength.entries.map { ListedSlips.limit(it, "hob") }
         assertEquals(limits.sortedDescending(), limits, "cautious, balanced, aggressive")
@@ -214,12 +226,15 @@ class ListedSlipsTest {
         return runBlocking { on.revisionBefore(subtype, composing(text, next), nextWritten) }
     }
 
+    /** How far a tap goes towards the key it is said to go to. */
+    private var missedBy = NEARLY
+
     private fun type(word: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) {
         TouchTrace.forget()
         for ((i, ch) in word.withIndex()) {
             val (x, y) = EvalKeyboard.centres.getValue(ch.lowercaseChar())
             val (mx, my) = towards.firstOrNull { it.first == i }?.let { EvalKeyboard.centres.getValue(it.second) } ?: (x to y)
-            if (taps) TouchTrace.pendingTap(x + (mx - x) * NEARLY, y + (my - y) * NEARLY)
+            if (taps) TouchTrace.pendingTap(x + (mx - x) * missedBy, y + (my - y) * missedBy)
             TouchTrace.commit(ch.toString())
         }
     }
@@ -310,6 +325,20 @@ class ListedSlipsTest {
         assertNull(atSpace("I love ur", 1 to 'e'), "a spelling of chat")
         // Words mixed up with one another wait for the next word.
         assertNull(atSpace("Yesterday I got a letter form"))
+    }
+
+    @Test
+    fun `a word whose keys were hit well inside stays, however well another one goes with the words around it`() {
+        missedBy = 0.15f
+        for ((text, towards) in listOf(
+            "have you dug into" to (1 to 'i'), "stands before the might of" to (0 to 'n'), "with a tin of" to (1 to 'o'),
+        )) {
+            assertNull(atSpace(text.substringBeforeLast(' '), towards), text)
+            assertNull(revised(text, towards), text)
+        }
+        // A slip that lands as well is one still, where the word typed goes with nothing.
+        assertEquals("the", revised("this is thr best", 2 to 'e'))
+        assertEquals("just", atSpace("I hust", 0 to 'j'))
     }
 
     @Test
