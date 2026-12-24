@@ -41,6 +41,12 @@ internal object OffensiveTypos {
     private const val SLUR_OVER_WORDS = 4.0
 
     /**
+     * And less where the words before ask for it: the tables of pairs hold none of these words, so the odds do not know
+     * that "holy" and "piece of" are followed by one more often than by all ordinary words an unlisted one may be.
+     */
+    private const val OVER_WORDS_WHERE_ASKED = 2.0
+
+    /**
      * How frequent the words are that the list leaves out, on its scale, as it has words the subtitles hold as often
      * (tools/glide-dict/offensive_frequencies.py); the others are as rare as its rarest.
      */
@@ -54,6 +60,7 @@ internal object OffensiveTypos {
     /**
      * The offensive word that [typed] is a clear slip of, or null. [readings] are the words it may stand for, weighed,
      * [asTyped] is what speaks for leaving it as it is, and [chance] how probable the words before make a word.
+     * [before] are those words themselves, the last two.
      */
     fun clearlyMeant(
         typed: UnlistedWord,
@@ -63,11 +70,14 @@ internal object OffensiveTypos {
         sqDistance: (Char, Char) -> Float?,
         chance: (String) -> Double,
         rules: Rules,
+        before: List<String> = emptyList(),
         checkCancelled: () -> Unit = {},
     ): Reading? {
         if (typed.folded.length < SHORTEST || typed.folded.any { it !in 'a'..'z' } || mayBeMeant(typed)) return null
         // Before any word is weighed: it settles most letters of most words.
-        if (beginsAnotherWord(typed.folded, words.index)) return null
+        val asked = askedForAfter(before)
+        val beginsAnother = beginsAnotherWord(typed.folded, words.index)
+        if (beginsAnother && asked.isEmpty()) return null
         val evidence = SlipEvidence(typed.folded, typed.points, typed.layout, sqDistance)
         fun weighed(word: String, freq: Int, chance: Double): Reading? {
             val slips = evidence.of(word) ?: return null
@@ -78,9 +88,11 @@ internal object OffensiveTypos {
         val all = offensive + unlisted(typed, words, ::weighed)
         val lead = all.filter { it.split == null }.maxByOrNull { it.odds } ?: return null
         val isSlur = OffensiveWords.isSlur(lead.text)
+        val isAsked = lead.text in asked
+        if (beginsAnother && !isAsked) return null
         if (lead.odds - asTyped < (if (isSlur) SLUR_OVER_AS_TYPED else OVER_AS_TYPED)) return null
         if (isWrittenSo(typed.folded, lead) || isMilderForm(typed.folded, lead.text, words)) return null
-        val bar = if (isSlur) SLUR_OVER_WORDS else OVER_WORDS
+        val bar = if (isSlur) SLUR_OVER_WORDS else if (isAsked) OVER_WORDS_WHERE_ASKED else OVER_WORDS
         fun leads(others: List<Reading>) = CorrectionOdds.confidence(lead.odds, others.map { it.odds }) >= bar
         if (!leads(ordinary)) return null
         val others = ordinary + furtherOff(typed, readings, words, chance, ::weighed, checkCancelled)
@@ -88,6 +100,17 @@ internal object OffensiveTypos {
         if (isSlur && others.any { it.split == null && it.slips.edits < 2 }) return null
         return lead.takeIf { leads(if (isSlur) others + (all - lead) else others) }
     }
+
+    /** The words that [before], what stands before the typed one, calls for: "holy shti", "a piece of ahit". */
+    private fun askedForAfter(before: List<String>): Set<String> = when (before.lastOrNull()) {
+        "holy" -> SHOUTED
+        "of" -> if (before.getOrNull(before.size - 2) in HEAPS) FILTH else emptySet()
+        else -> emptySet()
+    }
+
+    private val SHOUTED = setOf("shit", "shite", "fuck", "crap", "hell")
+    private val FILTH = setOf("shit", "shite", "crap", "bullshit")
+    private val HEAPS = setOf("piece", "pieces", "full", "load", "loads", "pile", "crock", "sack", "bag", "bunch")
 
     /**
      * The ordinary words the corrector weighs for no other word, as they are meant too seldom to matter there: those

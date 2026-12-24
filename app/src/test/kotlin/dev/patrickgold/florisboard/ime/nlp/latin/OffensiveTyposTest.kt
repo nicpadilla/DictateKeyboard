@@ -126,6 +126,22 @@ class OffensiveTyposTest {
     }
 
     @Test
+    fun `less has to speak for it where the words before ask for it`() {
+        for ((text, slip) in listOf(
+            "Holy shti" to null, "Holy ahit" to (0 to 's'), "holy sjit" to (1 to 'h'), "a piece of ahit" to (0 to 's'),
+            "you are full of shti" to null,
+        )) {
+            assertEquals("shit", atSpace(text, slip), text)
+        }
+        // Elsewhere the letters may begin another word, and there the odds alone decide.
+        assertNull(atSpace("the shti"))
+        assertNull(atSpace("a piece of paoer", 3 to 'p')?.takeIf(::isOffensive))
+        for (text in listOf("holy shirt", "holy ship", "holy shot", "a piece of shot", "holy sheet")) {
+            assertNull(atSpace(text), text)
+        }
+    }
+
+    @Test
     fun `the words that have a frequency only here are offensive and not in the list`() {
         val listed = EvalKeyboard.readDict("en.json").keys
         for (word in OffensiveTypos.UNLISTED.keys) {

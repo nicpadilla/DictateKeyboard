@@ -271,7 +271,7 @@ internal object CorrectionDecision {
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
         if (CorrectionReaders.beginsContraction(folded, words.index)) return Outcome(typed, readings, asTyped, null)
         val offensive = OffensiveTypos.clearlyMeant(
-            typed, readings, asTyped, words, sqDistance, chanceHere, rules, checkCancelled,
+            typed, readings, asTyped, words, sqDistance, chanceHere, rules, before, checkCancelled,
         )
         // One the list leaves out is among them only now.
         if (offensive != null && offensive !in readings) {
