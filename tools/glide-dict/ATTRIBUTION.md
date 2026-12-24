@@ -241,6 +241,7 @@ built like the others, but finished by `english_words.py`:
         --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \
         --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out bundled/en.json
+    python add_words.py                 # the words and capitals of the sections above, from their two tables
     python generate_rare_forms.py
     python generate_corrections.py      # after web_counts.py and generate_left_as_typed.py
     python pack_tables.py

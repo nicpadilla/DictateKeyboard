@@ -16,11 +16,11 @@ thresholds were measured on.
         --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \\
         --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out bundled/en.json
 
-The misspelling table and the rare forms are made to fit the list, and the app reads all of them packed: run
-generate_corrections.py, generate_rare_forms.py and pack_tables.py after it.
-
 The step after this one is add_words.py: it puts in the words and the capitals these sources lack, from two tables of their
 own. en.json is then no longer what this wrote; `add_words.py --undo` gives that back.
+
+The misspelling table and the rare forms are made to fit that list, and the app reads all of them packed: run
+generate_rare_forms.py, generate_corrections.py and pack_tables.py after it.
 
 --hold-out takes a benchmark's split of Wikipedia's misspellings (generate_corrections.py), whose held-out pairs then do not
 shape the list. The list there is was made with one; none of the pairs it held out is a word of the list.
