@@ -73,6 +73,7 @@ class RecentCorrectionsTest {
             at(cursor + revised.length - typed.length)
             recent.noted(
                 AutoCorrection(revised, typed, SilentChange.CORRECTION, start), text.take(start), atEndOfText = false,
+                textBehind = text.length - start - revised.length,
             )
             recent.moved(start + typed.length, revised.length - typed.length)
         }
@@ -423,6 +424,24 @@ class RecentCorrectionsTest {
         partly.type("el")
         assertTrue(partly.stays("cornel".length))
         assertEquals("colonel", partly.end("cornel".length))
+    }
+
+    @Test
+    fun `a revised word deleted with the one behind it and typed again is taken back`() {
+        for (isUndone in listOf(false, true)) {
+            val field = Field("Hello, ")
+            field.type("were going ")
+            field.revise("were", "we're")
+            if (isUndone) field.undo("were", "we're", ending = " going ")
+            field.backspace(field.text.length - "Hello, ".length)
+            assertEquals("we're", field.write("were"), "undone first: $isUndone")
+        }
+        val goneOn = Field("Hello, ")
+        goneOn.type("were going ")
+        goneOn.revise("were", "we're")
+        goneOn.type("to ")
+        goneOn.backspace(goneOn.text.length - "Hello, ".length)
+        assertNull(goneOn.write("were"), "more words had followed by then")
     }
 
     @Test

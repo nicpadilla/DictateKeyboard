@@ -985,7 +985,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             revisionAsCorrection(edit, revision.start),
             textBefore = textBefore.dropLast(edit.deleteBefore),
             atEndOfText = false, // the word after it stands behind it
+            textBehind = edit.tail.length,
         )
+        isRevisionAtLastKey = true
         // The capital Space may have written behind it moved with it.
         shiftCorrectionsAfter(revision.start, edit.typed.length, edit.revised.length - edit.typed.length)
     }
@@ -1193,7 +1195,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
         pendingAutoCorrection = null
         when {
-            revision != null -> takeBackRevision(revision)
+            revision != null -> takeBackRevision(revision, byBackspace = false)
             last != null -> takeBack(last)
             recent != null -> takeBackRecent(recent)
         }
@@ -1394,6 +1396,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      */
     private val revisions = RevisionTracker()
 
+    /** Whether the key before wrote a revision, which the backspace right after it takes back ([undoRevision]). */
+    private var isRevisionAtLastKey = false
+
     /**
      * The changes made in this field, for as long as the keyboard stays on it: each can be taken back when the cursor
      * comes to its word again.
@@ -1412,23 +1417,41 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Puts back the word a revision replaced, from the strip's chip (keyboards phase 6), read from the editor and
-     * written so that the cached content keeps up ([EditorInstance.replaceBeforeCursorChecked]).
+     * Puts back the word a revision replaced (keyboards phase 6), read from the editor and written so that the cached
+     * content keeps up ([EditorInstance.replaceBeforeCursorChecked]); true when it did.
      *
-     * Counted as an undo at once, not on the next key as a backspace's take-back is ([PendingUndo]): the tap says
-     * the typed word was meant, and a backspace after it edits the text at the cursor, a word further on, so it must
-     * not take that back. The same revision is not made again.
+     * From the strip's chip it is counted as an undo at once, not on the next key as after a backspace
+     * ([byBackspace], [PendingUndo]): the tap says the typed word was meant, and a backspace after it edits the text at
+     * the cursor, a word further on, so it must not take that back. The same revision is not made again.
      */
-    private fun takeBackRevision(written: RevisionTracker.Written) {
+    private fun takeBackRevision(written: RevisionTracker.Written, byBackspace: Boolean): Boolean {
         val edit = written.edit
-        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK) ?: return
-        if (!revisionStands(before, edit)) return
+        val before = editorInstance.textBeforeCursorFromEditor(edit.restoreDeleteBefore + READ_BACK_SLACK)
+            ?: return false
+        if (!revisionStands(before, edit)) return false
         if (!editorInstance.replaceBeforeCursorChecked(before, edit.restoreDeleteBefore, edit.typed + edit.tail)) {
             revisions.fieldRefused()
-            return
+            return false
         }
         revisions.takenBack(written)
-        noteTakenBack(revisionAsCorrection(edit, written.start))
+        val correction = revisionAsCorrection(edit, written.start)
+        if (byBackspace) holdUndo(correction) else noteTakenBack(correction)
+        return true
+    }
+
+    /**
+     * Takes back the revision the key before wrote, for the backspace right after it; true when it did. As after any
+     * change of the keyboard's own that is spent on the undo, and only the next one deletes. A capital the same Space
+     * put in behind the revised word stays.
+     */
+    private fun undoRevision(): Boolean {
+        val written = revisionToRestore().takeIf { isRevisionAtLastKey } ?: return false
+        isRevisionAtLastKey = false
+        if (!takeBackRevision(written, byBackspace = true)) return false
+        // A space the keyboard wrote behind a mark is still its own; see [takeBack].
+        if (written.edit.typed.length != written.edit.revised.length) editorInstance.autoSpace.expectOneMoreUpdate()
+        pendingAutoCorrection = null
+        return true
     }
 
     /**
@@ -1559,15 +1582,21 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // A space the keyboard wrote behind the mark is still its own, and still goes when another mark follows; the
         // editor reports this edit too, when it moved the cursor.
         if (correction.replaced.length != correction.inserted.length) editorInstance.autoSpace.expectOneMoreUpdate()
-        forgetRecent(correction)
         // The restored word is the user's own spelling again; nothing about the taps that produced it
         // still describes what is in the editor (issue #242).
         TouchTrace.reset()
-        // What taking it back says about the word is counted only once the word has stood: the next key
-        // decides ([PendingUndo], keyboards phase 4b).
+        holdUndo(correction)
+        return true
+    }
+
+    /**
+     * The word [correction] replaced was put back at a key press. What that says about the word is counted only once it
+     * has stood: the next key decides ([PendingUndo], keyboards phase 4b).
+     */
+    private fun holdUndo(correction: AutoCorrection) {
+        forgetRecent(correction)
         pendingUndo.hold(correction)?.let(::confirmUndo)
         learning.chainBroken()
-        return true
     }
 
     /**
@@ -1864,8 +1893,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return true
         }
         // And after an auto-correction the typed word (issue #295), which is the fastest way out of a correction you
-        // did not want.
-        return undoAutoCorrection()
+        // did not want. So it is after a revision of the word before, the last thing written at its key.
+        return undoRevision() || undoAutoCorrection()
     }
 
     /**
@@ -2834,6 +2863,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (data.code != KeyCode.DELETE) {
             pendingExpansion = null
             pendingAutoCorrection = null
+            isRevisionAtLastKey = false
         }
         val windowController = FlorisImeService.windowControllerOrNull() ?: return@batchEdit
         // The keyboard's own fields (issue #424) — only one is ever open, and it takes the key first.
@@ -3171,6 +3201,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (key == HardwareKey.BACKSPACE && takeBackLastChange()) return true
         pendingExpansion = null
         pendingAutoCorrection = null
+        isRevisionAtLastKey = false
         when (key) {
             HardwareKey.SPACE -> handleHardwareKeyboardSpace()
             HardwareKey.ENTER -> handleEnter()

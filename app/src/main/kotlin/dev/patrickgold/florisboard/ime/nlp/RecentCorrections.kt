@@ -24,7 +24,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * A [correction] and the text that stood in front of its word, as far as it is compared ([CONTEXT_LENGTH]), with
      * the [others] its word could have become ([otherReadings]). [isReopened] once the user has begun to delete the
      * word: it is no longer the keyboard's, and what is typed there next shows what was wrong with it. [isTakenBack]
-     * once the typed word stands there again.
+     * once the typed word stands there again. [textBehind] is how much stood behind the word when it was changed.
      */
     data class Entry(
         val correction: AutoCorrection,
@@ -32,6 +32,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
         val others: List<SuggestionCandidate> = emptyList(),
         val isReopened: Boolean = false,
         val isTakenBack: Boolean = false,
+        val textBehind: Int = MARK_AND_SPACE_LENGTH,
     ) {
         /** Where the word that stands there now ends. */
         val end: Int get() = correction.start + (if (isTakenBack) correction.replaced else correction.inserted).length
@@ -72,20 +73,26 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * [correction] was just written behind [textBefore], with nothing after the cursor when [atEndOfText]: what is
      * known of the same place, or of one further on in a text that ends here, was deleted since. What stands after it
      * keeps its place until [moved] says otherwise. A change without a known place cannot be told from another of the
-     * same word and is not kept. [others] are the readings the change was chosen over.
+     * same word and is not kept. [others] are the readings the change was chosen over, [textBehind] the length of what
+     * stood behind the word already: the next word, where that showed this one to be a slip.
      */
     fun noted(
         correction: AutoCorrection,
         textBefore: String,
         atEndOfText: Boolean,
         others: List<SuggestionCandidate> = emptyList(),
+        textBehind: Int = 0,
     ) {
         if (correction.start < 0) return
         val replacedUpTo = correction.start + correction.replaced.length
         val standing = entries.filter {
             it.end <= correction.start || !atEndOfText && it.correction.start >= replacedUpTo
         }
-        entries = (listOf(Entry(correction, textBefore.takeLast(CONTEXT_LENGTH), others)) + standing).take(limit)
+        val entry = Entry(
+            correction, textBefore.takeLast(CONTEXT_LENGTH), others,
+            textBehind = maxOf(textBehind, MARK_AND_SPACE_LENGTH),
+        )
+        entries = (listOf(entry) + standing).take(limit)
         isEmptiedByUser = false
     }
 
@@ -161,8 +168,9 @@ internal class RecentCorrections(private val limit: Int = 20) {
     /**
      * The keyboard deleted the text from [from] back to [to], or a letter is typed over it, and the field holds nothing
      * more when [leavesEmpty]. A word deleted into, or up to its start, is reopened when no more than it went, with the
-     * mark and the space that ended it. Otherwise it is let go of: whoever writes a whole sentence anew may well make
-     * the same slip again, and that the deleting stopped at this very word says little.
+     * mark and the space that ended it, or with the next word where that was written when it was changed. Otherwise it
+     * is let go of: whoever writes a whole sentence anew may well make the same slip again, and that the deleting
+     * stopped at this very word says little.
      */
     fun deleted(from: Int, to: Int, leavesEmpty: Boolean) {
         if (to < 0 || from <= to) return
@@ -174,7 +182,7 @@ internal class RecentCorrections(private val limit: Int = 20) {
             when {
                 to >= entry.end -> entry
                 from <= start -> entry.copy(correction = entry.correction.copy(start = start - (from - to)))
-                to < start || deletedFrom > entry.end + MARK_AND_SPACE_LENGTH -> null
+                to < start || deletedFrom > entry.end + entry.textBehind -> null
                 else -> entry.copy(isReopened = true)
             }
         }
