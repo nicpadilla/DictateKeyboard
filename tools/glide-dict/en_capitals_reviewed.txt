@@ -438,3 +438,4 @@ maison	French, and small there
 kleiner	German, and small there
 nesta	Portuguese, and small there
 edi	a name (Edi) as well as the abbreviation, and neither often
+cls	the class a method of Python works on (`cls._items`), typed far more often than the abbreviation

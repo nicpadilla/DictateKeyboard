@@ -194,7 +194,7 @@ class Finished(unittest.TestCase):
 
     def test_what_stays_small(self):
         for word in """amd ip ny jt bt yu dk ben irs may will mark bill frank god st iv id ok it us so am pm omg idk idc lol btw
-                atm irl dm tx cx mac jo rose hope grace liv lan vin ira emi robin bob viking ocs asf pmo cpl medusa""".split():
+                atm irl dm tx cx mac jo rose hope grace liv lan vin ira emi robin bob viking ocs asf pmo cpl medusa cls""".split():
             self.assertEqual(word, self.lower.get(word, word))
 
     def test_chat_and_swear_words(self):
