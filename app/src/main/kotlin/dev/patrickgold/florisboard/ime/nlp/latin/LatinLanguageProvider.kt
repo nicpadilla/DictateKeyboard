@@ -982,6 +982,11 @@ class LatinLanguageProvider internal constructor(
      */
     private val englishRareForms: PackedStrings? get() = packs.fixes?.rareForms
 
+    /** Whether [englishCorrections] knows [word] as a misspelling. */
+    private fun isMisspelling(word: String): Boolean = EnglishTypingCorrections.correctionFor(
+        word, language = "en", autoCapitalize = false, englishCorrections.fixes, englishCorrections.lowerCaseOnly,
+    ) != null
+
     /** Whether [word], after [before], is one of [englishRareForms]: as typed, or in lower case at a sentence start. */
     private fun isRareForm(word: String, before: CharSequence): Boolean {
         val forms = englishRareForms ?: return false
@@ -2850,6 +2855,7 @@ class LatinLanguageProvider internal constructor(
             // to be ready when a quick Space arrives, not after the whole pass below.
             val folded = index.fold(word)
             if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded)) {
+                slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
             // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
@@ -3848,13 +3854,17 @@ class LatinLanguageProvider internal constructor(
         // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
         // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
         // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
-        return candidates.map { candidate ->
+        val marked = candidates.map { candidate ->
             if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
             val text = candidate.text.toString()
             val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                 mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
             if (stays) candidate.copy(mayStillGrow = candidate.mayStillGrow || mayGrow) else notTaken(candidate)
         }
+        // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
+        // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
+        if (index.lang == "en" && marked.any(::becomesAnother)) slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
+        return marked
     }
 
     /** [candidate] as an offer of the strip that Space does not take. */
@@ -4174,9 +4184,16 @@ class LatinLanguageProvider internal constructor(
         // A promoted word does not face the gate again either: it passed once, it is in the user's
         // dictionary now, and re-judging it would let a stray beam reading silently drop the very
         // sightings that are supposed to record how much it is used.
-        val slipOdds = if (index.lang == "en") slipOddsSeen.of(folded) else null
+        val english = index.lang == "en"
+        val slipOdds = if (english) slipOddsSeen.of(folded) else null
         val slip = when {
             trustedByUser || ourPromotedWord || WordRun.isAddressLike(trimmed) -> false
+            // Kept from a change before, it was meant: what the user put back once would else count that once and never
+            // again.
+            english && host.tookBack(index.lang, trimmed) -> false
+            // With autocorrect off, or where the word ended before its answer was there, nobody has asked the table of
+            // misspellings yet.
+            english && (slipOdds == null || !prefs.suggestion.autoCorrect.get()) && isMisspelling(trimmed) -> true
             // Judged with nothing typed on the screen: a spelling the keyboard leaves alone is no slip.
             slipOdds == null && staysAsTyped(trimmed, before = "", index) -> false
             // The corrector has weighed the word a moment ago, with all it knows: the words before, the taps, the

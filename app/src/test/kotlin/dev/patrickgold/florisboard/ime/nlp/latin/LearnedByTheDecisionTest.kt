@@ -30,7 +30,12 @@ import kotlin.test.assertTrue
 class LearnedByTheDecisionTest {
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
     private val host = ShippedHost(prefs)
-    private val provider = LatinLanguageProvider(host)
+
+    /** The words whose change the user took back (`UndoneCorrections.tookBack`). */
+    private val tookBack = HashSet<String>()
+    private val provider = LatinLanguageProvider(object : LatinLanguageProvider.Host by host {
+        override fun tookBack(lang: String, typed: String): Boolean = lang == "en" && typed in tookBack
+    })
     private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
 
     @BeforeTest
@@ -107,6 +112,52 @@ class LearnedByTheDecisionTest {
     fun `what the user put back is learned, whatever it looks like`() {
         type("", "briad")
         assertTrue(isLearned("briad", trusted = true))
+    }
+
+    @Test
+    fun `a misspelling left standing where Space may change nothing is not learned`() {
+        // A field for names, addresses or code takes the mark off the correction, so the word ends as typed.
+        val misspelled = mapOf(
+            "hte" to "the", "wiht" to "with", "waht" to "what", "jsut" to "just", "ahve" to "have", "nto" to "not",
+            "tommorow" to "tomorrow", "thats" to "that's", "didnt" to "didn't", "ive" to "I've", "befpre" to "before",
+        )
+        for ((typed, meant) in misspelled) {
+            assertEquals(meant, type("I think ", typed))
+            assertFalse(isLearned(typed), "`$typed`")
+            assertEquals(meant, type("I think ", typed), "and the next time it is corrected as before")
+        }
+    }
+
+    @Test
+    fun `a misspelling the corrector was not asked about is not learned`() {
+        // The word ended before its answer was there.
+        for (typed in listOf("hte", "wiht", "tommorow", "Jsut")) {
+            TouchTrace.reset()
+            assertFalse(isLearned(typed), "`$typed`")
+        }
+        // With autocorrect off no table is asked while typing.
+        runBlocking { prefs.suggestion.autoCorrect.set(false) }
+        try {
+            for (typed in listOf("absould", "accomidations", "hte")) {
+                assertNull(type("I think ", typed))
+                assertFalse(isLearned(typed), "`$typed`")
+            }
+            assertNull(type("I ordered a ", "fernet"))
+            assertTrue(isLearned("fernet"))
+        } finally {
+            runBlocking { prefs.suggestion.autoCorrect.reset() }
+        }
+    }
+
+    @Test
+    fun `a word kept from a change goes on being counted`() {
+        for (word in listOf("hte", "befpre")) {
+            type("I think ", word)
+            assertTrue(isLearned(word, trusted = true))
+            tookBack += word
+            type("I think ", word)
+            assertTrue(isLearned(word), "`$word` was meant the last time")
+        }
     }
 
     @Test
