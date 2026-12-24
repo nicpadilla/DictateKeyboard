@@ -2009,7 +2009,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Подсказки слов, автозамена и ввод скольжением для этого языка отключены, пока для него нет словаря. На набор, диктовку и перефразирование это не влияет.</string>
     <string name="settings__localization__subtype_status_context">Контекст</string>
     <string name="pref__suggestion__auto_correct__label">Автоисправление</string>
-    <string name="pref__suggestion__auto_correct__summary">Исправляет опечатки в конце слова. Чтобы отменить, сразу нажмите «Удалить» или позже коснитесь слова.</string>
+    <string name="pref__suggestion__auto_correct__summary">Исправляет опечатки в конце слова. Чтобы отменить, сразу нажмите «Удалить» или позже коснитесь слова и выберите то, что вы набрали.</string>
     <string name="pref__correction__auto_correct_strength__label">Сила автокоррекции</string>
     <string name="enum__auto_correct_strength__cautious">Осторожная</string>
     <string name="enum__auto_correct_strength__cautious__description">Исправляет только явные опечатки. Их остаётся больше, зато нужные вам слова меняются редко.</string>

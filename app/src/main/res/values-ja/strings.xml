@@ -1926,7 +1926,7 @@
     <string name="settings__localization__subtype_no_word_list_message">この言語に単語リストが用意されるまで、単語の予測、自動修正、グライド入力は無効のままです。入力、音声入力、言い換えには影響しません。</string>
     <string name="settings__localization__subtype_status_context">文脈</string>
     <string name="pref__suggestion__auto_correct__label">自動修正</string>
-    <string name="pref__suggestion__auto_correct__summary">単語の終わりでタイプミスを修正します。元に戻すには、直後にバックスペースを押すか、後で単語をタップします。</string>
+    <string name="pref__suggestion__auto_correct__summary">単語の終わりでタイプミスを修正します。元に戻すには、直後にバックスペースを押すか、後で単語をタップして入力どおりの語を選びます。</string>
     <string name="pref__correction__auto_correct_strength__label">自動修正の強さ</string>
     <string name="enum__auto_correct_strength__cautious">控えめ</string>
     <string name="enum__auto_correct_strength__cautious__description">明らかなタイプミスだけを直します。残るミスは増えますが、意図した語はめったに変わりません。</string>

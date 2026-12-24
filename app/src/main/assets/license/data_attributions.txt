@@ -41,11 +41,11 @@ values, from the list the app shipped before, which comes from upstream FlorisBo
 from wordfreq data (github.com/rspeer/wordfreq, CC BY-SA 4.0);
 tools/glide-dict/en_kept_words.txt names them.
 How some 4,500 of its names, abbreviations and brands are written (Jess, NASA, iPhone) was counted in
-OPUS OpenSubtitles 2024 and in FineWeb, with the lists of names and the word data of section 15;
+OPUS OpenSubtitles 2024 and in FineWeb, with the lists of names and the word data of section 14;
 tools/glide-dict/en_added_capitals.tsv names them.
 Some 3,300 words of today that those counts lack (names, brands, slang, words of other Englishes) were
 added: chosen by hand; from wordfreq, FineWeb and OPUS OpenSubtitles 2024, where a dictionary or a list of
-names of section 15 knows them; and from the most read articles of the English Wikipedia (Wikimedia page
+names of section 14 knows them; and from the most read articles of the English Wikipedia (Wikimedia page
 views, https://wikimedia.org/api/rest_v1/, CC0 1.0). tools/glide-dict/en_added_words.tsv names them, with
 where each comes from, and is shared under CC BY-SA 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/).
@@ -252,8 +252,8 @@ correction is one, by the English word list in section 1:
     codespell contributors. License: CC BY-SA 3.0, which allows an adaptation to be shared
     under a later version. https://github.com/codespell-project/codespell
 Names and brands, as Hunspell en_US and en_GB spell them, were left out, and so was what people
-write on purpose (section 15). Misspellings that are names as well, by the Leipzig corpus in
-section 2 or by FineWeb and the lists of names in section 15, are answered only when typed in lower
+write on purpose (section 14). Misspellings that are names as well, by the Leipzig corpus in
+section 2 or by FineWeb and the lists of names in section 14, are answered only when typed in lower
 case.
 The table is an adaptation of both lists and is shared under CC BY-SA 4.0
 (https://creativecommons.org/licenses/by-sa/4.0/), not under the Apache-2.0 license of the
@@ -308,14 +308,14 @@ words around such a word favour the contraction, judged from two tables:
 Regenerate both with tools/glide-dict/generate_apostrophes.py.
 
 
-15. Words left as typed (autocorrect, spell checker)
+14. Words left as typed (autocorrect, spell checker)
 ----------------------------------------------------
 File: ime/dict/en_left_as_typed.txt  (bundled)
 
-Slang, names, foreign words and jargon that the English word list in section 1 leaves out but that
-people write on purpose. Autocorrect leaves them as typed and the spell checker does not underline
-them; none is ever suggested. The table was chosen by counting, with data from these sources; none
-of their text is in it:
+Slang, names, foreign words and jargon that people write on purpose. Autocorrect leaves them as typed
+and the spell checker does not underline them. Most are not in the English word list in section 1, and
+those are never suggested; some hundreds are, the words of today that were added to it. The table was
+chosen by counting, with data from these sources; none of their text is in it:
   - wordfreq, by Robyn Speer (https://github.com/rspeer/wordfreq). Data: CC BY-SA 4.0.
   - Wiktionary, by its contributors, CC BY-SA 4.0, as extracted by wiktextract (https://kaikki.org).
     Please cite: T. Ylonen (2022), "Wiktextract: Wiktionary as Machine-Readable Structured Data",

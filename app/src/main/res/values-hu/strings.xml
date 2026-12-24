@@ -1993,7 +1993,7 @@
     <string name="settings__localization__subtype_no_word_list_message">A szójavaslatok, az automatikus javítás és a csúsztatásos gépelés kikapcsolva marad ehhez a nyelvhez, amíg nincs hozzá szólista. A gépelést, a diktálást és az átfogalmazást ez nem érinti.</string>
     <string name="settings__localization__subtype_status_context">Kontextus</string>
     <string name="pref__suggestion__auto_correct__label">Automatikus javítás</string>
-    <string name="pref__suggestion__auto_correct__summary">A szó végén javítja az elgépeléseket. Visszavonás: azonnal a Törlés billentyűvel, vagy később a szóra koppintva.</string>
+    <string name="pref__suggestion__auto_correct__summary">A szó végén javítja az elgépeléseket. Visszavonás: azonnal a Törlés billentyűvel, vagy később a szóra koppintva és a beírt alakot kiválasztva.</string>
     <string name="pref__correction__auto_correct_strength__label">Automatikus javítás erőssége</string>
     <string name="enum__auto_correct_strength__cautious">Óvatos</string>
     <string name="enum__auto_correct_strength__cautious__description">Csak az egyértelmű elgépeléseket javítja. Több marad benne, de szándékos szavakhoz ritkán nyúl.</string>

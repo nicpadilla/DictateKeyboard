@@ -23,6 +23,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -48,23 +49,28 @@ class LearnedByTheDecisionTest {
     }
 
     /** Types [word] letter by letter, each tap in the middle of its key; returns what Space would write, or null. */
-    private fun type(before: String, word: String, subtype: Subtype = Subtype.DEFAULT): String? {
+    private fun type(
+        before: String,
+        word: String,
+        subtype: Subtype = Subtype.DEFAULT,
+        isPrivate: Boolean = false,
+    ): String? {
         TouchTrace.reset()
         var taken: String? = null
         for (end in 1..word.length) {
             val i = EvalKeyboard.layout.indexOf(word[end - 1])
             TouchTrace.pendingTap(EvalKeyboard.layout.centreX(i), EvalKeyboard.layout.centreY(i))
             TouchTrace.commit(word[end - 1].toString())
-            taken = judge(before, word.take(end), subtype)
+            taken = judge(before, word.take(end), subtype, isPrivate)
         }
         return taken
     }
 
-    private fun judge(before: String, word: String, subtype: Subtype): String? {
+    private fun judge(before: String, word: String, subtype: Subtype, isPrivate: Boolean): String? {
         val text = before + word
         val composing = EditorRange(before.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, false) }
+        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, isPrivate) }
             .firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
     }
 
@@ -202,6 +208,24 @@ class LearnedByTheDecisionTest {
         // Nothing German is one letter from it, which is all that its own test asks.
         TouchTrace.reset()
         assertTrue(isLearned("befpre", german))
+    }
+
+    @Test
+    fun `nothing is kept of what is typed in private, nor with word learning off`() {
+        // The corrector answers for the first, the table of misspellings for the others.
+        for ((typed, meant) in listOf("befpre" to "before", "recieve" to "receive", "wiht" to "with")) {
+            assertEquals(meant, type("I left ", typed, isPrivate = true), "it is corrected all the same")
+            assertNull(provider.slipOddsSeen.of(typed), typed)
+        }
+        runBlocking { prefs.suggestion.learnTypedWords.set(false) }
+        try {
+            type("I left ", "befpre")
+            assertNull(provider.slipOddsSeen.of("befpre"))
+        } finally {
+            runBlocking { prefs.suggestion.learnTypedWords.reset() }
+        }
+        type("I left ", "befpre")
+        assertNotNull(provider.slipOddsSeen.of("befpre"))
     }
 
     @Test

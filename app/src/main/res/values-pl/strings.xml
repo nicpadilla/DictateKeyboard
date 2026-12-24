@@ -2020,7 +2020,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Podpowiedzi słów, autokorekta i pisanie gestem pozostają wyłączone dla tego języka, dopóki nie powstanie dla niego lista słów. Pisanie, dyktowanie i przeredagowanie działają normalnie.</string>
     <string name="settings__localization__subtype_status_context">Kontekst</string>
     <string name="pref__suggestion__auto_correct__label">Autokorekta</string>
-    <string name="pref__suggestion__auto_correct__summary">Poprawia literówki na końcu słowa. Aby cofnąć, naciśnij od razu Backspace lub później dotknij słowa.</string>
+    <string name="pref__suggestion__auto_correct__summary">Poprawia literówki na końcu słowa. Aby cofnąć, naciśnij od razu Backspace lub później dotknij słowa i wybierz to, co było wpisane.</string>
     <string name="pref__correction__auto_correct_strength__label">Siła autokorekty</string>
     <string name="enum__auto_correct_strength__cautious">Ostrożna</string>
     <string name="enum__auto_correct_strength__cautious__description">Poprawia tylko wyraźne literówki. Więcej ich zostaje, a zamierzone słowa rzadko są zmieniane.</string>

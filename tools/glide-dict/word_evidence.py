@@ -183,8 +183,13 @@ class Evidence(NamedTuple):
         return max(self.tweets, self.written, self.spoken)
 
     @property
+    def is_borne(self) -> bool:
+        """Whether a list of names says that people are called so."""
+        return self.given >= 10 or self.surname >= 100
+
+    @property
     def is_name(self) -> bool:
-        return "name" in self.kinds or self.given >= 10 or self.surname >= 100
+        return "name" in self.kinds or self.is_borne
 
     def is_word(self, times: float) -> bool:
         """The first question of the module's docstring: whether some text holds it [times] times as often as slips

@@ -1975,7 +1975,7 @@
     <string name="settings__localization__subtype_no_word_list_message">As sugestões de palavras, a correção automática e a escrita por deslize permanecem desativadas para este idioma enquanto não existir uma lista de palavras. Escrever, ditar e reformular não são afetados.</string>
     <string name="settings__localization__subtype_status_context">Contexto</string>
     <string name="pref__suggestion__auto_correct__label">Correção automática</string>
-    <string name="pref__suggestion__auto_correct__summary">Corrige gralhas no fim da palavra. Para anular, prima logo Retrocesso ou toque na palavra mais tarde.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corrige gralhas no fim da palavra. Para anular, prima logo Retrocesso, ou toque na palavra mais tarde e escolha o que escreveu.</string>
     <string name="pref__correction__auto_correct_strength__label">Intensidade da correção automática</string>
     <string name="enum__auto_correct_strength__cautious">Prudente</string>
     <string name="enum__auto_correct_strength__cautious__description">Corrige só gralhas claras. Ficam mais por corrigir, e as palavras que pretendia raramente mudam.</string>

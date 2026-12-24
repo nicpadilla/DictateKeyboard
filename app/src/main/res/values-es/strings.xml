@@ -1977,7 +1977,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Las sugerencias de palabras, la autocorrección y la escritura deslizante permanecen desactivadas para este idioma mientras no exista una lista de palabras. Escribir, dictar y reformular no se ven afectados.</string>
     <string name="settings__localization__subtype_status_context">Contexto</string>
     <string name="pref__suggestion__auto_correct__label">Autocorrección</string>
-    <string name="pref__suggestion__auto_correct__summary">Corrige erratas al terminar la palabra. Para deshacerlo, pulsa Retroceso enseguida o toca la palabra más tarde.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corrige erratas al terminar la palabra. Para deshacerlo, pulsa Retroceso enseguida, o toca la palabra más tarde y elige lo que habías escrito.</string>
     <string name="pref__correction__auto_correct_strength__label">Intensidad de la autocorrección</string>
     <string name="enum__auto_correct_strength__cautious">Prudente</string>
     <string name="enum__auto_correct_strength__cautious__description">Solo corrige erratas claras. Quedan más, y rara vez toca palabras que sí querías.</string>

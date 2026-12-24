@@ -855,7 +855,7 @@ class LatinLanguageProvider internal constructor(
     internal var lastDecision: AutoCommitGate.Decision? = null
 
     /** What word learning asks about a word that has just ended ([learnTypedWord]). */
-    private val slipOddsSeen = RecentSlipOdds()
+    internal val slipOddsSeen = RecentSlipOdds()
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -2843,6 +2843,8 @@ class LatinLanguageProvider internal constructor(
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
         // What the English corrector puts in the word's place, once it has.
         var decided: String? = null
+        // Where no word is learned, none is remembered for it either.
+        val mayBeLearned = !isPrivateSession && prefs.wordLearningIsOn
 
         // The bundled frequency list contained common misspellings (including "teh" and "dont") before v3.
         // Resolve a small set of clear English errors before the known-word gate, while respecting
@@ -2870,7 +2872,7 @@ class LatinLanguageProvider internal constructor(
             // to be ready when a quick Space arrives, not after the whole pass below.
             val folded = index.fold(word)
             if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded)) {
-                slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
+                if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
             // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
@@ -3581,7 +3583,7 @@ class LatinLanguageProvider internal constructor(
                 )
                 outcome?.let {
                     onOutcome?.invoke(it)
-                    slipOddsSeen.note(foldedTyped, it.slipOdds)
+                    if (mayBeLearned) slipOddsSeen.note(foldedTyped, it.slipOdds)
                 }
                 decision = outcome?.decision
                 lastDecision = decision
@@ -3878,7 +3880,9 @@ class LatinLanguageProvider internal constructor(
         }
         // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
         // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
-        if (index.lang == "en" && marked.any(::becomesAnother)) slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
+        if (mayBeLearned && index.lang == "en" && marked.any(::becomesAnother)) {
+            slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
+        }
         return marked
     }
 

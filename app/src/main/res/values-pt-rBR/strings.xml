@@ -1799,7 +1799,7 @@
     <string name="settings__localization__subtype_no_word_list_message">As sugestões de palavras, a correção automática e a escrita por deslize continuam desativadas para este idioma enquanto não houver uma lista de palavras. Digitar, ditar e reformular não são afetados.</string>
     <string name="settings__localization__subtype_status_context">Contexto</string>
     <string name="pref__suggestion__auto_correct__label">Correção automática</string>
-    <string name="pref__suggestion__auto_correct__summary">Corrige erros de digitação no fim da palavra. Para desfazer, toque em Backspace na hora ou na palavra depois.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corrige erros de digitação no fim da palavra. Para desfazer, toque em Backspace na hora, ou toque na palavra depois e escolha o que você digitou.</string>
     <string name="pref__correction__auto_correct_strength__label">Intensidade da correção automática</string>
     <string name="enum__auto_correct_strength__cautious">Cautelosa</string>
     <string name="enum__auto_correct_strength__cautious__description">Corrige só erros claros. Mais erros ficam, e as palavras que você queria raramente mudam.</string>

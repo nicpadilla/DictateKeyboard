@@ -255,6 +255,32 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `an s behind a noun without a plural in the list is no slip`() {
+        for (plural in listOf("yellowtails", "utilizations", "tapiocas", "arrogances")) {
+            assertNull(taken("Two ", plural), plural)
+        }
+    }
+
+    @Test
+    fun `a slip in a plural is not read as one in the possessive`() {
+        for ((typed, meant) in listOf(
+            "ntaions" to "nations", "bachelros" to "bachelors", "presidnets" to "presidents", "federatoins" to "federations",
+        )) {
+            assertEquals(meant, taken("I saw the ", typed), typed)
+        }
+    }
+
+    @Test
+    fun `an abbreviation of two or three letters stays where nothing speaks for a word`() {
+        for ((prefix, typed) in listOf(
+            "Turn off the " to "hv", "Hand me the " to "gn", "I sent it to " to "zy", "Look at the " to "ums",
+            "Look at the " to "gfl", "I sent it to " to "xof",
+        )) {
+            assertNull(taken(prefix, typed), typed)
+        }
+    }
+
+    @Test
     fun `an s where the plural is spelled another way lost its apostrophe`() {
         for ((prefix, typed, meant) in listOf(
             Triple("My ", "daddys", "daddy's"), Triple("The ", "partys", "party's"), Triple("My ", "familys", "family's"),
@@ -343,6 +369,23 @@ class ProtectionRulesTest {
         )) {
             assertEquals(meant, taken("They ", typed))
         }
+    }
+
+    @Test
+    fun `a misspelling that no list names is put right and underlined`() {
+        for ((prefix, typed, meant) in listOf(
+            Triple("I will ", "deffinately", "definitely"), Triple("Take an ", "umberella", "umbrella"),
+            Triple("People ", "nowdays", "nowadays"), Triple("I was ", "rideing", "riding"),
+            Triple("She goes to ", "colledge", "college"), Triple("I ", "dispise", "despise"),
+            Triple("Hey, ", "goodmoring", "good morning"),
+            // An `n` behind a word is the key beside the space bar.
+            Triple("With my ", "friendsn", "friends"), Triple("Not ", "todayn", "today"),
+            Triple("On the ", "babys", "baby's"),
+        )) {
+            assertEquals(meant, taken(prefix, typed), typed)
+            assertNotNull(runBlocking { provider.spellingFixesFor(typed, Subtype.DEFAULT, emptyList(), 5) }, typed)
+        }
+        assertNull(taken("I met Cecilia ", "Colledge"), "a surname, too")
     }
 
     @Test
@@ -444,6 +487,17 @@ class ProtectionRulesTest {
         )) {
             assertNull(taken(prefix, word), word)
         }
+    }
+
+    @Test
+    fun `in a text all in capitals a slip needs a clearer lead`() {
+        // No capital tells a name there, so a lead that would do in small letters is left to the strip.
+        for ((typed, near) in listOf("COSEN" to "CHOSEN", "TULK" to "TALK", "ZETTLE" to "SETTLE")) {
+            assertNull(taken("PLEASE CALL MRS ", typed), typed)
+            assertTrue(suggestions("PLEASE CALL MRS ", typed).any { it.text.toString() == near }, near)
+        }
+        assertNull(taken("PLEASE SEND ME THE ", "COICIDE"))
+        assertEquals("coincide", taken("please send me the ", "coicide"))
     }
 
     @Test
