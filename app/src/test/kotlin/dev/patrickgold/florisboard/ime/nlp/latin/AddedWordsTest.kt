@@ -136,6 +136,17 @@ class AddedWordsTest {
     }
 
     @Test
+    fun `contractions people say get their apostrophe, and keep it`() {
+        for ((typed, meant) in listOf(
+            "whatd" to "what'd", "whered" to "where'd", "howd" to "how'd", "dyou" to "d'you", "whatre" to "what're",
+            "shant" to "shan't", "darent" to "daren't",
+        )) {
+            assertEquals(meant, atSpace("so ", typed))
+            assertEquals(meant, atSpace("so ", meant))
+        }
+    }
+
+    @Test
     fun `they can be swiped`() {
         val swiped = runBlocking { provider.getListOfWords(Subtype.DEFAULT) }.toSet()
         assertEquals(emptyList(), added.filterNot { it in swiped })

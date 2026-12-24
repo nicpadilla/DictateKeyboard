@@ -131,6 +131,10 @@ class Finished(unittest.TestCase):
         for word in "ChatGPT Mamdani delulu Ozempic Bluesky Saoirse rizz gyatt Zelensky iPhones DVDs influencers Yamal".split():
             self.assertIn(word, self.added)
 
+    def test_contractions_only_by_hand(self):
+        self.assertLessEqual({"what'd", "d'you", "shan't"}, set(self.added))
+        self.assertLessEqual({w for w in self.added if "'" in w}, set(self.by_hand["known"]))
+
     def test_none_that_people_write_by_mistake(self):
         for word in """youll weve theyve theyll heres aint yall cmon ain doesn wouldn didn everyones alzheimers wifes elses publics
                 teh adn alot thats dont im iknow thebest nnwhat hongkong goodluck""".split():

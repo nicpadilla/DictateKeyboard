@@ -30,7 +30,7 @@ which is meant for words more people meet in a list than in a text. These are wo
 older than they are. Of simulated slips in them 73 in 100 are put right with it and 34 without; of 10,018 names one letter
 from one of them, 7 more are taken for it. Only [offered] in the hand list stays below.
 """
-import argparse, bisect, collections, math, os, statistics, sys
+import argparse, bisect, collections, math, os, re, statistics, sys
 
 from add_words import WORDS, list_before, rewrite, with_capitals
 from app_words import CHAT_SPELLINGS, NEVER_WRITTEN
@@ -40,6 +40,9 @@ from word_evidence import SPELLING, Evidence, Sources, names_in_the_news, read_p
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BY_HAND = os.path.join(HERE, "en_words_of_today.txt")
+
+# By hand a contraction may come in as well: `what'd`.
+BY_HAND_SPELLING = re.compile(SPELLING.pattern + r"|[a-z]+'[a-z]+")
 
 USED_LEAST = 5e-7
 WRITTEN_LEAST, WEB_PAGES = 3e-7, 10
@@ -61,7 +64,7 @@ def read_by_hand(path: str = BY_HAND) -> dict:
                 section = out[line.strip("[]")]
             elif line and not line.startswith("#"):
                 for word in line.split():
-                    if not SPELLING.fullmatch(word.lower()) or word.lower() in seen:
+                    if not BY_HAND_SPELLING.fullmatch(word.lower()) or word.lower() in seen:
                         raise SystemExit(f"error: {os.path.basename(path)}, line {number}: {word}, "
                                          f"{'also in line %d' % seen[word.lower()] if word.lower() in seen else 'no word'}")
                     seen[word.lower()] = number

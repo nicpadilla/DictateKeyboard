@@ -124,6 +124,9 @@ Avdiivka Pokrovsk Kursk Lviv Dnipro Kryvyi Mykolaiv Chernihiv Bucha Transnistria
 Younis Jabalia Jenin Neom Manama Esfahan Natanz Fordow Tulum Cozumel Guayaquil Arequipa Bentonville Destin Lahaina
 Altadena Uvalde Dalston Walthamstow Balham Stockwell Bermondsey Altrincham Didsbury Chorlton Partick Govan Coogee
 Cronulla Footscray Tauranga Whangarei Rotorua Wanaka
+# Contractions people say and seldom write out. Typed without the apostrophe they became another word ("whatd you say",
+# "dyou know"), and `daren't` and `shan't` did even with it
+what'd where'd d'you what're what've where're why're how're how've how'll when'll daren't shan't mayn't oughtn't
 
 [offered]
 ISPs OEMs VMs IPs UAVs ATVs Hailee Zohran Callum Kelce Priya Arjun Vikram Labubus Alcaraz

@@ -290,7 +290,7 @@ def choose(sources, listed: Listed, reviewed: dict, fixes: dict, names: bool = T
     odd |= slips
     always |= unlisted - slips
     always -= slips
-    always |= {w for w in added if w.islower() and listed.beside(w)}
+    always |= {w for w in added if w.isalpha() and w.islower() and listed.beside(w)}
     return always, odd, reasons
 
 
