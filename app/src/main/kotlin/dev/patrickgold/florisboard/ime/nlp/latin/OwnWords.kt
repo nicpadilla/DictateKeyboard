@@ -130,7 +130,7 @@ internal class OwnWords(entries: Collection<Entry>) {
          * The list's scale rises by about 17 where a word is written e times as often, and so this does with sightings.
          */
         private fun learnedFreq(sightings: Double): Int =
-            (197 + 17 * ln(maxOf(sightings, 1.0) / 2)).toInt().coerceIn(CorrectionOdds.RARE_BELOW, 240)
+            (197 + 17 * ln(maxOf(sightings, 1.0) / 2)).toInt().coerceAtMost(240)
 
         /**
          * Whether [typed] is [word] with a slip in it although it has capitals inside, as a token does that is written

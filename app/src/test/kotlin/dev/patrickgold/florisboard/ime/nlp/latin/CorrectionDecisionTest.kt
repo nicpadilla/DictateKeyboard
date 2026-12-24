@@ -276,20 +276,6 @@ class CorrectionDecisionTest {
     }
 
     @Test
-    fun `a rare word has to be surer`() {
-        fun of(freq: Int, confidence: Double) = AutoCommitGate.Decision(
-            "extensoins", "extensions", AutoCommitGate.Path.SPELLING, confidence, hasContext = true,
-            isRare = decide("extensoins", dictionary("extensions" to freq)).decision!!.isRare,
-        )
-        for (strength in AutoCorrectStrength.entries) {
-            val bar = CorrectionOdds.bar(strength)
-            assertTrue(of(CorrectionOdds.RARE_BELOW, bar).isTakenAt(strength))
-            assertFalse(of(CorrectionOdds.RARE_BELOW - 1, bar + CorrectionOdds.RARE_BAR - 0.01).isTakenAt(strength))
-            assertTrue(of(CorrectionOdds.RARE_BELOW - 1, bar + CorrectionOdds.RARE_BAR).isTakenAt(strength))
-        }
-    }
-
-    @Test
     fun `what a word may not become is no rival either`() {
         val words = dictionary("wednesday" to 238, "wednesdays" to 236)
         val open = decide("wednesdya", words).decision!!

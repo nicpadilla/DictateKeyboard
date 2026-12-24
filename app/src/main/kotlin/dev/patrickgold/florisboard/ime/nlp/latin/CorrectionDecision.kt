@@ -128,10 +128,6 @@ internal class Reading(
     val isBarred: Boolean
         get() = if (own == null) isTaboo else (isOnlyTheirs || isTaboo) && !own.isProven
 
-    /** Whether it is so rare that Space has to be surer of it than of others ([CorrectionOdds.RARE_BAR]). */
-    val isRare: Boolean
-        get() = split == null && !isOnlyTheirs && freq < CorrectionOdds.RARE_BELOW
-
     /** Weighs it, [chance] as probable as the words before make it, as what [typed] may have been meant to be. */
     fun weighFor(typed: UnlistedWord, rules: Rules, chance: Double) {
         this.chance = if (own == null) chance else maxOf(chance, CorrectionOdds.OWN_CHANCE)
@@ -459,7 +455,6 @@ internal object CorrectionDecision {
             confidence = CorrectionOdds.confidence(odds, others),
             hasContext = typed.hasContext,
             isBarred = lead.isBarred && lead !== offensive,
-            isRare = lead.isRare,
         )
     }
 

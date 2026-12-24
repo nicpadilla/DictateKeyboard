@@ -138,16 +138,12 @@ object AutoCommitGate {
         val hasContext: Boolean,
         /** Whether Space must not write [lead], however sure it is: it is taboo. */
         val isBarred: Boolean = false,
-        /** Whether [lead] is a word few people ever write. */
-        val isRare: Boolean = false,
     ) {
         /**
          * Whether Space takes it at [strength], or would if it had to be surer by [lead]. A stricter strength takes
          * part of what a looser one takes.
          */
-        fun isTakenAt(strength: AutoCorrectStrength, lead: Double = 0.0): Boolean {
-            val rareLead = if (isRare) CorrectionOdds.RARE_BAR else 0.0
-            return !isBarred && confidence >= CorrectionOdds.bar(strength) + rareLead + lead
-        }
+        fun isTakenAt(strength: AutoCorrectStrength, lead: Double = 0.0): Boolean =
+            !isBarred && confidence >= CorrectionOdds.bar(strength) + lead
     }
 }

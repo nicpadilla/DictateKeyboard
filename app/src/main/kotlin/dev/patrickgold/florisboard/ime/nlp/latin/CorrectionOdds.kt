@@ -155,15 +155,6 @@ internal object CorrectionOdds {
     private const val LONGEST = 12
 
     /**
-     * How much surer than of others Space has to be of a word less frequent than [RARE_BELOW] on the dictionary's
-     * 128..255 scale. Below lie words more people meet in a list than in a text. [CHANCE] says that already, and
-     * this only the rest: with none, seven more right words are changed for fifteen slips put right, and with 2.5, 57
-     * of 21,000 slips people made stay for two right words.
-     */
-    const val RARE_BAR = 0.5
-    const val RARE_BELOW = 150
-
-    /**
      * How much surer than Space Enter has to be of a word alone on its line. There are no words before it to weigh, and
      * in a list it is as often a name: this keeps nine in ten of the slips put right there, and saves a third of the
      * right words that would be changed.

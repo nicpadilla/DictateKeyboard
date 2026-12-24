@@ -21,7 +21,6 @@ def case(options, meant, name="ite", weight=1.0):
     out = Case()
     out.id, out.set, out.options, out.meant = name, name, options, meant
     out.barred, out.edits = [False] * len(options), [1] * len(options)
-    out.asks_more = [0] * len(options)
     out.no_context, out.weight = False, weight
     return out
 
@@ -82,7 +81,7 @@ class Reading(unittest.TestCase):
         "word": {"letters": 3, "apostrophe": False, "look": 0, "rare": False, "name": True, "half_known": False,
                  "made_of_words": False, "context": True, "unknown_before": 0, "written_before": False},
         "readings": [{"text": "the", "freq": 255, "chance": 0, "rival": True, "barred": False,
-                      "loses_s": False, "small_for_name": False, "rare": False,
+                      "loses_s": False, "small_for_name": False,
                       "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]}],
         "decision": {"confidence": 4 + 1.5 - (3 - 4 * 3 / 4 + 0.5 + 1)},
     }
