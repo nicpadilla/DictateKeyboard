@@ -85,7 +85,7 @@ class LatinLanguageProvider internal constructor(
 
         /**
          * The application itself, for what the suggestion path never reads. What is learned from the user's typing,
-         * words, pairs and taps alike, is read and written through the methods below (keyboards project, phase 8), so
+         * words and pairs alike, is read and written through the methods below (keyboards project, phase 8), so
          * that a replay can learn too; and so are, since the apostrophe pairs, the subtype list behind multilingual
          * typing ([keyboardSubtypes]) and [preload]'s downloads ([ensureDownloaded]), so that a test can reach both.
          *

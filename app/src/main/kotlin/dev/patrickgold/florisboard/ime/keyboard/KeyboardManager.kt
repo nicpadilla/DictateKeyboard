@@ -2101,7 +2101,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 ImeOptions.Action.SEARCH,
                 ImeOptions.Action.SEND -> {
                     // v3 (phase 8): a field sent, finished or searched keeps its last word as sent, and no next word
-                    // will come to show that it stood: its taps and its pair are learned now.
+                    // will come to show that it stood: its pair is learned now.
                     if (action in SENDING_ACTIONS) {
                         learning.sent(editorInstance.activeContent.textBeforeSelection)?.let(::learnKept)
                     }
