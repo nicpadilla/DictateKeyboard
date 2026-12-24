@@ -161,6 +161,16 @@ internal fun keyProducesSearchText(type: KeyType, text: String): Boolean =
     (type == KeyType.CHARACTER || type == KeyType.NUMERIC) && text.isNotEmpty()
 
 /**
+ * Whether suggestions are looked for in a field: where its words may be composed, or for what needs no composing. Never
+ * in a password field, not even for the word that often comes next: that one shows on the strip which word was typed.
+ */
+internal fun mayLookForSuggestions(
+    keyVariation: KeyVariation,
+    isComposingEnabled: Boolean,
+    isSuggestionOn: Boolean,
+): Boolean = keyVariation != KeyVariation.PASSWORD && (isComposingEnabled || isSuggestionOn)
+
+/**
  * An undo held back until the next key shows whether the word it put back stays (keyboards phase 4b).
  *
  * A backspace right after a correction takes it back — and is also where a thumb lands by accident, on its way to
@@ -703,7 +713,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     fun resetSuggestions(content: EditorContent) {
-        if (!(activeState.isComposingEnabled || nlpManager.isSuggestionOn())) {
+        val isSuggestionOn = nlpManager.isSuggestionOn()
+        if (!mayLookForSuggestions(activeState.keyVariation, activeState.isComposingEnabled, isSuggestionOn)) {
             nlpManager.clearSuggestions()
             return
         }
