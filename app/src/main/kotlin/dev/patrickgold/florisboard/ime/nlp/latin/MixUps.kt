@@ -149,8 +149,8 @@ internal object MixUps {
 
     /**
      * Whether [typed] after [before] is one whose own the next word names, and lacks its apostrophe: "this years team",
-     * "last nights game", "my moms car". The plural is said in "the last weeks" and "his last years", and nobody but a
-     * few has two moms.
+     * "last nights game", "my moms car". The plural is said in "the last weeks" and "his last years", and some say "my
+     * moms took me", of one or of two.
      */
     private fun isOwner(typed: String, before: List<String>): Boolean = when (before.lastOrNull()) {
         "this" -> typed in TIMES
@@ -167,7 +167,11 @@ internal object MixUps {
 
     /** What names nothing they could own, and stands behind the plural. */
     private val NO_THING = setOf(
-        "of", "and", "or", "are", "were", "have", "had", "in", "at", "on", "to", "for", "with", "that", "when", "ago",
+        "of", "and", "or", "in", "at", "on", "to", "for", "with", "that", "who", "when", "ago", "both", "just",
+        "always", "never", "still", "really", "is", "are", "was", "were", "have", "had", "has", "do", "does", "did",
+        "will", "would", "can", "could", "should", "might", "dont", "don't", "didnt", "didn't", "wont", "won't", "say",
+        "said", "says", "tell", "told", "get", "got", "take", "took", "make", "made", "give", "gave", "go", "went",
+        "come", "came", "want", "wanted", "love", "loved", "like", "liked", "let", "used",
     )
 
     fun isMixUp(typed: String, meant: String): Boolean = meant in MEANT[typed].orEmpty()

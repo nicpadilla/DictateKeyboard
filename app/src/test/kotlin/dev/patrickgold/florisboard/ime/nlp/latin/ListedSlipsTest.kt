@@ -433,7 +433,7 @@ class ListedSlipsTest {
         }
         for (text in listOf(
             "the last weeks were", "the last years model", "in his last years with", "over the next months the",
-            "last years of", "ten years later", "my moms and", "their moms made", "all moms do",
+            "last years of", "ten years later", "my moms and", "my moms took", "their moms made", "all moms do",
         )) {
             assertNull(revised(text), text)
         }
