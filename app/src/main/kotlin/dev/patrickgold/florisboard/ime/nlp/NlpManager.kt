@@ -30,7 +30,9 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
 import dev.patrickgold.florisboard.ime.editor.isInsideAddress
+import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.TapOffsetsStore
@@ -398,7 +400,7 @@ class NlpManager(context: Context) {
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val mayChange = { requestEditorInfo.mayChangeUnasked(textBefore) }
             // Nor is a word changed that the user has just typed again after deleting what the keyboard made of it.
-            val candidates = computeSuggestions(subtype, content)
+            val candidates = suggestionsFor(subtype, content)
                 .markedWhere { mayChange() && !keyboardManager.isTypedAgain(content) }
             // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
             // Space corrects, with a switch of its own, and not where the earlier word is part of an address itself.
@@ -424,13 +426,21 @@ class NlpManager(context: Context) {
     }
 
     /**
-     * The candidates for a keyboard-internal field (issue #424) — the translate bar or one of the searches —
-     * computed exactly as for the app's field but not published: the strip shows them only through
-     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other. What the app's field
-     * allows does not count here: the text is the keyboard's own.
+     * What the strip offers at the cursor of [content]: for the word being typed or, where the cursor was put into a
+     * word, for all of it ([withCursorBehindWord]), and then nothing is marked, since a space there divides the word.
+     * Not where the language writes no spaces, or types through its candidates.
+     *
+     * Asked directly for a keyboard-internal field (issue #424) — the translate bar or one of the searches — and then
+     * not published: the strip shows them only through [showFieldCandidates], so the app's suggestions and this list
+     * never overwrite each other. What the app's field allows does not count there: the text is the keyboard's own.
      */
-    suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> =
-        computeSuggestions(subtype, content)
+    suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> {
+        val wholeWord = content.takeUnless { it.isInFrontOfAnotherWord() || providerForcesSuggestionOn(subtype) }
+            ?.takeIf { subtype.primaryLocale.supportsAutoSpace }
+            ?.withCursorBehindWord()
+            ?: return computeSuggestions(subtype, content)
+        return computeSuggestions(subtype, wholeWord).withoutAutoCommit()
+    }
 
     private suspend fun computeSuggestions(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> {
         val emojiSuggestions = when {

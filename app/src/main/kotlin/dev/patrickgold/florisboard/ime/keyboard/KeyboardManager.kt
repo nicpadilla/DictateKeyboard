@@ -55,6 +55,8 @@ import dev.patrickgold.florisboard.ime.editor.READ_BACK_SLACK
 import dev.patrickgold.florisboard.ime.editor.WATCH_MS
 import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
+import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
+import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
 import dev.patrickgold.florisboard.ime.input.InputEventDispatcher
@@ -410,7 +412,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             localCurrentWord = composing,
         )
         val candidates = nlpManager.suggestionsFor(subtypeManager.activeSubtype, content)
-        fieldCandidatesFor = FieldCandidatesFor(field, content.composingText)
+        fieldCandidatesFor = FieldCandidatesFor(field, (content.withCursorBehindWord() ?: content).composingText)
         // The copied text is offered in the translate bar (issue #433), by the app field's own rule: copy,
         // open the bar, paste is how translating something starts. Not in the searches, whose results
         // are already on screen — and the clipboard search lists the clip itself.
@@ -1106,6 +1108,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // learned if that one still stands as typed.
             learning.picked(picked, wordStartOf(content), textBefore, previous, mayLearnHere())?.let(::learnKept)
         }
+        // A word written in front of another is not half of it, and a pick leaves the other one standing.
+        val replacesWholeWord = byUser && !editorInstance.activeContent.isInFrontOfAnotherWord()
         // The composing word is being replaced wholesale, so its tap evidence no longer describes what is
         // in the editor (issue #242).
         TouchTrace.reset()
@@ -1121,10 +1125,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> {
                 val content = editorInstance.activeContent
                 editorInstance.commitCompletion(
-                    candidate, wholeWord = byUser, correctionOf = correctionOf, promiseSpace = promiseSpace,
+                    candidate, wholeWord = replacesWholeWord, correctionOf = correctionOf, promiseSpace = promiseSpace,
                 )
                 if (byUser) {
-                    val tail = if (content.currentWordText.isEmpty()) 0 else wordTailLength(content.textAfterSelection)
+                    val isWithTail = replacesWholeWord && content.currentWordText.isNotEmpty()
+                    val tail = if (isWithTail) wordTailLength(content.textAfterSelection) else 0
                     noteMovedAlong(content.selection.end + tail)
                 }
             }
