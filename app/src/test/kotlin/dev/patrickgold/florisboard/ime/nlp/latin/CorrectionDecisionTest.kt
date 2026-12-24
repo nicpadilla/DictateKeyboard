@@ -380,7 +380,7 @@ class CorrectionDecisionTest {
             sqDistance = ::keySq,
             contextScore = { 0.0 },
             chance = EvalKeyboard.chanceOf(words.freq),
-            splitContext = everyPairAt(5.0, words),
+            splitContext = everyPairAt(5.0),
         ).readings.firstOrNull { it.split != null }?.text
         // `j` for h in the first word, and nothing wrong with the second.
         assertEquals("the window", lead("tjebwindow", at = 3, height = 0.1f))
