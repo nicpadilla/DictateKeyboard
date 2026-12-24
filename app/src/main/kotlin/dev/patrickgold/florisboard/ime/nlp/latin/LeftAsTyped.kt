@@ -12,16 +12,16 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 /**
  * Spellings the English word list lacks that people mean: slang (`tryna`), a dropped g (`chillin`), names (`Davido`),
- * foreign words, jargon and brands. Nothing changes one at Space, no missed space is read into it, and the spell checker
- * does not underline it. It is never offered either, so a table this large (some 135,000 spellings, chosen by
+ * foreign words, jargon and brands. Nothing changes one at Space, no missed space is read into it, and the spell
+ * checker does not underline it. It is never offered either, so a table this large (some 135,000 spellings, chosen by
  * tools/glide-dict/generate_left_as_typed.py) cannot put a wrong word in anybody's message.
  *
- * Two classes of those. Most are left [always]. Some are slips in plain English more often than they are meant (`habe` for
- * `have`, `jus` for `just`, `neve` for `never`): those are left only [amongOddWords], in a German sentence or a message
- * full of slang ([isAmongOddWords]), and with a capital in mid-sentence, where `Neve` is somebody.
+ * Two classes of those. Most are left [always]. Some are slips in plain English more often than they are meant (`habe`
+ * for `have`, `jus` for `just`, `neve` for `never`): those are left only [amongOddWords], in a German sentence or a
+ * message full of slang ([isAmongOddWords]), and with a capital in mid-sentence, where `Neve` is somebody.
  *
- * And words the list has with other capitals (`IKEA`, `DuPont`, `NATO`) that are as right with a big first letter alone,
- * when that is how they are typed ([withBigLetter]).
+ * And words the list has with other capitals (`IKEA`, `DuPont`, `NATO`) that are as right with a big first letter
+ * alone, when that is how they are typed ([withBigLetter]).
  *
  * Kept as the bytes of the file, a word a line and sorted, and searched in halves by the line ends: as strings in a set
  * it would take ten times the megabyte it does.
@@ -37,9 +37,9 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
     fun amongOddWords(folded: String): Boolean = holds(folded, AMONG_ODD_WORDS)
 
     /**
-     * Whether [folded], a word the list has with other capitals, is as right with a big first letter alone. [inSentence]:
-     * where the user typed that letter themselves; at the start of a sentence the keyboard did, and more words
-     * (`Nato`) get the list's capitals.
+     * Whether [folded], a word the list has with other capitals, is as right with a big first letter alone.
+     * [inSentence]: where the user typed that letter themselves; at the start of a sentence the keyboard did, and more
+     * words (`Nato`) get the list's capitals.
      */
     fun withBigLetter(folded: String, inSentence: Boolean): Boolean =
         holds(folded, BIG_LETTER) || inSentence && holds(folded, BIG_LETTER_IN_SENTENCE)
@@ -87,8 +87,8 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
         val EMPTY = LeftAsTyped(ByteArray(0), emptyList())
 
         /**
-         * Reads the table: some lines that start with `#`, then the classes, each sorted, with another such line between
-         * two of them. Empty where the bytes are anything else, a table cut short included.
+         * Reads the table: some lines that start with `#`, then the classes, each sorted, with another such line
+         * between two of them. Empty where the bytes are anything else, a table cut short included.
          */
         fun parse(bytes: ByteArray): LeftAsTyped {
             if (bytes.lastOrNull() != LINE_END) return EMPTY

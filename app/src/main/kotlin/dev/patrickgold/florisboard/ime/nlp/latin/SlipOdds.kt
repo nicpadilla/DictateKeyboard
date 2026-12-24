@@ -22,10 +22,10 @@ import kotlin.math.ln
  * words that 46,755 people typed on their own phones (the ITE study, Zenodo 12528163). A letter left out is as common
  * as a key hit in the row above or below; two letters swapped are four times as rare as either.
  *
- * **Where the finger landed** replaces the rate for a neighbouring key when there is a tap to ask. The key a tap falls on
- * is decided by its place alone, so the odds of the one key against the other are how densely the taps meant for each
- * land there ([tapOdds]): about even on the border between them, a thousand to one against the neighbour for a key hit
- * squarely. Were every slip to hit the wrong key squarely, fewer than half as many would be put right.
+ * **Where the finger landed** replaces the rate for a neighbouring key when there is a tap to ask. The key a tap falls
+ * on is decided by its place alone, so the odds of the one key against the other are how densely the taps meant for
+ * each land there ([tapOdds]): about even on the border between them, a thousand to one against the neighbour for a key
+ * hit squarely. Were every slip to hit the wrong key squarely, fewer than half as many would be put right.
  *
  * Pure functions over the word list and a layout, so that the tests and the replay run what the keyboard runs.
  */
@@ -53,9 +53,9 @@ internal object SlipOdds {
      * in key pitches, from the middle of one key to the middle of the next: the layout's own unit is the visible key,
      * a tenth less, and would make every tap look that much farther off.
      *
-     * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are twice as wide and their rows
-     * no farther apart, and a finger scatters no more for it ([KeyProximityInfo.Layout.timesUpright]). Measured in the
-     * wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
+     * The pitch is that of a phone held upright. Held sideways, or on a tablet, the keys are twice as wide and their
+     * rows no farther apart, and a finger scatters no more for it ([KeyProximityInfo.Layout.timesUpright]). Measured in
+     * the wide key, a tap in the middle of `h` would leave it in doubt whether `b` was meant.
      */
     class Keys(private val layout: KeyProximityInfo.Layout) {
         private val sqPitch: Double
@@ -68,7 +68,10 @@ internal object SlipOdds {
         private val letters: List<Char> = (0 until layout.size)
             .filter { Character.isLetter(layout.codeAt(it)) }.map { layout.codeAt(it).toChar().lowercaseChar() }
 
-        /** The letters whose keys are near enough to [letter]'s to be hit in its place ([CorrectionReaders.NEAR_KEY_SQ]). */
+        /**
+         * The letters whose keys are near enough to [letter]'s to be hit in its place
+         * ([CorrectionReaders.NEAR_KEY_SQ]).
+         */
         fun near(letter: Char): List<Char> = letters.filter { it != letter && isNear(it, letter) }
 
         fun isNear(a: Char, b: Char): Boolean = sqBetween(a, b) <= CorrectionReaders.NEAR_KEY_SQ
@@ -92,8 +95,8 @@ internal object SlipOdds {
      * the work is looking up words that do not exist.
      *
      * A single letter is written for its own sake more often than any count of words tells: a size, a group, a
-     * variable, a vitamin. So it takes a tap in doubt to read another letter in it, and more from the words around it to
-     * read a longer word ([LEFT_OUT_OF_TWO]), which Space does not do at all ([ListedSlips.atSpace]).
+     * variable, a vitamin. So it takes a tap in doubt to read another letter in it, and more from the words around it
+     * to read a longer word ([LEFT_OUT_OF_TWO]), which Space does not do at all ([ListedSlips.atSpace]).
      */
     fun readings(
         typed: String,
@@ -134,8 +137,8 @@ internal object SlipOdds {
     }
 
     /**
-     * ln of how much likelier a tap at ([x], [y]) was aimed at [meant]'s key than at [typed]'s, which it landed on, over
-     * the scatter of real taps around their aim.
+     * ln of how much likelier a tap at ([x], [y]) was aimed at [meant]'s key than at [typed]'s, which it landed on,
+     * over the scatter of real taps around their aim.
      */
     fun tapOdds(x: Float, y: Float, typed: Char, meant: Char, keys: Keys): Double =
         density(keys.sqPitches(meant, x, y)) - density(keys.sqPitches(typed, x, y))
@@ -149,24 +152,27 @@ internal object SlipOdds {
     /** A key [letter] that was meant where another was hit, with the odds of that. */
     private class Missed(val letter: Char, val odds: Double)
 
-    /** For each letter of [typed], the keys beside it that may have been meant, by its tap or, without one, by the rate. */
-    private fun missedKeys(typed: String, taps: FloatArray?, keys: Keys): List<List<Missed>> = typed.mapIndexed { i, hit ->
-        keys.near(hit).filterNot { isBritish(typed, i, it) }.mapNotNull { meant ->
-            when {
-                taps == null && typed.length == 1 -> null
-                taps == null -> Missed(meant, if (keys.isInRow(hit, meant)) BESIDE else ROW_OFF)
-                // Picked from a key's popup, so meant.
-                taps[2 * i].isNaN() -> null
-                else -> Missed(meant, tapOdds(taps[2 * i], taps[2 * i + 1], hit, meant, keys))
-                    .takeIf { typed.length > 1 || it.odds > IN_DOUBT }
+    /**
+     * For each letter of [typed], the keys beside it that may have been meant, by its tap or, without one, by the rate.
+     */
+    private fun missedKeys(typed: String, taps: FloatArray?, keys: Keys): List<List<Missed>> =
+        typed.mapIndexed { i, hit ->
+            keys.near(hit).filterNot { isBritish(typed, i, it) }.mapNotNull { meant ->
+                when {
+                    taps == null && typed.length == 1 -> null
+                    taps == null -> Missed(meant, if (keys.isInRow(hit, meant)) BESIDE else ROW_OFF)
+                    // Picked from a key's popup, so meant.
+                    taps[2 * i].isNaN() -> null
+                    else -> Missed(meant, tapOdds(taps[2 * i], taps[2 * i + 1], hit, meant, keys))
+                        .takeIf { typed.length > 1 || it.odds > IN_DOUBT }
+                }
             }
         }
-    }
 
     /**
-     * The words two or three missed keys away, by nothing but taps that leave their key in doubt: a right word would have
-     * needed that many bad taps at once, each towards the right neighbour. Read this way they gave 1.8 of 100 slips
-     * back and changed 3 right words in 1.2 million.
+     * The words two or three missed keys away, by nothing but taps that leave their key in doubt: a right word would
+     * have needed that many bad taps at once, each towards the right neighbour. Read this way they gave 1.8 of 100
+     * slips back and changed 3 right words in 1.2 million.
      */
     private fun readSeveral(typed: String, missed: List<List<Missed>>, read: (String, Double) -> Unit) {
         val inDoubt = missed.map { keys -> keys.filter { it.odds > IN_DOUBT } }
@@ -185,7 +191,10 @@ internal object SlipOdds {
         miss(0, 0, 0.0)
     }
 
-    /** What the letter at [i] of [typed] costs as one too many: typed twice, or brushed beside the letter before or after. */
+    /**
+     * What the letter at [i] of [typed] costs as one too many: typed twice, or brushed beside the letter before or
+     * after.
+     */
     private fun extraLetter(typed: String, i: Int, keys: Keys?): Double? {
         val around = listOfNotNull(typed.getOrNull(i - 1), typed.getOrNull(i + 1))
         return when {
@@ -197,7 +206,8 @@ internal object SlipOdds {
 
     /** Whether [meant] at [i] only turns a British spelling into an American one or back: `realise` and `realize`. */
     private fun isBritish(typed: String, i: Int, meant: Char): Boolean =
-        i > 0 && typed[i] in "sz" && meant in "sz" && typed.getOrNull(i + 1)?.let { it in CorrectionReaders.VOWELS } == true
+        i > 0 && typed[i] in "sz" && meant in "sz" &&
+            typed.getOrNull(i + 1)?.let { it in CorrectionReaders.VOWELS } == true
 
     /**
      * Whether [word], folded, is never put in for a slip: a spelling of chat ([RealWords.isChatSpelling]), or a swear
@@ -220,9 +230,9 @@ internal object SlipOdds {
     private val LEFT_OUT = ln(0.0022)
 
     /**
-     * The same where only one letter is left: two nats less, so that a variable stays one. Of 1,037 letters that stand for
-     * themselves ("let t be", "where h is", "and w are") two are changed, where it would be 21. Of 949 typed for a word
-     * of two the words around still put 56 right, where it would be 110.
+     * The same where only one letter is left: two nats less, so that a variable stays one. Of 1,037 letters that stand
+     * for themselves ("let t be", "where h is", "and w are") two are changed, where it would be 21. Of 949 typed for a
+     * word of two the words around still put 56 right, where it would be 110.
      */
     private val LEFT_OUT_OF_TWO = LEFT_OUT - 2
     private val SWAPPED = ln(0.0005)
@@ -239,9 +249,10 @@ internal object SlipOdds {
     /** Two keys closer than this, squared and in visible key widths, are neighbours in one row. */
     private const val IN_ROW_SQ = 1.6f
 
-    // The scatter of taps, fitted on 37,022 taps of 16 people typing on a phone (Google's TSI data): a bell of a quarter
-    // of a key pitch, the same across and down, and a few strays that land twice as wide. What it says of the odds between
-    // the key hit and the one beside it is what those people had meant, within a fifth of a nat down to 1 in 400.
+    // The scatter of taps, fitted on 37,022 taps of 16 people typing on a phone (Google's TSI data): a bell of a
+    // quarter of a key pitch, the same across and down, and a few strays that land twice as wide. What it says of the
+    // odds between the key hit and the one beside it is what those people had meant, within a fifth of a nat down to 1
+    // in 400.
     private const val SCATTER = 0.25
     private const val STRAYS = 0.03
     private const val STRAY_SQ = 2.5 * 2.5

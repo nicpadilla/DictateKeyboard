@@ -238,7 +238,8 @@ class ProtectionRulesTest {
 
     @Test
     fun `a plural the list leaves out stays as typed`() {
-        // The list holds `chrome's`, `tesla's` and `citadel's` but not the plurals, so nothing weighed against the possessive.
+        // The list holds `chrome's`, `tesla's` and `citadel's` but not the plurals, so nothing weighed against the
+        // possessive.
         for ((prefix, plural) in listOf(
             "Two old " to "chromes", "I like " to "teslas", "Two " to "citadels",
         )) {

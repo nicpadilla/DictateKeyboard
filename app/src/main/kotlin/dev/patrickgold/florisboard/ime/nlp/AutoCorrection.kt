@@ -20,9 +20,10 @@ internal data class AutoCorrection(
 ) {
     /**
      * What stands between the corrected word and the cursor, as [textBeforeCursor] reads, or null when the word does
-     * not stand right before the cursor at all and nothing may be assumed about it. "" at the word itself, otherwise the
-     * one character that ended it: the space, a mark or a line break. And the space behind a mark, where the keyboard
-     * wrote it ([spaceAfterMark]); one the user typed is a key press later, and the correction is then left behind.
+     * not stand right before the cursor at all and nothing may be assumed about it. "" at the word itself, otherwise
+     * the one character that ended it: the space, a mark or a line break. And the space behind a mark, where the
+     * keyboard wrote it ([spaceAfterMark]); one the user typed is a key press later, and the correction is then left
+     * behind.
      *
      * [cursor] is the cursor's place in the editor, or -1 where that is not known: a cursor moved on to the same word
      * further along the text is not at this correction.

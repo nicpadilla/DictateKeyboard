@@ -27,8 +27,8 @@ internal enum class Oddity {
  * English (`habe`, `jus`) is more likely meant: "ich habe", "u jus tryna".
  *
  * It takes two witnesses among the last [WORDS_ASKED] words. An unlisted spelling right before the word counts for two,
- * since words of another language come in a row. One chat spelling does not: "u habe" is still "u have". Nor does a word
- * nobody can place, which is most often a slip that was left standing, nor a name, which every kind of text has:
+ * since words of another language come in a row. One chat spelling does not: "u habe" is still "u have". Nor does a
+ * word nobody can place, which is most often a slip that was left standing, nor a name, which every kind of text has:
  * [oddityOf], asked with the word as it stands there, decides which is which.
  */
 internal fun isAmongOddWords(before: CharSequence, oddityOf: (WordBefore) -> Oddity): Boolean {

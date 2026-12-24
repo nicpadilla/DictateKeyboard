@@ -161,7 +161,9 @@ class ReadAheadTest {
         background.launch { warmOnceTyped(subtype) }
     }
 
-    /** Waits until [done], as long as a slow machine may need, and fails if it never is, since a hung test says nothing. */
+    /**
+     * Waits until [done], as long as a slow machine may need, and fails if it never is, since a hung test says nothing.
+     */
     private fun until(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(LONGEST_WAIT_S)
         while (!done()) {

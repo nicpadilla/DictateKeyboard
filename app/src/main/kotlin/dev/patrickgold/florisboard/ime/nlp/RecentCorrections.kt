@@ -113,7 +113,9 @@ internal class RecentCorrections(private val limit: Int = 20) {
                 entry.atCursor(textBefore, textAfter, start)
             } else {
                 Found(entry, behindCursor = 0, isSelected = true)
-                    .takeIf { selected == entry.correction.inserted && entry.standsBetween(textBefore, start, textAfter) }
+                    .takeIf {
+                        selected == entry.correction.inserted && entry.standsBetween(textBefore, start, textAfter)
+                    }
             }
         }
 
@@ -144,14 +146,15 @@ internal class RecentCorrections(private val limit: Int = 20) {
 
     private fun endsInsideWord(text: String): Boolean {
         val last = text.lastOrNull() ?: return false
-        return last.isLetterOrDigit() || (last == '\'' || last == '’') && text.getOrNull(text.length - 2)?.isLetter() == true
+        return last.isLetterOrDigit() ||
+            (last == '\'' || last == '’') && text.getOrNull(text.length - 2)?.isLetter() == true
     }
 
     /**
      * The keyboard deleted the text from [from] back to [to], or a letter is typed over it, and the field holds nothing
      * more when [leavesEmpty]. A word deleted into, or up to its start, is reopened when no more than it went, with the
-     * mark and the space that ended it. Otherwise it is let go of: whoever writes a whole sentence anew may well make the
-     * same slip again, and that the deleting stopped at this very word says little.
+     * mark and the space that ended it. Otherwise it is let go of: whoever writes a whole sentence anew may well make
+     * the same slip again, and that the deleting stopped at this very word says little.
      */
     fun deleted(from: Int, to: Int, leavesEmpty: Boolean) {
         if (to < 0 || from <= to) return
@@ -231,7 +234,8 @@ internal class RecentCorrections(private val limit: Int = 20) {
  */
 internal fun List<SuggestionCandidate>.otherReadings(typed: String): List<SuggestionCandidate> {
     val taken = firstOrNull { it.isEligibleForAutoCommit } ?: return emptyList()
-    return filter { it is WordSuggestionCandidate && !it.reads(taken.text) && !it.reads(typed) }.take(MAX_OTHER_READINGS)
+    return filter { it is WordSuggestionCandidate && !it.reads(taken.text) && !it.reads(typed) }
+        .take(MAX_OTHER_READINGS)
 }
 
 private fun SuggestionCandidate.reads(word: CharSequence) = text.toString().equals(word.toString(), ignoreCase = true)

@@ -14,7 +14,9 @@ import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** How the table of spellings left as typed is read and searched; what the shipped one does is [ProtectionRulesTest]'s. */
+/**
+ * How the table of spellings left as typed is read and searched; what the shipped one does is [ProtectionRulesTest]'s.
+ */
 class LeftAsTypedTest {
 
     private fun parse(text: String) = LeftAsTyped.parse(text.toByteArray())

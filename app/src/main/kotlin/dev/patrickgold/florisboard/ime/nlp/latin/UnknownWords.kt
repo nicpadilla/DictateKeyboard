@@ -11,9 +11,9 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 /**
- * The share, 0 to 1, of the last three words of [before], the text before a word, that [isKnown] does not know: somebody
- * who writes German or Polish on the English keyboard is recognised by it, one word before the keyboard would change
- * the next. [isKnown] is asked in lower case, with `'` for every apostrophe.
+ * The share, 0 to 1, of the last three words of [before], the text before a word, that [isKnown] does not know:
+ * somebody who writes German or Polish on the English keyboard is recognised by it, one word before the keyboard would
+ * change the next. [isKnown] is asked in lower case, with `'` for every apostrophe.
  *
  * Counted across commas and full stops, but not across a line break: the line before may be another message or another
  * entry of a list. Passed over, as neither known nor unknown: numbers, `@names`, `#tags`, web and mail addresses. The

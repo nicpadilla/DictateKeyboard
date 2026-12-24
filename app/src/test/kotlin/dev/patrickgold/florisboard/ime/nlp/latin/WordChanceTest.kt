@@ -26,7 +26,8 @@ class WordChanceTest {
 
     @Test
     fun `the figures of the offline script`() {
-        // The places these words had in the list then. The list itself may gain and lose words, and the figures with it.
+        // The places these words had in the list then. The list itself may gain and lose words, and the figures with
+        // it.
         val chance = chanceOf(
             mapOf(
                 "the" to 0, "you" to 2, "of" to 6, "be" to 20, "my" to 24, "from" to 38, "here" to 50, "it's" to 58,

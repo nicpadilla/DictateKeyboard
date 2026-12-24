@@ -18,9 +18,9 @@ import kotlin.math.roundToInt
  * over the dictionary's words, each word once. `yeezy` and `shado` read like words and are left alone more readily than
  * `tjhe` or `wirk`, which nobody means.
  *
- * Kept in under 20 kB: one byte for each three letters in a row, their cost in steps of [STEP]. A list that ships has them
- * counted beforehand (`letter_costs` in tools/glide-dict/pack_tables.py, which has to count as [counted] does); one that
- * was downloaded has a few hundred thousand letters to count, which a slow phone should not do at a key press.
+ * Kept in under 20 kB: one byte for each three letters in a row, their cost in steps of [STEP]. A list that ships has
+ * them counted beforehand (`letter_costs` in tools/glide-dict/pack_tables.py, which has to count as [counted] does);
+ * one that was downloaded has a few hundred thousand letters to count, which a slow phone should not do at a key press.
  *
  * @param costs what the third letter costs after the first two, for every three of [SYMBOLS]
  */

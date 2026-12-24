@@ -52,13 +52,13 @@ internal fun takesCapitalsOf(typed: String, spelling: String): Boolean = when {
 }
 
 /**
- * Whether Space may give the word after [before] the capitals of [spelling]. Not where it is part of something that is no
- * prose: a path, a command, an address (`~/github`, `lnkd.in/jess`, `--json`, `<usb.h`, `print(json`). There a word is a
- * name in small letters more often than not, and a capital breaks it.
+ * Whether Space may give the word after [before] the capitals of [spelling]. Not where it is part of something that is
+ * no prose: a path, a command, an address (`~/github`, `lnkd.in/jess`, `--json`, `<usb.h`, `print(json`). There a word
+ * is a name in small letters more often than not, and a capital breaks it.
  *
  * A bracket or a quotation mark may open the word, as long as nothing stands right before that. After a hyphen a big
- * first letter is as right as elsewhere (`made-in-China`), but other capitals only after a prefix (`pro-EU`): the parts of
- * `coq-au-vin` and `usb-pd` are no words of their own.
+ * first letter is as right as elsewhere (`made-in-China`), but other capitals only after a prefix (`pro-EU`): the parts
+ * of `coq-au-vin` and `usb-pd` are no words of their own.
  */
 internal fun mayTakeCapitals(spelling: String, before: CharSequence): Boolean {
     val last = before.lastOrNull() ?: return true
@@ -67,7 +67,8 @@ internal fun mayTakeCapitals(spelling: String, before: CharSequence): Boolean {
     val joined = before.subSequence(start, before.length).trimStart { it in OPENING }
     return when {
         joined.isEmpty() || last in ENDS_A_WORD || joined.endsWith("..") -> true
-        last == '-' -> joined.all { it.isLetter() || it == '-' || it == '\'' || it == '’' } && joined.first().isLetter() &&
+        last == '-' -> joined.all { it.isLetter() || it == '-' || it == '\'' || it == '’' } &&
+            joined.first().isLetter() &&
             (!hasCapital(spelling.drop(1)) || joined.dropLast(1).toString().lowercase() in PREFIXES)
         // Letters of a script that puts no space between words, an emoji.
         else -> last.code >= FIRST_NOT_ASCII && last !in OPENING

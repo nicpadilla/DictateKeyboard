@@ -11,12 +11,13 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 /**
- * Whether [word], after [before], is in capitals only because everything there is: `BIRHTDAY` after "HAPPY". Its capitals
- * then say nothing about it, where in a text in small letters they mark an abbreviation, a code or a name (`NASDA`).
+ * Whether [word], after [before], is in capitals only because everything there is: `BIRHTDAY` after "HAPPY". Its
+ * capitals then say nothing about it, where in a text in small letters they mark an abbreviation, a code or a name
+ * (`NASDA`).
  *
- * The [WORDS_ASKED] words before it on its line have to be in capitals, too, and one of them has to be an ordinary word,
- * [isOrdinary] in small letters, so that a row of abbreviations is none (`HTML CSS`). Words of one letter are passed
- * over: "I" and "A" are written so anywhere.
+ * The [WORDS_ASKED] words before it on its line have to be in capitals, too, and one of them has to be an ordinary
+ * word, [isOrdinary] in small letters, so that a row of abbreviations is none (`HTML CSS`). Words of one letter are
+ * passed over: "I" and "A" are written so anywhere.
  */
 internal fun isShouted(word: String, before: CharSequence, isOrdinary: (String) -> Boolean): Boolean =
     isInCapitals(word) && isShouting(before, isOrdinary)
@@ -29,8 +30,8 @@ internal fun isShouting(before: CharSequence, isOrdinary: (String) -> Boolean): 
 }
 
 /**
- * Whether the text [before] a word looks like code in capitals: its line has a mark of code, or its paragraph a line that
- * begins like an SQL statement. The names in there are nobody's slips (`FNAME`, `ACCTS`).
+ * Whether the text [before] a word looks like code in capitals: its line has a mark of code, or its paragraph a line
+ * that begins like an SQL statement. The names in there are nobody's slips (`FNAME`, `ACCTS`).
  */
 private fun isCode(before: CharSequence): Boolean {
     val paragraph = before.substring(before.lastIndexOf("\n\n") + 1)
@@ -52,7 +53,8 @@ internal const val SHOUTED_LEAD = 0.75
 private const val WORDS_ASKED = 2
 
 private const val CODE_MARKS = "*=;_<>{}[]\\|`$"
-private val SQL_STATEMENTS = setOf("SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "GRANT", "TRUNCATE")
+private val SQL_STATEMENTS =
+    setOf("SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "GRANT", "TRUNCATE")
 
 /** `US`, `IT` and `OR` are abbreviations as well as words. */
 private const val ORDINARY_FROM = 3

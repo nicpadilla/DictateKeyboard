@@ -15,9 +15,9 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * of the word one key away (`ur` → `our`), nor as two words typed as one (`tryna`, `shoulda`), nor given a capital.
  *
  * Short and obvious on purpose, and each held against how often phone typists hit it by mistake: `yo`, `tat`, `dun`,
- * `wit`, `ne`, `tot`, `fro` and `hoe` are slips of `you`, `that`, `done`, `with`, `me`, `to`, `for` and `how` more often
- * than they are meant, or nearly so. They are left to the words around them. The unlisted spellings people use, a table's
- * worth, are in [LeftAsTyped].
+ * `wit`, `ne`, `tot`, `fro` and `hoe` are slips of `you`, `that`, `done`, `with`, `me`, `to`, `for` and `how` more
+ * often than they are meant, or nearly so. They are left to the words around them. The unlisted spellings people use, a
+ * table's worth, are in [LeftAsTyped].
  */
 internal object ChatSpellings {
 

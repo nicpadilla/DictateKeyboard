@@ -673,7 +673,8 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     fun replaceWordAtCursorChecked(word: String, behindCursor: Int, text: String): Boolean {
         val aheadOfCursor = word.length - behindCursor
         val before = textBeforeCursorFromEditor(behindCursor + READ_BACK_SLACK) ?: return false
-        val after = currentInputConnection()?.getTextAfterCursor(aheadOfCursor + READ_BACK_SLACK, 0)?.toString() ?: return false
+        val after = currentInputConnection()?.getTextAfterCursor(aheadOfCursor + READ_BACK_SLACK, 0)?.toString()
+            ?: return false
         if (!before.endsWith(word.take(behindCursor)) || !after.startsWith(word.drop(behindCursor))) return false
         return replaceBeforeCursorChecked(before, behindCursor, text, after, aheadOfCursor)
     }

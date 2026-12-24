@@ -516,7 +516,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val answered = fieldCandidatesFor?.takeIf { it.field == field } ?: return false
         val candidate = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit } ?: return false
         val correction = fieldCorrection(field, answered.word, candidate.text.toString()) ?: return false
-        // The strip still marks a correction taken back a moment ago: this very Space is what shows that the word stood.
+        // The strip still marks a correction taken back a moment ago: this very Space is what shows that the word
+        // stood.
         if (nlpManager.isUndoneCorrection(correction.original, correction.corrected)) return false
         setFieldText(InternalField.TRANSLATE, field.replaceAnswered(correction.original, correction.corrected))
         fieldAutoCorrection = correction
@@ -1766,8 +1767,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Runs [write], which types at the cursor or over the selection. What was selected is deleted by it, and the changed
-     * words behind it move along with the text.
+     * Runs [write], which types at the cursor or over the selection. What was selected is deleted by it, and the
+     * changed words behind it move along with the text.
      */
     private inline fun typing(write: () -> Unit) {
         val selection = editorInstance.activeContent.selection
@@ -2000,9 +2001,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     /**
-     * Offers the word an Enter of any kind ends for learning. Enter ends a word too, and in a chat app it is the *usual*
-     * way to end the last one (issue #375): a word typed on its own line was never counted, never paired with its
-     * predecessor and therefore never learned, however often it was typed. Reported as "six sightings, still 1×".
+     * Offers the word an Enter of any kind ends for learning. Enter ends a word too, and in a chat app it is the
+     * *usual* way to end the last one (issue #375): a word typed on its own line was never counted, never paired with
+     * its predecessor and therefore never learned, however often it was typed. Reported as "six sightings, still 1×".
      *
      * Unless it is a snippet's trigger: `expandSnippet` runs before `endOfWord` on the space path, so a trigger never
      * reaches the vocabulary there either (issue #283). A shortcut somebody invented is not a word they typed.
@@ -2518,7 +2519,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> SilentChange.CORRECTION
         }
         pendingUndo.hold(
-            AutoCorrection(inserted = correction.corrected, replaced = correction.original, change = change, start = -1),
+            AutoCorrection(
+                inserted = correction.corrected, replaced = correction.original, change = change, start = -1,
+            ),
             isWordOpen = true,
         )?.let(::confirmUndo)
     }
@@ -3139,7 +3142,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         // As at every key on the screen ([onInputKeyUp]), also for a letter the app types: otherwise a backspace some
         // letters later would still take the correction back, and a word put back would never count as meant.
-        pendingUndo.onKey(if (keyCode == KeyEvent.KEYCODE_DEL) KeyCode.DELETE else KeyCode.UNSPECIFIED)?.let(::confirmUndo)
+        pendingUndo.onKey(if (keyCode == KeyEvent.KEYCODE_DEL) KeyCode.DELETE else KeyCode.UNSPECIFIED)
+            ?.let(::confirmUndo)
         lineBreakSends.movedOn()
         if (key == HardwareKey.ENTER || key == HardwareKey.BACKSPACE) noteLineStep() else noteWriting()
         if (key == HardwareKey.BACKSPACE && takeBackLastChange()) return true

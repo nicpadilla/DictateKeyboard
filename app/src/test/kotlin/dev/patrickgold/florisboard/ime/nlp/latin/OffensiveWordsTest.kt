@@ -24,7 +24,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** What the keyboard brings up by itself, and what it leaves to the user, on the shipped word list ([OffensiveWords]). */
+/**
+ * What the keyboard brings up by itself, and what it leaves to the user, on the shipped word list ([OffensiveWords]).
+ */
 class OffensiveWordsTest {
 
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)

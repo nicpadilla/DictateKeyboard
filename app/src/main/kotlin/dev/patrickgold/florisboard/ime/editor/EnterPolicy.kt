@@ -86,9 +86,9 @@ internal class LineBreakSends {
 }
 
 /**
- * The way from one line to the next where each is a field of its own, as in a checklist: Enter leads to the next one, and
- * Backspace in an empty one back to the end of the one before. What the keyboard changed on the line just left still
- * stands on the screen then, and may be taken back once the cursor is there again.
+ * The way from one line to the next where each is a field of its own, as in a checklist: Enter leads to the next one,
+ * and Backspace in an empty one back to the end of the one before. What the keyboard changed on the line just left
+ * still stands on the screen then, and may be taken back once the cursor is there again.
  */
 internal class LineSteps {
     private var steppedIn: String? = null

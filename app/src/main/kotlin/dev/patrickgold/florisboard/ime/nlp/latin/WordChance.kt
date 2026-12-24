@@ -23,9 +23,9 @@ import kotlin.math.ln
  * against, where the finger landed and how often each kind of slip happens ([SlipOdds]), is one too, so the three can
  * simply be added.
  *
- * The triple, backed by the pair, backed by the word's place in the list ([placeOf], the most frequent word at 0, -1 for
- * a word the list lacks). The place because the list's own frequencies have only 128 steps for all its words: `from`
- * and `form` lie 7 apart, and one is 25 times as common.
+ * The triple, backed by the pair, backed by the word's place in the list ([placeOf], the most frequent word at 0, -1
+ * for a word the list lacks). The place because the list's own frequencies have only 128 steps for all its words:
+ * `from` and `form` lie 7 apart, and one is 25 times as common.
  */
 internal class WordChance(
     private val placeOf: (String) -> Int,
@@ -64,8 +64,8 @@ internal class WordChance(
     }
 
     /**
-     * How often [table] saw [key]; for a row it does not keep, half of what the shorter history lets [expect], and never
-     * more than the rarest rows kept have.
+     * How often [table] saw [key]; for a row it does not keep, half of what the shorter history lets [expect], and
+     * never more than the rarest rows kept have.
      */
     private fun countOr(table: NgramIndex, key: String, expect: Double): Double {
         val count = table.countOf(key)
@@ -73,8 +73,8 @@ internal class WordChance(
     }
 
     private companion object {
-        // The share of all words the one at a place has: 0.14 / (place + 2.7) ^ 1.07, the most frequent at 1. It follows
-        // how often the tables' corpus holds those words within half a nat all the way down.
+        // The share of all words the one at a place has: 0.14 / (place + 2.7) ^ 1.07, the most frequent at 1. It
+        // follows how often the tables' corpus holds those words within half a nat all the way down.
         val LN_SHARE = ln(0.14)
         const val STEEPNESS = 1.07
         const val OFFSET = 2.7

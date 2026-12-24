@@ -16,14 +16,15 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * letters say too little: `form` is typed for one `from` in ninety, twenty times as often as two letters are swapped
  * elsewhere.
  *
- * All of them are common words, so [ListedSlips] weighs them only once the next word is typed, and the words around must
- * bring most of what the limit asks. In 2.4 million words of comments, everyday sentences, tweets and text messages that
- * changed 11 words, nine of them rightly; written for one another on purpose, one in nine to two in three are found.
- * `of` for `have` is the one mix-up that needs a certain word before it: only `could`, `must` and their like are ever
- * followed by it ([AUXILIARIES]), and two of nine changes elsewhere were wrong ("still of the belief", "a new version").
+ * All of them are common words, so [ListedSlips] weighs them only once the next word is typed, and the words around
+ * must bring most of what the limit asks. In 2.4 million words of comments, everyday sentences, tweets and text
+ * messages that changed 11 words, nine of them rightly; written for one another on purpose, one in nine to two in three
+ * are found. `of` for `have` is the one mix-up that needs a certain word before it: only `could`, `must` and their like
+ * are ever followed by it ([AUXILIARIES]), and two of nine changes elsewhere were wrong ("still of the belief", "a new
+ * version").
  *
- * Not every pair, nor both ways: the words around tell too badly whether `too` was written for `to`, `quite` for `quiet`,
- * or `whose` for `who's`, and `they're` is hardly ever found.
+ * Not every pair, nor both ways: the words around tell too badly whether `too` was written for `to`, `quite` for
+ * `quiet`, or `whose` for `who's`, and `they're` is hardly ever found.
  */
 internal object MixUps {
     /** The words each may have been written for. */
@@ -43,7 +44,10 @@ internal object MixUps {
      */
     const val COST = -2.0
 
-    /** The words after which `have` is heard as `of`, `not` between them or not: "could of been", "I'd of", "must not of". */
+    /**
+     * The words after which `have` is heard as `of`, `not` between them or not: "could of been", "I'd of", "must not
+     * of".
+     */
     private val AUXILIARIES = setOf("could", "should", "would", "must", "might", "may")
 
     /** The words [typed], folded, may have been written for after [before], the words before it. */

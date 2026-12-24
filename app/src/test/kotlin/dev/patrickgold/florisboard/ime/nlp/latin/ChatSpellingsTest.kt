@@ -25,8 +25,8 @@ class ChatSpellingsTest {
 
     @Test
     fun `what thumbs hit by mistake more often than people mean it is not among them`() {
-        // `yo` is `you` cut short, `tat` is `that`, `ne` is `me`, `nt` is `not`, `fro` is `for`, `hoe` is `how`: left to
-        // the words around them.
+        // `yo` is `you` cut short, `tat` is `that`, `ne` is `me`, `nt` is `not`, `fro` is `for`, `hoe` is `how`: left
+        // to the words around them.
         for (word in listOf("yo", "tat", "ne", "nt", "bt", "mu", "ee", "dun", "wit", "hw", "teh", "adn", "fro", "hoe", "tot")) {
             assertFalse(word in ChatSpellings, word)
         }

@@ -749,8 +749,8 @@ internal class DevSetReplay(
     companion object {
         /**
          * The tuning as it ships, with the apostrophe pairs' switch set by `replay.apostrophePairs` where given (`true`
-         * or `false`; keyboards project, apostrophe pairs): every mode can then measure the pairs off, with the build as
-         * it is.
+         * or `false`; keyboards project, apostrophe pairs): every mode can then measure the pairs off, with the build
+         * as it is.
          */
         fun shippedTuning(): CorrectionReaders.Tuning {
             val shipped = CorrectionReaders.Tuning()

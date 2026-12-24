@@ -23,9 +23,9 @@ import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
  *     how likely the slip + ln P(word | the two words before) + ln P(next word | the word before, word)
  *
  * each less the same of the word as typed ([WordChance]). Nothing else is asked: no least frequency for either word, no
- * least agreement of one side, no rule for first letters or endings. Each of those was tried beside the sum, and gave up
- * as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well already
- * count against the change in the sum.
+ * least agreement of one side, no rule for first letters or endings. Each of those was tried beside the sum, and gave
+ * up as many slips as it saved right words; a rare typed word, an unlikely slip or a next word that fits as well
+ * already count against the change in the sum.
  *
  * Of a hundred changes in what people really type about 97 are right, and in text without slips it changes one word in
  * 17,000. Two questions the sum cannot answer are asked only of a change about to be made, so that typing costs nothing
@@ -93,23 +93,25 @@ internal class ListedSlips(
     }
 
     /**
-     * The reading that leads [typed] most at Space, of the [leads] it had, or null when none leads by more than [limit].
-     * A single letter is read as another one there, and never as a word: "size f" and "part f" would end in `of`.
+     * The reading that leads [typed] most at Space, of the [leads] it had, or null when none leads by more than
+     * [limit]. A single letter is read as another one there, and never as a word: "size f" and "part f" would end in
+     * `of`.
      */
     fun atSpace(typed: String, leads: List<Lead>, limit: Double): Lead? =
         most(if (typed.length > 1) leads else leads.filter { it.word.length == 1 }, limit)
 
-    private fun most(leads: List<Lead>, limit: Double): Lead? = leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
+    private fun most(leads: List<Lead>, limit: Double): Lead? =
+        leads.maxByOrNull { it.nats }?.takeIf { it.nats > limit }
 
     /**
-     * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier in
-     * this field ([earlier], the words before each place it stands at), or [LEARNED_TIMES] times or more in what the
+     * Whether this user has written [typed] before and meant it, so that it is not changed into [change] now: earlier
+     * in this field ([earlier], the words before each place it stands at), or [LEARNED_TIMES] times or more in what the
      * keyboard learned ([learned], each word it followed and how often).
      *
-     * Having written it is not enough. People repeat their slips: of the rarer words that stood in the same person's text
-     * before, those that the words around them spoke against there were the same slip every time, 607 of 607, and those
-     * nothing spoke against were meant in 784 of 830. So a place counts only where the same sum, without the taps nobody
-     * kept, does not speak for [change] ([SPOKEN_AGAINST]).
+     * Having written it is not enough. People repeat their slips: of the rarer words that stood in the same person's
+     * text before, those that the words around them spoke against there were the same slip every time, 607 of 607, and
+     * those nothing spoke against were meant in 784 of 830. So a place counts only where the same sum, without the taps
+     * nobody kept, does not speak for [change] ([SPOKEN_AGAINST]).
      *
      * Never for one of the commonest words: that `if` was meant a line above says nothing about this one.
      */
@@ -125,7 +127,8 @@ internal class ListedSlips(
             return slip + here(change) - here(typed) < SPOKEN_AGAINST
         }
         return earlier.any(::isMeantAfter) ||
-            learned.entries.sumOf { (previous, times) -> if (isMeantAfter(listOf(previous))) times else 0 } >= LEARNED_TIMES
+            learned.entries.sumOf { (previous, times) -> if (isMeantAfter(listOf(previous))) times else 0 } >=
+            LEARNED_TIMES
     }
 
     companion object {
@@ -159,7 +162,9 @@ internal class ListedSlips(
          */
         fun staysAtFullStop(word: String): Boolean = word.length == 1 || word in STAY_AT_FULL_STOP
 
-        /** Whether [word], after [before], is what is counted there, an age or a graphics card: "55 yo", "a 1050 ti". */
+        /**
+         * Whether [word], after [before], is what is counted there, an age or a graphics card: "55 yo", "a 1050 ti".
+         */
         fun isAfterItsNumber(word: String, before: CharSequence): Boolean =
             word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
 
@@ -177,8 +182,8 @@ internal class ListedSlips(
 }
 
 /**
- * Whether the word after [before] begins its token, at a space or behind an opening quote or bracket: the second half of
- * `log-on` and what follows a slash are no words of their own.
+ * Whether the word after [before] begins its token, at a space or behind an opening quote or bracket: the second half
+ * of `log-on` and what follows a slash are no words of their own.
  */
 internal fun standsAlone(before: CharSequence): Boolean = before.lastOrNull().let {
     it == null || it.isWhitespace() || it == '"' || it.category == CharCategory.START_PUNCTUATION ||

@@ -74,9 +74,9 @@ object KeyProximityInfo {
         val size: Int get() = codes.size
 
         /**
-         * How many times as wide as on a phone held upright the keys are: about 2 held sideways or on a tablet, and 1 on
-         * every phone held upright, or where [unitDp] is not known. The width in dp says it, for a finger is as large on
-         * either. The shape of a key does not: the user may make an upright keyboard low as well.
+         * How many times as wide as on a phone held upright the keys are: about 2 held sideways or on a tablet, and 1
+         * on every phone held upright, or where [unitDp] is not known. The width in dp says it, for a finger is as
+         * large on either. The shape of a key does not: the user may make an upright keyboard low as well.
          */
         val timesUpright: Float by lazy {
             val pitch = TapOffsets.keysOfLayout(this).pitchX * unitDp
@@ -89,8 +89,8 @@ object KeyProximityInfo {
          *
          * Held sideways, or on a tablet, the keys are twice as wide and their rows hardly farther apart. There the rows
          * count as far apart as they would be beside such keys, or `q` and `z` were neighbours. And a tap counts as
-         * farther off, by the square root of [timesUpright]. A finger scatters no more on wide keys, which would make it
-         * the whole of that, but what hits the wrong one of them is most often a tap gone far astray.
+         * farther off, by the square root of [timesUpright]. A finger scatters no more on wide keys, which would make
+         * it the whole of that, but what hits the wrong one of them is most often a tap gone far astray.
          */
         val heldUpright: Layout by lazy {
             if (timesUpright == 1f) return@lazy this
@@ -226,8 +226,9 @@ object KeyProximityInfo {
     private const val SAME_ROW = 0.25f
 
     /**
-     * From the middle of one key to the middle of the next on a phone held upright, in dp: ten keys across the screen of
-     * the one the weights of the English corrector were made for, and across the widest there are ([Layout.timesUpright]).
+     * From the middle of one key to the middle of the next on a phone held upright, in dp: ten keys across the screen
+     * of the one the weights of the English corrector were made for, and across the widest there are
+     * ([Layout.timesUpright]).
      */
     private const val UPRIGHT_DP = 39.1f
     private const val WIDEST_UPRIGHT_DP = 45f
@@ -245,8 +246,8 @@ object KeyProximityInfo {
     /**
      * Update from the currently rendered character keys. Cheap; called on each layout of the letters view. [landscape]
      * and [adaptable] say how the keyboard is shown, for the learned tap offsets (keyboards project, phase 8): which
-     * way the device is held, and whether taps on these keys may teach them. [density] is how many pixels a dp has, or 0
-     * where it is not known.
+     * way the device is held, and whether taps on these keys may teach them. [density] is how many pixels a dp has, or
+     * 0 where it is not known.
      */
     fun update(keys: List<TextKey>, landscape: Boolean = false, adaptable: Boolean = true, density: Float = 0f) {
         if (keys.isEmpty()) return

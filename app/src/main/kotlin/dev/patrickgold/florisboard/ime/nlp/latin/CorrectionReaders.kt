@@ -128,7 +128,9 @@ internal object CorrectionReaders {
         for (i in (range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()) {
             val length = words.lengthOf(i)
             if (length - folded.length !in 1..maxExtra) continue
-            if ((folded.length until length).all { words.charAt(i, it).isLetter() }) out.add(words.wordAt(i) to freqs[i])
+            if ((folded.length until length).all { words.charAt(i, it).isLetter() }) {
+                out.add(words.wordAt(i) to freqs[i])
+            }
         }
         return out
     }

@@ -79,8 +79,8 @@ class TwoEditSearchTest {
     @Test
     fun `a rare word Hunspell accepts is left alone`() {
         val provider = provider()
-        // Correct as typed, and once changed into a commoner word one or two edits away. `minsters` is a slip of `monsters`
-        // often enough to be corrected where the lead is wide; the others are always left alone.
+        // Correct as typed, and once changed into a commoner word one or two edits away. `minsters` is a slip of
+        // `monsters` often enough to be corrected where the lead is wide; the others are always left alone.
         assertNull(taken(provider, "We saw the ", "minsters"))
         assertNull(taken(provider, "We try to ", "civilize"))
         assertNull(taken(provider, "Students are not guaranteed a ", "practicum"))

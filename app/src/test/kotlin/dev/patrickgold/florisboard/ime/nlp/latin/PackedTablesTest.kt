@@ -217,7 +217,8 @@ class PackedTablesTest {
         assertEquals(emptyList(), shipped.filter { it.endsWith(".json") }, "a word list that ships is packed")
         assertEquals(PackedTables.languagesOf(shipped), GlideDictionaryCatalog.BUNDLED, "none of them is downloaded")
         // Parsing a larger one would hold up the first word, and what it makes of the text takes several times as much
-        // memory: pack_tables.py is to write it into a pack. The spellings left as typed are searched as the text they are.
+        // memory: pack_tables.py is to write it into a pack. The spellings left as typed are searched as the text they
+        // are.
         assertEquals(
             emptyList(),
             files.filter { it.extension != "bin" && it.length() > 100_000 }.map { it.name } - PackedTables.LEFT_AS_TYPED,

@@ -30,9 +30,9 @@ internal object Contractions {
     ).associateBy { it.replace("'", "") }
 
     /**
-     * Whether [typed] reads as two contractions of which the likelier may turn a sentence into its opposite: a missed key
-     * makes `dint` of `don't`, and many write `didn't` so. Typed for `didn't` in comments, two in five became `don't`. So
-     * it is offered, and never put in unasked.
+     * Whether [typed] reads as two contractions of which the likelier may turn a sentence into its opposite: a missed
+     * key makes `dint` of `don't`, and many write `didn't` so. Typed for `didn't` in comments, two in five became
+     * `don't`. So it is offered, and never put in unasked.
      */
     fun isUnclear(typed: String): Boolean = typed == "dint"
 

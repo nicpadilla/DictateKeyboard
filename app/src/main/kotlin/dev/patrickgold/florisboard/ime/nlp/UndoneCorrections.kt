@@ -79,9 +79,9 @@ internal class UndoneCorrections {
 
     /**
      * Whether any change of [typed] into another word was taken back in [lang], wherever [contains] looks. A change is
-     * only noted where the word put back then stood, so the word was meant, and becomes no third one either, at Space or
-     * once the next word is typed: `thr`, kept from `the`, is not to be `three` because its taps landed elsewhere the
-     * next time. Asked for English, where the taps have that much to say.
+     * only noted where the word put back then stood, so the word was meant, and becomes no third one either, at Space
+     * or once the next word is typed: `thr`, kept from `the`, is not to be `three` because its taps landed elsewhere
+     * the next time. Asked for English, where the taps have that much to say.
      */
     fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
         val word = typed.lowercase()
@@ -135,10 +135,10 @@ internal class UndoneCorrections {
     companion object {
         /**
          * Whether [typed] and [corrected] are two English words the sentence decides between, so that one refusal says
-         * nothing about the next: a mix-up (`then`→`than`, [MixUps]) or an apostrophe pair ([ApostrophePairs.PAIRS]), in
-         * any case and with either apostrophe. Not `cant`, `wont` and `lets`, which hardly anybody writes for what they
-         * are as words: who takes `can't` back writes `cant`, and is not to say so again every day. Picking `can't` from
-         * the strip lifts it ([forget]).
+         * nothing about the next: a mix-up (`then`→`than`, [MixUps]) or an apostrophe pair ([ApostrophePairs.PAIRS]),
+         * in any case and with either apostrophe. Not `cant`, `wont` and `lets`, which hardly anybody writes for what
+         * they are as words: who takes `can't` back writes `cant`, and is not to say so again every day. Picking
+         * `can't` from the strip lifts it ([forget]).
          */
         internal fun turnsOnSentence(lang: String, typed: String, corrected: String): Boolean {
             val word = typed.lowercase()

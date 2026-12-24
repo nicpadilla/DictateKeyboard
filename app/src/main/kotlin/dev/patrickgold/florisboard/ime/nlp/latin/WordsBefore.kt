@@ -10,12 +10,15 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
-/** A word of the text before the one being typed: as it stands there, without the marks around it, and where it starts. */
+/**
+ * A word of the text before the one being typed: as it stands there, without the marks around it, and where it starts.
+ */
 internal class WordBefore(val text: String, val start: Int)
 
 /**
- * The words of [before], the text before a word, from the last one back to the start of its line: the line before may be
- * another message or another entry of a list. Passed over: numbers, `@names`, `#tags`, web and mail addresses, paths.
+ * The words of [before], the text before a word, from the last one back to the start of its line: the line before may
+ * be another message or another entry of a list. Passed over: numbers, `@names`, `#tags`, web and mail addresses,
+ * paths.
  */
 internal fun wordsBack(before: CharSequence): Sequence<WordBefore> = sequence {
     var end = before.length
