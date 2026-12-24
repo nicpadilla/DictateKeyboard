@@ -81,7 +81,9 @@ import dev.patrickgold.florisboard.ime.nlp.mayCorrectAtEnter
 import dev.patrickgold.florisboard.ime.nlp.nameBefore
 import dev.patrickgold.florisboard.ime.nlp.revisionEdit
 import dev.patrickgold.florisboard.ime.nlp.revisionStands
+import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
 import dev.patrickgold.florisboard.ime.nlp.takenOutOf
+import dev.patrickgold.florisboard.ime.nlp.turnedDown
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.KeyProximityInfo
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
@@ -791,8 +793,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // "Monday", from the word list) is a capital, as it is from [applyStandaloneCapitalization].
         val change = when {
             candidate.sourceProvider?.forcesSuggestionOn == true -> SilentChange.CONVERSION
-            replaced.equals(inserted, ignoreCase = true) -> SilentChange.CAPITAL
-            else -> SilentChange.CORRECTION
+            else -> silentChangeOf(replaced, inserted)
         }
         val correction = if (replaced.isNotEmpty() && replaced != inserted) {
             AutoCorrection(inserted = inserted, replaced = replaced, change = change, start = wordStartOf(content))
@@ -1096,8 +1097,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             val picked = candidate.text.toString()
             // Picking the very correction that was once taken back says it was wanted after all, so it is no
             // longer kept from Space (keyboards phase 4b).
-            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }
-                ?.let { typed -> nlpManager.forgetUndoneCorrection(typed, picked) }
+            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { typed ->
+                nlpManager.forgetUndoneCorrection(typed, picked)
+                // And picking the typed word while Space would have changed it says that spelling was meant: the same
+                // as taking the change back afterwards.
+                val marked = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
+                if (marked?.sourceProvider?.forcesSuggestionOn != true) {
+                    turnedDown(picked, typed, marked?.text?.toString())?.let(::confirmUndo)
+                }
+            }
             val content = editorInstance.activeContent
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val previous = textBefore.trimEnd().takeLastWhile { DictFold.isWordChar(it) || it == '\'' }

@@ -53,6 +53,19 @@ internal data class AutoCorrection(
  */
 internal enum class SilentChange { CORRECTION, CAPITAL, CONVERSION }
 
+/** What it is to write [corrected] for the word [typed], in a language that converts nothing. */
+internal fun silentChangeOf(typed: String, corrected: String): SilentChange =
+    if (typed.equals(corrected, ignoreCase = true)) SilentChange.CAPITAL else SilentChange.CORRECTION
+
+/**
+ * The correction the user turned down before it was made: [picked] in the strip is the very word they [typed], while
+ * [marked] stood ready for the next Space. Null for any other pick, which says nothing about the typed word.
+ */
+internal fun turnedDown(picked: String, typed: String, marked: String?): AutoCorrection? {
+    if (picked != typed || marked == null || marked == typed) return null
+    return AutoCorrection(inserted = marked, replaced = typed, change = silentChangeOf(typed, marked), start = -1)
+}
+
 /** [text], which begins at [start] in the editor, as it read before these changes, the last of them given first. */
 internal fun List<AutoCorrection>.takenOutOf(text: String, start: Int): String = fold(text) { before, correction ->
     val at = correction.start - start

@@ -4,6 +4,7 @@ import dev.patrickgold.florisboard.ime.editor.EditorInstance
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,5 +66,22 @@ class AutoCorrectionTest {
         assertTrue(autoSpace.isActive)
         autoSpace.setInactiveFromUpdate()
         assertFalse(autoSpace.isActive, "a report of something else ends it")
+    }
+
+    @Test
+    fun `the typed word picked in the strip turns down what Space would have made of it`() {
+        val turned = assertNotNull(turnedDown(picked = "wrok", typed = "wrok", marked = "work"))
+        assertEquals("wrok" to "work", turned.replaced to turned.inserted)
+        assertEquals(SilentChange.CORRECTION, turned.change)
+        assertEquals(SilentChange.CAPITAL, turnedDown("nginx", "nginx", "Nginx")?.change)
+    }
+
+    @Test
+    fun `any other pick turns nothing down`() {
+        assertNull(turnedDown(picked = "work", typed = "wrok", marked = "work"), "the correction itself")
+        assertNull(turnedDown(picked = "wok", typed = "wrok", marked = "work"), "another word")
+        assertNull(turnedDown(picked = "wrok", typed = "wrok", marked = null), "Space would have left it")
+        assertNull(turnedDown(picked = "work", typed = "work", marked = "work"))
+        assertNull(turnedDown(picked = "Wrok", typed = "wrok", marked = "work"), "another spelling than the typed one")
     }
 }
