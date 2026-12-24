@@ -352,6 +352,8 @@ class LatinLanguageProvider internal constructor(
         // The fewest letters of a word the list lacks to be read as a contraction with a slip in it: as few as the
         // corrector asks for.
         private const val UNLISTED_SLIP_MIN_LENGTH = 3
+        // The words before a person, an animal or a time that owns something ([ownersNameOf]).
+        private val BEFORE_AN_OWNER = setOf("my", "your", "his", "her", "our", "their", "last", "next", "this")
         // v3 (phase 4a, rule 5): the endings of contractions, which no name takes.
         private val CONTRACTION_ENDINGS = listOf("n't", "n'ts", "'re", "'ve", "'ll", "'d")
         // And those a name does take ([nameEndingOf]).
@@ -1499,7 +1501,7 @@ class LatinLanguageProvider internal constructor(
     private suspend fun isLikelier(
         subtype: Subtype,
         index: LowerIndex,
-        slip: SlipAtSpace,
+        slip: Double,
         than: SuggestionCandidate?,
         word: String,
         before: String,
@@ -1507,8 +1509,58 @@ class LatinLanguageProvider internal constructor(
         if (than == null) return true
         if (than.isLearned) return false
         val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val slips = listedSlipsOver(subtype, index)
         val longer = index.fold(than.text.toString())
-        return slip.nats > listedSlipsOver(subtype, index).leadOfLonger(index.fold(word), longer, context)
+        return slip + ListedSlips.FINISHED > slips.leadOfLonger(index.fold(word), longer, context)
+    }
+
+    /**
+     * What else [word], a word of the list that Space keeps, may have been meant as, for the strip: the words it is
+     * mixed up with ([MixUps.offeredFor]), whatever stands around it, and the likeliest it may be a slip of
+     * ([ListedSlips]), where that is likelier than [third], what stands third in the strip, and the two likeliest where
+     * nothing does. The other word needs no lead over the typed one: whoever wrote that one right does not look, and to
+     * whoever did not, the strip held nothing else (`nappy`) or only longer words (`bee`). And the possessive a plural
+     * may stand for.
+     *
+     * For a word that stood there already as well, after which nothing is typed: without its taps, and with no longer
+     * word more likely. None of it where [slipAtSpace] says nothing, nor of a word the user kept from a change.
+     */
+    private suspend fun otherWordsFor(
+        subtype: Subtype,
+        index: LowerIndex,
+        word: String,
+        before: String,
+        after: String,
+        third: SuggestionCandidate?,
+    ): List<String> {
+        val folded = index.fold(word)
+        if (folded !in index.freq || goesOnBehind(after) || host.isAddressField()) return emptyList()
+        if (!mayBeSlip(subtype, index, word, before) || host.tookBack(index.lang, folded)) return emptyList()
+        val isTyped = TouchTrace.wasFullyTyped(word)
+        val taps = if (isTyped) TouchTrace.pointsFor(word) else null
+        val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val slips = listedSlipsOver(subtype, index)
+        val next = wordBehind(after)?.let { index.fold(it) }
+        fun List<ListedSlips.Lead>.offered() =
+            filter { isCapitalOf(it.word, word, before) && it.word in index.freq && mayBringUp(it.word, index.lang) }
+        val mixUp = slips.offeredMixUps(folded, context).offered()
+        val slip = slips.leads(folded, taps, context, over = ListedSlips.LEAST_OFFERED).offered()
+            .let { slips.byNextWord(folded, it, context, next, ListedSlips.LEAST_OFFERED) }
+            .take(if (third == null) 2 else 1)
+            .filter { !isTyped || isLikelier(subtype, index, it.nats, third, word, before) }
+        val others = (mixUp + slip).sortedByDescending { it.nats }.map { it.word }.distinct()
+            .map { spelledLike(word, index.canonical[it] ?: it) }
+        return listOfNotNull(ownersNameOf(word, context.lastOrNull(), index)) + others
+    }
+
+    /**
+     * [word], a plural after [previous], as the one who owns what comes next, or null: "my mums car", "last weeks
+     * game". Only where a noun follows such a word that people write about as an owner, and only as an offer.
+     */
+    private fun ownersNameOf(word: String, previous: String?, index: LowerIndex): String? {
+        val stem = word.dropLast(1)
+        val isPlural = word.endsWith('s') && !stem.endsWith('s') && stem.length >= 3 && index.fold(stem) in index.freq
+        return if (isPlural && previous in BEFORE_AN_OWNER) "$stem's" else null
     }
 
     /**
@@ -3824,8 +3876,7 @@ class LatinLanguageProvider internal constructor(
         // contraction (`itd` is `it'd`). Nor does the capital of a name stand in the way of the word a slip in small
         // letters was (`jr` for "it").
         //
-        // Where the other word is likelier than the typed one and yet not by enough, it is one tap away ([withOffer]),
-        // unless the letters more likely begin the word that stands third.
+        // Where Space keeps the word, what else it may have been is one tap away ([otherWordsFor]).
         var strip: List<SuggestionCandidate> = out.values.toList()
         val taken = strip.firstOrNull { it.isEligibleForAutoCommit }
         val mayYield = when {
@@ -3834,7 +3885,8 @@ class LatinLanguageProvider internal constructor(
             else -> englishFix == null && !taken.isLearned && '\'' !in taken.text
         }
         if (index.lang == "en" && !untouchable && mayYield) {
-            slipAtSpace(subtype, index, word, before, content.textAfterSelection)?.let { slip ->
+            val slip = slipAtSpace(subtype, index, word, before, content.textAfterSelection)
+            if (slip != null) {
                 val goesOn = strip.map { it.text.toString() }.any {
                     it.length > word.length && it.startsWith(word, ignoreCase = true) && it != slip.text
                 }
@@ -3850,10 +3902,22 @@ class LatinLanguageProvider internal constructor(
                 )
                 strip = when {
                     slip.isEnough -> withSlipAtSpace(strip.map(::notTaken), word, fix)
-                    taken == null && isLikelier(subtype, index, slip, than = strip.getOrNull(2), word, before) ->
-                        withOffer(strip, fix)
+                    foldedWord in index.freq -> strip
+                    taken == null && isLikelier(subtype, index, slip.nats, strip.getOrNull(2), word, before) ->
+                        withOffers(strip, word, listOf(fix))
                     else -> strip
                 }
+            }
+            if (taken == null && slip?.isEnough != true) {
+                val others = otherWordsFor(subtype, index, word, before, content.textAfterSelection, strip.getOrNull(2))
+                strip = withOffers(
+                    strip, word,
+                    others.map {
+                        WordSuggestionCandidate(
+                            text = it, confidence = (index.freq[index.fold(it)] ?: 0) / 255.0, sourceProvider = this,
+                        )
+                    },
+                )
             }
         }
 

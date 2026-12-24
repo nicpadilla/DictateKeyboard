@@ -112,14 +112,17 @@ class ListedSlipsTest {
     }
 
     @Test
-    fun `an offer comes third, and changes nothing where it can be seen already`() {
+    fun `offers come third, and change nothing where they can be seen already`() {
         fun strip(vararg words: String) = words.map { WordSuggestionCandidate(it, confidence = 1.0) }
-        val offer = WordSuggestionCandidate("the", confidence = 1.0)
-        fun offered(vararg words: String) = withOffer(strip(*words), offer).map { it.text.toString() }
-        assertEquals(listOf("three", "thr", "the", "throw"), offered("three", "thr", "throw", "the"))
-        assertEquals(listOf("three", "the"), offered("three", "the"))
-        assertEquals(listOf("three", "thr", "the", "throw"), offered("three", "thr", "the", "throw"))
-        assertEquals(listOf("the"), offered())
+        fun offered(offers: String, vararg strip: String) =
+            withOffers(strip(*strip), "thr", strip(*offers.split(' ').toTypedArray())).map { it.text.toString() }
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("the", "three", "thr", "throw", "the"))
+        assertEquals(listOf("three", "the"), offered("the", "three", "the"))
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("the", "three", "thr", "the", "throw"))
+        assertEquals(listOf("the"), offered("the"))
+        assertEquals(listOf("thr", "the", "her", "three"), offered("the her", "thr", "the", "three", "her"))
+        // The typed word stays in sight.
+        assertEquals(listOf("three", "thr", "the", "threw", "throw"), offered("the", "three", "threw", "thr", "throw"))
     }
 
     @Test
@@ -472,6 +475,72 @@ class ListedSlipsTest {
         assertFalse(offered("the last jog", "job"), "the key hit squarely")
         // Half of `house` more likely than a missed `hi`.
         assertFalse(offered("It is within walking distance of my ho", "hi", 1 to 'i'))
+    }
+
+    /** The first three of the strip for the last word of [text], tapped in the middle of its keys. */
+    private fun shown(text: String, behind: String = "", on: LatinLanguageProvider = provider): List<String> {
+        val strip = strip(text, behind = behind, on = on)
+        assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+        return strip.take(3).map { it.text.toString() }
+    }
+
+    @Test
+    fun `what else a finished word may have been is one tap away, whatever the taps say`() {
+        for ((text, meant) in listOf(
+            "so nappy" to "happy", "she leaner" to "cleaner", "I sill" to "still", "it must bee" to "be",
+            "she wishes" to "wished", "a pan" to "plan",
+        )) {
+            assertTrue(meant in shown(text), "$text: ${shown(text)}")
+        }
+    }
+
+    @Test
+    fun `words mixed up with one another are always offered for one another`() {
+        for ((text, other) in listOf(
+            "over their" to "there", "I like there" to "their", "bigger then" to "than", "I ate to" to "too",
+            "Loose" to "Lose", "I have payed" to "paid", "too quite" to "quiet",
+        )) {
+            assertTrue(other in shown(text), "$text: ${shown(text)}")
+        }
+    }
+
+    @Test
+    fun `the owner is offered for a plural after my, your or last`() {
+        for ((text, owner) in listOf(
+            "my mums" to "mum's", "my sisters" to "sister's", "last weeks" to "week's", "his brothers" to "brother's",
+        )) {
+            assertTrue(owner in shown(text), "$text: ${shown(text)}")
+        }
+        assertFalse("sister's" in shown("two sisters"))
+        assertFalse("clas's" in shown("my class"))
+    }
+
+    @Test
+    fun `a word that stood there already is asked about as well`() {
+        fun older(text: String, behind: String): List<String> {
+            TouchTrace.forget()
+            val content = composing(text, text.substringAfterLast(' '), behind)
+            val strip = runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+            assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+            return strip.take(3).map { it.text.toString() }
+        }
+        assertTrue("find" in older("come fund", " us"), "${older("come fund", " us")}")
+        assertTrue("there" in older("we went their", " yesterday"))
+    }
+
+    @Test
+    fun `no other word is offered where none may be put in`() {
+        assertFalse("find" in shown("run `fund"), "code")
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        assertTrue("happy" in shown("so nappy", on = on))
+        own.learned.promote("nappy", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertFalse("happy" in shown("so nappy", on = on), "the user's own word")
+        // Nor one that is never brought up.
+        for (text in listOf("a duck", "a shot", "oh shot", "a hick")) {
+            assertTrue(shown(text).none { SlipOdds.isNeverPutIn(it) || OffensiveWords.neverOffered(it) }, text)
+        }
     }
 
     @Test

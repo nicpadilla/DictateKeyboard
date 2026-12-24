@@ -65,6 +65,10 @@ internal class ListedSlips(
     fun mixUps(typed: String, before: List<String>): List<Lead> =
         leads(typed, before, MixUps.meantBy(typed, before).map { SlipOdds.Reading(it, MixUps.COST) })
 
+    /** The same for every word the strip offers beside [typed] for being mixed up with it ([MixUps.offeredFor]). */
+    fun offeredMixUps(typed: String, before: List<String>): List<Lead> =
+        leads(typed, before, MixUps.offeredFor(typed, before).map { SlipOdds.Reading(it, MixUps.COST) })
+
     private fun leads(typed: String, before: List<String>, readings: List<SlipOdds.Reading>): List<Lead> {
         if (readings.isEmpty()) return emptyList()
         val here = chance.after(before)
@@ -83,13 +87,24 @@ internal class ListedSlips(
      * none leads by more than [limit]. [next] is null where it is no word, a number or a symbol: then what was
      * known before it stands.
      */
-    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?, limit: Double): Lead? {
+    fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?, limit: Double): Lead? =
+        byNextWord(typed, leads, before, next, limit).firstOrNull()
+
+    /** The same for every reading that leads by more than [limit], the likeliest first. */
+    fun byNextWord(
+        typed: String,
+        leads: List<Lead>,
+        before: List<String>,
+        next: String?,
+        limit: Double,
+    ): List<Lead> {
         fun nextAfter(word: String): Double = if (next == null) 0.0 else chance.after((before + word).takeLast(2))(next)
         // A next word says a dozen nats at the most, so most readings need not be looked up.
         val near = leads.filter { it.nats > limit - MOST_A_NEXT_WORD_SAYS }
-        if (near.isEmpty()) return null
+        if (near.isEmpty()) return emptyList()
         val asTyped = nextAfter(typed)
-        return most(near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }, limit)
+        return near.map { Lead(it.word, it.nats + nextAfter(it.word) - asTyped) }
+            .filter { it.nats > limit }.sortedByDescending { it.nats }
     }
 
     /**
@@ -143,6 +158,17 @@ internal class ListedSlips(
             AutoCorrectStrength.BALANCED -> 4.0
             AutoCorrectStrength.AGGRESSIVE -> 3.0
         }
+
+        /**
+         * How much likelier typed letters that are a word already are all of it than the beginning of a longer one,
+         * for what stands third in the strip. At 2 nats the word meant is among the first three in 404 of the 471
+         * slips Space leaves, where it was in 316, and words typed right take 6 letters more, of 5,036, until they
+         * stand there. At 3 it is 409 and 12.
+         */
+        const val FINISHED = 2.0
+
+        /** How far behind the typed word another one is still offered in the strip: once in some 20,000 times. */
+        const val LEAST_OFFERED = -10.0
 
         /**
          * What the lead must be higher by where the list knows none of the last three words, and a share of it where it
@@ -225,12 +251,20 @@ internal fun withSlipAtSpace(
 }
 
 /**
- * [strip] with [offer], a word Space does not take, in the third place where it is not among the first three already.
+ * [strip] with [offers], other words than [typed] that Space does not take, from the third place on. What the first
+ * three hold already stays where it is, and [typed] stays among them.
  */
-internal fun withOffer(strip: List<SuggestionCandidate>, offer: SuggestionCandidate): List<SuggestionCandidate> {
-    val place = strip.indexOfFirst { it.text.toString() == offer.text.toString() }
-    if (place in 0..2) return strip
-    return strip.take(2) + offer + strip.drop(2).filterNot { it.text.toString() == offer.text.toString() }
+internal fun withOffers(
+    strip: List<SuggestionCandidate>,
+    typed: String,
+    offers: List<SuggestionCandidate>,
+): List<SuggestionCandidate> {
+    fun List<SuggestionCandidate>.holds(text: CharSequence) = any { it.text.toString() == text.toString() }
+    val shown = strip.take(3)
+    val new = offers.filterNot { shown.holds(it.text) }
+    if (new.isEmpty()) return strip
+    val front = if (shown.size == 3 && shown[2].text.toString() == typed) listOf(shown[0], shown[2]) else shown.take(2)
+    return front + new + strip.filterNot { front.holds(it.text) || new.holds(it.text) }
 }
 
 /** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */
