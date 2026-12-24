@@ -3940,12 +3940,13 @@ class LatinLanguageProvider internal constructor(
      * Whether the English list leaves [word] out but shows it to be a plural: it holds the possessive of the same noun
      * (`iphone's`, `gpu's`, `tesla's`), and the noun takes a plain `s`. The strip still offers what the corrector
      * reads (`iphone's`, `iphone`), and Space leaves the word as typed. A noun whose plural is spelled another way
-     * (`companys` beside `companies`, `womans` beside `women`) was not meant so.
+     * (`companys` beside `companies`, `womans` beside `women`) was not meant so. Nor is anything of three letters: the
+     * abbreviations people write in the plural are known without it (`pcs`, `ids`), and `eas` is "was".
      */
     private fun isUnlistedPlural(word: String, index: LowerIndex): Boolean {
         val folded = index.fold(word)
         val noun = folded.dropLast(1)
-        if (index.lang != "en" || noun.length < 2 || !isPossessiveOf(folded, "$noun's")) return false
+        if (index.lang != "en" || noun.length < 3 || !isPossessiveOf(folded, "$noun's")) return false
         val pluralElsewhere = noun in IRREGULAR_NOUNS ||
             noun.endsWith("y") && index.freq.containsKey(noun.dropLast(1) + "ies") ||
             noun.endsWith("man") && index.freq.containsKey(noun.dropLast(2) + "en") ||

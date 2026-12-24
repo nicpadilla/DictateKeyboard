@@ -25,6 +25,7 @@ gatekeep	always	not cut short of `gatekeeper`
 bussin	always	slang of 2021
 stannin	always	from `stan`, a fan
 wya	always	"where you at"; hit half a time in a million words for `way`
+tis	always	"'tis the season"; the list has `twas`
 hbu	always	"how about you"
 wbu	always	"what about you"
 wyd	always	"what you doing"

@@ -252,6 +252,9 @@ class ProtectionRulesTest {
         assertEquals("today's", taken("What is ", "todays"))
         // And the typed word is in the strip, to be long-pressed and learned.
         assertTrue(suggestions("I like ", "teslas").any { it.text.toString() == "teslas" })
+        // Three letters are no plural, though the list holds `ea's`.
+        assertEquals("was", taken("The room ", "eas"))
+        assertNull(taken("", "Tis"), "Tis the season")
     }
 
     @Test
