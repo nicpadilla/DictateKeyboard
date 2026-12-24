@@ -1097,9 +1097,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // left to take back. [commitAutoCorrection] re-arms it immediately afterwards for its own case.
         pendingAutoCorrection = null
         lastWordCorrection = null
-        // Nor a revision, and a word written from the strip is no typed word to revise later (keyboards phase 6). The
-        // silent correction at a word's end comes through here too, after [noteFinishedWord] has judged that word.
-        if (byUser) revisions.letGo()
+        // Nor a revision (keyboards phase 6). A word is noted once it stands ([notePickedWord]). The silent correction
+        // at a word's end comes through here too, after [noteFinishedWord] has judged that word.
+        if (byUser && candidate !is WordSuggestionCandidate) revisions.letGo()
         noteWriting()
         scope.launch {
             candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate)
@@ -1170,9 +1170,44 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     val isWithTail = replacesWholeWord && content.currentWordText.isNotEmpty()
                     val tail = if (isWithTail) wordTailLength(content.textAfterSelection) else 0
                     noteMovedAlong(content.selection.end + tail)
+                    if (candidate is WordSuggestionCandidate) notePickedWord(candidate.text.toString())
                 }
             }
         }
+    }
+
+    /**
+     * The word [picked] from the strip now stands in front of the cursor, as finished as one a Space has ended. It may
+     * be one of a name of two words: the first, whose capital comes with the next word, or the last, and then that of
+     * the word before it is written now ("new" and a tap on `York`). Nothing else is revised around a picked word
+     * ([RevisionTracker.wordEnded]), so without a capital of its own nothing is asked for.
+     */
+    private fun notePickedWord(picked: String) {
+        val content = editorInstance.activeContent
+        val text = content.textBeforeSelection.trimEnd(' ')
+        if (!text.endsAsWritten(picked)) {
+            revisions.letGo()
+            return
+        }
+        val word = EditorRange(text.length - picked.length, text.length)
+        val start = if (content.offset >= 0) content.offset + word.start else -1
+        val revision = if (picked.first().isUpperCase()) {
+            nlpManager.revisionBeforePicked(
+                EditorContent(text, content.offset, EditorRange.cursor(text.length), word, word),
+            )
+        } else {
+            null
+        }
+        revisions.wordEnded(
+            word = picked,
+            written = picked,
+            start = start,
+            asTyped = false,
+            endingChar = null,
+            revision = revision,
+            isUndone = nlpManager::isUndoneRevision,
+        )
+        applyPendingRevision()
     }
 
     /**

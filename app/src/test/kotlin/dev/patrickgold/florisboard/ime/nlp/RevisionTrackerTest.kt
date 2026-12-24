@@ -201,6 +201,11 @@ class RevisionTrackerTest {
         assertSame(new, corrected.wordEnded("york", "York", 7, false, null, new, never), "the first one put right")
         assertNull(RevisionTracker().newThenYork("york", "york", asTyped = true), "taken back before")
         assertNull(RevisionTracker().newThenYork("yprk", "York", asTyped = false), "judged on another word")
+        // A word picked from the strip counts as one that Space ended, and the capital comes with the last word too.
+        assertSame(new, RevisionTracker().newThenYork("York", "York", asTyped = false), "the last one picked")
+        val picked = RevisionTracker()
+        picked.wordEnded("new", "new", -1, false, null, null, never)
+        assertSame(new, picked.wordEnded("york", "York", 7, false, null, new, never), "the first one picked")
         // Any other revision still wants both words as typed.
         val tracker = RevisionTracker()
         tracker.wordEnded("hone", "hone", 11, true, null, null, never)

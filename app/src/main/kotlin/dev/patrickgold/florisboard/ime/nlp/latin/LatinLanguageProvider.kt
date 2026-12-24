@@ -2238,6 +2238,29 @@ class LatinLanguageProvider internal constructor(
             // A learned pair is stored as the user typed it, so it needs no spelling looked up.
             val text = if (isLearned) index.canonical[candidate] ?: candidate else index.spell(candidate, written(candidate))
             nextWord(candidate, withPronoun(text, index.lang), index, isLearned)
+        }.let { asLastOfName(it, typed = "", before = "${content.textBeforeSelection} ", subtype, index) }
+    }
+
+    /**
+     * [offers] for the word after [before], the last word of a name of two spelled as in the name: `Maps` after
+     * "google". Space would write that capital, and never sees a word taken from the strip. Not the word as [typed].
+     */
+    private suspend fun asLastOfName(
+        offers: List<SuggestionCandidate>,
+        typed: String,
+        before: String,
+        subtype: Subtype,
+        index: LowerIndex,
+    ): List<SuggestionCandidate> {
+        if (index.lang != "en" || !prefs.correction.autoCapitalization.get() || inCodeSpan(before)) return offers
+        val words = wordsBefore(before, index, 2, stopAtLineBreak = true).ifEmpty { return offers }
+        return offers.map { offer ->
+            val text = offer.text.toString()
+            val inName = NamesOfTwoWords.lastWord(words, index.fold(text))
+            val takesCapital = inName != null && !offer.isEligibleForAutoCommit &&
+                !text.equals(typed, ignoreCase = true) && takesCapitalsOf(text, inName) &&
+                mayTakeCapitals(inName, before) && !isLowercaseWordInAnotherLanguage(index.fold(text), subtype)
+            if (takesCapital && offer is WordSuggestionCandidate) offer.copy(text = inName) else offer
         }
     }
 
@@ -3995,7 +4018,7 @@ class LatinLanguageProvider internal constructor(
             }.distinctBy { it.text.toString() }
         }
 
-        val candidates = strip.take(maxCandidateCount)
+        val candidates = asLastOfName(strip.take(maxCandidateCount), word, before, subtype, index)
         if (candidates.none { it.isEligibleForAutoCommit }) return candidates
         // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
         // may still go on to a word that needs no change. English only, whose words are all at hand here.

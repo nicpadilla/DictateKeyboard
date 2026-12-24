@@ -134,8 +134,8 @@ internal class RevisionTracker {
      * back before ([isUndone]). A word picked from the strip, glided or restored never stood as typed.
      *
      * The capital of a name's first word goes with that of its last instead, whether Space has just written that one or
-     * it was typed, and not where the user has taken it back. How the first word came to stand there does not matter:
-     * `nwe` was put right, and of `mother's` the taps before the apostrophe are gone.
+     * it was typed or picked, and not where the user has taken it back. How the first word came to stand there does not
+     * matter: `new` was picked, `nwe` was put right, and of `mother's` the taps before the apostrophe are gone.
      */
     fun wordEnded(
         word: String,
@@ -204,7 +204,7 @@ internal class RevisionTracker {
         moveLastFinished(taken.edit.typed.length - taken.edit.revised.length)
     }
 
-    /** A word picked from the strip or glided: no typed word to revise, and nothing to offer back. */
+    /** A word was glided, or something else than a word picked: nothing to revise, and nothing to offer back. */
     fun letGo() {
         lastFinished = null
         pending = null

@@ -308,7 +308,7 @@ interface SuggestionProvider : NlpProvider {
      *
      * Asked with the suggestions for [content], off the main thread. The keyboard writes it only if the composing
      * word then ends at Space or at a mark that ends words, both words stood as typed, and the text still reads as
-     * it did here.
+     * it did here. For a word taken from the strip it is asked too, and only a capital is written then.
      *
      * Default null, so a provider without an opinion changes nothing.
      */

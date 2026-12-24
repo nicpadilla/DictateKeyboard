@@ -95,6 +95,18 @@ class NamesOfTwoWordsTest {
     }
 
     @Test
+    fun `the strip offers the last word as the name has it`() {
+        fun offered(text: String) = runBlocking { provider.suggest(Subtype.DEFAULT, content(text), 8, true, true) }
+            .map { it.text.toString() }
+        assertTrue("City" in offered("to New York "), "${offered("to New York ")}")
+        assertTrue("City" in offered("to New York ci"), "${offered("to New York ci")}")
+        assertTrue("city" in offered("to New York city"), "and the typed word as it is")
+        assertTrue("city" in offered("in the ci"), "${offered("in the ci")}")
+        runBlocking { prefs.correction.autoCapitalization.set(false) }
+        assertTrue("city" in offered("to New York "), "${offered("to New York ")}")
+    }
+
+    @Test
     fun `the word may go on, so an apostrophe does not take the capital`() {
         fun taken(text: String) = runBlocking { provider.suggest(Subtype.DEFAULT, content(text), 8, true, true) }
             .single { it.isEligibleForAutoCommit }

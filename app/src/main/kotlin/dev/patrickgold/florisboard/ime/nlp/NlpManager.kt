@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.florisboard.lib.kotlin.collectIn
 import org.florisboard.lib.kotlin.collectLatestIn
 import kotlin.properties.Delegates
@@ -407,16 +408,9 @@ class NlpManager(context: Context) {
             // made of it.
             val candidates = suggestionsFor(subtype, content)
                 .markedWhere { mayChange() && !keyboardManager.staysAsTyped(content) }
-            // The word before this one, revised once this one ends (keyboards phase 6): a correction, so only where
-            // Space corrects, with a switch of its own, and not where the earlier word is part of an address itself.
-            // Worked out here, off the main thread, so that Space only has to read it.
-            if (prefs.suggestion.autoCorrect.get() && prefs.suggestion.reviseEarlierWords.get() &&
-                wordSuggestionsWanted()
-            ) {
-                request.revision = getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf {
-                    mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
-                }
-            }
+            // The word before this one, revised once this one ends (keyboards phase 6). Worked out here, off the main
+            // thread, so that Space only has to read it.
+            request.revision = revisionBefore(subtype, content, mayChange)
             request.others = candidates.otherReadings(typed = content.composingText)
             request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
             internalSuggestionsGuard.withLock {
@@ -428,6 +422,40 @@ class NlpManager(context: Context) {
             // Replaced before it was worked out, a request answers nothing at once rather than keep a Space waiting.
             job.invokeOnCompletion { request.answer.cancel() }
         }
+    }
+
+    /**
+     * What becomes of the word before the composing one of [content] once that one is finished
+     * ([SuggestionProvider.revisionBefore], keyboards phase 6): a correction, so only where Space corrects, with a
+     * switch of its own, and neither where the field lets nothing be changed ([mayChange]) nor where the earlier word
+     * is part of an address itself.
+     */
+    private suspend fun revisionBefore(
+        subtype: Subtype,
+        content: EditorContent,
+        mayChange: () -> Boolean,
+    ): WordRevision? {
+        if (!prefs.suggestion.autoCorrect.get() || !prefs.suggestion.reviseEarlierWords.get() ||
+            !wordSuggestionsWanted()
+        ) {
+            return null
+        }
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        return getSuggestionProvider(subtype).revisionBefore(subtype, content)?.takeIf {
+            mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
+        }
+    }
+
+    /**
+     * The same for a word taken from the strip, the composing one of [content], which no suggestions were asked for: it
+     * was finished the moment it was there. Called on the main thread, which waits for the answer as at a Space.
+     */
+    fun revisionBeforePicked(content: EditorContent): WordRevision? {
+        val subtype = subtypeManager.activeSubtype
+        val editorInfo = editorInstance.activeInfo
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        val asked = scope.async { revisionBefore(subtype, content) { editorInfo.mayChangeUnasked(textBefore) } }
+        return runBlocking { withTimeoutOrNull(AUTO_COMMIT_WAIT_MS) { asked.await() } }
     }
 
     /**
