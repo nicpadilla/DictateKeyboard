@@ -169,7 +169,7 @@ abstract class AbstractEditorInstance(context: Context) {
         if (ic == null || newSelection.isNotValid || editorInfo.isRawInputEditor) {
             activeCursorCapsMode = InputAttributes.CapsMode.NONE
             activeContent = EditorContent.Unspecified
-            keyboardManager.reevaluateInputShiftState()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             return
         }
 
@@ -181,9 +181,9 @@ abstract class AbstractEditorInstance(context: Context) {
             }
         }
         if (expected != null) {
-            activeCursorCapsMode = expected.cursorCapsMode()
             activeContent = expected
-            keyboardManager.reevaluateInputShiftState()
+            updateCapsModeAfterEdit()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             return
         }
 
@@ -203,11 +203,20 @@ abstract class AbstractEditorInstance(context: Context) {
             )
             activeCursorCapsMode = content.cursorCapsMode()
             activeContent = content
-            keyboardManager.reevaluateInputShiftState()
+            keyboardManager.reevaluateInputShiftState(isReport = true)
             if (content.composing != composing) {
                 ic.setComposingRegion(content.composing)
             }
         }
+    }
+
+    /**
+     * Reads the caps mode off the text as it is once all that was written so far has reached the app. The app reports
+     * its text late, some web pages after the next key: the report of the space behind a full stop must neither come
+     * too late for the capital nor give one to the second letter.
+     */
+    fun updateCapsModeAfterEdit() {
+        activeCursorCapsMode = activeContent.cursorCapsMode()
     }
 
     open fun handleFinishInputView() {
