@@ -44,6 +44,8 @@ internal class UnlistedWord(
     val unknownBefore: Double = 0.0,
     /** It stands in the text before the cursor, or is remembered from another ([WordLearningGate]). */
     val isWrittenBefore: Boolean = false,
+    /** It follows a mark that holds a path or an address together: `u/fuvk`, `?q=fuvk`. */
+    val isInAddress: Boolean = false,
 )
 
 /** What the capitals and the kind of the typed word have to say about what it may become. */
@@ -107,6 +109,9 @@ internal class Reading(
      */
     val asUserWrites: OwnWords.Entry? get() = own?.takeIf { isOnlyTheirs || it.isMixedCase || isTaboo }
 
+    /** Whether it is a word the keyboard is careful with ([OffensiveWords]), and not one the user is known to use. */
+    val isOffensive: Boolean get() = isTaboo && isBarred
+
     /** Whether the typed word may be a slip of this one at all. */
     var isPossible: Boolean = false
         private set
@@ -116,9 +121,9 @@ internal class Reading(
         private set
 
     /**
-     * Whether Space must not write it however likely it is, taboo as it is. It leads all the same where the evidence
-     * says so, and the typed word stays: the next best is one the evidence speaks against. A word the user has is
-     * wanted, whatever it is, once it is more than a slip made twice.
+     * Whether Space must not write it, taboo as it is, but for a clear slip of it ([OffensiveTypos]). It leads all the
+     * same where the evidence says so, and the typed word stays: the next best is one the evidence speaks against. A
+     * word the user has is wanted, whatever it is, once it is more than a slip made twice.
      */
     val isBarred: Boolean
         get() = if (own == null) isTaboo else (isOnlyTheirs || isTaboo) && !own.isProven
@@ -188,17 +193,21 @@ internal object CorrectionDecision {
         /** How well letters follow each other in the language. */
         val letters: LetterModel = index.letters,
         val own: OwnWords = OwnWords.NONE,
+        /** Whether a word the list lacks is meant as it stands ([LeftAsTyped.always]). */
+        val isMeant: (String) -> Boolean = { false },
     )
 
     /**
      * What was found: all [readings], likeliest first, for the strip; what speaks for the word [asTyped]; and what
-     * Space may do, null where nothing may take the word's place.
+     * Space may do, null where nothing may take the word's place. [clearTypoOf] is the swear word or slur among the
+     * readings that the word is a clear slip of ([OffensiveTypos]), and that the keyboard may show and write for it.
      */
     class Outcome(
         val typed: UnlistedWord,
         val readings: List<Reading>,
         val asTyped: Double,
         val decision: AutoCommitGate.Decision?,
+        val clearTypoOf: Reading? = null,
     ) {
         /**
          * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
@@ -258,8 +267,15 @@ internal object CorrectionDecision {
             readings = (readings + splits).sortedByDescending { it.odds }
         }
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
-        val stays = CorrectionReaders.beginsContraction(folded, words.index)
-        return Outcome(typed, readings, asTyped, if (stays) null else leadOf(typed, readings, asTyped))
+        if (CorrectionReaders.beginsContraction(folded, words.index)) return Outcome(typed, readings, asTyped, null)
+        val offensive = OffensiveTypos.clearlyMeant(
+            typed, readings, asTyped, words, sqDistance, chanceHere, rules, checkCancelled,
+        )
+        // One the list leaves out is among them only now.
+        if (offensive != null && offensive !in readings) {
+            readings = (readings + offensive).sortedByDescending { it.odds }
+        }
+        return Outcome(typed, readings, asTyped, leadOf(typed, readings, asTyped, offensive), offensive)
     }
 
     /** The words [typed] may stand for, the [WEIGHED] likeliest, weighed and in their order. */
@@ -421,15 +437,20 @@ internal object CorrectionDecision {
     /** How many readings of each half are weighed with those of the other. */
     private const val HALVES = 4
 
-    /** The likeliest of [readings] that may take the word's place, and how much likelier it is than everything else. */
+    /**
+     * The likeliest of [readings] that may take the word's place, or [offensive], which leads them where there is one,
+     * and how much likelier it is than everything else.
+     */
     private fun leadOf(
         typed: UnlistedWord,
         readings: List<Reading>,
         asTyped: Double,
+        offensive: Reading? = null,
         oddsOf: (Reading) -> Double = Reading::odds,
     ): AutoCommitGate.Decision? {
         val rivals = readings.filter { it.isRival }.map { it to oddsOf(it) }
-        val (lead, odds) = rivals.maxByOrNull { it.second } ?: return null
+        val (lead, odds) =
+            rivals.firstOrNull { it.first === offensive } ?: rivals.maxByOrNull { it.second } ?: return null
         val others = rivals.mapNotNullTo(arrayListOf(asTyped)) { (reading, its) -> its.takeIf { reading !== lead } }
         return AutoCommitGate.Decision(
             word = typed.word,
@@ -437,7 +458,7 @@ internal object CorrectionDecision {
             path = pathOf(lead, typed.folded),
             confidence = CorrectionOdds.confidence(odds, others),
             hasContext = typed.hasContext,
-            isBarred = lead.isBarred,
+            isBarred = lead.isBarred && lead !== offensive,
             isRare = lead.isRare,
         )
     }

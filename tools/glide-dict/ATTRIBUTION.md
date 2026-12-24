@@ -259,8 +259,10 @@ thresholds were measured on that list (see `OLD_SCALE`). `--case-from` spells ev
 word the list before also held as that list did. `--keep` puts back 1,921 words of that list the counts miss
 (`grandad`, `radii`, `Derbyshire`), at the values they had there; `en_kept_words.txt` says how they were chosen.
 `--mixed` adds the new words that may be names to `en_case_mixed.txt`, so that a dictation keeps their capital.
-29 slurs the subtitles hold and that list did not are left out. The top 80,000, the 6 and the rank scale were chosen with the
-keyboards project's development replay.
+29 slurs the subtitles hold and that list did not are left out; `OffensiveTypos.kt` has how frequent they are, and the
+other swear words and slurs the list lacks, so that a clear slip in one can be put right. `offensive_frequencies.py`
+gives them the value of listed words that OPUS counts as often. The top 80,000, the 6 and the rank scale were chosen
+with the keyboards project's development replay.
 The English list shipped before (from the upstream FlorisBoard dictionary, made from wordfreq data under
 CC BY-SA 4.0) is no longer shipped as a whole: the 1,921 words of `--keep` come from it, with their values. Its
 capitals are kept: `recase.py` gave it them (2026-11, issue #476) with

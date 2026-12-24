@@ -98,9 +98,10 @@ object AutoCommitGate {
     }
 
     /**
-     * Whether the English [word] is a swear word or a slur that Space never writes in place of another word: it stays
-     * in the strip, one tap away. A keyboard that writes one of these unasked is remembered for it, however close the
-     * typed letters came. The words are [OffensiveWords]'.
+     * Whether the English [word] is a swear word, a slur or a coarse word, which Space writes in place of another only
+     * where no other reading is worth a mention ([OffensiveTypos]). A keyboard that writes one of these for somebody
+     * who meant another word is remembered for it, however close the typed letters came. The words are
+     * [OffensiveWords]'.
      */
     fun isTaboo(word: String): Boolean = OffensiveWords.neverWritten(word)
 

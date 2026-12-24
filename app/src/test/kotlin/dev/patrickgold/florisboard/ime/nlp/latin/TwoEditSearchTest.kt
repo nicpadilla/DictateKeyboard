@@ -65,15 +65,10 @@ class TwoEditSearchTest {
     }
 
     @Test
-    fun `a swear word two edits away is neither written nor offered`() {
+    fun `a swear word two edits away is taken where nothing else is near`() {
         val provider = provider()
-        val strip = suggestions(provider, "He is an ", "asohle")
-        val decision = provider.lastDecision
-        assertEquals("asshole", decision?.lead)
-        assertEquals(AutoCommitGate.Path.TWO_EDITS, decision?.path)
-        assertTrue(decision!!.confidence >= CorrectionOdds.bar(AutoCorrectStrength.BALANCED), "it leads clearly enough")
-        assertNull(strip.firstOrNull { it.isEligibleForAutoCommit })
-        assertTrue(strip.none { it.text.toString().equals("asshole", ignoreCase = true) })
+        assertEquals("asshole", taken(provider, "He is an ", "asohle"))
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
     }
 
     @Test

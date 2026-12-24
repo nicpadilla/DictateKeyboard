@@ -262,11 +262,16 @@ class CorrectionDecisionTest {
     // ── What Space must not write ──────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `a taboo word is offered and never taken, nor the next best instead`() {
-        val words = dictionary("shit" to 238, "shirt" to 226)
-        val decision = decide("shti", words).decision!!
+    fun `a taboo word is taken for a clear slip only, and the next best never instead`() {
+        val alone = decide("shti", dictionary("shit" to 238))
+        assertEquals("shit", alone.clearTypoOf?.text)
+        assertTrue(alone.decision!!.isTakenAt(AutoCorrectStrength.CAUTIOUS))
+        // Another word may be meant, too seldom to stop any other correction.
+        val doubtful = decide("shti", dictionary("shit" to 238, "shri" to 226))
+        val decision = doubtful.decision!!
         assertEquals("shit", decision.lead)
         assertTrue(decision.confidence > CorrectionOdds.bar(AutoCorrectStrength.BALANCED), "it leads clearly")
+        assertNull(doubtful.clearTypoOf)
         for (strength in AutoCorrectStrength.entries) assertFalse(decision.isTakenAt(strength), "$strength")
     }
 

@@ -593,6 +593,9 @@ class LatinLanguageProvider internal constructor(
         /** The characters that only ever hold an address together — never a word the dictionary knows. */
         private const val RUN_PUNCTUATION = "@_+:/"
 
+        /** Those before which a path or a link goes on: `r/`, `site.com/`, `?q=`. */
+        private const val ADDRESS_MARKS = "/\\=&"
+
         /**
          * Whether [word], after [before], is written that way on purpose, so that no rule may correct it or
          * change its case at Space (keyboards project, phase 4a, rule 1): a handle or a hashtag (`@dana`,
@@ -1284,8 +1287,12 @@ class LatinLanguageProvider internal constructor(
                 unknownBefore = unknownBefore(subtype, index, before.toString()),
                 isWrittenBefore = standsBefore(word, before) ||
                     WordLearningGate.sightingsOf(learnedSnapshotFor(subtype)?.scoreOfKey(index.fold(word)) ?: 0.0) > 0,
+                isInAddress = before.lastOrNull()?.let { it in ADDRESS_MARKS } == true,
             ),
-            words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
+            words = CorrectionDecision.Words(
+                index.freq, index.alphabet, prefixIndex, own = own,
+                isMeant = englishLeftAsTyped::always,
+            ),
             sqDistance = keyDistances(index.lang),
             contextScore = contextScore,
             chance = wordChances(index),
@@ -2198,8 +2205,9 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Whether the keyboard may bring [word], of the list of [lang], up by itself: as a completion, a correction, a next
-     * word or the reading of a swipe. Not a swear word or a slur ([OffensiveWords]), which a user has to type in full
-     * or to have among their own words: those are offered from there. Only English has such a list.
+     * word or the reading of a swipe. Not a swear word or a slur ([OffensiveWords]), which a user has to type, in full
+     * or with a slip that leaves no doubt ([OffensiveTypos]), or to have among their own words: those are offered from
+     * there. Only English has such a list.
      */
     private fun mayBringUp(word: String, lang: String?): Boolean = lang != "en" || !OffensiveWords.neverOffered(word)
 
@@ -2713,8 +2721,31 @@ class LatinLanguageProvider internal constructor(
         } else {
             bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
         }
-        return correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
+        val fixes = correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
             .filter { mayBringUp(it, index.lang) }
+        val swearing = if (index.lang == "en") clearTypoOf(word, subtype, precedingWords, index) else null
+        return if (swearing == null) fixes else (listOf(swearing) + fixes).distinct().take(maxCount)
+    }
+
+    /**
+     * The swear word that [word], after [precedingWords], is a clear slip of ([OffensiveTypos]), as the corrector finds
+     * it, or null. Of all the spell checker offers only this needs it to be clear, and only near one of these words are
+     * the tables read that say so.
+     */
+    private suspend fun clearTypoOf(
+        word: String,
+        subtype: Subtype,
+        precedingWords: List<String>,
+        index: LowerIndex,
+    ): String? {
+        val before = precedingWords.joinToString("") { "$it " }
+        if (!OffensiveTypos.isNear(index.fold(word), keyDistances(index.lang))) return null
+        if (isProtectedToken(word, before)) return null
+        val context = wordsBefore(before, index, 2)
+        return decisionOn(
+            subtype, index, word, before, context, contextScoreFor(subtype, context), layout = null,
+            own = ownWordsFor(subtype, index), isName = hasCapitalInSentence(word, before), rules = Rules(),
+        )?.clearTypoOf?.let { asWritten(it.text, index) }
     }
 
     // --- Where a word ends (issue #318, round 3) ------------------------------------------------------
@@ -3577,6 +3608,8 @@ class LatinLanguageProvider internal constructor(
             val leadIsThin: Boolean
             // Those of the fixes that are written as the user writes them.
             var ownFixes = emptyMap<String, OwnWords.Entry>()
+            // The swear word the typed one is a clear slip of, the only one that may stand among them.
+            var clearTypoOf: String? = null
             if (english) {
                 // A contact named like a word of the list is written as the list writes it, with the typed capital, but
                 // for a name the list has, too: that is spelled as they spell it (`Mckenzie`).
@@ -3611,6 +3644,7 @@ class LatinLanguageProvider internal constructor(
                     }
                 }
                 decision = outcome?.decision
+                clearTypoOf = outcome?.clearTypoOf?.let(::written)
                 lastDecision = decision
                 allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true &&
                     (!isShouting(before, index) ||
@@ -3728,10 +3762,10 @@ class LatinLanguageProvider internal constructor(
             val lead = corrections.firstOrNull()
             offers.forEach { correction ->
                 val own = ownFixes[correction]
-                // Never brought up, not even one tap away, unless it is one of the user's own words. As the lead it
-                // still blocks the others: Space then leaves the word as typed, instead of writing a reading the taps
-                // speak against.
-                if (own == null && !mayBringUp(correction, index.lang)) return@forEach
+                // Never brought up, not even one tap away, unless it is one of the user's own words or the typed one is
+                // a clear slip of it. As the lead it still blocks the others: Space then leaves the word as typed,
+                // instead of writing a reading the taps speak against.
+                if (own == null && correction != clearTypoOf && !mayBringUp(correction, index.lang)) return@forEach
                 // v3 (phase 4a): the English pronoun keeps its capital wherever it stands (`u'll` → `I'll`), as the
                 // apostrophe restoration and the standalone capital write it, and as the table does, only while
                 // auto-capitalisation is on.

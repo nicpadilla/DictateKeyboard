@@ -75,8 +75,9 @@ class OffensiveWordsTest {
     }
 
     @Test
-    fun `a slip is not read as one, in the strip or by the spell checker`() {
-        for ((prefix, slip) in listOf("What the " to "fucj", "Holy " to "shut", "Holy " to "shiy", "You " to "bitxh", "A " to "dicl")) {
+    fun `a slip that leaves a doubt is not read as one, in the strip or by the spell checker`() {
+        // Without a keyboard to say which keys lie side by side, fewer of them are clear than in OffensiveTyposTest.
+        for ((prefix, slip) in listOf("Holy " to "shut", "Holy " to "shiy", "You " to "bitxh", "A " to "dicl")) {
             val offered = strip(prefix, slip)
             assertTrue(offered.none { OffensiveWords.neverOffered(it) }, "$slip: $offered")
             val fixes = runBlocking { provider.spellingFixesFor(slip, Subtype.DEFAULT, emptyList(), 5) }.orEmpty()
