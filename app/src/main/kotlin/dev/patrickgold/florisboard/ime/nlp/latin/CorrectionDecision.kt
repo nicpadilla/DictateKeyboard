@@ -226,7 +226,7 @@ internal object CorrectionDecision {
     ): Outcome {
         val folded = typed.folded
         val chanceHere = chance.after(before)
-        var readings = readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, checkCancelled)
+        var readings = readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, tuning, checkCancelled)
         // Not while the letters begin a word, most often one cut short: `butto` is no "but to". But few words begin
         // with a capital I, and the pronoun always does: `Ican` is not the start of `ICANN`.
         val beginsWord = words.index.rangeOf(folded) >= 0
@@ -252,6 +252,7 @@ internal object CorrectionDecision {
         contextScore: (String) -> Double,
         chance: (String) -> Double,
         rules: Rules,
+        tuning: CorrectionReaders.Tuning,
         checkCancelled: () -> Unit,
     ): List<Reading> {
         val folded = typed.folded
@@ -262,6 +263,7 @@ internal object CorrectionDecision {
             val listed = words.freq[word]
             val own = words.own[word]
             val freq = maxOf(listed ?: own?.freq ?: return, own?.freq ?: 0)
+            if (CorrectionReaders.losesAWord(folded, word, words.freq, tuning.splitMinFreq)) return
             val slips = evidence.of(word) ?: return
             found[word] =
                 Reading(word, freq, slips, context = contextScore(word), own = own, isListed = listed != null)

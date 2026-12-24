@@ -270,6 +270,20 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a word typed onto the front of another is not lost`() {
+        // Whether or not the two are put apart.
+        for ((word, end) in listOf("ucan" to "can", "uwork" to "work", "soplease" to "please", "Ididnt" to "didn't")) {
+            assertNotEquals(end, taken("Yes ", word)?.lowercase(), word)
+        }
+        assertTrue(CorrectionReaders.losesAWord("ididnt", "didn't", mapOf(), 200))
+        assertTrue(CorrectionReaders.losesAWord("soplease", "please", mapOf("so" to 250), 200))
+        assertFalse(CorrectionReaders.losesAWord("soplease", "please", mapOf("so" to 150), 200))
+        assertFalse(CorrectionReaders.losesAWord("athe", "the", mapOf("a" to 255), 200), "a finger on the wrong key")
+        assertFalse(CorrectionReaders.losesAWord("iits", "its", mapOf(), 200), "the first letter pressed twice")
+        assertFalse(CorrectionReaders.losesAWord("want", "want", mapOf(), 200))
+    }
+
+    @Test
     fun `the pronoun and the next word are parted in mid-sentence too`() {
         for ((prefix, word, meant) in listOf(
             Triple("", "Ican", "I can"), Triple("Tell me when ", "Ican", "I can"),

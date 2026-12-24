@@ -594,6 +594,21 @@ internal object CorrectionReaders {
     }
 
     /**
+     * Whether [folded] is [word] with another word typed onto its front, which reading it as [word] would lose:
+     * `iwant`, `uwant`, `soplease`, `ididnt`. That one is `i`, `u` or a word of the list at [minFreq] or more. Not an
+     * `a`: before a word it is more often a finger that hit another key first (`athe`, `ayou`). Nor a first letter
+     * pressed twice (`iits`, `uup`).
+     */
+    fun losesAWord(folded: String, word: String, freq: Map<String, Int>, minFreq: Int): Boolean {
+        val typed = folded.filter { it != '\'' }
+        val kept = word.filter { it != '\'' }
+        if (typed.length <= kept.length || !typed.endsWith(kept)) return false
+        val lost = typed.dropLast(kept.length)
+        if (lost.length > 1) return (freq[lost] ?: 0) >= minFreq
+        return (lost == "i" || lost == "u") && !kept.startsWith(lost)
+    }
+
+    /**
      * Whether [folded] is drawn out the way chat draws words out: three or more of one letter at its end (`pleaseee`,
      * `sooo`, `tiredddd`), or three of one vowel anywhere (`gooood`) (keyboards project, phase 5). Two edits away
      * lies the plain word, which is not what was meant. Three of a consonant inside a word are as often a slip
