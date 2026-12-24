@@ -177,4 +177,37 @@ class MaterializedPhantomSpaceTest {
         // not be read as one.
         assertTrue(survives(""))
     }
+
+    @Test
+    fun `a field started anew is the same place where the cursor is the one the keyboard knows`() {
+        val at = EditorRange.cursor(12)
+        val before = EditorRange.cursor(9)
+        assertTrue(startsInPlace(at, known = at, lastStart = before))
+        assertFalse(startsInPlace(before, known = at, lastStart = before), "the cursor was put somewhere else")
+        // York picked behind "new " writes twice, so the field starts twice, too fast to be read in between.
+        assertTrue(startsInPlace(at, known = EditorRange.Unspecified, lastStart = at))
+        assertFalse(startsInPlace(at, known = EditorRange.Unspecified, lastStart = before))
+        assertFalse(startsInPlace(EditorRange.Unspecified, EditorRange.Unspecified, EditorRange.Unspecified))
+    }
+
+    @Test
+    fun `the space stays the keyboard's own where the app starts the field anew`() {
+        val promised = EditorInstance.PhantomSpaceState()
+        promised.setActive(showComposingRegion = false, materialized = true)
+        promised.fieldRestarted()
+        assertTrue(promised.isActive && promised.isMaterialized)
+        // The edit that wrote it is in the field already, so the next report is of something else.
+        promised.setInactiveFromUpdate()
+        assertFalse(promised.isActive || promised.isMaterialized)
+
+        val behindMark = EditorInstance.AutoSpaceState()
+        behindMark.fieldRestarted()
+        assertFalse(behindMark.isActive)
+        behindMark.setActive()
+        behindMark.expectOneMoreUpdate()
+        behindMark.fieldRestarted()
+        assertTrue(behindMark.isActive)
+        behindMark.setInactiveFromUpdate()
+        assertFalse(behindMark.isActive)
+    }
 }

@@ -244,6 +244,13 @@ internal fun isAutoSpaceTypedAgain(text: String, isAutoSpace: Boolean, textBefor
     text == " " && isAutoSpace && textBefore.endsWith(' ')
 
 /**
+ * Whether a field that starts anew with its cursor at [start] has it where the keyboard has left it: at [known], or
+ * where its text has not been read again since it started last, at [lastStart].
+ */
+internal fun startsInPlace(start: EditorRange, known: EditorRange, lastStart: EditorRange): Boolean =
+    start.isValid && start == (if (known.isValid) known else lastStart)
+
+/**
  * Whether a space written ahead by [shouldMaterializePhantomSpace] survives [next] being committed
  * behind it, or has to be taken back first (issue #393).
  *
@@ -349,16 +356,37 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
     override fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
+        // A space the keyboard has written ahead stays its own where the app starts the same field anew under it, as
+        // some rich text editors do at every space, with the cursor where the keyboard has left it.
+        val isInPlace = isRestart && editorInfo.inputAttributes == activeInfo.inputAttributes &&
+            startsInPlace(editorInfo.initialSelection, activeContent.selection, activeInfo.initialSelection)
+        if (isInPlace) {
+            autoSpace.fieldRestarted()
+            phantomSpace.fieldRestarted()
+        } else {
+            letGoOfSpaces()
+        }
         super.handleStartInput(editorInfo, isRestart)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
         keyboardManager.onEditorInputStarted(isRestart)
     }
 
+    override fun handleFinishInputView() {
+        letGoOfSpaces()
+        super.handleFinishInputView()
+    }
+
     override fun handleFinishInput() {
         // Before the reset, while the field that is ending is still the one the keyboard's state describes.
         keyboardManager.onEditorInputFinished()
+        letGoOfSpaces()
         super.handleFinishInput()
+    }
+
+    private fun letGoOfSpaces() {
+        autoSpace.setInactive()
+        phantomSpace.setInactive()
     }
 
     override fun handleStartInputView(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
@@ -1335,8 +1363,6 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     override fun reset() {
         super.reset()
-        autoSpace.setInactive()
-        phantomSpace.setInactive()
         massSelection.reset()
     }
 
@@ -1416,6 +1442,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         fun setInactiveFromUpdate() {
             state.updateAndGet { maxOf(it - 1, 0) }
         }
+
+        /** The app started the field anew with every edit of the keyboard's in it: none is still to be reported. */
+        fun fieldRestarted() {
+            state.updateAndGet { minOf(it, 1) }
+        }
     }
 
     class PhantomSpaceState {
@@ -1473,6 +1504,11 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
             if ((prevStateValue and F_STAY_ACTIVE_NEXT_UPDATE) == 0) {
                 candidateForRevert = null
             }
+        }
+
+        /** As [AutoSpaceState.fieldRestarted]. */
+        fun fieldRestarted() {
+            state.updateAndGet { it and F_STAY_ACTIVE_NEXT_UPDATE.inv() }
         }
     }
 
