@@ -63,6 +63,43 @@ internal object MixUps {
      */
     private val AUXILIARIES = setOf("could", "should", "would", "must", "might", "may")
 
+    /**
+     * What "to much" costs as a "too much". Where the words before leave the one twenty times rarer than the other
+     * ("it's to much", "eat to much"), it is hardly ever written but by mistake. Behind "led", "due" or "amounts" it
+     * is not that rare.
+     */
+    private const val COST_BEFORE_MUCH = 1.0
+
+    /** What a mix-up costs that the words on both sides leave no other reading: "id prefer that", "half passed two". */
+    private const val COST_WHERE_SURE = 3.5
+
+    /**
+     * What [typed], folded, may have been written for after [before], the words before it, and in front of [next], the
+     * next word or number, folded.
+     */
+    fun readings(typed: String, before: List<String>, next: String): List<SlipOdds.Reading> {
+        fun sure(meant: String) = listOf(SlipOdds.Reading(meant, COST_WHERE_SURE))
+        val last = before.lastOrNull()
+        return when {
+            typed == "to" && next == "much" -> listOf(SlipOdds.Reading("too", COST_BEFORE_MUCH))
+            typed == "id" && next in AFTER_I_WOULD && mayStandBeforeI(before) -> sure("i'd")
+            typed == "passed" && last in WENT -> sure("past")
+            // Somebody "passed two years ago" or "passed three exams", which the counts, that know "past two" so much
+            // better, would change.
+            typed == "passed" && isCounted(next) ->
+                if (last != null && (last in BEFORE_PAST || isCounted(last))) sure("past") else emptyList()
+            typed.endsWith('s') && isOwner(typed, before) && next !in NO_THING -> sure(typed.dropLast(1) + "'s")
+            else -> meantBy(typed, before).map { SlipOdds.Reading(it, COST) }
+        }
+    }
+
+    /**
+     * Whether only the next word tells what [typed] is after [before]: "o well" and "o no" begin as "I think" does, and
+     * "id say" as "is that".
+     */
+    fun waitsForNextWord(typed: String, before: List<String>): Boolean =
+        typed == "o" || typed == "id" && mayStandBeforeI(before)
+
     /** The words [typed], folded, may have been written for after [before], the words before it. */
     fun meantBy(typed: String, before: List<String>): List<String> =
         if (typed == "of" && !endsInAuxiliary(before)) emptyList() else MEANT[typed].orEmpty()
@@ -77,6 +114,62 @@ internal object MixUps {
     }
 
     private val NEGATIONS = setOf("not", "never")
+
+    private fun mayStandBeforeI(before: List<String>): Boolean =
+        before == WordChance.SENTENCE_START || before.lastOrNull() in BEFORE_I
+
+    private val BEFORE_I = setOf(
+        "and", "but", "so", "if", "think", "because", "cause", "cuz", "bc", "yeah", "yes", "no", "well", "honestly",
+        "that", "when", "then", "or", "guess", "hope", "maybe", "personally", "tbh", "lol", "ok", "okay", "sure",
+        "though", "wish", "said", "oh", "actually", "where", "what", "which", "thought", "knew", "say", "sorry",
+        "man", "otherwise",
+    )
+
+    /** Verbs and what stands before them after `I'd`, none of which follows an `id`. */
+    private val AFTER_I_WOULD = setOf(
+        "love", "like", "say", "rather", "be", "been", "prefer", "have", "go", "never", "still", "probably",
+        "definitely", "hate", "want", "appreciate", "recommend", "suggest", "guess", "bet", "argue", "known", "assume",
+        "imagine", "kill", "die", "get", "take", "give", "try", "do", "make", "gladly", "happily",
+    )
+
+    /** What one goes "past" behind, whatever comes next: "he walked passed me". */
+    private val WENT = setOf(
+        "walked", "walking", "went", "go", "goes", "going", "gone", "drove", "driving", "ran", "running", "rode",
+        "riding", "flew", "flying",
+    )
+
+    /** And what "past" may follow before a number, beside another number: "half passed six", "the passed two years". */
+    private val BEFORE_PAST = setOf("half", "quarter", "minutes", "the", "these", "this")
+
+    private fun isCounted(word: String): Boolean = word in NUMBERS || word.isNotEmpty() && word.all { it.isDigit() }
+
+    private val NUMBERS = setOf(
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "fifteen",
+        "twenty", "thirty", "forty", "fifty",
+    )
+
+    /**
+     * Whether [typed] after [before] is one whose own the next word names, and lacks its apostrophe: "this years team",
+     * "last nights game", "my moms car". The plural is said in "the last weeks" and "his last years", and nobody but a
+     * few has two moms.
+     */
+    private fun isOwner(typed: String, before: List<String>): Boolean = when (before.lastOrNull()) {
+        "this" -> typed in TIMES
+        "last", "next" -> typed in TIMES && before.getOrNull(before.size - 2) !in BEFORE_LAST_TIMES
+        "my", "your", "his", "her" -> typed in PARENTS
+        else -> false
+    }
+
+    private val TIMES = setOf("years", "weeks", "months", "nights", "mornings", "seasons")
+    private val PARENTS = setOf("moms", "mums", "dads")
+    private val BEFORE_LAST_TIMES = setOf(
+        "the", "my", "your", "his", "her", "its", "our", "their", "these", "those", "in", "of", "few",
+    )
+
+    /** What names nothing they could own, and stands behind the plural. */
+    private val NO_THING = setOf(
+        "of", "and", "or", "are", "were", "have", "had", "in", "at", "on", "to", "for", "with", "that", "when", "ago",
+    )
 
     fun isMixUp(typed: String, meant: String): Boolean = meant in MEANT[typed].orEmpty()
 }

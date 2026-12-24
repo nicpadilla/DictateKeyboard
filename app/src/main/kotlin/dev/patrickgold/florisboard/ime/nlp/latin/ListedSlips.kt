@@ -61,9 +61,12 @@ internal class ListedSlips(
         return leads(typed, before, SlipOdds.readings(typed, taps, keys, words, slipOver))
     }
 
-    /** The same for the words [typed] is mixed up with ([MixUps]): for [afterNextWord] alone, never at Space. */
-    fun mixUps(typed: String, before: List<String>): List<Lead> =
-        leads(typed, before, MixUps.meantBy(typed, before).map { SlipOdds.Reading(it, MixUps.COST) })
+    /**
+     * The same for the words [typed] is mixed up with ([MixUps]), in front of [next]: for [afterNextWord] alone, never
+     * at Space.
+     */
+    fun mixUps(typed: String, before: List<String>, next: String): List<Lead> =
+        leads(typed, before, MixUps.readings(typed, before, next))
 
     /** The same for every word the strip offers beside [typed] for being mixed up with it ([MixUps.offeredFor]). */
     fun offeredMixUps(typed: String, before: List<String>): List<Lead> =
@@ -85,10 +88,10 @@ internal class ListedSlips(
     /**
      * The reading that leads [typed] most once [next] is finished, of the [leads] it had after [before], or null when
      * none leads by more than [limit]. [next] is null where it is no word, a number or a symbol: then what was
-     * known before it stands.
+     * known before it stands. An `o` that calls out ("o well") stays.
      */
     fun afterNextWord(typed: String, leads: List<Lead>, before: List<String>, next: String?, limit: Double): Lead? =
-        byNextWord(typed, leads, before, next, limit).firstOrNull()
+        if (typed == "o" && next in AFTER_O) null else byNextWord(typed, leads, before, next, limit).firstOrNull()
 
     /** The same for every reading that leads by more than [limit], the likeliest first. */
     fun byNextWord(
@@ -218,6 +221,11 @@ internal class ListedSlips(
          */
         fun isAfterItsNumber(word: String, before: CharSequence): Boolean =
             word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
+
+        private val AFTER_O = setOf(
+            "well", "no", "yes", "yeah", "yea", "my", "god", "lord", "man", "boy", "dear", "wow", "hello", "hi", "hey",
+            "gosh", "shit", "damn", "please", "ye",
+        )
 
         private val COUNTED = setOf(
             "yo", "ti", "am", "pm", "sec", "secs", "min", "mins", "hr", "hrs", "yr", "yrs",

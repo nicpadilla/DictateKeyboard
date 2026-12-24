@@ -1509,10 +1509,10 @@ class LatinLanguageProvider internal constructor(
         val lead = if (next == null) {
             slips.atSpace(folded, slips.leads(folded, taps, before, over = limit).asTyped(), limit)
         } else {
-            val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before)
             // Of two words Space makes of one (`inthe`), the first is the one that follows.
-            val nextWord = index.fold(next.substringBefore(' '))
-                .takeIf { word -> word.all { it.isLetter() || it == '\'' } }
+            val following = index.fold(next.substringBefore(' '))
+            val leads = leadsOf(slips, folded, taps, before) + slips.mixUps(folded, before, following)
+            val nextWord = following.takeIf { word -> word.all { it.isLetter() || it == '\'' } }
             slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
         } ?: return null
         return lead.takeIf { folded in index.freq || isContraction(it.word) }
@@ -1596,7 +1596,8 @@ class LatinLanguageProvider internal constructor(
         }
         val slip = slipOf(subtype, index, word, TouchTrace.pointsFor(word), before, next, limit = 0.0) ?: return null
         val text = spelledLike(word, index.canonical[slip.word] ?: slip.word)
-        return SlipAtSpace(text, slip.nats, isEnough(subtype, index, word, slip, before))
+        val mustWait = next == null && MixUps.waitsForNextWord(index.fold(word), placeAfter(before, index))
+        return SlipAtSpace(text, slip.nats, !mustWait && isEnough(subtype, index, word, slip, before))
     }
 
     /**

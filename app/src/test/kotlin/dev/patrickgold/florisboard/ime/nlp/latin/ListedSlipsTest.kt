@@ -277,7 +277,6 @@ class ListedSlipsTest {
     fun `the first word is read as one people begin with`() {
         assertEquals("Hi", atSpace("Gi", 0 to 'h'))
         assertEquals("Hi", atSpace("See you there. Ji", 0 to 'h'))
-        assertEquals("I", atSpace("O", 0 to 'i'))
         assertEquals("let", atSpace("Haha, ket", 0 to 'l'))
         assertEquals("I", atSpace("sorry... j", 0 to 'i'))
         // Elsewhere the same letters may be anything.
@@ -364,29 +363,11 @@ class ListedSlipsTest {
     }
 
     @Test
-    fun `js stays behind what programmers write it with`() {
-        for (text in listOf("the react js", "a Node js", "html css js", "vue js")) assertNull(atSpace(text), text)
-        assertNull(revised("a node js server"))
-        assertEquals("is", atSpace("this js", 0 to 'i'))
-        assertEquals("is", atSpace("what js", 0 to 'i'))
-    }
-
-    @Test
-    fun `thu stays behind another day and what is said of days`() {
-        for (text in listOf("wed or thu", "tue, thu", "Mon and thu", "see you thu", "this thu", "are you free thu")) {
-            assertNull(atSpace(text), text)
-        }
-        assertEquals("the", atSpace("in thu"))
-        assertEquals("the", atSpace("this and thu"))
-    }
-
-    @Test
-    fun `a rare word is not taken for the commoner one with two of its letters swapped`() {
-        for (text in listOf("a hay bale", "put a lien", "she was a prefect", "Acme", "a coed", "on hwy")) {
-            assertNull(atSpace(text), text)
-        }
-        assertEquals("the", atSpace("in teh"))
-        assertEquals("able", atSpace("I will be bale"))
+    fun `o is not read as I before the next word shows it`() {
+        for (text in listOf("O", "o", "Yes. o", "but o")) assertNull(atSpace(text, 0 to 'i'), text)
+        for (text in listOf("o well", "o no", "o my", "o hello")) assertNull(revised(text), text)
+        assertEquals("I", revised("O think", 0 to 'i'))
+        assertEquals("I", revised("and o have", 0 to 'i'))
     }
 
     @Test
@@ -407,6 +388,49 @@ class ListedSlipsTest {
         assertEquals("first", revised("the fist time", 1 to 'i'))
         assertEquals("not", revised("I am bot sure", 0 to 'n'))
         assertEquals("good", revised("have a goof day", 3 to 'd'))
+    }
+
+    @Test
+    fun `a rare word is not taken for the commoner one with two of its letters swapped`() {
+        for (text in listOf("a hay bale", "put a lien", "she was a prefect", "Acme", "a coed", "on hwy")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in teh"))
+        assertEquals("able", atSpace("I will be bale"))
+    }
+
+    @Test
+    fun `js stays behind what programmers write it with`() {
+        for (text in listOf("the react js", "a Node js", "html css js", "vue js")) assertNull(atSpace(text), text)
+        assertNull(revised("a node js server"))
+        assertEquals("is", atSpace("this js", 0 to 'i'))
+        assertEquals("is", atSpace("what js", 0 to 'i'))
+    }
+
+    @Test
+    fun `thu stays behind another day and what is said of days`() {
+        for (text in listOf("wed or thu", "tue, thu", "Mon and thu", "see you thu", "this thu", "are you free thu")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in thu"))
+        assertEquals("the", atSpace("this and thu"))
+    }
+
+    @Test
+    fun `what has an owner gets the apostrophe of its possessive`() {
+        for ((text, meant) in listOf(
+            "this years team" to "year's", "last nights game" to "night's", "watched last weeks episode" to "week's",
+            "next weeks meeting" to "week's", "my moms car" to "mom's", "at my dads house" to "dad's",
+        )) {
+            assertNull(atSpace(text.substringBeforeLast(' ')), text)
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "the last weeks were", "the last years model", "in his last years with", "over the next months the",
+            "last years of", "ten years later", "my moms and", "their moms made", "all moms do",
+        )) {
+            assertNull(revised(text), text)
+        }
     }
 
     @Test
@@ -787,7 +811,12 @@ class ListedSlipsTest {
         // Its capital is the pronoun's in mid-sentence too, where any other one is a name's.
         assertEquals("I'd", revised("If it weren't for him, Id be"))
         assertEquals("I'll", revised("If you don't come down, Ill be"))
+        for (text in listOf("id have", "id go", "id prefer", "if id known", "and id love", "yeah id say")) {
+            assertEquals("I'd", revised(text), text)
+        }
         assertNull(revised("Show me your id before"))
+        assertNull(revised("will my id be"))
+        assertNull(revised("the user id is"))
         assertNull(revised("I need your id card"))
     }
 
@@ -805,11 +834,35 @@ class ListedSlipsTest {
         )) {
             assertNull(revised(text), text)
         }
+        // "to much" is hardly ever meant, while "to many" and "to late" may be.
+        for (text in listOf("way to much", "this is to much", "you eat to much")) {
+            assertEquals("too", revised(text), text)
+        }
+        assertEquals("Too", revised("To much"))
+        for (text in listOf("it led to much", "due to much", "it never amounts to much")) {
+            assertNull(revised(text), text)
+        }
+        assertNull(revised("I talk to many"))
+        assertNull(revised("due to late"))
         // Only the next word tells, so nothing is known of it before.
         val slips = slips(mapOf("form" to 700, "from" to 40), pairs = "letter from\t900\n", totals = "letter\t1000\n")
-        assertEquals(listOf("from"), slips.mixUps("form", listOf("letter")).map { it.word })
-        assertTrue(slips.mixUps("form", listOf("letter")).single().nats > slips.leads("form", null, listOf("letter")).single().nats)
-        assertEquals(emptyList(), slips.mixUps("hone", listOf("letter")))
+        val mixUp = slips.mixUps("form", listOf("letter"), "my").single()
+        assertEquals("from", mixUp.word)
+        assertTrue(mixUp.nats > slips.leads("form", null, listOf("letter")).single().nats)
+        assertEquals(emptyList(), slips.mixUps("hone", listOf("letter"), "my"))
+    }
+
+    @Test
+    fun `somebody passed two years ago, and walked past two houses`() {
+        for (text in listOf("my mom passed two", "he passed 3", "she passed ten", "we passed one", "passed five")) {
+            assertNull(revised(text), text)
+        }
+        for (text in listOf(
+            "walked passed the", "he ran passed me", "he walked passed two", "half passed 3", "half passed six",
+            "it is ten passed eight", "in the passed two",
+        )) {
+            assertEquals("past", revised(text), text)
+        }
     }
 
     @Test
