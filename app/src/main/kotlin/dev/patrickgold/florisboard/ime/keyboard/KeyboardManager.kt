@@ -803,7 +803,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Separate from [commitCandidate] because only the *silent* swap earns an undo: a tap on the strip
      * is a choice, and a backspace after one is meant for the text, not for the choice.
      *
-     * [promiseSpace] is false where a line break follows ([EditorInstance.commitCompletion]).
+     * [promiseSpace] is false where a mark, an emoji or a line break ends the word: it is written right behind the
+     * word, as behind one typed right. Only a word taken from the strip promises a space.
      */
     private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean = true) {
         // Read before the commit — afterwards the editor holds the corrected word and the typed one is
@@ -831,6 +832,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             correctionOf = correction?.takeIf { it.change == SilentChange.CORRECTION }?.replaced,
             promiseSpace = promiseSpace,
         )
+        if (!promiseSpace) editorInstance.phantomSpace.setInactive()
         pendingAutoCorrection = correction
         lastWordCorrection = pendingAutoCorrection
         if (correction != null && change != SilentChange.CONVERSION) {
@@ -894,9 +896,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      *
      * [endingChar] is the mark that ends the word, the first one where a key writes several, or null for a space: at an
      * apostrophe or a hyphen the word goes on, and what fits only a finished word is left for its end (keyboards phase
-     * 4a). A line break counts as a mark ([endWordAtEnter]).
+     * 4a). A line break counts as a mark ([endWordAtEnter]). [atSpace] tells the space from an emoji, which ends a word
+     * as one does.
      */
-    private fun endOfWord(endingChar: Char? = null): SuggestionCandidate? {
+    private fun endOfWord(endingChar: Char? = null, atSpace: Boolean = endingChar == null): SuggestionCandidate? {
         // Read while the word still composes, for the revision one word back (keyboards phase 6).
         val content = editorInstance.activeContent
         val word = content.composingText
@@ -914,7 +917,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart, asTyped = candidate == null && fullyTyped, endingChar)
         if (candidate != null) {
-            commitAutoCorrection(candidate, promiseSpace = endingChar != '\n')
+            commitAutoCorrection(candidate, promiseSpace = atSpace)
             learning.chainBroken()
         } else if (typedAgain != null) {
             lastWordCorrection = null
@@ -1065,7 +1068,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * @param byUser true when a finger landed on the strip, false when the corrector is applying a
      *  candidate of its own accord (see [commitAutoCorrection]).
      * @param correctionOf the word [candidate] silently corrects, to be marked with it in the field, or null.
-     * @param promiseSpace false where a line break follows at once ([EditorInstance.commitCompletion]).
+     * @param promiseSpace false where something else than a space follows at once ([EditorInstance.commitCompletion]).
      */
     fun commitCandidate(
         candidate: SuggestionCandidate,
@@ -3101,7 +3104,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> {
                 if (activeState.imeUiMode == ImeUiMode.MEDIA) {
                     // An emoji ends the word as a space does, with all that belongs to it.
-                    val corrected = endOfWord() != null
+                    val corrected = endOfWord(atSpace = false) != null
                     typeText(data.asString(isForDisplay = false))
                     if (corrected) noteEnding()
                     applyPendingRevision()

@@ -790,9 +790,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
     }
 
     /**
-     * [promiseSpace] is false where a line break follows at once: no space is written ahead then. It would be taken
-     * out again before the break by an edit the cached content does not see, and the break written on a stale cache,
-     * which leaves the correction without its undo until the editor has reported back.
+     * [promiseSpace] is false where a mark, an emoji or a line break follows at once: no space is written ahead then.
+     * It would be taken out again before the break by an edit the cached content does not see, and the break written on
+     * a stale cache, which leaves the correction without its undo until the editor has reported back.
      */
     fun commitCompletion(
         candidate: SuggestionCandidate,
