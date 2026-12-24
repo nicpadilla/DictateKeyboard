@@ -1306,10 +1306,8 @@ class LatinLanguageProvider internal constructor(
                 isName = isName,
                 hasContext = context.isNotEmpty() && englishHistoryTotals.countOf(context.last()) > 0L,
                 unknownBefore = unknownBefore(subtype, index, before.toString()),
-                timesBefore = maxOf(
-                    if (standsBefore(word, before)) 1 else 0,
-                    WordLearningGate.sightingsOf(learnedSnapshotFor(subtype)?.scoreOfKey(index.fold(word)) ?: 0.0),
-                ),
+                isWrittenBefore = standsBefore(word, before) ||
+                    WordLearningGate.sightingsOf(learnedSnapshotFor(subtype)?.scoreOfKey(index.fold(word)) ?: 0.0) > 0,
             ),
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
             sqDistance = keyDistances(index.lang),

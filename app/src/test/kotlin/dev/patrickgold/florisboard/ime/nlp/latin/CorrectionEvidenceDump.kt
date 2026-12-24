@@ -130,7 +130,7 @@ class CorrectionEvidenceDump {
         put("made_of_words", typed.isMadeOfWords)
         put("context", typed.hasContext)
         put("unknown_before", typed.unknownBefore)
-        put("times_before", typed.timesBefore)
+        put("written_before", typed.isWrittenBefore)
         put("taps", typed.points != null)
     }
 

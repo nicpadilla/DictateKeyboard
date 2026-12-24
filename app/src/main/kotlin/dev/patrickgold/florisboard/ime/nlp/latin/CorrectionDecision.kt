@@ -40,11 +40,8 @@ internal class UnlistedWord(
     val hasContext: Boolean = false,
     /** The share of unknown words among those before it ([dev.patrickgold.florisboard.ime.nlp.latin.unknownShare]). */
     val unknownBefore: Double = 0.0,
-    /**
-     * How often the user is known to have written it so: once where it stands in the text before the cursor or was
-     * remembered from another, twice where it was remembered twice or put back after a correction ([WordLearningGate]).
-     */
-    val timesBefore: Int = 0,
+    /** It stands in the text before the cursor, or is remembered from another ([WordLearningGate]). */
+    val isWrittenBefore: Boolean = false,
 )
 
 /** What the capitals and the kind of the typed word have to say about what it may become. */

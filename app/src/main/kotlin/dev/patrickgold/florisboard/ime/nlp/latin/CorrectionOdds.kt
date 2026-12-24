@@ -93,12 +93,12 @@ internal object CorrectionOdds {
     private const val AGGRESSIVE_BAR = -0.1
 
     /**
-     * The user has written it before, once or more often ([UnlistedWord.timesBefore]). Set by hand, as the sentences
-     * the rest is fitted to have nothing before them. Of the unlisted words of 24 people, in 1,500 words of each, 20 in
-     * 100 right ones were there once before and 15 twice, but 1.6 and 0.4 in 100 slips: the logarithms of 12 and 40.
+     * The user has written it before ([UnlistedWord.isWrittenBefore]). Set by hand, as the sentences the rest is
+     * fitted to have nothing before them. Of the unlisted words of 24 people, in 1,500 words of each, 35 in 100 right
+     * ones were there before, but 2 in 100 slips, which would be 2.9. This is a little more, since a word put back
+     * after a correction counts here too, and costs none of the slips they made.
      */
-    private const val AS_TYPED_BEFORE = 2.5
-    private const val AS_TYPED_OFTEN_BEFORE = 3.5
+    private const val AS_TYPED_BEFORE = 3.5
 
     /**
      * Two or three letters. Set by hand, as the sentences the rest is fitted to hold few of the abbreviations people
@@ -208,7 +208,7 @@ internal object CorrectionOdds {
         if (typed.isRareForm) sum += AS_TYPED_RARE_FORM
         if (typed.isRareForm && n >= LONG_RARE_FORM) sum += AS_TYPED_LONG_RARE_FORM
         sum += caution(typed)
-        if (typed.timesBefore > 0) sum += if (typed.timesBefore > 1) AS_TYPED_OFTEN_BEFORE else AS_TYPED_BEFORE
+        if (typed.isWrittenBefore) sum += AS_TYPED_BEFORE
         return sum
     }
 

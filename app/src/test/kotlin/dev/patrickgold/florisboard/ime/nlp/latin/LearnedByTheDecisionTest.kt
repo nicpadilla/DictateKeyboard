@@ -121,7 +121,8 @@ class LearnedByTheDecisionTest {
         val once = confidence()
         host.learned.noteWord(slip, slip, "en", 1)
         val twice = confidence()
-        assertTrue(never > once + 2 && once > twice + 0.5, "$never, $once, $twice")
+        assertTrue(never > once + 2, "$never, $once")
+        assertEquals(once, twice, "how often says no more")
     }
 
     @Test
