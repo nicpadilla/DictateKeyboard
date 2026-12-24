@@ -64,6 +64,21 @@ class ShoutingTest {
     }
 
     @Test
+    fun `a long word in capitals no list holds is stressed, and so is a contraction without its apostrophe`() {
+        fun isStressed(before: String, word: String) = isStressed(word, before) { it in setOf("absolutely", "cant") }
+        assertTrue(isStressed("I ", "ABSOLUYELY"))
+        assertTrue(isStressed("", "ABSOLUYELY"))
+        assertTrue(isStressed("I ", "DONT"))
+        assertFalse(isStressed("I ", "ABSOLUTELY"), "it is right")
+        assertFalse(isStressed("I ", "CANT"), "so is this, as a word")
+        assertFalse(isStressed("the ", "NASDA"), "short enough for an abbreviation")
+        assertFalse(isStressed("the ", "IM"))
+        assertFalse(isStressed("export FNAME=", "LNAMES"), "code")
+        assertTrue(isStressed("HTML CSS ", "ABSOLUYELY"), "though a row of abbreviations is no text")
+        for (word in listOf("Absoluyely", "ABSOLUYEly", "ABSOLUYELY2")) assertFalse(isStressed("I ", word), word)
+    }
+
+    @Test
     fun `a word that is not all in capitals is none`() {
         for (word in listOf("webside", "Webside", "WEBsIDE", "I", "4K", "WEB-SIDE", "WEB1")) {
             assertFalse(isShouted("CHECK THE ", word), word)

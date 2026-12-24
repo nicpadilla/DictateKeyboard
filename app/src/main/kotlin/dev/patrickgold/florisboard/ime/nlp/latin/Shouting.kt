@@ -30,6 +30,21 @@ internal fun isShouting(before: CharSequence, isOrdinary: (String) -> Boolean): 
 }
 
 /**
+ * Whether [word], after [before], is in capitals because its writer stresses it, in a text in small letters or as
+ * its first word: `ABSOLUYELY`, `DONT`. An abbreviation is shorter, and what the list holds, [isListed] in small
+ * letters, is right as it is.
+ *
+ * Names of [STRESSED_FROM] letters and more are written so as well (`KADOKAWA`), and nearly all of them are far from
+ * any word: of 314 unlisted ones in what people posted 9 were slips and are put right, and 10 others are changed.
+ */
+internal fun isStressed(word: String, before: CharSequence, isListed: (String) -> Boolean): Boolean {
+    if (!isInCapitals(word) || isCode(before)) return false
+    val small = word.lowercase()
+    return !isListed(small) &&
+        (small.length >= STRESSED_FROM || small.length >= CONTRACTED_FROM && Contractions.of(small) != null)
+}
+
+/**
  * Whether the text [before] a word looks like code in capitals: its line has a mark of code, or its paragraph a line
  * that begins like an SQL statement. The names in there are nobody's slips (`FNAME`, `ACCTS`).
  */
@@ -51,6 +66,12 @@ private fun isInCapitals(word: String): Boolean =
 internal const val SHOUTED_LEAD = 0.75
 
 private const val WORDS_ASKED = 2
+
+/** With five letters it is as often an abbreviation one letter from a word: `INRIA`, `SWTOR`. */
+private const val STRESSED_FROM = 6
+
+/** `IM` and `IVE` are abbreviations as well. */
+private const val CONTRACTED_FROM = 4
 
 private const val CODE_MARKS = "*=;_<>{}[]\\|`$"
 private val SQL_STATEMENTS =

@@ -2756,8 +2756,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * [content] with [word], the composing one, in small letters, where it is in capitals only because everything
-     * around it is ([isShouted]), or null. What would be done about it in small letters is then done, in capitals.
-     * English only.
+     * around it is ([isShouted]) or because it is stressed ([isStressed]), or null. What would be done about it in small
+     * letters is then done, in capitals. English only.
      */
     private suspend fun inSmallLettersIfShouted(
         word: String,
@@ -2767,7 +2767,10 @@ class LatinLanguageProvider internal constructor(
         if (!word.first().isUpperCase()) return null
         val index = lowerIndexFor(subtype)
         val before = content.textBeforeSelection.removeSuffix(word)
-        if (index.lang != "en" || !isShouted(word, before) { index.canonical[it] == it }) return null
+        if (index.lang != "en") return null
+        val isLoud = isShouted(word, before) { index.canonical[it] == it } ||
+            isStressed(word, before) { index.freq.containsKey(it) }
+        if (!isLoud) return null
         val small = word.lowercase()
         // The place of every letter in the text stays what it was.
         if (small.length != word.length) return null

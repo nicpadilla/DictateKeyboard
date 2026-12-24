@@ -491,6 +491,20 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `so is a slip in one long word somebody stresses, and a contraction without its apostrophe`() {
+        assertEquals("ABSOLUTELY", taken("I ", "ABSOLUYELY"))
+        assertEquals("BREAKING", taken("", "BREAKIGN"))
+        assertEquals("BIRTHDAY", taken("it is my ", "BIRHTDAY"))
+        assertEquals("DON'T", taken("I ", "DONT"))
+        for ((prefix, word) in listOf(
+            "it is " to "AMAZING", "published by " to "KADOKAWA", "I play " to "DELTARUNE", "it is " to "YAYYYYY",
+            "send me an " to "IM", "set FOO=1; run " to "BECUASE",
+        )) {
+            assertNull(taken(prefix, word), prefix + word)
+        }
+    }
+
+    @Test
     fun `in a text all in capitals nothing happens to a word that is right`() {
         for ((prefix, word) in listOf(
             "HAPPY " to "BIRTHDAY", "I LIVE IN " to "BERLIN", "WE SAW " to "NASA", "IM " to "TRYNA", "WE ARE " to "GONNA",
@@ -540,10 +554,9 @@ class ProtectionRulesTest {
 
     @Test
     fun `capitals of its own still protect a word`() {
-        // `birthday` in small letters around it, a row of abbreviations, a tag, a code.
-        assertNull(taken("Happy ", "BIRHTDAY"))
-        assertNull(taken("", "BIRHTDAY"))
-        assertNull(taken("HTML CSS ", "BIRHTDAY"))
+        // As short as an abbreviation, a tag, a code.
+        assertNull(taken("on the ", "NASDA"))
+        assertNull(taken("HTML CSS ", "SWTOR"))
         assertNull(taken("HAPPY #", "BIRHTDAY"))
         assertNull(taken("HAPPY ", "BIRHTDAY1"))
         assertNull(taken("ICH DANKE DIR ", "FUR", german), "and in other languages all capitals do")
