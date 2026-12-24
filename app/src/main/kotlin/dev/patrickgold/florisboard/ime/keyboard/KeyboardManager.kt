@@ -56,6 +56,7 @@ import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.endsAsWritten
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
 import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
+import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.input.CapitalizationBehavior
@@ -409,6 +410,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             val corrected = nlpManager.getAutoCommitCandidateInBar(content, endingChar)?.text?.toString()
             return BarTyping.Answer(corrected, nlpManager.otherReadingsAtWordEnd(), nlpManager.revisionAtWordEnd())
         }
+
+        override fun capitalOf(word: String, before: String): String? =
+            if (prefs.correction.autoCapitalization.get() && mayChangeUnasked(before)) {
+                nlpManager.standaloneCapitalization(word, before)
+            } else {
+                null
+            }
 
         override fun revisionBeforePicked(content: EditorContent) =
             nlpManager.revisionBeforePicked(content, isInBar = true)
@@ -2677,7 +2685,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                         setFieldText(field, barTyping.breakLine(current))
                         reevaluateInputShiftState()
                     }
-                    field == InternalField.TRANSLATE -> translateBar.submit { performTranslateEnter() }
+                    field == InternalField.TRANSLATE -> {
+                        translateBar.submit { performTranslateEnter() }
+                        reevaluateInputShiftState()
+                    }
                     field == InternalField.GIF_SEARCH -> submitGifSearch(current.text)
                     else -> Unit
                 }

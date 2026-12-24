@@ -129,7 +129,10 @@ fun TranslateBar(modifier: Modifier = Modifier) {
                 focused = focused,
                 onTap = { offset -> controller.focus(offset) },
                 onPaste = { keyboardManager.pasteIntoField() },
-                onClear = { controller.clear() },
+                onClear = {
+                    controller.clear()
+                    keyboardManager.reevaluateInputShiftState()
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }

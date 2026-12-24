@@ -30,9 +30,10 @@ class BarTypingTest {
         var field = FieldText("")
         val text get() = field.text.replaceRange(field.cursor, field.cursor, "|")
 
-        /** What Space makes of a word, and of the word before a finished one. */
+        /** What Space makes of a word, the word before a finished one, and a word on its own. */
         val corrections = mutableMapOf("teh" to "the", "cornel" to "colonel", "yprk" to "York", "frpm" to "from")
         val revisions = mapOf("hone and" to "home", "hone from" to "home", "new york" to "New", "new yprk" to "New")
+        val capitals = mapOf("i" to "I", "monday" to "Monday")
 
         /** Every word that was asked about, with whether all of its letters had their taps. */
         val asked = mutableListOf<Pair<String, Boolean>>()
@@ -76,6 +77,7 @@ class BarTypingTest {
             return BarTyping.Answer(corrected, others, revision)
         }
 
+        override fun capitalOf(word: String, before: String) = capitals[word]
         override fun revisionBeforePicked(content: EditorContent) = answerAtWordEnd(content, null).revision
         override fun isUndoneRevision(revision: WordRevision) = revision.typed in meant
         override fun notePicked(typed: String, picked: String) = Unit
@@ -301,6 +303,17 @@ class BarTypingTest {
         assertEquals(emptyList(), bar.offeredBack, "closed, and opened with the same text again")
         bar.at(5)
         assertEquals(emptyList(), bar.offeredBack)
+    }
+
+    // Capitals
+
+    @Test
+    fun `a word gets the capital its language insists on`() {
+        assertEquals("so I |", bar("so i ").text)
+        assertEquals("so I\n|", bar("so i\n").text)
+        assertEquals("so i.|", bar("so i.").text, "i.e.")
+        assertEquals("so i |", bar("so i < ").text)
+        assertEquals("on monday |", bar("on monday <<y ").text)
     }
 
     // The space behind a picked word

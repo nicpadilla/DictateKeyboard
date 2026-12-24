@@ -53,6 +53,9 @@ internal class BarTyping(private val help: Help) {
         /** What becomes of the composing word of [content], which [endingChar] ends, null being Space. */
         fun answerAtWordEnd(content: EditorContent, endingChar: Char?): Answer
 
+        /** The capital the language insists on for [word] behind [before], or null. */
+        fun capitalOf(word: String, before: String): String?
+
         /** What a picked word, the composing one of [content], shows the word before it to be. */
         fun revisionBeforePicked(content: EditorContent): WordRevision?
 
@@ -196,7 +199,7 @@ internal class BarTyping(private val help: Help) {
             last = null
             return field()
         }
-        val isCorrected = endWord(null, start)
+        val isCorrected = endWord(null, start, writesCapital = true)
         when {
             isCorrected && !help.writesSpaces -> Unit
             isCorrected && text.startsWith(' ', cursor) -> stepOverSpace()
@@ -299,7 +302,7 @@ internal class BarTyping(private val help: Help) {
         val start = begin(field)
         field.selection?.let { return typeOver(it, "\n") }
         if (!help.convertsInput && TouchTrace.wasFullyTyped(wordBefore(start))) {
-            endWord('\n', start)
+            endWord('\n', start, writesCapital = true)
         }
         TouchTrace.reset()
         if (textBefore.endsWith(' ') && start.ahead != Ahead.NONE) takeOutSpace(start.ahead)
@@ -421,10 +424,10 @@ internal class BarTyping(private val help: Help) {
     }
 
     /**
-     * The word before the cursor ends at [endingChar], or at Space where that is null: it is corrected, or stays for
-     * what the user has said of it before. True when it was corrected.
+     * The word before the cursor ends at [endingChar], or at Space where that is null: it is corrected, or gets its
+     * capital, or stays for what the user has said of it before. True when it was corrected.
      */
-    private fun endWord(endingChar: Char?, start: Start): Boolean {
+    private fun endWord(endingChar: Char?, start: Start, writesCapital: Boolean = false): Boolean {
         val word = wordBefore(start)
         val at = if (word.isEmpty()) -1 else cursor - word.length
         val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
@@ -447,6 +450,10 @@ internal class BarTyping(private val help: Help) {
             correct(word, corrected, answer.others)
         } else if (typedAgain != null) {
             help.confirm(typedAgain)
+        } else if (writesCapital && !stays && word.isNotEmpty()) {
+            help.capitalOf(word, textBefore.dropLast(word.length))?.let { capital ->
+                change(AutoCorrection(capital, replaced = word, SilentChange.CAPITAL, at))
+            }
         }
         if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded()
         return corrected != null
@@ -459,7 +466,11 @@ internal class BarTyping(private val help: Help) {
         if (change != SilentChange.CONVERSION) {
             recent.noted(correction, textBefore.dropLast(word.length), atEndOfText = cursor == text.length, others)
         }
-        write(corrected, deleteBefore = word.length)
+        change(correction)
+    }
+
+    private fun change(correction: AutoCorrection) {
+        write(correction.inserted, deleteBefore = correction.replaced.length)
         atLastKey = correction
         last = correction
     }
