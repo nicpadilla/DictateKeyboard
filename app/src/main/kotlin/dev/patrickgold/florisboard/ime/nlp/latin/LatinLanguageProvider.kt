@@ -2077,6 +2077,7 @@ class LatinLanguageProvider internal constructor(
         if (!prefs.suggestion.nextWordPrediction.get()) return emptyList()
         if (!isAtPredictionPoint(content.textBeforeSelection, content.phantomSpacePending)) return emptyList()
         val index = lowerIndexFor(subtype)
+        val isEnglish = index.lang == "en"
         val context = previousWordsOf(content, index, 2)
         val prevWord = context.lastOrNull() ?: return emptyList()
         val bigrams = bigramsFor(subtype)
@@ -2143,18 +2144,36 @@ class LatinLanguageProvider internal constructor(
             deepPrefix?.let { trigrams.spellingOf("$it $candidate")?.first }
                 ?: bigrams.spellingOf("$prevWord $candidate")?.first
 
-        return mergePredictions(learnedPairs, deepPairs, corpusPairs + fallback, maxCandidateCount).map { (candidate, isLearned) ->
+        // English is written with straight apostrophes here. Its tables hold curly ones too, and `you’re` took a place
+        // of the strip beside "you're".
+        fun List<String>.straight() = if (isEnglish) map { it.replace('’', '\'') } else this
+
+        return mergePredictions(
+            learnedPairs.straight(), deepPairs.straight(), corpusPairs.straight() + fallback, maxCandidateCount,
+        ).map { (candidate, isLearned) ->
             // A learned pair is stored as the user typed it, so it needs no spelling looked up.
             val text = if (isLearned) index.canonical[candidate] ?: candidate else index.spell(candidate, written(candidate))
-            WordSuggestionCandidate(
-                text = text,
-                confidence = (index.freq[candidate] ?: 0) / 255.0,
-                isEligibleForAutoCommit = false,
-                sourceProvider = this,
-                isLearned = isLearned,
-            )
+            nextWord(candidate, withPronoun(text, index.lang), index, isLearned)
         }
     }
+
+    /** [text] as an offer for the next word, [key] in the list. */
+    private fun nextWord(key: String, text: String, index: LowerIndex, isLearned: Boolean = false) =
+        WordSuggestionCandidate(
+            text = text,
+            confidence = (index.freq[key] ?: 0) / 255.0,
+            isEligibleForAutoCommit = false,
+            sourceProvider = this,
+            isLearned = isLearned,
+        )
+
+    /**
+     * [word] as the strip offers it: the English pronoun with its capital, which the list has in small letters. A word
+     * taken from the strip is finished, so the Space that would write the capital ([standaloneCapitalization]) never
+     * sees it.
+     */
+    private fun withPronoun(word: String, lang: String): String =
+        standaloneCapitalizationIn(word, lang)?.takeIf { prefs.correction.autoCapitalization.get() } ?: word
 
     /**
      * Whether the keyboard may bring [word], of the list of [lang], up by itself: as a completion, a correction, a next
@@ -2792,7 +2811,10 @@ class LatinLanguageProvider internal constructor(
         }
 
         val wantCapitalized = word.first().isUpperCase()
+        // The pronoun takes its capital in the strip as at Space, but not in `@i`.
+        val isPronoun = word == "i" && !isTag(content.textBeforeSelection.removeSuffix(word))
         fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)
+            .let { if (isPronoun && it == word) withPronoun(it, subtype.primaryLocale.language) else it }
 
         // Dedup by lowercase key, preserving order: German umlaut/ß restoration first (so it leads the
         // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
