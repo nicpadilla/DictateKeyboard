@@ -332,6 +332,20 @@ internal object ApostrophePairs {
         return l1.endsWith("'s")
     }
 
+    /**
+     * Whether the next word leaves no doubt that [plain] is itself, which the counts, too few of it, do not show: the
+     * day and the wedding ("wed or thu", "wed in june"), as `we'd` needs a verb, and "where were all the others", a
+     * question where "we're all" cannot stand.
+     */
+    private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
+        "wed" -> context.r1 in NO_VERBS
+        "were" -> context.r1 == "all" && context.l1 in ASKING
+        else -> false
+    }
+
+    private val ASKING = setOf("where", "why", "when", "how")
+    private val NO_VERBS = setOf("in", "at", "on", "and", "or", "the", "this", "next", "last", "morning", "night")
+
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
     /**
@@ -365,7 +379,7 @@ internal object ApostrophePairs {
 
     /** Whether the contraction of [plain] takes its place now that the next word is typed, by its pair's [Limits]. */
     fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
-        if (isGuarded(PAIRS.getValue(plain), context.l1)) return false
+        if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
         val limits = LIMITS.getValue(plain)
         val leads = leads(plain, context, windows)
         return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen

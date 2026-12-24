@@ -232,6 +232,19 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `wed is the day before what no verb is, and where were all is a question`() {
+        for ((text, next) in listOf(
+            "Wed in" to "in", "they wed at" to "at", "I am free wed or" to "or", "Wed and" to "and",
+            "Where were all" to "all", "Why were all" to "all",
+        )) {
+            assertNull(revised(text, next), text)
+        }
+        assertEquals("We'd", revised("Wed love", "love"))
+        assertEquals("We're", revised("Were all", "all"))
+        assertEquals("we're", revised("where were going", "going"))
+    }
+
+    @Test
     fun `a sentence start keeps its capital`() {
         assertEquals("We're", revised("Were heading", "heading"))
         assertEquals("It's", revised("Its snowing", "snowing"))
