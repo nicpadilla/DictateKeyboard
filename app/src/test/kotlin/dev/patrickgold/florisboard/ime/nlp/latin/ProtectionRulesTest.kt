@@ -398,6 +398,8 @@ class ProtectionRulesTest {
     fun `the strip still offers what a word left alone was read as`() {
         assertTrue(suggestions("I saw ", "Karyn").any { it.text.toString() == "Karen" })
         assertTrue(suggestions("Just ", "chillin").any { it.text.toString() == "chilling" })
+        assertTrue(suggestions("Oh, ", "goodluck").any { it.text.toString() == "good luck" })
+        assertNull(taken("Oh, ", "goodluck"))
     }
 
     @Test

@@ -69,8 +69,7 @@ class CorrectionDecisionTest {
     )
 
     /** The tables' word for every two words side by side. */
-    private fun everyPairAt(score: Double): () -> ((first: String) -> (second: String) -> Double)? =
-        { { _ -> { _ -> score } } }
+    private fun everyPairAt(score: Double): (first: String) -> (second: String) -> Double = { _ -> { _ -> score } }
 
     private fun lead(typed: String, expected: Map<String, Double>? = null) = decide(typed, expected = expected).decision
 

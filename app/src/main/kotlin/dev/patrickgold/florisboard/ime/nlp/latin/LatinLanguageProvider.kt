@@ -1234,12 +1234,11 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * For two words typed as one ([CorrectionReaders.splits], keyboards project, phase 7), what
-     * [CorrectionDecision.decide] asks only once it weighs such a reading of [word], after [before]: how much the word
-     * before them, the last of [context], and the first word expect the second — the triple, else the pair, as
-     * [contextScore] reads it — or null, where the word is not to be split:
+     * [CorrectionDecision.decide] asks of such a reading of [word], after [before]: how much the word before them, the
+     * last of [context], and the first word expect the second — the triple, else the pair, as [contextScore] reads
+     * it — or null, where the word is not to be split:
      *  - it stands earlier in the field, typed so or put back ([standsBefore]);
      *  - Hunspell accepts it ([isRareForm]): `seethe` is no "see the";
-     *  - it is meant as typed ([staysAsTyped]): `tryna`, `shoulda`, `Meghann`;
      *  - it stands in a code span ([inCodeSpan]): `sizeof`;
      *  - the field holds an address ([Host.isAddressField]), which no space can be part of: `bestbuy.com`.
      *
@@ -1251,24 +1250,16 @@ class LatinLanguageProvider internal constructor(
         word: String,
         before: CharSequence,
         context: List<String>,
-    ): (() -> ((String) -> (String) -> Double)?)? {
-        if (!tuning.weighSplits) return null
-        val folded = index.fold(word)
-        if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: 0L) >= 0L) return null
+    ): ((String) -> (String) -> Double)? {
+        if (!tuning.weighSplits || (prefixIndexFor(subtype)?.rangeOf(index.fold(word)) ?: 0L) >= 0L ||
+            standsBefore(word, before) || isRareForm(word, before) || inCodeSpan(before) || host.isAddressField()
+        ) {
+            return null
+        }
         val bigrams = bigramsFor(subtype)
         val trigrams = if (context.isNotEmpty()) trigramsFor(subtype) else NgramIndex.EMPTY
-        return {
-            if (standsBefore(word, before) || isRareForm(word, before) || staysAsTyped(word, before, index) ||
-                inCodeSpan(before) || host.isAddressField()
-            ) {
-                null
-            } else {
-                { first ->
-                    contextScore(
-                        listOfNotNull(context.lastOrNull(), first), bigrams, trigrams, englishHistoryTotals, tuning,
-                    )
-                }
-            }
+        return { first ->
+            contextScore(listOfNotNull(context.lastOrNull(), first), bigrams, trigrams, englishHistoryTotals, tuning)
         }
     }
 
@@ -3988,8 +3979,8 @@ class LatinLanguageProvider internal constructor(
 
     /**
      * Whether [word], after [before], is one the English list lacks but is meant as typed: nothing takes its place at
-     * Space, no missed space is read into it and the spell checker does not underline it. The strip still offers what
-     * the corrector reads. That is
+     * Space and the spell checker does not underline it. The strip still offers what the corrector reads, two words
+     * for one among it (`good luck`). That is
      *  - the plural of a noun the list holds ([isUnlistedPlural]);
      *  - a spelling of chat ([ChatSpellings]);
      *  - slang, a name, a foreign word or jargon people write more often than anybody hits it by mistake

@@ -213,8 +213,8 @@ internal object CorrectionDecision {
     /**
      * @param contextScore what the words before say about a word ([LatinLanguageProvider.contextScore])
      * @param chance how probable a word is after [before], the words before that the tables pair
-     * @param splitContext for two words typed as one, what the first says about the second, asked only when it is
-     * needed; null where the word is not to be split
+     * @param splitContext for two words typed as one, what the first says about the second; null where the word is not
+     * to be split
      */
     fun decide(
         typed: UnlistedWord,
@@ -224,7 +224,7 @@ internal object CorrectionDecision {
         chance: WordChance,
         before: List<String> = emptyList(),
         rules: Rules = Rules(),
-        splitContext: (() -> ((first: String) -> (second: String) -> Double)?)? = null,
+        splitContext: ((first: String) -> (second: String) -> Double)? = null,
         tuning: CorrectionReaders.Tuning = CorrectionReaders.Tuning(),
         checkCancelled: () -> Unit = {},
     ): Outcome {
@@ -305,21 +305,18 @@ internal object CorrectionDecision {
         contextScore: (String) -> Double,
         chance: (CorrectionReaders.Split) -> Double,
         rules: Rules,
-        splitContext: () -> ((first: String) -> (second: String) -> Double)?,
+        splitContext: (first: String) -> (second: String) -> Double,
         tuning: CorrectionReaders.Tuning,
     ): List<Reading> {
         val besideSpace = typed.layout?.besideSpaceBar.orEmpty()
         val splits = CorrectionReaders.splits(typed.folded, words.freq, besideSpace, tuning.splitMinFreq)
-        if (splits.isEmpty()) return emptyList()
-        // Asked for only now: the caller may refuse the word here, and the tables cost something to reach.
-        val pairs = splitContext() ?: return emptyList()
         return splits.mapNotNull { split ->
             val at = 2 * split.first.length + 1
             val tap = if (split.spaceTypedAs == null) null else typed.points?.getOrNull(at)
             // Picked from the popup, the letter was meant.
             if (tap?.isNaN() == true) return@mapNotNull null
             val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
-            val pair = pairs(split.first)(split.second)
+            val pair = splitContext(split.first)(split.second)
             if (height == null && pair < tuning.splitMinPair) return@mapNotNull null
             val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
             val first = split.first
