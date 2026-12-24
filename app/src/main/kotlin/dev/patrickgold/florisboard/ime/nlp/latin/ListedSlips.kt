@@ -164,13 +164,16 @@ internal class ListedSlips(
 
         /**
          * Whether [word], after [before], is what is counted there, an age, a graphics card or a unit that is a key
-         * away from a common word: "55 yo", "a 1050 ti", "in 2 hr", which a loose tap would make "he", "7 yrs".
+         * away from a common word: "55 yo", "a 1050 ti", "in 2 hr", which a loose tap would make "he", "8 pm" and "on".
          */
         fun isAfterItsNumber(word: String, before: CharSequence): Boolean =
             word in COUNTED && before.endsWith(' ') && before.trimEnd().lastOrNull()?.isDigit() == true
 
-        private val COUNTED =
-            setOf("yo", "ti", "yr", "yrs", "hr", "hrs", "min", "mins", "ft", "lb", "lbs", "kg", "km")
+        private val COUNTED = setOf(
+            "yo", "ti", "am", "pm", "sec", "secs", "min", "mins", "hr", "hrs", "yr", "yrs",
+            "mi", "km", "ft", "cm", "mm", "nm", "px", "pt", "mph", "rpm", "hz",
+            "oz", "lb", "lbs", "kg", "mg", "ml", "cc", "hp", "kw", "gb", "tb",
+        )
 
         private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets")
 
