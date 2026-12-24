@@ -90,7 +90,7 @@ class NamesOfTwoWordsTest {
     @Test
     fun `the same words stay small elsewhere`() {
         for (text in listOf(
-            "all the maps", "a new city", "the south side", "a swift", "north, park",
+            "all the maps", "a new city", "the south side", "a swift", "north, park", "in south-east Asia",
             "run `google maps",
         )) {
             assertEquals(text, written(text), text)

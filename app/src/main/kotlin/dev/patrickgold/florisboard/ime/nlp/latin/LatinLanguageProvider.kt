@@ -1387,7 +1387,9 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
         val textBefore = untilGap.dropLast(typed.length)
+        // Not the second half of a word: "south-east Asia".
         val inName = NamesOfTwoWords.firstWord(index.fold(typed), index.fold(next))
+            .takeUnless { textBefore.endsWith('-') }
         val revised = if (inName != null) {
             val takesCapital = prefs.correction.autoCapitalization.get() && takesCapitalsOf(typed, inName) &&
                 mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
