@@ -75,6 +75,15 @@ Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
   - License: Creative Commons Attribution (CC BY) — the downloadable corpus
     packages are CC BY (the online query service is CC BY-NC and is not used here).
 
+How often a sentence begins with each word, also in en_context.bin, comes from the Imagine AAC
+conversational language model lm_mix_top3_3gram_abs-0.3 (https://aactext.org/imagine/), by Keith
+Vertanen and Per Ola Kristensson, licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+    Please cite: K. Vertanen & P. O. Kristensson (2011), "The Imagination of Crowds: Conversational
+    AAC Language Modeling using Crowdsourcing and Large Data Sources", EMNLP 2011.
+    Changed from the original: only the two-word sequences that hold the start of a sentence are
+    kept, as counts, and 31 words that chats begin with were raised.
+
 
 3. On-device speech-to-text models (offline transcription)
 ----------------------------------------------------------

@@ -40,9 +40,24 @@ internal class WordChance(
         return if (place < 0) UNLISTED else LN_SHARE - STEEPNESS * ln(place + 1 + OFFSET)
     }
 
-    /** ln P of a word after [before], the words before it, folded, oldest first; only the last two count. */
+    /**
+     * ln P of a word as the first of a sentence, or of what people begin as they begin one. They do so with a few words,
+     * and "hi", "sorry" or "thanks" is there some ten times as common as elsewhere. Mixed with the word's own
+     * frequency, since the conversations that were counted lack most names.
+     */
+    private fun first(): (String) -> Double {
+        val sentences = totals.countOf(START).toDouble()
+        if (sentences <= 0.0) return ::alone
+        return { word -> ln(STARTS * pairs.countOf("$START $word") / sentences + (1 - STARTS) * exp(alone(word))) }
+    }
+
+    /**
+     * ln P of a word after [before], the words before it, folded, oldest first; only the last two count. Where a
+     * sentence starts, [SENTENCE_START] stands for them.
+     */
     fun after(before: List<String>): (String) -> Double {
         val previous = before.lastOrNull() ?: return ::alone
+        if (before == SENTENCE_START) return first()
         val pairTotal = totals.countOf(previous).toDouble()
         val two = if (before.size >= 2) before.takeLast(2).joinToString(" ") else null
         val tripleTotal = two?.let { totals.countOf(it).toDouble() } ?: 0.0
@@ -72,23 +87,34 @@ internal class WordChance(
         return if (count > 0L) count.toDouble() else minOf(LEFT_OUT_ROW, expect)
     }
 
-    private companion object {
+    companion object {
+        /** What stands for the words before one that begins a sentence. */
+        private const val START = "<s>"
+        val SENTENCE_START: List<String> = listOf(START)
+
         // The share of all words the one at a place has: 0.14 / (place + 2.7) ^ 1.07, the most frequent at 1. It
         // follows how often the tables' corpus holds those words within half a nat all the way down.
-        val LN_SHARE = ln(0.14)
-        const val STEEPNESS = 1.07
-        const val OFFSET = 2.7
+        private val LN_SHARE = ln(0.14)
+        private const val STEEPNESS = 1.07
+        private const val OFFSET = 2.7
 
         /** A word the list lacks: about one in nine million. */
-        const val UNLISTED = -16.0
+        private const val UNLISTED = -16.0
 
         /** The most a row the tables left out can have been counted. */
-        const val LEFT_OUT_ROW = 5.0
+        private const val LEFT_OUT_ROW = 5.0
 
         /** A pair never makes a word rarer than a fiftieth of what it is by itself. */
-        const val FLOOR = 0.02
+        private const val FLOOR = 0.02
 
         /** How many sightings of the two words before the pair is worth. */
-        const val PAIR_WEIGHT = 20.0
+        private const val PAIR_WEIGHT = 20.0
+
+        /**
+         * The share of the counted conversations in how a sentence begins; the rest is how common the word is anywhere.
+         * Of the first words of 11,000 text messages, 6,000 chats and 8,600 mails, anything from 0.5 to 0.8 foretells
+         * each kind as well, and all of them about twice as well as the word's frequency alone.
+         */
+        private const val STARTS = 0.7
     }
 }

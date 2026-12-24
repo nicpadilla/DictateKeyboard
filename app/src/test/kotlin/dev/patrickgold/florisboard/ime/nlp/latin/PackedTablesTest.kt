@@ -120,9 +120,10 @@ class PackedTablesTest {
 
     // ── What follows a word ──────────────────────────────────────────────────────────────────────────────────────
 
-    private fun checkCounts(name: String, packed: NgramIndex) {
-        val counts = SourceTables.counts(name)
-        val parsed = NgramIndex.parse(EvalKeyboard.dictFile(name).readText())
+    /** [packed] holds [name] and, of how sentences begin, the keys of [starts]. */
+    private fun checkCounts(name: String, packed: NgramIndex, starts: (String) -> Boolean = { false }) {
+        val counts = SourceTables.counts(name) + SourceTables.counts("en_sentence_starts.txt").filterKeys(starts)
+        val parsed = NgramIndex.parse(counts.entries.joinToString("\n") { (key, count) -> "$key\t$count" })
         assertEquals(counts.size, packed.size, "$name: $disagree")
         val histories = LinkedHashSet<String>()
         for ((key, count) in counts) {
@@ -146,9 +147,9 @@ class PackedTablesTest {
     @Test
     fun `the pairs, the triples and the totals are those counted`() {
         val context = assertNotNull(shipped.context)
-        checkCounts("en_bigrams.txt", context.pairs)
+        checkCounts("en_bigrams.txt", context.pairs) { ' ' in it }
         checkCounts("en_trigrams.txt", context.triples)
-        checkCounts("en_history_totals.txt", context.totals)
+        checkCounts("en_history_totals.txt", context.totals) { ' ' !in it }
     }
 
     // ── Misspellings and rare forms ──────────────────────────────────────────────────────────────────────────────

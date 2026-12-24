@@ -652,6 +652,17 @@ class LatinLanguageProvider internal constructor(
             return after != '.' && (word !in TITLES || after?.isDigit() == true)
         }
 
+        /**
+         * Whether the word after [before] is one people begin a sentence with: where one starts or may start
+         * ([startsSentence]), and after a comma, a semicolon or dots, where people go on with the same words: "Haha,
+         * did you", "ok... hey".
+         */
+        internal fun startsClause(before: CharSequence): Boolean {
+            if (startsSentence(before, orMaybe = true)) return true
+            val text = before.trimEnd(' ')
+            return text.length < before.length && (text.last() in ",;…" || text.endsWith(".."))
+        }
+
         /** Titles, as written, whose full stop ends the abbreviation and not the sentence. */
         private val TITLES = setOf("Mr", "Ms", "Mrs", "Dr", "St")
 
@@ -1112,6 +1123,11 @@ class LatinLanguageProvider internal constructor(
         return out.asReversed()
     }
 
+    /** What stands before a word typed after [text], for [WordChance]: the last two words, or a sentence's start. */
+    private fun placeAfter(text: CharSequence, index: LowerIndex): List<String> =
+        wordsBefore(text.toString(), index, 2, stopAtLineBreak = true)
+            .ifEmpty { if (startsClause(text)) WordChance.SENTENCE_START else emptyList() }
+
     /** The word right before the one being composed, folded — the context for the bigram model. */
     private fun previousWordOf(content: EditorContent, index: LowerIndex): String? =
         previousWordsOf(content, index, 1).firstOrNull()
@@ -1134,9 +1150,9 @@ class LatinLanguageProvider internal constructor(
             contextScore(context, bigramsFor(subtype), trigrams, englishHistoryTotals, tuning)
         }
 
-    /** [WordChance] after [context], whose tables are only read once there is a word before, too. */
-    private fun wordChanceAfter(index: LowerIndex, context: List<String>): WordChance {
-        val tables = if (context.isEmpty()) null else packs.context
+    /** How probable English's words are, by the tables. */
+    private fun wordChances(index: LowerIndex): WordChance {
+        val tables = packs.context
         return WordChance(
             placeOf = index::placeOf,
             pairs = tables?.pairs ?: NgramIndex.EMPTY,
@@ -1227,8 +1243,8 @@ class LatinLanguageProvider internal constructor(
             words = CorrectionDecision.Words(index.freq, index.alphabet, prefixIndex, own = own),
             sqDistance = keyDistances(index.lang),
             contextScore = contextScore,
-            chance = wordChanceAfter(index, context),
-            before = context,
+            chance = wordChances(index),
+            before = context.ifEmpty { placeAfter(before, index) },
             rules = rules,
             splitContext = splitContextFor(subtype, index, word, before, context),
             tuning = tuning,
@@ -1336,7 +1352,7 @@ class LatinLanguageProvider internal constructor(
     ): ListedSlips.Lead? {
         if (!mayBeSlip(subtype, index, typed, textBefore)) return null
         val folded = index.fold(typed)
-        val before = wordsBefore(textBefore, index, 2, stopAtLineBreak = true)
+        val before = placeAfter(textBefore, index)
         val slips = listedSlipsOver(subtype, index)
         fun List<ListedSlips.Lead>.asTyped() = filter { isCapitalOf(it.word, typed, textBefore) }
         val lead = if (next == null) {
@@ -1423,7 +1439,7 @@ class LatinLanguageProvider internal constructor(
     ): Boolean {
         if (than == null) return true
         if (than.isLearned) return false
-        val context = wordsBefore(before, index, 2, stopAtLineBreak = true)
+        val context = placeAfter(before, index)
         val longer = index.fold(than.text.toString())
         return slip.nats > listedSlipsOver(subtype, index).leadOfLonger(index.fold(word), longer, context)
     }
@@ -1469,7 +1485,7 @@ class LatinLanguageProvider internal constructor(
         textBefore: String,
     ): Boolean = slips.isMeant(
         word, change,
-        earlier = earlierPlaces(word, textBefore).map { wordsBefore(it, index, 2, stopAtLineBreak = true) },
+        earlier = earlierPlaces(word, textBefore).map { placeAfter(it, index) },
         learned = if (prefs.wordLearningIsOn) learnedBefore(word, index) else emptyMap(),
     )
 
@@ -1488,7 +1504,7 @@ class LatinLanguageProvider internal constructor(
             override fun contractionOf(letters: String) = Contractions.of(letters)?.takeIf { it in index.freq }
         },
         placeOf = index::placeOf,
-        chance = WordChance(index::placeOf, bigramsFor(subtype), trigramsFor(subtype), englishHistoryTotals),
+        chance = wordChances(index),
         keys = KeyProximityInfo.snapshot()?.let { SlipOdds.Keys(it) },
     )
 

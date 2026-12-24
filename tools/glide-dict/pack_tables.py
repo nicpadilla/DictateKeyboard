@@ -13,7 +13,7 @@ was corrected. The packs are the arrays that PackedTables.kt searches, as they l
 copying it.
 
     en_words.bin, de_words.bin   en.json, de.json
-    en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt
+    en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt, en_sentence_starts.txt
     en_fixes.bin                 en_corrections.txt, en_rare_forms.txt
     en_apostrophes.bin           en_apostrophe_windows.txt
 
@@ -32,6 +32,8 @@ PACKS = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "ime", "d
 SOURCES = os.path.join(HERE, "bundled")
 
 MAGIC = b"KBT1"
+
+START = "<s>"  # what stands for the word before the first of a sentence
 
 SMALL, CAPITAL, SPELLED_OUT = 0, 1, 2  # how a word is written, against its key
 
@@ -197,11 +199,16 @@ def pack_words(name, words):
     return pack.data
 
 
-def pack_context(pairs, triples, totals):
+def pack_context(pairs, triples, totals, starts):
     """
     What follows a word and what follows two. A history of two words has a number of its own: its place among all of
-    them, in the order of the first word and then the second, and the triples have a row for each.
+    them, in the order of the first word and then the second, and the triples have a row for each. The start of a
+    sentence is one more word that others follow.
     """
+    for key, count in starts.items():
+        table = pairs if len(key) == 2 else totals
+        need(key[0] == START and key not in table, f"en_sentence_starts.txt: {' '.join(key)!r}")
+        table[key] = count
     vocabulary = by_bytes(w for table in (pairs, triples, totals) for key in table for w in key)
     number = places(vocabulary, "the context tables")
     after = [{} for _ in vocabulary]
@@ -280,7 +287,7 @@ def packs(source):
         "de_words.bin": pack_words("de.json", json.loads(source("de.json"))),
         "en_context.bin": pack_context(
             counted(source("en_bigrams.txt")), counted(source("en_trigrams.txt")),
-            counted(source("en_history_totals.txt"))),
+            counted(source("en_history_totals.txt")), counted(source("en_sentence_starts.txt"))),
         "en_fixes.bin": pack_fixes(*corrections(source("en_corrections.txt")), listed(source("en_rare_forms.txt"))),
         "en_apostrophes.bin": pack_apostrophes(counted(source("en_apostrophe_windows.txt"))),
     }

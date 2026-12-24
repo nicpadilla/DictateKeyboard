@@ -41,6 +41,14 @@ has not reached yet.
   English tables, written by `generate_ngrams.py`: for every word and word pair the bigram and trigram
   tables condition on, how often the whole corpus follows it with any word, 47,791 lines. Same CC BY terms
   and citation as the tables above.
+- `en_sentence_starts.txt` (keyboards project): how often a message or a sentence of conversation begins with each of
+  2,190 words, which web pages cannot tell, written by `generate_sentence_starts.py` from the **Imagine AAC** language
+  model `lm_mix_top3_3gram_abs-0.3` (the small 3-gram mixture, <https://aactext.org/imagine/>, file SHA-256
+  `8f093f44…`), by Keith Vertanen and Per Ola Kristensson, **CC BY 4.0**
+  (<https://creativecommons.org/licenses/by/4.0/>): K. Vertanen and P. O. Kristensson, *The Imagination of Crowds:
+  Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources* (EMNLP 2011). Changed from the
+  original: only the 2-grams that hold the start of a sentence are kept, as counts, and 31 words that chats begin with
+  were raised; the file's header says so.
 - `is` is built from OPUS with `--fix-opus-encoding iso8859_4:latin1`: that list was written as Latin-1
   and read as ISO-8859-4 at the source, turning þ→ū, ð→đ and ó→ķ. The substitution is single-byte and
   exactly invertible, so the words are repaired rather than dropped.

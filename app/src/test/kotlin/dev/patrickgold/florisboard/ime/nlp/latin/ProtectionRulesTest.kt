@@ -149,6 +149,16 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `after a comma or dots people go on as if a sentence began`() {
+        for (before in listOf("", "It rained. ", "Note: ", "Haha, ", "ok... ", "well.. ", "wait… ", "late; ")) {
+            assertTrue(LatinLanguageProvider.startsClause(before), before)
+        }
+        for (before in listOf("I asked ", "Haha,", "1,", "Ask Ms. ", "in the U.S. ", "at 5 ", "me & ")) {
+            assertFalse(LatinLanguageProvider.startsClause(before), before)
+        }
+    }
+
+    @Test
     fun `the misspelling table leaves a name in mid-sentence to the corrector`() {
         assertEquals("because", taken("I left ", "becuase"))
         assertEquals("Because", taken("", "Becuase"), "at a sentence start a capital is the sentence's")

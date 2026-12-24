@@ -268,6 +268,20 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `the first word is read as one people begin with`() {
+        assertEquals("Hi", atSpace("Gi", 0 to 'h'))
+        assertEquals("Hi", atSpace("See you there. Ji", 0 to 'h'))
+        assertEquals("I", atSpace("O", 0 to 'i'))
+        assertEquals("let", atSpace("Haha, ket", 0 to 'l'))
+        assertEquals("I", atSpace("sorry... j", 0 to 'i'))
+        // Elsewhere the same letters may be anything.
+        assertNull(atSpace("Judo gi", 0 to 'h'))
+        for (text in listOf("Of", "Van", "Kit", "Dan", "Ann", "Aye", "Yo", "Gone", "Haha, no", "Mine", "Ate")) {
+            assertNull(atSpace(text), text)
+        }
+    }
+
+    @Test
     fun `Space leaves right words, near misses among them`() {
         for (text in listOf(
             "Let's go hiking on", "I put it in", "We are not", "He had", "turn the hob",

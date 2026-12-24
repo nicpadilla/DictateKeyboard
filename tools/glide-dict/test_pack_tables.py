@@ -83,7 +83,7 @@ class Context(unittest.TestCase):
     TOTALS = "a\t70000\na b\t9\nb a\t4\n"
 
     def test_layout_whatever_the_order_of_the_lines(self):
-        data = pack_context(counted(self.PAIRS), counted("a b é\t2\na b a\t6\n"), counted(self.TOTALS))
+        data = pack_context(counted(self.PAIRS), counted("a b é\t2\na b a\t6\n"), counted(self.TOTALS), {})
         self.assertEqual(b"KBT1C", bytes(data[:5]))
         pack = Sections(data)
         self.assertEqual(["a", "b", "é".encode().decode("latin-1")], pack.strings())
@@ -98,7 +98,17 @@ class Context(unittest.TestCase):
 
     def test_three_words_without_the_total_of_their_first_two_are_refused(self):
         with self.assertRaisesRegex(Refused, "does not say how often 'b' 'b'"):
-            pack_context(counted(self.PAIRS), counted("b b a\t2\n"), counted(self.TOTALS))
+            pack_context(counted(self.PAIRS), counted("b b a\t2\n"), counted(self.TOTALS), {})
+
+    def test_the_start_of_a_sentence_is_a_word_before(self):
+        starts = "<s>\t100\n<s> b\t30\n"
+        pack = Sections(pack_context(counted("a a\t7\n"), {}, counted("a\t9\n"), counted(starts)))
+        self.assertEqual(["<s>", "a", "b"], pack.strings())
+        self.assertEqual([100, 9, 0], pack.take("i", 3))
+        self.assertEqual([[2], [1], []], pack.rows(3))
+        self.assertEqual([30, 7], pack.take("i", 2))
+        with self.assertRaisesRegex(Refused, "en_sentence_starts.txt: 'a b'"):
+            pack_context({}, {}, {}, counted("a b\t3\n"))
 
     def test_a_key_counted_twice_is_refused(self):
         with self.assertRaisesRegex(Refused, "counted twice"):
@@ -106,7 +116,7 @@ class Context(unittest.TestCase):
 
     def test_more_words_than_sixteen_bits_number_are_refused(self):
         with self.assertRaisesRegex(Refused, "16 bits"):
-            pack_context(counted("".join(f"a w{i}\t1\n" for i in range(0x10000))), {}, {})
+            pack_context(counted("".join(f"a w{i}\t1\n" for i in range(0x10000))), {}, {}, {})
 
 
 class Fixes(unittest.TestCase):
@@ -147,8 +157,8 @@ class Apostrophes(unittest.TestCase):
 class Command(unittest.TestCase):
     SOURCES = {
         "en.json": '{"the": 255}', "de.json": '{"der": 255}', "en_bigrams.txt": "of the\t9\n", "en_trigrams.txt": "",
-        "en_history_totals.txt": "of\t12\n", "en_corrections.txt": "teh\tthe\n", "en_rare_forms.txt": "aalii\n",
-        "en_apostrophe_windows.txt": Apostrophes.WINDOWS,
+        "en_history_totals.txt": "of\t12\n", "en_sentence_starts.txt": "<s>\t9\n<s> so\t2\n",
+        "en_corrections.txt": "teh\tthe\n", "en_rare_forms.txt": "aalii\n", "en_apostrophe_windows.txt": Apostrophes.WINDOWS,
     }
 
     def run_on(self, **changed):

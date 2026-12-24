@@ -18,11 +18,10 @@ import kotlin.test.assertTrue
 
 /** [WordChance] on the shipped tables, against the figures of the offline script its limits were chosen with. */
 class WordChanceTest {
-    private fun table(name: String) = NgramIndex.parse(EvalKeyboard.dictFile(name).readText())
+    private val context = PackedTables { path -> ShippedHost.assetFile(path).inputStream() }.context!!
 
-    private fun chanceOf(places: Map<String, Int>) = WordChance(
-        { places[it] ?: -1 }, table("en_bigrams.txt"), table("en_trigrams.txt"), table("en_history_totals.txt"),
-    )
+    private fun chanceOf(places: Map<String, Int>) =
+        WordChance({ places[it] ?: -1 }, context.pairs, context.triples, context.totals)
 
     @Test
     fun `the figures of the offline script`() {
@@ -80,5 +79,20 @@ class WordChanceTest {
         assertTrue(abs(list.toSet().sumOf { exp(chance.alone(it)) } - 0.93) < 0.02)
         // After a common word, what the tables left out is cut to what they could have left out.
         assertTrue(list.toSet().sumOf { exp(chance.after(listOf("of"))(it)) } in 0.7..1.2)
+    }
+
+    @Test
+    fun `a sentence begins with the words people begin one with`() {
+        val list = EvalKeyboard.parseDict(EvalKeyboard.dictFile("en.json").readText())
+            .entries.sortedByDescending { it.value }.map { it.key.lowercase() }
+        val places = HashMap<String, Int>()
+        list.forEachIndexed { place, word -> places.putIfAbsent(word, place) }
+        val chance = chanceOf(places)
+        fun more(word: String) = chance.after(WordChance.SENTENCE_START)(word) - chance.alone(word)
+        for (word in listOf("hi", "did", "thanks", "sorry", "hey", "lol", "nope")) assertTrue(more(word) > 1.2, "$word ${more(word)}")
+        for (word in listOf("of", "than", "roman", "zzyzx")) assertTrue(more(word) in -1.3..0.0, "$word ${more(word)}")
+        assertTrue(abs(list.toSet().sumOf { exp(chance.after(WordChance.SENTENCE_START)(it)) } - 0.96) < 0.05)
+        // The word after the first is told by the first alone.
+        assertEquals(chance.after(listOf("thank"))("you"), chance.after(WordChance.SENTENCE_START + "thank")("you"))
     }
 }
