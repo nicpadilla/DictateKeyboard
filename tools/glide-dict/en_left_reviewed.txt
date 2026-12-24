@@ -58,7 +58,7 @@ wht	odd	"what" in chat, and as often a slip of it
 sm	odd	"so much", and a slip of `am`
 yta	odd	Reddit; a slip of `yea` and `ya`
 nta	odd	Reddit
-ggs	odd	gaming, "good games"
+ggs	always	gaming, "good games"; twenty times as often as it is hit for `eggs`
 eow	odd	"end of the week"; a slip of `row` and `now`
 tnx	odd	"thanks"
 frm	odd	"from" in chat, and a slip of it
@@ -79,6 +79,45 @@ htmx	always	a web library, one letter from `HTML`
 rotj	always	"Return of the Jedi", as `anh` is "A New Hope"
 ttk	always	gaming, "time to kill"
 fkd	always	chat, coarse; not turned into another word
+gpt	always	what people ask, ChatGPT or another; `got` is a key away, and these counts are older than the word's use
+weeb	always	who loves all things Japanese; `web` is a letter away
+weeby	always	as `weeb`
+hecking	always	in place of a swear word, in talk about dogs above all
+heckin	always	as `hecking`
+gorl	always	`girl` in chat; hit for it, too, but then nobody is misled
+gorls	always	as `gorl`
+egirl	always	a girl of the games and streams
+egirls	always	as `egirl`
+eboys	always	as `eboy`, which is counted
+pupper	always	a dog, in talk about dogs; `pepper` is a key away
+floof	always	what is fluffy
+tifu	always	Reddit, "today I messed up"
+wlw	always	"women loving women"; written twice as often as hit for `wow`
+hodling	always	from `hodl`
+memoize	always	programming; `memorize` is a letter away
+memoized	always	as `memoize`
+memoizing	always	as `memoize`
+memoization	always	as `memoize`
+destructure	always	programming; `restructure` is two letters away
+destructured	always	as `destructure`
+destructuring	always	as `destructure`
+deduplicate	always	the list has only `deduplicated`
+parametrized	always	programming, and as right as `parameterized`
+instanceof	always	programming, one word
+typeof	always	programming, one word
+printf	always	programming
+sqrt	always	the square root, in programs and formulas
+bool	always	programming; a slip of `book` about as often
+semver	always	programming, how versions are numbered
+rebasing	always	from `rebase`, of git
+webdriver	always	what steers a browser in tests
+nuxt	always	a web framework
+opnsense	always	a firewall, as `pfsense`, which is counted
+radarr	always	a program beside `sonarr`
+govee	always	a make of lamps
+redbull	always	the drink; everybody knows what is meant
+clickbaity	always	from `clickbait`
+socal	always	southern California, written twice as often as hit for `social`
 #
 # Two words, for all that tweets often hold them as one: nobody minds them put right.
 goodmorning	never	"good morning"

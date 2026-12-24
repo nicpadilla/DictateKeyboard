@@ -35,6 +35,8 @@ nw	`now` in chat
 kkk	laughter in chat
 aap	Hindi `you`, also in English chat
 mei	Hindi `in`, also in English chat
+stan	an ordinary word, or a clipped one, beside the name
+osu	a game, beside the university
 chad	an ordinary word, or a clipped one, beside the name
 kiki	an ordinary word, or a clipped one, beside the name
 bubba	an ordinary word, or a clipped one, beside the name

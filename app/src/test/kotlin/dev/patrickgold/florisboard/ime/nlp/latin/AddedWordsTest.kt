@@ -15,9 +15,12 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -32,16 +35,22 @@ class AddedWordsTest {
     private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
     private val provider = LatinLanguageProvider(ShippedHost(prefs).apply { subtypes = listOf(Subtype.DEFAULT) })
 
-    private fun candidates(prefix: String, word: String): List<SuggestionCandidate> {
+    @BeforeTest
+    fun layOutKeys() = KeyProximityInfo.install(EvalKeyboard.layout)
+
+    @AfterTest
+    fun forgetKeys() = KeyProximityInfo.reset()
+
+    private fun candidates(prefix: String, word: String, subtype: Subtype = Subtype.DEFAULT): List<SuggestionCandidate> {
         val text = prefix + word
         val composing = EditorRange(prefix.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, true) }
     }
 
     /** What Space leaves in the text for [word] after [prefix]. */
-    private fun atSpace(prefix: String, word: String): String =
-        candidates(prefix, word).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString() ?: word
+    private fun atSpace(prefix: String, word: String, subtype: Subtype = Subtype.DEFAULT): String =
+        candidates(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString() ?: word
 
     /** Every added word, spelt as the list writes it. */
     private val added: List<String> by lazy {
@@ -100,6 +109,30 @@ class AddedWordsTest {
             assertEquals(typed, atSpace(before, typed))
             assertEquals(null, revised(before, typed, next), "$before$typed $next")
         }
+    }
+
+    @Test
+    fun `and none is a slip in one of the commonest words of German, where both are typed`() {
+        val german = FlorisLocale.from("de", "DE")
+        val both = Subtype.DEFAULT.copy(id = 7, primaryLocale = german, secondaryLocales = listOf(FlorisLocale.ENGLISH))
+        assertEquals("der", atSpace("das ist ", "dwr", both))
+        assertEquals("ich", atSpace("das bin ", "icj", both))
+    }
+
+    @Test
+    fun `words of programming, games and chat stay that the list has not`() {
+        for ((prefix, word) in listOf(
+            "we should " to "memoize", "with array " to "destructuring", "it follows " to "semver", "check the " to "typeof",
+            "I am " to "rebasing", "take the " to "sqrt", "it is a " to "bool", "he is a " to "weeb", "that is a " to "hecking",
+            "just an " to "egirl", "grab a " to "redbull", "well " to "ggs", "a " to "clickbaity",
+        )) {
+            assertEquals(word, atSpace(prefix, word))
+        }
+        assertEquals("GPT", atSpace("ask chat ", "gpt"))
+        assertEquals("SoCal", atSpace("back in ", "socal"))
+        // An abbreviation, and first of all a name that is one of the words of chat.
+        assertEquals("stan", atSpace("I really ", "stan"))
+        assertEquals("Stan", atSpace("this is ", "Stan"))
     }
 
     @Test
