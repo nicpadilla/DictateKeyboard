@@ -367,7 +367,9 @@ class ProtectionRulesTest {
         )) {
             assertNull(taken(prefix, word), word)
         }
-        for ((prefix, word) in listOf("" to "Theo'll", "I think " to "that've", "I think " to "mum'll", "If " to "when're")) {
+        for ((prefix, word) in listOf(
+            "I think " to "Theo'll", "" to "Leo'll", "I think " to "that've", "I think " to "mum'll", "If " to "when're",
+        )) {
             assertNull(taken(prefix, word), word)
         }
         // Not one letter from a contraction the list has: `your` and `the` take none of these endings.

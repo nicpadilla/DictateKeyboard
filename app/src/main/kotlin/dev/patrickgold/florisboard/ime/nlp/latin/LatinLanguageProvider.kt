@@ -4003,9 +4003,13 @@ class LatinLanguageProvider internal constructor(
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {
         if (index.lang != "en") return false
         val folded = index.fold(word)
-        // The possessive of a plural, and that of a name nobody listed.
+        // The possessive of a plural, that of a name nobody listed, and "I think Theo'll", whose capital says that it is
+        // no slip of "they'll".
         if (folded.endsWith("s'") && index.freq.containsKey(folded.dropLast(1))) return true
-        if (folded.endsWith("'s") && hasCapitalInSentence(word, before)) return true
+        if (hasCapitalInSentence(word, before)) {
+            val ending = NAME_ENDINGS.firstOrNull { folded.endsWith(it) }
+            if (ending == "'s" || ending != null && isListedName(folded.removeSuffix(ending), index)) return true
+        }
         return isUnlistedPlural(word, index) || nameEndingOf(folded, index).isNotEmpty() ||
             isUnlistedContraction(folded, index)
     }
