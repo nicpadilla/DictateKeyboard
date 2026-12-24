@@ -1,7 +1,7 @@
 # Privacy Policy for Dictate Keyboard
 
 **Effective date:** 31 August 2026
-**Last updated:** 23 December 2026
+**Last updated:** 24 December 2026
 
 This Privacy Policy explains how **Dictate Keyboard** (the "App", application ID
 `net.devemperor.dictate`) handles your information. The App is developed and
@@ -186,9 +186,9 @@ includes the learned words and the pairs, unless you untick "Personal dictionary
 learned words".
 
 "Learned words", on the same settings page, shows the words and lets you remove
-them one by one. "Forget everything" there erases the words, the pairs, the
-corrections you took back and the touch averages together. It leaves the words that
-were already added to your personal dictionary; those you remove one by one.
+them one by one. "Forget everything" there erases the words, the pairs and the
+corrections you took back together. It leaves the words that were already added to
+your personal dictionary; those you remove one by one.
 
 While you write in a text field, the keyboard also holds the last corrections it made
 in it, twenty at most, each with the word you typed, the few characters in front of it

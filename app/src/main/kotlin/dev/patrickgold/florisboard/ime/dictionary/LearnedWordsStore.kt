@@ -11,9 +11,11 @@
 package dev.patrickgold.florisboard.ime.dictionary
 
 import android.content.Context
+import android.util.AtomicFile
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import org.florisboard.lib.kotlin.guardedByLock
 
 /**
@@ -91,6 +93,9 @@ object LearnedWordsStore {
     private const val META_PREFS = "dictate_learned_words_meta"
     private const val FOLD_REVISION_KEY = "fold_revision"
 
+    /** Averages of where the user's taps landed, which the keyboard once kept: nothing reads them now, so they go. */
+    private const val OLD_TAP_OFFSETS = "dictate_tap_offsets.json"
+
     @Volatile
     private var foldChecked = false
 
@@ -132,6 +137,7 @@ object LearnedWordsStore {
             meta.edit().putInt(FOLD_REVISION_KEY, DictFold.REVISION).apply()
             invalidate()
         }
+        AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
         foldChecked = true
     }
 
