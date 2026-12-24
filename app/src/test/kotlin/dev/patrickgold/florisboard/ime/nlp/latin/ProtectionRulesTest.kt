@@ -242,6 +242,15 @@ class ProtectionRulesTest {
         }
     }
 
+    @Test
+    fun `a name typed with its capital is no slip of the common word its letters make`() {
+        assertNull(taken("The terrorist group ", "Boko"))
+        assertNull(taken("input into ", "Horus"))
+        // At the start of a sentence neither, though every word has a capital there.
+        assertNull(taken("", "Horus"))
+        assertEquals("just", taken("I ", "juts"))
+    }
+
     // ── Rules 3 and 4: the apostrophe restoration ──────────────────────────────────────────────────────
 
     @Test

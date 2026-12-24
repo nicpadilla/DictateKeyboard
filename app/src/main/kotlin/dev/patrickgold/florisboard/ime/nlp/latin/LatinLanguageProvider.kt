@@ -1970,6 +1970,8 @@ class LatinLanguageProvider internal constructor(
     private suspend fun isListedTypo(word: String, subtype: Subtype, index: LowerIndex): Boolean {
         if (index.lang != "en" || word.length < 3) return false
         val folded = index.fold(word)
+        // A name typed with the capital the list gives it, `Horus`, is no slip of "hours".
+        if (word != folded && word == index.canonical[folded]) return false
         val own = index.freq[folded] ?: return false
         if (own >= LISTED_TYPO_MAX_FREQ) return false
         val nearCommon = (0 until folded.length - 1).any { i ->
