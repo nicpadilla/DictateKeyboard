@@ -40,7 +40,7 @@ class ListedSlipsTest {
     // ── The sum ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     private val keys = SlipOdds.Keys(EvalKeyboard.layout)
-    private val limit = ListedSlips.limit(AutoCorrectStrength.BALANCED)
+    private val limit = ListedSlips.limit(AutoCorrectStrength.BALANCED, "hob")
 
     /** A list whose words stand at the places given. */
     private fun slips(places: Map<String, Int>, pairs: String = "", totals: String = ""): ListedSlips {
@@ -91,9 +91,10 @@ class ListedSlipsTest {
 
     @Test
     fun `a stricter strength asks for more`() {
-        val limits = AutoCorrectStrength.entries.map(ListedSlips::limit)
+        val limits = AutoCorrectStrength.entries.map { ListedSlips.limit(it, "hob") }
         assertEquals(limits.sortedDescending(), limits, "cautious, balanced, aggressive")
         assertEquals(3, limits.toSet().size)
+        for (short in listOf("f", "og")) assertTrue(ListedSlips.limit(AutoCorrectStrength.BALANCED, short) > limit)
     }
 
     @Test
@@ -482,6 +483,7 @@ class ListedSlipsTest {
         assertEquals("a", atSpace("it was s", 0 to 'a'))
         assertNull(atSpace("it was s", 0 to 'a', mark = '.'))
         assertTrue(ListedSlips.staysAtFullStop("mt") && ListedSlips.staysAtFullStop("s"))
+        assertTrue(ListedSlips.staysAtFullStop("mr"), "and no Me. Smith")
         assertFalse(ListedSlips.staysAtFullStop("tou"))
     }
 

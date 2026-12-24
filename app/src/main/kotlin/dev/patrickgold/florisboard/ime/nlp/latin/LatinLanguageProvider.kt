@@ -1385,7 +1385,7 @@ class LatinLanguageProvider internal constructor(
         } else {
             // A capital the list gave it is not the user's: `hus` stands there as `Hus`.
             val keyed = TouchTrace.finishedAsKeyed(typed) ?: typed
-            val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
+            val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), keyed)
             slipOf(subtype, index, keyed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
                 ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
                 ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
@@ -1490,7 +1490,7 @@ class LatinLanguageProvider internal constructor(
         slip: ListedSlips.Lead,
         textBefore: String,
     ): Boolean {
-        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get())
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), typed)
         if (slip.nats <= limit) return false
         val folded = index.fold(typed)
         if (Contractions.isUnclear(folded) || ListedSlips.isAfterItsNumber(folded, textBefore)) return false
@@ -1514,7 +1514,7 @@ class LatinLanguageProvider internal constructor(
         val leads = listedSlipsOver(subtype, index).leads(folded, TouchTrace.pointsFor(word), context)
         val contraction = leads.firstOrNull { it.word == Contractions.of(folded) } ?: return null
         val other = leads.filterNot { isContraction(it.word) }.maxByOrNull { it.nats } ?: return null
-        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get()) +
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), word) +
             ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, before)
         return other.word.takeIf { other.nats - contraction.nats > limit }
     }

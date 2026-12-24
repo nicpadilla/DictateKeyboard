@@ -133,16 +133,23 @@ internal class ListedSlips(
 
     companion object {
         /**
-         * What a change must lead by, at Space and once the next word is finished. At 4 nats the slips people make are
-         * put right 200 times for every right word of theirs changed; at 3 it is 8 more in 10,000 words put right and
-         * up to 5 more changed, no gain where a wrong change annoys five times as much as a slip left. Of 100 slips
-         * Space and the next word together put 45 right at 4, 47 at 3 and 38 at 5.5.
+         * What a change of [typed] must lead by, at Space and once the next word is finished. In 256,000 words people
+         * typed or wrote, the last half a nat down to Balanced puts nine slips right for every right word it changes,
+         * and the next would put fewer than five, where a wrong change annoys five times as much as a slip left.
+         *
+         * Two letters or one ask for half a nat more ([FEW_LETTERS]), or it would be only three: people write more of
+         * them than the list knows of ("the og set up", "gb s"), and all are a key away from the commonest words.
          */
-        fun limit(strength: AutoCorrectStrength): Double = when (strength) {
+        fun limit(strength: AutoCorrectStrength, typed: String): Double =
+            limit(strength) + if (typed.length > 2) 0.0 else FEW_LETTERS
+
+        private fun limit(strength: AutoCorrectStrength): Double = when (strength) {
             AutoCorrectStrength.CAUTIOUS -> 5.5
-            AutoCorrectStrength.BALANCED -> 4.0
-            AutoCorrectStrength.AGGRESSIVE -> 3.0
+            AutoCorrectStrength.BALANCED -> 3.5
+            AutoCorrectStrength.AGGRESSIVE -> 2.5
         }
+
+        private const val FEW_LETTERS = 0.5
 
         /**
          * What the lead must be higher by where the list knows none of the last three words, and a share of it where it
@@ -175,7 +182,9 @@ internal class ListedSlips(
             "oz", "lb", "lbs", "kg", "mg", "ml", "cc", "hp", "kw", "gb", "tb",
         )
 
-        private val STAY_AT_FULL_STOP = setOf("mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets")
+        private val STAY_AT_FULL_STOP = setOf(
+            "mr", "ms", "mrs", "dr", "jr", "sr", "mt", "st", "id", "hwy", "ref", "mins", "mo", "cit", "ill", "lets",
+        )
 
         private const val MOST_A_NEXT_WORD_SAYS = 12.0
 
