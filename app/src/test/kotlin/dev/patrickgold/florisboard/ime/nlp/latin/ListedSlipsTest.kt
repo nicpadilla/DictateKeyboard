@@ -310,6 +310,17 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `no form of a word is put in place of another, unless only that one can stand there`() {
+        assertNull(atSpace("my biggest pet peeve"))
+        assertNull(atSpace("the FDA approves"))
+        assertNull(revised("Everyone agreed that"))
+        assertEquals("excited", atSpace("The kids are very excites", 6 to 'd'))
+        assertEquals("eyes", atSpace("Try to keep your eyed", 3 to 's'))
+        assertNull(atSpace("the detention centre"))
+        assertTrue(strip("the detention centre").any { it.text.toString() == "center" }, "it is still offered")
+    }
+
+    @Test
     fun `Space reads a contraction that lost more than its apostrophe`() {
         for ((text, meant) in listOf(
             "I dknt" to "don't", "we sont" to "don't", "I didn" to "didn't", "she doesnr" to "doesn't",

@@ -1443,8 +1443,9 @@ class LatinLanguageProvider internal constructor(
     /**
      * Whether [slip] leads [typed], after [textBefore], by enough to be written in its place: by the limit, which is
      * higher after words nobody knows, and unless this user means the word, having taken a change of it back or written
-     * it before. All but the limit is asked only of a change about to be made, a few in a hundred words. Where it is
-     * not enough the strip may still offer the word.
+     * it before. Another ending of the same word has to lead by more ([ENDING_LEAD]), and its other spelling is never
+     * written. All but the limit is asked only of a change about to be made, a few in a hundred words. Where it is not
+     * enough the strip may still offer the word.
      */
     private suspend fun isEnough(
         subtype: Subtype,
@@ -1457,6 +1458,8 @@ class LatinLanguageProvider internal constructor(
         if (slip.nats <= limit) return false
         val folded = index.fold(typed)
         if (Contractions.isUnclear(folded) || ListedSlips.isAfterItsNumber(folded, textBefore)) return false
+        if (areSpellingsOfOneWord(folded, slip.word)) return false
+        if (slip.nats <= limit + ENDING_LEAD && areEndingsOfOneWord(folded, slip.word)) return false
         if (host.tookBack(index.lang, folded)) return false
         return slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
             !isMeantHere(listedSlipsOver(subtype, index), index, folded, slip.word, textBefore)
