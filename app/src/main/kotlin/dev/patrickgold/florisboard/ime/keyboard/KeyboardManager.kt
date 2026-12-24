@@ -56,6 +56,7 @@ import dev.patrickgold.florisboard.ime.editor.completionReplacementRange
 import dev.patrickgold.florisboard.ime.editor.endsAsWritten
 import dev.patrickgold.florisboard.ime.editor.enterOnlyBreaksLine
 import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
+import dev.patrickgold.florisboard.ime.editor.looksLikeCode
 import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
@@ -2474,6 +2475,20 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         lastWordCorrection = pendingAutoCorrection
     }
 
+    /** Space on a layer of signs brings the letters back, for the next word. */
+    private fun showLettersAfterSpace() {
+        if (prefs.keyboard.spaceBarSwitchesToCharacters.get()) {
+            when (activeState.keyboardMode) {
+                KeyboardMode.NUMERIC_ADVANCED,
+                KeyboardMode.SYMBOLS,
+                KeyboardMode.SYMBOLS2 -> {
+                    activeState.keyboardMode = KeyboardMode.CHARACTERS
+                }
+                else -> { /* Do nothing */ }
+            }
+        }
+    }
+
     /**
      * Handles a [KeyCode.SPACE] event. Also handles the auto-correction of two space taps if
      * enabled by the user.
@@ -2489,16 +2504,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (candidate == null) {
             applyStandaloneCapitalization(standaloneCapitalization)
         }
-        if (prefs.keyboard.spaceBarSwitchesToCharacters.get()) {
-            when (activeState.keyboardMode) {
-                KeyboardMode.NUMERIC_ADVANCED,
-                KeyboardMode.SYMBOLS,
-                KeyboardMode.SYMBOLS2 -> {
-                    activeState.keyboardMode = KeyboardMode.CHARACTERS
-                }
-                else -> { /* Do nothing */ }
-            }
-        }
+        showLettersAfterSpace()
         if (prefs.correction.doubleSpacePeriod.get()) {
             if (inputEventDispatcher.isConsecutiveUp(data)) {
                 // Both halves from the active language's punctuation rule (issue #333): the set that
@@ -2692,7 +2698,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return true
         }
         when (data.code) {
-            KeyCode.SPACE -> setFieldText(field, if (translating) barTyping.space(current) else current.insert(" "))
+            KeyCode.SPACE -> {
+                setFieldText(
+                    field,
+                    if (translating) barTyping.space(current, doubleSpaceInBar(data, current)) else current.insert(" "),
+                )
+                if (translating) showLettersAfterSpace()
+            }
             // The key-press variant is for the app's field; in one of ours it is simply Enter.
             KeyCode.ENTER, KeyCode.ENTER_KEY_PRESS -> {
                 when {
@@ -2755,6 +2767,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         reevaluateInputShiftState()
         return true
+    }
+
+    /** What two taps of Space write in the translate bar, which reads [current], if [data] is the second of them. */
+    private fun doubleSpaceInBar(data: KeyData, current: FieldText): String? {
+        if (!prefs.correction.doubleSpacePeriod.get() || !inputEventDispatcher.isConsecutiveUp(data)) return null
+        if (looksLikeCode(current.text.substring(0, current.cursor))) return null
+        val terminators = nlpManager.getActivePunctuationRule().symbolsTerminatingSentence
+        return DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators)
     }
 
     /** Leaves a search for the panel it was opened from — what a Backspace on an empty one means. */

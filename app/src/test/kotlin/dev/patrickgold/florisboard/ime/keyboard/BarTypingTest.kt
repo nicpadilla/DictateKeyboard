@@ -354,4 +354,15 @@ class BarTypingTest {
         val whole = Bar().apply { deletesGlidesWhole = true }
         assertEquals("so |", whole.type("so").glide("hello").type("<").text)
     }
+
+    // Two taps of Space
+
+    @Test
+    fun `two taps of Space write what is set for them`() {
+        val bar = bar("so teh ")
+        bar.field = bar.typing.space(bar.field, second = ". ")
+        assertEquals("so the. |", bar.text)
+        bar.field = bar.typing.space(bar.field, second = ". ")
+        assertEquals("so the.  |", bar.text, "the sentence has ended")
+    }
 }

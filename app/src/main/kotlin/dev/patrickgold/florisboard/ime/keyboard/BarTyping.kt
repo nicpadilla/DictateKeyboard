@@ -190,8 +190,11 @@ internal class BarTyping(private val help: Help) {
         isRevisionAtLastKey = false
     }
 
-    /** Space. It ends the word before it, and of the space behind a picked word it is the same one. */
-    fun space(field: FieldText): FieldText {
+    /**
+     * Space. It ends the word before it, and of the space behind a picked word it is the same one. [second] is what the
+     * user has set two taps in a row to write, where this is the second.
+     */
+    fun space(field: FieldText, second: String? = null): FieldText {
         val start = begin(field)
         field.selection?.let { return typeOver(it, " ") }
         val isPicked = start.correction == null
@@ -200,9 +203,11 @@ internal class BarTyping(private val help: Help) {
             return field()
         }
         val isCorrected = endWord(null, start, writesCapital = true)
+        val terminators = help.punctuation.symbolsTerminatingSentence
         when {
             isCorrected && !help.writesSpaces -> Unit
             isCorrected && text.startsWith(' ', cursor) -> stepOverSpace()
+            second != null && DoubleSpace.triggersOn(textBefore.takeLast(2), terminators) -> write(second, 1)
             else -> write(" ")
         }
         revise()
