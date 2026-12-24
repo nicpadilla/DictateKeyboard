@@ -1946,7 +1946,7 @@ Klik di sini untuk menyelesaikan masalah ini.</string>
     <string name="settings__localization__subtype_no_word_list_message">Saran kata, koreksi otomatis, dan pengetikan usap tetap nonaktif untuk bahasa ini selama belum ada daftar katanya. Mengetik, mendikte, dan menyusun ulang tidak terpengaruh.</string>
     <string name="settings__localization__subtype_status_context">Konteks</string>
     <string name="pref__suggestion__auto_correct__label">Koreksi otomatis</string>
-    <string name="pref__suggestion__auto_correct__summary">Memperbaiki salah ketik di akhir kata. Untuk membatalkan, segera tekan Hapus mundur atau ketuk katanya nanti.</string>
+    <string name="pref__suggestion__auto_correct__summary">Memperbaiki salah ketik di akhir kata. Untuk membatalkan, segera tekan Hapus mundur, atau ketuk katanya nanti dan pilih yang tadi Anda ketik.</string>
     <string name="pref__correction__auto_correct_strength__label">Kekuatan koreksi otomatis</string>
     <string name="enum__auto_correct_strength__cautious">Hati-hati</string>
     <string name="enum__auto_correct_strength__cautious__description">Hanya memperbaiki salah ketik yang jelas. Lebih banyak yang tersisa, dan kata yang Anda maksud jarang diubah.</string>

@@ -1969,7 +1969,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Wortvorschläge, Autokorrektur und Wischen bleiben für diese Sprache aus, solange es dafür keine Wortliste gibt. Tippen, Diktat und Umformulieren sind nicht betroffen.</string>
     <string name="settings__localization__subtype_status_context">Kontext</string>
     <string name="pref__suggestion__auto_correct__label">Autokorrektur</string>
-    <string name="pref__suggestion__auto_correct__summary">Korrigiert Tippfehler am Wortende. Zurücknehmen: sofort die Rücktaste drücken oder das Wort später antippen.</string>
+    <string name="pref__suggestion__auto_correct__summary">Korrigiert Tippfehler am Wortende. Zurücknehmen: sofort die Rücktaste drücken oder das Wort später antippen und das Getippte auswählen.</string>
     <string name="pref__correction__auto_correct_strength__label">Stärke der Autokorrektur</string>
     <string name="enum__auto_correct_strength__cautious">Vorsichtig</string>
     <string name="enum__auto_correct_strength__cautious__description">Korrigiert nur klare Tippfehler. Mehr davon bleiben stehen, und gewollte Wörter werden selten verändert.</string>

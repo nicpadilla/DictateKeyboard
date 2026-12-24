@@ -726,7 +726,7 @@
     <string name="pref__suggestion__enabled__label" comment="Preference title">顯示建議</string>
     <string name="pref__suggestion__enabled__summary" comment="Preference summary">在你輸入時提供建議</string>
     <string name="pref__suggestion__auto_correct__label" comment="Preference title">自動更正</string>
-    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">在字詞結束時修正打錯的字。若要復原，請立刻按退格鍵，或稍後點按該字詞。</string>
+    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">在字詞結束時修正打錯的字。若要復原，請立刻按退格鍵，或稍後點按該字詞並選擇你輸入的內容。</string>
     <string name="pref__correction__auto_correct_strength__label" comment="Preference title. How readily auto-correct replaces a word on its own.">自動更正強度</string>
     <string name="enum__auto_correct_strength__cautious" comment="Option of the auto-correct strength setting">謹慎</string>
     <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">只修正明顯的打字錯誤。留下的錯字會多一些，但很少更動你想打的字。</string>

@@ -1985,7 +1985,7 @@
     <string name="settings__localization__subtype_no_word_list_message">在该语言有词库之前，单词候选、自动更正和滑行输入都保持关闭。打字、听写和改写不受影响。</string>
     <string name="settings__localization__subtype_status_context">上下文</string>
     <string name="pref__suggestion__auto_correct__label">自动更正</string>
-    <string name="pref__suggestion__auto_correct__summary">在词语结束时更正错字。要撤销，请立即按退格键，或稍后点按该词。</string>
+    <string name="pref__suggestion__auto_correct__summary">在词语结束时更正错字。要撤销，请立即按退格键，或稍后点按该词并选择你输入的内容。</string>
     <string name="pref__correction__auto_correct_strength__label">自动更正强度</string>
     <string name="enum__auto_correct_strength__cautious">谨慎</string>
     <string name="enum__auto_correct_strength__cautious__description">只更正明显的错字。留下的错字会多一些，但很少改动你想要的词。</string>

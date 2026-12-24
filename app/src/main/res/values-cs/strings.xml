@@ -2019,7 +2019,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Návrhy slov, automatické opravy a psaní tahem zůstávají pro tento jazyk vypnuté, dokud pro něj nebude seznam slov. Psaní, diktování a přeformulování to neovlivní.</string>
     <string name="settings__localization__subtype_status_context">Kontext</string>
     <string name="pref__suggestion__auto_correct__label">Automatické opravy</string>
-    <string name="pref__suggestion__auto_correct__summary">Opravuje překlepy na konci slova. Vrátíte je hned klávesou Backspace, nebo později klepnutím na slovo.</string>
+    <string name="pref__suggestion__auto_correct__summary">Opravuje překlepy na konci slova. Vrátíte je hned klávesou Backspace, nebo později klepnutím na slovo a výběrem toho, co jste napsali.</string>
     <string name="pref__correction__auto_correct_strength__label">Síla automatických oprav</string>
     <string name="enum__auto_correct_strength__cautious">Opatrná</string>
     <string name="enum__auto_correct_strength__cautious__description">Opraví jen jasné překlepy. Víc jich zůstane a slova, která jste chtěli, změní jen zřídka.</string>

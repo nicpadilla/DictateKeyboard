@@ -1977,7 +1977,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Kelime önerileri, otomatik düzeltme ve kaydırarak yazma, bu dil için bir kelime listesi olana kadar kapalı kalır. Yazma, dikte ve yeniden ifade etme bundan etkilenmez.</string>
     <string name="settings__localization__subtype_status_context">Bağlam</string>
     <string name="pref__suggestion__auto_correct__label">Otomatik düzeltme</string>
-    <string name="pref__suggestion__auto_correct__summary">Yazım hatalarını sözcük bitince düzeltir. Geri almak için hemen Geri sil tuşuna basın veya sonra sözcüğe dokunun.</string>
+    <string name="pref__suggestion__auto_correct__summary">Yazım hatalarını sözcük bitince düzeltir. Geri almak için hemen Geri sil tuşuna basın veya sonra sözcüğe dokunup yazdığınızı seçin.</string>
     <string name="pref__correction__auto_correct_strength__label">Otomatik düzeltme gücü</string>
     <string name="enum__auto_correct_strength__cautious">Temkinli</string>
     <string name="enum__auto_correct_strength__cautious__description">Yalnızca açık yazım hatalarını düzeltir. Daha çok hata kalır, kastettiğiniz sözcükler nadiren değişir.</string>

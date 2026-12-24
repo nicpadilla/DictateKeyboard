@@ -1944,7 +1944,7 @@
     <string name="settings__localization__subtype_no_word_list_message">Vārdu ieteikumi, automātiskā labošana un vilkšanas rakstīšana šai valodai paliek izslēgti, kamēr tai nav vārdu saraksta. Rakstīšanu, diktēšanu un pārfrāzēšanu tas neietekmē.</string>
     <string name="settings__localization__subtype_status_context">Konteksts</string>
     <string name="pref__suggestion__auto_correct__label">Automātiskā labošana</string>
-    <string name="pref__suggestion__auto_correct__summary">Labo drukas kļūdas vārda beigās. Lai atsauktu, uzreiz nospied atpakaļatkāpi vai vēlāk pieskaries vārdam.</string>
+    <string name="pref__suggestion__auto_correct__summary">Labo drukas kļūdas vārda beigās. Lai atsauktu, uzreiz nospied atpakaļatkāpi vai vēlāk pieskaries vārdam un izvēlies to, ko rakstīji.</string>
     <string name="pref__correction__auto_correct_strength__label">Automātiskās labošanas stiprums</string>
     <string name="enum__auto_correct_strength__cautious">Piesardzīgi</string>
     <string name="enum__auto_correct_strength__cautious__description">Labo tikai skaidras drukas kļūdas. To paliek vairāk, bet vārdi, kurus gribēji, reti tiek mainīti.</string>

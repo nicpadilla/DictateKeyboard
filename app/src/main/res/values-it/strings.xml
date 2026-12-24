@@ -1781,7 +1781,7 @@
     <string name="settings__localization__subtype_no_word_list_message">I suggerimenti di parole, la correzione automatica e la scrittura con scorrimento restano disattivati per questa lingua finché non esiste un elenco di parole. Digitazione, dettatura e riformulazione non sono interessate.</string>
     <string name="settings__localization__subtype_status_context">Contesto</string>
     <string name="pref__suggestion__auto_correct__label">Correzione automatica</string>
-    <string name="pref__suggestion__auto_correct__summary">Corregge i refusi a fine parola. Per annullare, premi subito Backspace o tocca la parola più tardi.</string>
+    <string name="pref__suggestion__auto_correct__summary">Corregge i refusi a fine parola. Per annullare, premi subito Backspace, o tocca la parola più tardi e scegli ciò che avevi scritto.</string>
     <string name="pref__correction__auto_correct_strength__label">Intensità della correzione automatica</string>
     <string name="enum__auto_correct_strength__cautious">Prudente</string>
     <string name="enum__auto_correct_strength__cautious__description">Corregge solo i refusi evidenti. Ne restano di più, e le parole che volevi vengono toccate di rado.</string>
