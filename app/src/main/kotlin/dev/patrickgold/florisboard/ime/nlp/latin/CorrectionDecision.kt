@@ -62,25 +62,19 @@ internal class Rules(
     val isContractionInS: (Reading) -> Boolean = { false },
 )
 
-/** The space between two words that came out as a letter, where the tap can say whether it was meant for one. */
-internal class MissedSpace(
-    /** Where the tap landed between the two ([KeyProximityInfo.Layout.heightAboveSpaceBar]). */
-    val height: Double,
-    /** How far below what two words left without a space are asked for the tables expect these two side by side. */
-    val unpaired: Double,
-)
-
 /** One thing an [UnlistedWord] may have been meant to be, and what speaks for and against it. */
 internal class Reading(
     /** A word of the list or one of the user's own, folded, or two of the list with a space between. */
     val text: String,
-    /** Its frequency, and what the words before say about it; of two words, the first one's. */
+    /** Its frequency; of two words, the first one's. */
     val freq: Int,
-    val context: Double,
     val slips: Slips = Slips(),
-    /** Set where this is two words typed as one, and what is known of the space between them. */
+    /** Set where this is two words typed as one. */
     val split: CorrectionReaders.Split? = null,
-    val missedSpace: MissedSpace? = null,
+    /** Where the tap for their space landed that typed a letter ([KeyProximityInfo.Layout.heightAboveSpaceBar]). */
+    val spaceHeight: Float? = null,
+    /** What the words before say about it ([LatinLanguageProvider.contextScore]), for the rough choice alone. */
+    val context: Double = 0.0,
     /** Set where this is one of the user's own words, and whether the list holds it too. */
     val own: OwnWords.Entry? = null,
     private val isListed: Boolean = true,
@@ -136,7 +130,7 @@ internal class Reading(
         this.chance = if (own == null) chance else maxOf(chance, CorrectionOdds.OWN_CHANCE)
         losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
         isSmallForName = typed.isName && !rules.isNamesSpelling(this)
-        odds = CorrectionOdds.reading(this, typed)
+        odds = CorrectionOdds.reading(this)
         // Two edits take a word drawn out on purpose back to the plain one, which is not what was meant.
         isPossible = isWithinReach(typed) && !(slips.edits > 1 && CorrectionReaders.isElongated(typed.folded)) &&
             !typed.isMeant && (!typed.isKnown || own?.isProven == true) &&
@@ -235,7 +229,7 @@ internal object CorrectionDecision {
         if (splitContext != null && words.index.rangeOf(folded) < 0) {
             fun chanceOf(split: CorrectionReaders.Split) =
                 chanceHere(split.first) + chance.after(before + split.first)(split.second)
-            readings = (readings + splitsOf(typed, words, contextScore, ::chanceOf, rules, splitContext, tuning))
+            readings = (readings + splitsOf(typed, words, ::chanceOf, rules, splitContext, tuning))
                 .sortedByDescending { it.odds }
         }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
@@ -263,7 +257,8 @@ internal object CorrectionDecision {
             val own = words.own[word]
             val freq = maxOf(listed ?: own?.freq ?: return, own?.freq ?: 0)
             val slips = evidence.of(word) ?: return
-            found[word] = Reading(word, freq, contextScore(word), slips, own = own, isListed = listed != null)
+            found[word] =
+                Reading(word, freq, slips, context = contextScore(word), own = own, isListed = listed != null)
         }
         if (typed.points != null && typed.layout != null) {
             TouchBeamDecoder
@@ -302,7 +297,6 @@ internal object CorrectionDecision {
     private fun splitsOf(
         typed: UnlistedWord,
         words: Words,
-        contextScore: (String) -> Double,
         chance: (CorrectionReaders.Split) -> Double,
         rules: Rules,
         splitContext: (first: String) -> (second: String) -> Double,
@@ -316,11 +310,8 @@ internal object CorrectionDecision {
             // Picked from the popup, the letter was meant.
             if (tap?.isNaN() == true) return@mapNotNull null
             val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
-            val pair = splitContext(split.first)(split.second)
-            if (height == null && pair < tuning.splitMinPair) return@mapNotNull null
-            val missed = height?.let { MissedSpace(it.toDouble(), maxOf(0.0, tuning.splitMinPair - pair)) }
-            val first = split.first
-            Reading(split.text, words.freq[first] ?: 0, contextScore(first), split = split, missedSpace = missed)
+            if (height == null && splitContext(split.first)(split.second) < tuning.splitMinPair) return@mapNotNull null
+            Reading(split.text, words.freq[split.first] ?: 0, split = split, spaceHeight = height)
                 .apply { weighFor(typed, rules, chance(split)) }
         }
     }

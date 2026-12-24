@@ -27,7 +27,7 @@ def case(options, meant, name="ite", weight=1.0):
 
 
 class Fit(unittest.TestCase):
-    WEIGHTS = {"AS_TYPED": 0.0, "FREQUENCY": 0.0, "FURTHER_SLIP": -4.0, "FURTHER_SLIP_LENGTH": 1.0, "MIS_HIT": 1.0}
+    WEIGHTS = {"AS_TYPED": 0.0, "FREQUENCY": 0.0}
 
     def test_finds_the_weights_typing_was_made_with(self):
         rng = random.Random(1)
@@ -45,12 +45,6 @@ class Fit(unittest.TestCase):
         self.assertAlmostEqual(1.5, found["FREQUENCY"], delta=0.1)
         self.assertEqual(12.0, found["LONGEST"], "what stands outside the block stays")
 
-    def test_another_slip_costs_at_least_a_missed_key(self):
-        model = Model(self.WEIGHTS, FIXED)
-        self.assertEqual(-4.0 + 1.0, model.odds(model.option({}, further=1, letters=4), model.values))
-        long = Model({**self.WEIGHTS, "FURTHER_SLIP_LENGTH": 3.0}, FIXED)
-        self.assertEqual(-1.0, long.odds(long.option({}, further=1, letters=12), long.values))
-
     def test_solves_equations(self):
         self.assertEqual([1.0, 2.0], solve([[0.0, 1.0], [2.0, 1.0]], [2.0, 4.0]))
 
@@ -61,7 +55,7 @@ class Fit(unittest.TestCase):
         for name, middle in (("ite", 2.0), ("ite-right", -1.0)):
             for _ in range(2000):
                 options = [model.option({}), model.option({})]
-                choice = Choice(model, case(options, int(name == "ite"), name), model.values)
+                choice = Choice(case(options, int(name == "ite"), name), model.values)
                 choice.sure = rng.gauss(middle, 1.5)
                 choices.append(choice)
         found = bars(choices, {"ite": 2000, "ite-right": 2000})
@@ -75,8 +69,7 @@ class Reading(unittest.TestCase):
     private const val AS_TYPED = 3.0
     private const val AS_TYPED_LENGTH = -4.0
     private const val FREQUENCY = 1.0
-    private const val FURTHER_SLIP = -4.0
-    private const val FURTHER_SLIP_LENGTH = 1.0
+    private const val LEFT_OUT = 0.5
     private const val MIS_HIT = 1.5
     // {fit.END}
     private const val LONGEST = 12
@@ -88,9 +81,9 @@ class Reading(unittest.TestCase):
         "id": "ite~1", "set": "ite", "meant": "The",
         "word": {"letters": 3, "apostrophe": False, "look": 0, "rare": False, "name": True, "made_of_words": False,
                  "context": True, "unknown_before": 0, "written_before": False},
-        "readings": [{"text": "the", "freq": 255, "context": 0, "chance": 0, "rival": True, "barred": False,
+        "readings": [{"text": "the", "freq": 255, "chance": 0, "rival": True, "barred": False,
                       "loses_s": False, "small_for_name": False, "rare": False,
-                      "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]}],
+                      "slips": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]}],
         "decision": {"confidence": 4 + 1.5 - (3 - 4 * 3 / 4 + 0.5 + 1)},
     }
 
@@ -104,6 +97,12 @@ class Reading(unittest.TestCase):
     def test_reads_a_case_and_what_was_meant(self):
         (found,), total = self.rows(self.ROW)
         self.assertEqual((1, "ite", 1), (found.meant, found.set, total["ite"]))
+
+    def test_every_slip_after_the_first_costs_a_missed_key(self):
+        kinds = [0] * len(fit.SLIP_KINDS)
+        kinds[fit.SLIP_KINDS.index("LEFT_OUT")], kinds[-1] = 1, 2
+        found = fit.reading({**self.ROW["readings"][0], "slips": [*kinds, 3, 0]})
+        self.assertEqual((3, -2), (found["LEFT_OUT"], found["MIS_HIT"]), "left out once, swapped twice")
 
     def test_refuses_evidence_of_other_sums(self):
         with self.assertRaises(SystemExit):

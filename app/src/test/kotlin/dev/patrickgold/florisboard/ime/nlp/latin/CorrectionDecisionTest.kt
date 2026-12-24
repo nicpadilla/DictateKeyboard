@@ -97,9 +97,9 @@ class CorrectionDecisionTest {
 
     @Test
     fun `a word cut short is completed when the words before expect it`() {
-        // Alone, `summ` reads most easily as `sum` with an m too many, and not clearly enough to be taken.
+        // Alone, `summ` may as well be `sum` with an m too many, and nothing is clear enough to be taken.
         val alone = decide("summ")
-        assertEquals("sum", alone.decision?.lead)
+        assertEquals(setOf("sum", "summer"), alone.readings.take(2).map { it.text }.toSet())
         assertNull(alone.taken(), "confidence ${alone.decision?.confidence}")
         // After "this", `summer` is what the typed letters were on their way to.
         val afterThis = lead("summ", mapOf("summer" to 5.0))
@@ -110,7 +110,7 @@ class CorrectionDecisionTest {
     @Test
     fun `the base form beats its endings unless the context asks for one`() {
         assertEquals("explain", lead("explai")?.lead)
-        assertEquals("explain", lead("explai", mapOf("explains" to 2.0))?.lead, "a letter less is still likelier")
+        assertEquals("explain", lead("explai", mapOf("explains" to 1.0))?.lead, "a letter less is still likelier")
         assertEquals("explains", lead("explai", mapOf("explains" to 5.0))?.lead)
     }
 

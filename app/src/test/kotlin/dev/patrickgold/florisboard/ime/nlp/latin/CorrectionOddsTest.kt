@@ -25,8 +25,8 @@ class CorrectionOddsTest {
     /** How sure [reading] is for [typed], against the word as typed and [others]. */
     private fun confidence(reading: Reading, typed: UnlistedWord, others: List<Reading> = emptyList()) =
         CorrectionOdds.confidence(
-            CorrectionOdds.reading(reading, typed),
-            others.map { CorrectionOdds.reading(it, typed) } + CorrectionOdds.asTyped(typed, letters),
+            CorrectionOdds.reading(reading),
+            others.map { CorrectionOdds.reading(it) } + CorrectionOdds.asTyped(typed, letters),
         )
 
     private fun typed(
@@ -39,8 +39,8 @@ class CorrectionOddsTest {
         UnlistedWord(it, it, isRareForm = rare, hasContext = context, unknownBefore = unknown, isWrittenBefore = before)
     }
 
-    private fun reading(freq: Int = 220, context: Double = 0.0, slips: Slips = Slips(swapped = 1)) =
-        Reading("because", freq, context, slips)
+    private fun reading(freq: Int = 220, chance: Double = -8.0, slips: Slips = Slips(swapped = 1)) =
+        Reading("because", freq, slips).apply { weighFor(typed(), Rules(), chance) }
 
     @Test
     fun `a more frequent, more expected or closer word is never less likely`() {
@@ -48,7 +48,7 @@ class CorrectionOddsTest {
             val typed = typed(context = hasContext)
             val base = confidence(reading(), typed)
             assertTrue(confidence(reading(freq = 240), typed) > base)
-            assertTrue(confidence(reading(context = 2.0), typed) > base)
+            assertTrue(confidence(reading(chance = -6.0), typed) > base)
             val near = confidence(reading(slips = Slips(misHit = 1, tapCost = 0.5)), typed)
             val far = confidence(reading(slips = Slips(misHit = 1, tapCost = 2.0)), typed)
             assertTrue(near > far)
@@ -63,6 +63,7 @@ class CorrectionOddsTest {
             for (kind in listOf<(Int) -> Slips>(
                 { Slips(misHit = it, tapCost = 0.1 * it) }, { Slips(misspelt = it) }, { Slips(leftOut = it) },
                 { Slips(swapped = it) }, { Slips(typedTwice = it) }, { Slips(stray = it) }, { Slips(leftSingle = it) },
+                { Slips(misHit = 1, leftOut = it - 1) },
             )) {
                 val confidences = (1..4).map { confidence(reading(slips = kind(it)), typed) }
                 assertTrue(
@@ -76,9 +77,9 @@ class CorrectionOddsTest {
     @Test
     fun `a second word just as good halves the chance`() {
         val typed = typed()
-        val strong = reading(freq = 250, context = 5.0)
+        val strong = reading(freq = 250, chance = -3.0)
         val alone = confidence(strong, typed)
-        val rivalled = confidence(strong, typed, listOf(reading(freq = 250, context = 5.0)))
+        val rivalled = confidence(strong, typed, listOf(reading(freq = 250, chance = -3.0)))
         assertTrue(alone > 0.0)
         assertTrue(rivalled < 0.0, "two equal readings and the typed word: none has more than half")
         assertTrue(confidence(strong, typed, listOf(reading(freq = 160))) < alone)

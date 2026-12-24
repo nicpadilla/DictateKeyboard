@@ -137,7 +137,6 @@ class CorrectionEvidenceDump {
     private fun reading(reading: Reading) = buildJsonObject {
         put("text", reading.text)
         put("freq", reading.freq)
-        put("context", reading.context)
         put("chance", reading.chance)
         put("possible", reading.isPossible)
         put("rival", reading.isRival)
@@ -146,7 +145,7 @@ class CorrectionEvidenceDump {
         put("loses_s", reading.losesItsS)
         put("small_for_name", reading.isSmallForName)
         reading.split?.let { put("split", if (it.spaceTypedAs == null) "joined" else "letter") }
-        reading.missedSpace?.let { put("missed_space", JsonArray(listOf(it.height, it.unpaired).map(::JsonPrimitive))) }
+        reading.spaceHeight?.let { put("space_height", it) }
         val slips = reading.slips
         put(
             "slips",
@@ -154,7 +153,7 @@ class CorrectionEvidenceDump {
                 listOf(
                     slips.misHit, slips.tapCost, slips.misspelt, slips.farOff, slips.leftSingle, slips.leftOut,
                     slips.unmarked, slips.typedTwice, slips.strayBeside, slips.stray, slips.swapped,
-                    slips.edits, if (slips.atStart) 1 else 0, if (slips.tapsAgree) 1 else 0,
+                    slips.edits, if (slips.tapsAgree) 1 else 0,
                 ).map(::JsonPrimitive),
             ),
         )

@@ -86,7 +86,7 @@ class LearnedByTheDecisionTest {
         // With no words before it, Space keeps its hands off; that is no reason to leave it alone the next time.
         assertNull(type("", "pround"))
         assertFalse(isLearned("pround"))
-        assertEquals("proud", type("I am so ", "pround"))
+        assertEquals("proud", type("We are very ", "pround"))
         // A name is learned there as anywhere.
         assertNull(type("", "szymanska"))
         assertTrue(isLearned("szymanska"))

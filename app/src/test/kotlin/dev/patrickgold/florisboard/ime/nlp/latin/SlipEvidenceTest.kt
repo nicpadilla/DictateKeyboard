@@ -58,12 +58,11 @@ class SlipEvidenceTest {
     }
 
     @Test
-    fun `the first letter is told apart, whatever happened to it`() {
-        assertEquals(Slips(swapped = 1, atStart = true), hitWell("hte", "the"))
-        assertEquals(Slips(leftOut = 1, atStart = true), hitWell("ithout", "without"))
-        assertEquals(Slips(farOff = 1, atStart = true), hitWell("mhe", "the"))
-        assertEquals(false, hitWell("teh", "the")?.atStart, "the second and third are no first letter")
-        assertEquals(false, hitWell("aapple", "apple")?.atStart, "nor is the second of two, the first one was right")
+    fun `the first letter is one like any other`() {
+        assertEquals(Slips(swapped = 1), hitWell("hte", "the"))
+        assertEquals(Slips(leftOut = 1), hitWell("ithout", "without"))
+        assertEquals(Slips(farOff = 1), hitWell("mhe", "the"))
+        assertEquals(Slips(typedTwice = 1), hitWell("aapple", "apple"))
     }
 
     @Test

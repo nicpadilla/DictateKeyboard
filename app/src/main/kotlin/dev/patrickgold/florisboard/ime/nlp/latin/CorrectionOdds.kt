@@ -31,54 +31,43 @@ internal object CorrectionOdds {
     // tools/autocorrect/fit.py writes everything from here to the end mark.
 
     // Leaving the word as typed.
-    private const val AS_TYPED = 2.71
+    private const val AS_TYPED = 2.26
     /** For every four letters: the longer a string, the less likely it is a word nobody listed. */
-    private const val AS_TYPED_LENGTH = -4.0
+    private const val AS_TYPED_LENGTH = -4.5
     /** A rare form Hunspell accepts and the list leaves out, and more from [LONG_RARE_FORM] letters on. */
-    private const val AS_TYPED_RARE_FORM = 2.38
-    private const val AS_TYPED_LONG_RARE_FORM = 3.02
+    private const val AS_TYPED_RARE_FORM = 2.85
+    private const val AS_TYPED_LONG_RARE_FORM = 3.06
     /** With no words before to say what was meant. */
-    private const val AS_TYPED_NO_CONTEXT = 2.01
+    private const val AS_TYPED_NO_CONTEXT = 1.57
     /** For how well its letters follow each other ([LetterModel]), a negative number. */
-    private const val AS_TYPED_LETTERS = 1.36
+    private const val AS_TYPED_LETTERS = 1.23
     /** For the share of unknown words among those before ([unknownShare]). */
-    private const val AS_TYPED_AMONG_UNKNOWN = 1.31
+    private const val AS_TYPED_AMONG_UNKNOWN = 1.46
 
     // A word it may stand for.
-    /** For its frequency, on the scale of [TouchScoring.lmPrior], and more where there is nothing else to go by. */
-    private const val FREQUENCY = 0.75
-    private const val FREQUENCY_NO_CONTEXT = 0.28
-    /** For what the two words before say ([CorrectionReaders.Tuning.context]). */
-    private const val CONTEXT = 0.18
+    /** For its frequency, on the scale of [TouchScoring.lmPrior]. */
+    private const val FREQUENCY = 0.79
     /** For how probable the words before make it ([WordChance]), the logarithm and so a negative number. */
-    private const val CHANCE = 0.54
+    private const val CHANCE = 0.62
     /** The typed word is this one with an `s`: most often a plural. */
-    private const val LOSES_ITS_S = -4.74
-    private const val TAPS_AGREE = 0.99
-    private const val MIS_HIT = 2.09
-    private const val TAP_COST = -0.96
-    private const val MISSPELT = -1.96
-    private const val FAR_OFF = -3.53
-    private const val LEFT_SINGLE = 0.37
-    private const val LEFT_OUT = 0.08
+    private const val LOSES_ITS_S = -5.56
+    private const val TAPS_AGREE = 0.65
+    /** A tap that missed its key. Every slip after the first, of whatever kind, takes as much off again. */
+    private const val MIS_HIT = 2.8
+    private const val TAP_COST = -1.26
+    /** A letter typed for another, or one too many, that fingers or ears explain, and one that nothing explains. */
+    private const val MISSPELT = -2.07
+    private const val FAR_OFF = -3.19
+    /** Left out, or two the wrong way round. */
+    private const val LEFT_OUT = 0.18
     /** An apostrophe or an accent left out: alone, as people do on purpose, or on top of a slip. */
-    private const val UNMARKED = 0.93
-    private const val UNMARKED_TOO = -1.82
-    private const val TYPED_TWICE = -0.72
-    private const val STRAY_BESIDE = -1.98
-    private const val STRAY = -2.81
-    private const val SWAPPED = 0.23
-    private const val AT_START = -0.89
-    /** For every slip after the first, and less so for every four letters: a long word has room for two. */
-    private const val FURTHER_SLIP = -5.09
-    private const val FURTHER_SLIP_LENGTH = 1.51
-    /** Two words typed as one, and where the space came out as a letter. */
-    private const val TWO_WORDS = -0.5
-    private const val SPACE_AS_LETTER = 0.47
-    /** The same where the tap was seen: for how high above the space bar it landed, and for a pair not expected. */
-    private const val SPACE_MISSED = 1.65
-    private const val SPACE_MISSED_HEIGHT = -3.65
-    private const val SPACE_MISSED_UNPAIRED = -0.35
+    private const val UNMARKED = 0.86
+    private const val UNMARKED_TOO = -1.59
+    private const val TYPED_TWICE = -0.61
+    /** Two words typed as one, and where the space came out as a letter: for how high above the bar the tap landed. */
+    private const val TWO_WORDS = -0.24
+    private const val SPACE_MISSED = 0.68
+    private const val SPACE_MISSED_HEIGHT = -3.27
 
     // End of what fit.py writes.
 
@@ -155,12 +144,6 @@ internal object CorrectionOdds {
     /** From this many letters on, a word Hunspell accepts is hardly ever a slip of another. */
     private const val LONG_RARE_FORM = 7
 
-    /**
-     * However long the word, another slip in it is never good news: the cheapest of them, a tap on the edge between two
-     * keys, says as much for one as for the other.
-     */
-    private const val FURTHER_SLIP_AT_LEAST = -MIS_HIT
-
     /** Beyond this length a word gets no more suspicious. */
     private const val LONGEST = 12
 
@@ -213,32 +196,21 @@ internal object CorrectionOdds {
     /** The part of [asTyped] that is no evidence for [typed], but for the want of any. */
     fun caution(typed: UnlistedWord): Double = if (typed.hasContext) 0.0 else AS_TYPED_NO_CONTEXT
 
-    /** What speaks for [reading] being what [typed] was meant to be. */
-    fun reading(reading: Reading, typed: UnlistedWord): Double {
-        val frequency = if (typed.hasContext) FREQUENCY else FREQUENCY + FREQUENCY_NO_CONTEXT
-        var sum = frequency * TouchScoring.lmPrior(reading.freq) + CONTEXT * reading.context +
-            CHANCE * reading.chance
+    /** What speaks for [reading] being what was meant. */
+    fun reading(reading: Reading): Double {
+        var sum = FREQUENCY * TouchScoring.lmPrior(reading.freq) + CHANCE * reading.chance
         if (reading.split != null) {
-            val missed = reading.missedSpace
-            when {
-                missed != null -> sum += SPACE_MISSED + SPACE_MISSED_HEIGHT * missed.height +
-                    SPACE_MISSED_UNPAIRED * missed.unpaired
-                reading.split.spaceTypedAs != null -> sum += SPACE_AS_LETTER
-            }
-            return sum + TWO_WORDS
+            sum += TWO_WORDS
+            if (reading.spaceHeight != null) sum += SPACE_MISSED + SPACE_MISSED_HEIGHT * reading.spaceHeight
+            return sum
         }
         if (reading.isSmallForName) sum += SMALL_FOR_NAME
         val slips = reading.slips
-        sum += MIS_HIT * slips.misHit + TAP_COST * slips.tapCost + MISSPELT * slips.misspelt + FAR_OFF * slips.farOff +
-            LEFT_SINGLE * slips.leftSingle + LEFT_OUT * slips.leftOut +
-            TYPED_TWICE * slips.typedTwice + STRAY_BESIDE * slips.strayBeside + STRAY * slips.stray +
-            SWAPPED * slips.swapped + (if (slips.mistakes == 0) UNMARKED else UNMARKED_TOO) * slips.unmarked
-        if (slips.mistakes > 1) {
-            val each = FURTHER_SLIP + FURTHER_SLIP_LENGTH * fours(typed.folded.length)
-            sum += (slips.mistakes - 1) * min(each, FURTHER_SLIP_AT_LEAST)
-        }
+        sum += MIS_HIT * (slips.misHit - max(slips.mistakes - 1, 0)) + TAP_COST * slips.tapCost +
+            MISSPELT * (slips.misspelt + slips.strayBeside) + FAR_OFF * (slips.farOff + slips.stray) +
+            LEFT_OUT * (slips.leftSingle + slips.leftOut + slips.swapped) + TYPED_TWICE * slips.typedTwice +
+            (if (slips.mistakes == 0) UNMARKED else UNMARKED_TOO) * slips.unmarked
         if (reading.own != null && slips.unmarked > 0 && slips.mistakes == 0) sum += OWN_UNMARKED
-        if (slips.atStart) sum += AT_START
         if (slips.tapsAgree) sum += TAPS_AGREE
         if (reading.losesItsS) sum += LOSES_ITS_S
         return sum

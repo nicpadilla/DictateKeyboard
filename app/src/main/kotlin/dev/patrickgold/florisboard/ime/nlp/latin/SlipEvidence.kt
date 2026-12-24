@@ -39,8 +39,6 @@ internal data class Slips(
     val stray: Int = 0,
     /** Two neighbours the wrong way round, one slip. */
     val swapped: Int = 0,
-    /** Whether the first letter is among them: people seldom get that one wrong. */
-    val atStart: Boolean = false,
     /** Whether every slip is a tap near its key, and the word's taps lie close to the meant keys on average. */
     val tapsAgree: Boolean = false,
     /**
@@ -165,7 +163,6 @@ internal class SlipEvidence(
         var misHit = 0
         var tapCost = 0.0
         val counts = IntArray(Kind.entries.size)
-        var atStart = false
         var i = rows
         var j = columns
         while (i > 0 || j > 0) {
@@ -181,24 +178,20 @@ internal class SlipEvidence(
                         } else {
                             counts[kind.ordinal]++
                         }
-                        atStart = atStart || t == 0
                     }
                     i--
                     j--
                 }
                 EXTRA -> {
                     counts[extra(t).ordinal]++
-                    atStart = atStart || t == 0
                     i--
                 }
                 MISSING -> {
                     counts[missing(meant, c).ordinal]++
-                    atStart = atStart || c == 0
                     j--
                 }
                 SWAP -> {
                     counts[Kind.SWAPPED.ordinal]++
-                    atStart = atStart || t == 1
                     i -= 2
                     j -= 2
                 }
@@ -216,7 +209,6 @@ internal class SlipEvidence(
             strayBeside = counts[Kind.STRAY_BESIDE.ordinal],
             stray = counts[Kind.STRAY.ordinal],
             swapped = counts[Kind.SWAPPED.ordinal],
-            atStart = atStart,
             tapsAgree = taps != null && misHit > 0 && counts.sum() == 0 &&
                 tapCost * 2 * TouchScoring.TOUCH_SIGMA2 <= TAPS_AGREE * typed.length,
         )

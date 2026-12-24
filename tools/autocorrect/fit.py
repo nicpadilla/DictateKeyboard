@@ -55,10 +55,10 @@ PRICE = {"CAUTIOUS_BAR": 30, "BALANCED_BAR": 8, "AGGRESSIVE_BAR": 2}
 
 # As TouchScoring.kt has it.
 LM_SPAN = 4.0
-# In the order in which the evidence lists them.
+# The weight of each kind of slip, in the order in which the evidence lists them: some share one.
 SLIP_KINDS = [
-    "MIS_HIT", "TAP_COST", "MISSPELT", "FAR_OFF", "LEFT_SINGLE", "LEFT_OUT", "UNMARKED", "TYPED_TWICE", "STRAY_BESIDE",
-    "STRAY", "SWAPPED",
+    "MIS_HIT", "TAP_COST", "MISSPELT", "FAR_OFF", "LEFT_OUT", "LEFT_OUT", "UNMARKED", "TYPED_TWICE", "MISSPELT",
+    "FAR_OFF", "LEFT_OUT",
 ]
 
 # Readings this many nats behind the likeliest have no say; leaving them out saves most of the work.
@@ -83,26 +83,21 @@ def as_typed(word, fixed):
     }
 
 
-def reading(candidate, word):
-    """The evidence for a reading, and how many slips it has after the first."""
-    prior = max(candidate["freq"] - 128, 0) / 127 * LM_SPAN
-    evidence = {
-        "FREQUENCY": prior,
-        "FREQUENCY_NO_CONTEXT": 0 if word["context"] else prior,
-        "CONTEXT": candidate["context"],
+def reading(candidate):
+    """The evidence for a reading."""
+    evidence = collections.Counter({
+        "FREQUENCY": max(candidate["freq"] - 128, 0) / 127 * LM_SPAN,
         "CHANCE": candidate["chance"],
-    }
+    })
     if "split" in candidate:
         evidence["TWO_WORDS"] = 1
-        if "missed_space" in candidate:
+        if "space_height" in candidate:
             evidence["SPACE_MISSED"] = 1
-            evidence["SPACE_MISSED_HEIGHT"], evidence["SPACE_MISSED_UNPAIRED"] = candidate["missed_space"]
-        else:
-            evidence["SPACE_AS_LETTER"] = candidate["split"] == "letter"
-        return evidence, 0
-    *kinds, edits, at_start, taps_agree = candidate["slips"]
-    evidence.update(zip(SLIP_KINDS, kinds))
-    evidence["AT_START"] = at_start
+            evidence["SPACE_MISSED_HEIGHT"] = candidate["space_height"]
+        return evidence
+    *kinds, edits, taps_agree = candidate["slips"]
+    for name, amount in zip(SLIP_KINDS, kinds):
+        evidence[name] += amount
     evidence["TAPS_AGREE"] = taps_agree
     evidence["LOSES_ITS_S"] = candidate["loses_s"]
     evidence["SMALL_FOR_NAME"] = candidate["small_for_name"]
@@ -110,11 +105,13 @@ def reading(candidate, word):
     mistakes = edits - evidence["UNMARKED"]
     if mistakes:
         evidence["UNMARKED_TOO"] = evidence.pop("UNMARKED")
-    return evidence, max(mistakes - 1, 0)
+    # Every slip after the first takes off what a tap that missed its key says for the reading.
+    evidence["MIS_HIT"] -= max(mistakes - 1, 0)
+    return evidence
 
 
 class Model:
-    """The weights in a fixed order, and the odds of an option under them. Those in [fixed] stay as they are."""
+    """The weights in a fixed order. Those in [fixed] stay as they are."""
 
     def __init__(self, weights, fixed):
         self.names = list(weights) + list(fixed)
@@ -122,32 +119,20 @@ class Model:
         self.at = {name: i for i, name in enumerate(self.names)}
         self.fitted = len(weights)
         self.fixed = fixed
-        self.further, self.further_length, self.mis_hit = (
-            self.at[name] for name in ("FURTHER_SLIP", "FURTHER_SLIP_LENGTH", "MIS_HIT")
-        )
 
-    def option(self, evidence, further=0, letters=0):
-        """What can be weighed: the evidence as pairs of a weight's place and its amount, and the further slips."""
+    def option(self, evidence):
+        """What can be weighed: the evidence as pairs of a weight's place and its amount."""
         pairs = []
         for name, amount in evidence.items():
             if amount:
                 if name not in self.at:
                     raise KeyError(f"CorrectionOdds.kt has no weight {name}")
                 pairs.append((self.at[name], float(amount)))
-        return tuple(pairs), further, min(letters, self.fixed["LONGEST"]) / 4
+        return tuple(pairs)
 
-    def slopes(self, option, values):
-        """The option's evidence with the slips after the first put under the weights that price them here."""
-        pairs, further, length = option
-        if not further:
-            return pairs
-        if values[self.further] + values[self.further_length] * length > -values[self.mis_hit]:
-            # However long the word, another slip is no good news: a tap that missed its key is what it costs at least.
-            return pairs + ((self.mis_hit, -float(further)),)
-        return pairs + ((self.further, float(further)), (self.further_length, further * length))
 
-    def odds(self, option, values):
-        return sum(values[i] * amount for i, amount in self.slopes(option, values))
+def odds_of(option, values):
+    return sum(values[i] * amount for i, amount in option)
 
 
 def confidence(odds, lead):
@@ -172,10 +157,8 @@ def read(path, model):
                 continue
             word, rivals = row["word"], [r for r in row["readings"] if r["rival"]]
             options = [model.option(as_typed(word, model.fixed))]
-            for r in rivals:
-                evidence, further = reading(r, word)
-                options.append(model.option(evidence, further, word["letters"]))
-            odds = [model.odds(o, model.values) for o in options]
+            options.extend(model.option(reading(r)) for r in rivals)
+            odds = [odds_of(o, model.values) for o in options]
             lead = max(range(1, len(odds)), key=odds.__getitem__)
             if abs(confidence(odds, lead) - row["decision"]["confidence"]) > 1e-4:
                 sys.exit(f"{row['id']}: the keyboard was {row['decision']['confidence']:.4f} sure, this script would "
@@ -192,7 +175,7 @@ def read(path, model):
             case.meant = texts.index(meant) if meant in texts else 0
             case.barred = [True] + [rivals[i - 1]["barred"] for i in keep[1:]]
             case.asks_more = [0] + [model.fixed["RARE_BAR"] if rivals[i - 1]["rare"] else 0 for i in keep[1:]]
-            case.edits = [0] + [rivals[i - 1]["slips"][-3] for i in keep[1:]]
+            case.edits = [0] + [rivals[i - 1]["slips"][-2] for i in keep[1:]]
             case.no_context = not word["context"]
             cases.append(case)
     return cases, total
@@ -220,7 +203,7 @@ def fit(model, cases, ridge=1.0, rounds=40):
     def loss(at):
         total = sum(0.5 * ridge * v * v for v in at[:model.fitted])
         for case in cases:
-            odds = [model.odds(o, at) for o in case.options]
+            odds = [odds_of(o, at) for o in case.options]
             most = max(odds)
             total += case.weight * (most + math.log(sum(math.exp(o - most) for o in odds)) - odds[case.meant])
         return total
@@ -232,15 +215,14 @@ def fit(model, cases, ridge=1.0, rounds=40):
         for i in range(size):
             bend[i][i] = ridge
         for case in cases:
-            slopes = [model.slopes(o, values) for o in case.options]
-            odds = [sum(values[i] * amount for i, amount in s) for s in slopes]
+            odds = [odds_of(o, values) for o in case.options]
             most = max(odds)
             chances = [math.exp(o - most) for o in odds]
             whole = sum(chances)
             mean = collections.defaultdict(float)
-            for i, amount in slopes[case.meant]:
+            for i, amount in case.options[case.meant]:
                 slope[i] += case.weight * amount
-            for pairs, chance in zip(slopes, chances):
+            for pairs, chance in zip(case.options, chances):
                 chance /= whole
                 if chance < 1e-7:
                     continue
@@ -293,8 +275,8 @@ class Choice:
 
     __slots__ = ("case", "lead", "sure")
 
-    def __init__(self, model, case, values):
-        odds = [model.odds(o, values) for o in case.options]
+    def __init__(self, case, values):
+        odds = [odds_of(o, values) for o in case.options]
         self.case = case
         self.lead = max(range(1, len(odds)), key=odds.__getitem__)
         self.sure = -math.inf if case.barred[self.lead] else confidence(odds, self.lead) - case.asks_more[self.lead]
@@ -389,13 +371,13 @@ def main():
     shown = [case for case in cases if zlib.crc32(case.id.encode()) % 5 == 0]
     values = fit(model, [case for case in cases if zlib.crc32(case.id.encode()) % 5])
     print("Space at Balanced, old > new, in the fifth of the cases that was not fitted\n")
-    show(table([Choice(model, case, model.values) for case in shown], bar),
-         table([Choice(model, case, values) for case in shown], bar))
+    show(table([Choice(case, model.values) for case in shown], bar),
+         table([Choice(case, values) for case in shown], bar))
     print()
     for name, was, now in zip(list(old), model.values, values):
         print(f"{name:26s}{was:8.2f} > {now:6.2f}")
     print("\nThe bars as they are set, and what these cases alone would make of them")
-    for name, best in bars([Choice(model, case, values) for case in cases], total).items():
+    for name, best in bars([Choice(case, values) for case in cases], total).items():
         print(f"{name:26s}{fixed[name]:8.1f}   {best:6.1f}")
     if args.write:
         args.odds.write_text(with_constants(source, dict(zip(old, values))), "utf-8")
