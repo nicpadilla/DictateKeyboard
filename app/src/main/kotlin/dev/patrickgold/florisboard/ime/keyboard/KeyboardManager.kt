@@ -1786,6 +1786,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         noteMovedAlong(selection.start)
     }
 
+    /** Records the tap behind [text], which is about to be typed and goes on with the word before the cursor. */
+    private fun recordTap(text: String) {
+        TouchTrace.goOnFrom(editorInstance.activeContent.composingText)
+        TouchTrace.commit(text)
+    }
+
     /** Writes [text] at the cursor: a space, a sign, an emoji or the text of a quick action. For the main thread. */
     fun typeText(text: String) = typing { editorInstance.commitText(text) }
 
@@ -2993,8 +2999,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             KeyCode.VIEW_SYMBOLS2 -> activeState.keyboardMode = KeyboardMode.SYMBOLS2
             else -> {
                 if (activeState.imeUiMode == ImeUiMode.MEDIA) {
-                    nlpManager.getAutoCommitCandidate()?.let { commitAutoCorrection(it) }
+                    // An emoji ends the word as a space does, with all that belongs to it.
+                    endOfWord()
                     typeText(data.asString(isForDisplay = false))
+                    applyPendingRevision()
                     return@batchEdit
                 }
                 when (activeState.keyboardMode) {
@@ -3021,7 +3029,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                 UCharacter.isUAlphabetic(codePoint) -> {
                                     putBackInsideName(correctionAtLastKey, text)
                                     putBackInsideAddress(text)
-                                    TouchTrace.commit(text)
+                                    recordTap(text)
                                     typing { editorInstance.commitChar(text) }
                                 }
                                 // A digit does not end the word it is written into. Unicode's word rules
@@ -3051,7 +3059,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                     putBackInsideName(correctionAtLastKey, text)
                                     putBackInsideAddress(text)
                                     TouchTrace.markPendingExact()
-                                    TouchTrace.commit(text)
+                                    recordTap(text)
                                     typing { editorInstance.commitChar(text) }
                                 }
                                 // A punctuation mark ends the word too, so it can expand a snippet
@@ -3075,7 +3083,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                                         // still has to be recorded, because the trace is what proves the
                                         // whole run was typed and not dictated (issues #242, #318).
                                         TouchTrace.markPendingExact()
-                                        TouchTrace.commit(text)
+                                        recordTap(text)
                                         typing { editorInstance.commitChar(text) }
                                     } else if (!expandSnippet(text)) {
                                         // Read before endOfWord lets the correction go (issue #428);
