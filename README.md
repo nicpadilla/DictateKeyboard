@@ -1,3 +1,13 @@
+> [!WARNING]
+> **Dictate Trial records typing by default.** This branch enables a local typing log in
+> the `benchmark` build (`net.devemperor.dictate.bench`). The log can include private
+> messages, pasted or dictated text, and passwords entered in ordinary text fields.
+> To turn logging off or delete the log, open **Settings → Typing**. Review any copy
+> you save before sharing it. Deleting the log in the app leaves exported copies intact.
+>
+> For autocorrect without the trial logger, use [feat/autocorrect-next](https://github.com/nicpadilla/DictateKeyboard/tree/feat/autocorrect-next).
+> Keep this trial branch out of production builds.
+
 <div align="center">
 
 <img src="img/Icon_512x512_2_round.png" alt="Dictate Keyboard logo" width="120">
