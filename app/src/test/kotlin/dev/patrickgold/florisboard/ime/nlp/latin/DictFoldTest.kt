@@ -37,6 +37,13 @@ class DictFoldTest {
     }
 
     @Test
+    fun `english reads a curly apostrophe as the straight one its list is written with`() {
+        assertEquals("don't", DictFold.foldKey("en", "Don’t"))
+        assertEquals("rock'n'roll", DictFold.foldKey("en", "Rock’n’Roll"))
+        assertEquals("qu’elle", DictFold.foldKey("fr", "Qu’elle"), "French elisions keep theirs apart")
+    }
+
+    @Test
     fun `only french, afrikaans, polish and arabic script languages fold non-trivially`() {
         for (lang in listOf("ar", "fa", "ur", "ckb")) {
             assertTrue(DictFold.hasNonTrivialFold(lang), lang)
@@ -73,6 +80,23 @@ class DictFoldTest {
             assertEquals(DictFold.foldKey("pl", stored), DictFold.foldKey("pl", typed), "$typed / $stored")
         }
         assertEquals("zazolc gesla jazn", DictFold.foldKey("pl", "zażółć gęślą jaźń"))
+    }
+
+    /** Words without an accent are not taken apart to find that out; the answer has to be the same. */
+    @Test
+    fun `the short way folds as the long one does`() {
+        fun theLongWay(word: String) = java.text.Normalizer.normalize(word, java.text.Normalizer.Form.NFD)
+            .filter { it.category != CharCategory.NON_SPACING_MARK }
+            .lowercase().replace("œ", "oe").replace("æ", "ae").replace("ł", "l")
+        val rng = kotlin.random.Random(20_261_223)
+        val letters = listOf(
+            '\u0000'..'\u007f', '\u0080'..'\u024f', '\u0300'..'\u036f', '\u0370'..'\u06ff', '\u1e00'..'\u2fff',
+        )
+        val random = List(20_000) { String(CharArray(1 + rng.nextInt(6)) { letters.random(rng).random(rng) }) }
+        val given = listOf("", "Jaime", "J'AIME", "\u00c9T\u00c9", "\u0130i", "\u03a3\u03a3", "\ud835\udc00")
+        for (word in random + given) {
+            assertEquals(theLongWay(word), DictFold.foldAccents(word), word.map { it.code.toString(16) }.toString())
+        }
     }
 
     /** The `ł` rule must not re-key French or Afrikaans: neither writes the letter, so nothing moves. */
@@ -237,7 +261,7 @@ class DictFoldTest {
 
     @Test
     fun `whole indic words survive a backwards scan`() {
-        // Exactly what previousWordOf does to find the bigram context.
+        // The scan previousWordsOf makes to find the words before, which also takes an apostrophe.
         assertEquals("किताब", "मेरी किताब".takeLastWhile { DictFold.isWordChar(it) })
         assertEquals("தமிழ்", "என் தமிழ்".takeLastWhile { DictFold.isWordChar(it) })
     }

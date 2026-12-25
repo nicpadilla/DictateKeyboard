@@ -111,7 +111,9 @@ class DictionaryJudgeableTest {
         // Deliberately words anybody might type. For each, deleting the trailing digit — one of the edits
         // the corrector generates — lands on a dictionary word frequent enough to be committed silently,
         // because nothing in the dictionary begins with the digit form and the classic gate then allows it.
-        for (typed in listOf("top1", "day1", "test1", "covid1", "page2", "level1", "book1", "part2", "team1", "time1")) {
+        // (v3: covid1 left the list with covid, which the 2018 subtitle counts the English list is built
+        // from do not contain.)
+        for (typed in listOf("top1", "day1", "test1", "page2", "level1", "book1", "part2", "team1", "time1")) {
             val base = typed.dropLast(1)
             val f = freq[base]
             assertTrue(f != null && f >= MIN_FREQ, "$base is no longer a frequent dictionary word (freq=$f)")
@@ -123,26 +125,9 @@ class DictionaryJudgeableTest {
         /** `AUTOCORRECT_MIN_FREQ`: what a correction needs before it may be swapped in without asking. */
         const val MIN_FREQ = 170
 
-        /**
-         * The shipped dictionary, found by walking up from wherever the test was started — the working
-         * directory is the module under Gradle and the repository root in some IDE run configurations.
-         * Same approach as [AutocorrectEvalTest], which measures against the same file.
-         */
-        fun dictFile(name: String): File {
-            var dir = File(".").absoluteFile
-            repeat(5) {
-                val candidate = File(dir, "app/src/main/assets/ime/dict/$name")
-                if (candidate.isFile) return candidate
-                val here = File(dir, "src/main/assets/ime/dict/$name")
-                if (here.isFile) return here
-                dir = dir.parentFile ?: return@repeat
-            }
-            error("could not locate ime/dict/$name — run from the repository or the app module")
-        }
-
         /** `{"word": 231, …}` into a map. Hand-parsed to keep the test off the serialization runtime. */
         fun readDict(name: String): Map<String, Int> {
-            val text = dictFile(name).readText()
+            val text = EvalKeyboard.dictFile(name).readText()
             val out = HashMap<String, Int>(70_000)
             var i = 0
             while (i < text.length) {

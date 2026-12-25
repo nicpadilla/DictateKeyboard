@@ -78,7 +78,7 @@ class FlorisSpellCheckerService : SpellCheckerService() {
 
             if (evaluatedSubtype != cachedSpellingSubtype) {
                 cachedSpellingSubtype = evaluatedSubtype
-                nlpManager.preload(evaluatedSubtype)
+                nlpManager.preloadForSpelling(evaluatedSubtype)
             }
             flogInfo(LogTopic.SPELL_EVENTS) {
                 "Session actual locale: ${cachedSpellingSubtype?.primaryLocale?.languageTag()}"

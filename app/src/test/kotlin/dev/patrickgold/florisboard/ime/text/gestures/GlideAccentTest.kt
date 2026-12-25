@@ -338,6 +338,28 @@ class GlideAccentTest {
         }
     }
 
+    // ── Words added to a list ──────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * A rare word whose path is nearly that of a common one could come first for it. A word's rank does not depend on
+     * the other words of the list, so if none of the added ones comes first, what does is what came first without them.
+     */
+    @Test
+    fun `none of the words added to the English list takes the place of a common one`() {
+        val english = EvalKeyboard.parseDict(requireNotNull(repoFile("tools/glide-dict/bundled/en.json")).readText())
+        val added = requireNotNull(repoFile("tools/glide-dict/en_added_words.tsv")).readLines()
+            .filterNot { it.startsWith("#") }.map { it.substringBefore('\t') }.toSet()
+        assertTrue(added.all { it in english }, "the list holds the words of the table")
+        val board = board("qwerty", "en", "en")
+        val glide = classifier(board, english)
+        val common = english.entries.filter { (word, _) -> word.length > 1 && word.all { it in 'a'..'z' } }
+            .sortedByDescending { it.value }.take(3000).map { it.key }
+        val taken = common.mapNotNull { word ->
+            glide.swipe(trace(board, word)).firstOrNull()?.takeIf { it in added }?.let { "$word: $it" }
+        }
+        assertEquals(emptyList(), taken)
+    }
+
     // ── The measurement ───────────────────────────────────────────────────────────────────────────────────
 
     private data class Lang(val code: String, val layout: String, val popups: String)
@@ -359,7 +381,7 @@ class GlideAccentTest {
         println("lang  words  top-1    edge words  edge top-1  edge nothing  ms/swipe")
         for (lang in langs) {
             val dictFile = repoFile("tools/glide-dict/dist/${lang.code}.json")
-                ?: repoFile("app/src/main/assets/ime/dict/${lang.code}.json")
+                ?: repoFile("${EvalKeyboard.PACKED_FROM}/${lang.code}.json")
             if (dictFile == null) {
                 println("${lang.code.padEnd(5)} skipped: no dictionary")
                 continue

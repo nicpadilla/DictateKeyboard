@@ -10,8 +10,11 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -109,5 +112,79 @@ class CorrectionReadersTest {
         // Even a completion commoner than every fix: the first fix is the one the silent swap is about.
         assertEquals("beau", CorrectionReaders.withCompletions(listOf("beau"), listOf("because")) { freqOf[it] ?: 0 }.first())
         assertEquals(listOf("because"), CorrectionReaders.withCompletions(emptyList(), listOf("because")) { freqOf[it] ?: 0 })
+    }
+
+    // ── What the English decision asks of the letters ([CorrectionDecision]) ─────────────────────────────
+
+    /** Key distances on the measuring stand's QWERTY: beside each other 1, the keys above or below about 1.6. */
+    private fun keySq(a: Char, b: Char): Float? {
+        val (ax, ay) = EvalKeyboard.centres[a] ?: return null
+        val (bx, by) = EvalKeyboard.centres[b] ?: return null
+        return (ax - bx) * (ax - bx) + (ay - by) * (ay - by)
+    }
+
+    @Test
+    fun aWordCutShortIsReadAsTheWordsItBegins() {
+        val words = TouchBeamDecoder.PrefixIndex(arrayOf("explain", "explains", "extend"), intArrayOf(236, 225, 220))
+        val cutShort = CorrectionReaders.cutShort("explai", words, CorrectionReaders.CUT_SHORT_MAX)
+        assertEquals(listOf("explain", "explains"), cutShort.map { it.first })
+    }
+
+    @Test
+    fun aContractionIsNotACompletion() {
+        // The apostrophe ends the composing word: completing `didn` there would write `didn't`, and then the `'t`
+        // the typist goes on to type after it.
+        val words = TouchBeamDecoder.PrefixIndex(arrayOf("didn't", "dinner"), intArrayOf(240, 230))
+        assertEquals(emptyList(), CorrectionReaders.cutShort("didn", words, CorrectionReaders.CUT_SHORT_MAX))
+        val dinner = CorrectionReaders.cutShort("dinne", words, CorrectionReaders.CUT_SHORT_MAX)
+        assertEquals(listOf("dinner" to 230), dinner)
+    }
+
+    @Test
+    fun aContractionsStemIsTold() {
+        // `hadn` reads easily as `hand`, but it is how "hadn't" begins.
+        val words = arrayOf("hadn't", "hand", "os's")
+        val index = TouchBeamDecoder.PrefixIndex(words, intArrayOf(227, 244, 139))
+        assertTrue(CorrectionReaders.beginsContraction("hadn", index))
+        assertTrue(!CorrectionReaders.beginsContraction("hand", index), "a word, not a stem")
+        // A possessive is no contraction: the dictionary's own `os's` must not keep `os` from being fixed.
+        assertTrue(!CorrectionReaders.beginsContraction("os", index))
+    }
+
+    @Test
+    fun aKeyPressMadeStaleStopsTheWalk() {
+        val words = EvalKeyboard.readDict("en.json").keys.sorted().toTypedArray()
+        val index = TouchBeamDecoder.PrefixIndex(words)
+        val alphabet = words.flatMapTo(HashSet()) { it.asIterable() }
+        var checks = 0
+        val found = CorrectionReaders.distance2("intersetign", alphabet, index) { checks++ }
+        assertTrue("interesting" in found)
+        assertTrue(checks > 0, "the walk never asked whether it was still wanted")
+        val stale = CancellationException("the next key press came")
+        val thrown = assertFailsWith<CancellationException> {
+            CorrectionReaders.distance2("intersetign", alphabet, index) { throw stale }
+        }
+        assertSame(stale, thrown)
+    }
+
+    @Test
+    fun wordsDrawnOutOnPurposeAreTold() {
+        for (word in listOf("pleaseee", "sorryyy", "gooood", "thanksss", "tiredddd", "amazinggg", "coool", "hiii")) {
+            assertTrue(CorrectionReaders.isElongated(word), word)
+        }
+        for (word in listOf("suppprt", "committee", "bookkeeper", "pleasee", "sooner")) {
+            assertTrue(!CorrectionReaders.isElongated(word), word)
+        }
+    }
+
+    @Test
+    fun typingSlipsAreTheEditsATypistMakes() {
+        assertTrue(CorrectionReaders.isTypingSlip("teh", "the", ::keySq), "two neighbours swapped")
+        assertTrue(CorrectionReaders.isTypingSlip("drea", "dream", ::keySq), "a letter missing")
+        assertTrue(CorrectionReaders.isTypingSlip("eill", "will", ::keySq), "a neighbouring key")
+        assertTrue(CorrectionReaders.isTypingSlip("stoat", "stout", ::keySq), "another vowel")
+        assertTrue(CorrectionReaders.isTypingSlip("changee", "change", ::keySq), "a key pressed twice")
+        assertTrue(!CorrectionReaders.isTypingSlip("jape", "ape", ::keySq), "a j beside nothing it explains")
+        assertTrue(!CorrectionReaders.isTypingSlip("extentions", "extensions", ::keySq), "a key far away")
     }
 }

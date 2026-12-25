@@ -78,12 +78,13 @@ def sentences(pkg: str, cache: str):
 
 
 def windows(text: str):
-    """Split a sentence into runs of words, the way the keyboard sees them.
+    """Split a sentence into runs of words.
 
-    A token that is not a word ends the run rather than being skipped over. That mirrors the runtime:
-    `previousWordOf` walks letters backwards and stops at the first non-word character, so the
-    keyboard never sees a pair spanning a comma or a digit either. Joining across one would build a
-    table of context the engine can never look up.
+    A token that is not a word, a digit or a symbol, ends the run rather than being skipped over: joining
+    across one would build a table of context the engine can never look up. Punctuation at either end of a
+    token does not end the run, though, so a pair across a comma or a full stop inside a sentence is
+    counted, while the keyboard's `previousWordsOf` stops at both and never looks one up. Measured as
+    they are; counting them apart would mean new tables.
     """
     run = []
     for raw in text.split():
@@ -179,6 +180,38 @@ def count_ngrams(path: str, keep_bi: int, keep_tri: int, want_uni: bool = False)
     return uni, bi_top, tri_top, n
 
 
+def history_totals(path: str, histories: set) -> Counter:
+    """How often each of [histories] is followed by a word anywhere in the runs file at [path], all of them
+    counted rather than only the ones a table keeps (keyboards project, phase 3).
+
+    A history is a key without its last word: one word for a pair table, two for a triple table. The keyboard
+    weighs a pair by its share of everything that follows its history, and summing the rows a pruned table
+    kept would make that share up to 64 times too large for a history whose other continuations were pruned
+    (2.8 times at the median of the English pair table).
+    """
+    totals = Counter()
+    for run in runs(path):
+        for i in range(len(run) - 1):
+            if run[i] in histories:
+                totals[run[i]] += 1
+            if i < len(run) - 2:
+                pair = f"{run[i]} {run[i + 1]}"
+                if pair in histories:
+                    totals[pair] += 1
+    return totals
+
+
+def table_histories(path: str) -> set:
+    """Every history of the `<key>\\t<count>` table at [path]: each key without its last word."""
+    out = set()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            key, tab, _ = line.rstrip("\n").partition("\t")
+            if tab and " " in key:
+                out.add(key.rsplit(" ", 1)[0])
+    return out
+
+
 def write_table(counts: dict, top: int, path: str, min_count: int = 3) -> tuple:
     """Write the top [top] n-grams as `<key>\\t<count>`, **sorted by key**. Returns `(bytes, entries,
     sha256)`.
@@ -200,7 +233,8 @@ def write_table(counts: dict, top: int, path: str, min_count: int = 3) -> tuple:
     ranked = heapq.nlargest(top, counts.items(), key=lambda kv: kv[1])
     ranked.sort(key=lambda kv: kv[0])
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    # LF on every system, so a table built on Windows is byte for byte the one built on Linux.
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         for key, c in ranked:
             f.write(f"{key}\t{c}\n")
     data = open(path, "rb").read()

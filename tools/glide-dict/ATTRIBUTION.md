@@ -6,8 +6,11 @@ words with a frequency rank — a factual dataset — and does **not** embed the
 themselves (they are consulted only at build time to decide casing and to filter out-of-vocabulary noise).
 
 ## Frequencies
-- **OPUS — OpenSubtitles** frequency lists (<https://opus.nlpl.eu>). J. Tiedemann, *Parallel Data, Tools
-  and Interfaces in OPUS* (LREC 2012). Freely available for use.
+- **OPUS — OpenSubtitles** frequency lists (<https://opus.nlpl.eu>), made from subtitles from
+  <http://www.opensubtitles.org/>. P. Lison & J. Tiedemann, *OpenSubtitles2016: Extracting Large Parallel
+  Corpora from Movie and TV Subtitles* (LREC 2016); J. Tiedemann, *Parallel Data, Tools and Interfaces in
+  OPUS* (LREC 2012). OPUS asks for that link and that citation. It states that it does not own the subtitle
+  text the data was extracted from, and that it removes material on request.
 - **Leipzig Corpora Collection** (<https://wortschatz-leipzig.de>), the `*-words.txt` word counts inside the
   downloadable packages, **CC BY** — © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI;
   Goldhahn, Eckart & Quasthoff, *Building Large Monolingual Dictionaries at the Leipzig Corpora Collection*
@@ -15,7 +18,12 @@ themselves (they are consulted only at build time to decide casing and to filter
   yields too few words to correct against (Afrikaans: 18,811 entries, punctuation included), and the
   **sole** source for `ka`, whose OPUS list is not Georgian
   (its most frequent entries are single letters and obsolete characters). (The same collection is also
-  the sole source of the context tables below.)
+  the sole source of the context tables below.) For `en` the `.com` package (`eng-com_web-public_2018_1M`)
+  is merged with OPUS by relative share too, so that written words are not ranked as rarely as subtitles
+  use them; it gives the counts of the words with an apostrophe (`english_words.py --apostrophes`), since the
+  OPUS lists are tokenised with every contraction split at its apostrophe and `don't`, `it's`, `I'm` and every
+  possessive are missing from them; and it adds the words Hunspell rejects that it holds 6 times or more
+  (`english_words.py --common`: chat, technical words and brands, stored in lower case).
 
 ## Context tables (bigrams and trigrams)
 The same Leipzig packages, under the same CC BY terms and the same citation, but a different file inside
@@ -27,6 +35,20 @@ sentences — and the bigram tables are counted from there too, because a trigra
 off to are weighed against each other at prediction time and two different notions of adjacency are not
 comparable. Languages still carrying a `co_n`-derived bigram file are simply the ones the new pipeline
 has not reached yet.
+- `en` is counted from `eng-com_web-public_2018_1M` (web pages on `.com`: blogs, Q&A, forums) rather
+  than a news package, because people type more the way blogs and forums are written than the way news is.
+- `en_history_totals.txt` (keyboards project, phase 3) comes from the same package and the same runs as the
+  English tables, written by `generate_ngrams.py`: for every word and word pair the bigram and trigram
+  tables condition on, how often the whole corpus follows it with any word, 47,791 lines. Same CC BY terms
+  and citation as the tables above.
+- `en_sentence_starts.txt` (keyboards project): how often a message or a sentence of conversation begins with each of
+  2,190 words, which web pages cannot tell, written by `generate_sentence_starts.py` from the **Imagine AAC** language
+  model `lm_mix_top3_3gram_abs-0.3` (the small 3-gram mixture, <https://aactext.org/imagine/>, file SHA-256
+  `8f093f44…`), by Keith Vertanen and Per Ola Kristensson, **CC BY 4.0**
+  (<https://creativecommons.org/licenses/by/4.0/>): K. Vertanen and P. O. Kristensson, *The Imagination of Crowds:
+  Conversational AAC Language Modeling using Crowdsourcing and Large Data Sources* (EMNLP 2011). Changed from the
+  original: only the 2-grams that hold the start of a sentence are kept, as counts, and 31 words that chats begin with
+  were raised; the file's header says so.
 - `is` is built from OPUS with `--fix-opus-encoding iso8859_4:latin1`: that list was written as Latin-1
   and read as ISO-8859-4 at the source, turning þ→ū, ð→đ and ó→ķ. The substitution is single-byte and
   exactly invertible, so the words are repaired rather than dropped.
@@ -40,7 +62,7 @@ has not reached yet.
 
   | Licence | Languages |
   |---|---|
-  | MIT / BSD-3-Clause / Apache-2.0 | ka, tr, lt, ru, fa, nl |
+  | MIT / BSD-3-Clause / Apache-2.0 | ka, tr, lt, ru, fa, nl, en (en_US and en_GB, both from SCOWL, MIT and BSD) |
   | MPL-2.0 / LGPL-2.1 / LGPL-3.0 | fr, sv, et, lv, id (LO), af (LO, LGPL — Nieuwoudt/Viljoen lists, Translate.org.za) |
   | Multi-licensed incl. LGPL/MPL (permissive option taken) | bg, ca, da, el, es, hr, hu, hy, pl, pt, ro, sk, sl, sr, ar (LO, GPL-2.0/LGPL-2.1/MPL-1.1 — ayaspell), ta (LO, MPL) |
   | GPL-2.0 / GPL-3.0 (used under the "word list = factual data" rationale, with attribution) | cs, eo, nb, nn, vi, it, uk, bn (LO), hi (LO) |
@@ -78,11 +100,176 @@ has not reached yet.
   the time (Portuguese `maria`, `lisboa`; Danish `danmark`; German `zeit`, `essen`). The word lists themselves
   are unchanged.
 
+## Misspelling table (English)
+`en_corrections.txt` ships inside the app, packed. `generate_corrections.py` builds it from two lists
+of common misspellings, keeping only pairs whose misspelling is not a word (by the word list and by
+Hunspell en_US and en_GB) and whose correction is one, never in a spelling only en_GB accepts:
+- **Wikipedia**, "Lists of common misspellings/For machines" (revision 1199637275), by the Wikipedia
+  contributors, **CC BY-SA 4.0**.
+- **codespell**'s `codespell_lib/data/dictionary.txt` (commit `0e4af6b3663d384c2388fa415b4bb1a115ba5c8c`), by
+  the codespell contributors, **CC BY-SA 3.0**, which allows an adaptation to be shared under a later version.
+  Only the word list is used; codespell's code is GPL-2.0 and none of it is copied.
+
+Names and brands are then left out (Hunspell takes them capitalised), and so are words cut short of a word other
+than their fix, which completion is for, what people write on purpose (the next section), and some fifty misspellings
+chosen by hand. A misspelling that lists of names know and that web pages write with a capital in at least 80 % of three
+sightings or more is a name's spelling too (`carmel`): it is marked `lower`, and the keyboard answers it only when typed in
+lower case. The first of those marks were counted in the Leipzig `.com` text.
+
+A change to the word list's capitals alone needs no new run: `generate_corrections.py --refit` spells the table's
+corrections as the list does.
+
+The table is an adaptation of both lists and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of
+the code; its header says so and names the exact sources.
+
+## Rare words (English)
+`en_rare_forms.txt` ships inside the app, packed: the forms Hunspell en_US or en_GB accepts that the word list leaves out, of
+four letters or more (keyboards project, phase 5). The keyboard changes one of seven letters or more only when a
+correction leads by a wider margin, reads none of them as two words typed as one (phase 7), and never corrects
+into one. `generate_rare_forms.py` builds it from **wooorm/dictionaries**'
+`en` and `en-GB` dictionaries at the commit `generate_corrections.py` pins, made from **SCOWL** (<http://wordlist.aspell.net>,
+MIT-like with BSD parts). Unlike the other files here, it redistributes Hunspell words, so it carries SCOWL's
+copyright and permission notice in its header, and the script writes SCOWL's full notice to
+`app/src/main/assets/license/scowl_en_us.txt`, which ships with it:
+
+    python generate_rare_forms.py
+
+## Spellings left as typed (English)
+`en_left_as_typed.txt` ships inside the app: some 137,000 spellings that people mean though they look like slips (`tryna`,
+`wassup`, `Hodnett`, `semaglutide`). Nothing changes one at Space. The word list lacks them, so the keyboard never offers
+one, but for the some 960 that are among the words of today added to it (below). Beside them stand some 130 words the list
+has in capitals that are as right with a big first letter alone (`Dupont`, `Ikea`), by the same spellings of subtitles and
+web pages as the capitals below.
+
+    pip install pyarrow              # for web_counts.py only
+    python web_counts.py             # recent web pages, counted into dist/ (five minutes, 400 MB read)
+    python generate_left_as_typed.py
+
+`generate_left_as_typed.py` says how a word is told from a frequent slip; `word_evidence.py` reads the sources, each pinned
+by its hash, and `en_left_reviewed.txt` holds what was decided by hand. The sources say how common or what kind of thing a
+spelling is; none of their text is shipped:
+- **wordfreq** (<https://github.com/rspeer/wordfreq>, commit `912caf64`), by Robyn Speer, data **CC BY-SA 4.0**: how common
+  words are in English and in 26 other languages, until 2021. It is itself made from Wikipedia, OpenSubtitles, SUBTLEX,
+  NewsCrawl, Google Books, OSCAR, Twitter and Reddit counts; see its README.
+- **Wiktionary**, by its contributors, **CC BY-SA 4.0**, as extracted by **wiktextract** (<https://kaikki.org>, the English
+  extract of 30 October 2026): whether a spelling is a word, a name, slang or a misspelling. Tatu Ylonen, *Wiktextract:
+  Wiktionary as Machine-Readable Structured Data* (LREC 2022).
+- **FineWeb** (<https://huggingface.co/datasets/HuggingFaceFW/fineweb>, revision `9bb295dd`), by Hugging Face, **ODC-BY 1.0**;
+  its pages come from Common Crawl, whose terms of use apply as well (<https://commoncrawl.org/terms-of-use>): the words of
+  160,000 English web pages of December 2024 to June 2025.
+- **GloVe**'s Twitter vectors (<https://nlp.stanford.edu/projects/glove/>), by J. Pennington, R. Socher and C. Manning,
+  **PDDL 1.0**: the order of the 1.2 million commonest words of tweets. Only that order is read, no vector.
+- **OPUS** OpenSubtitles 2024, as for the word lists above.
+- **ITE Typing dataset** (<https://doi.org/10.5281/zenodo.12528163>), by Katri Leino, **CC BY 4.0**: how often phone typists
+  hit a spelling by mistake. `phone_slips.py` counts it into `phone_slips.tsv`, which is kept here because the archive is
+  7 GB; it leaves out the sentences the keyboard's benchmark holds back for its last check.
+- **Baby names in England and Wales**, Office for National Statistics, **Open Government Licence v3.0** (datahub.io's copy),
+  and the **surnames of the 2000 census**, US Census Bureau, public domain (FiveThirtyEight's copy, CC BY 4.0): that a
+  spelling is a name.
+
+The table is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
+
+## The commonest words of other languages
+`en_other_languages.txt` ships inside the app: the 400 commonest words of 26 languages, by which the English corrector tells
+that a text is in another one and leaves it alone, and the 2,000 commonest of English that speak against it. Never offered.
+`generate_other_languages.py` writes it. The words and their order are **wordfreq**'s, cited above, **CC BY-SA 4.0**, without
+accents; those of English are `en.json`'s, and those of Hindi, as people write it in Latin letters, were chosen by hand
+(`other_romanised.txt`). The table is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
+
+    python generate_other_languages.py
+
+## Added words (English)
+`english_words.py`'s sources end in 2018, so `en.json` lacks what people have come to write since, and much that they wrote
+before. `en_added_words.tsv` holds some 3,300 words, each with its value and where it comes from: slang, brands, names and
+words of other Englishes chosen by hand (`en_words_of_today.txt`, no source but its author), words in use that a dictionary or a
+list of names knows, and names in the news. `add_words.py` puts them into the list. `generate_added_words.py` says how they are
+chosen. Its sources, each cited above but the last: **wordfreq**, **FineWeb** and **OPUS** OpenSubtitles 2024 (how common a word
+is and how it is spelt), **Wiktionary** and the lists of names (that it is one), the **ITE Typing dataset** (that phones do not
+hit it by mistake), and
+- **Wikimedia page views** (<https://wikimedia.org/api/rest_v1/>, the most read articles of the English Wikipedia, December
+  2024 to November 2026), by the Wikimedia Foundation, **CC0 1.0**: which names are in the news. The months are pinned by their
+  hashes in `word_evidence.py`; the server allows a few requests a minute, so the first run takes a while.
+
+`en_added_words.tsv` is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the
+code.
+
+    python web_counts.py             # as above
+    python generate_added_words.py
+    python generate_capitals.py
+    python generate_rare_forms.py
+    python generate_left_as_typed.py
+    python generate_corrections.py --refit
+    python pack_tables.py
+
+## Capitals (English)
+`english_words.py`'s sources leave many names and brands small, and never put a capital inside a word. `generate_capitals.py`
+counts how subtitles and web pages of today spell the words of `en.json` and lists some 4,500 that get another spelling in
+`en_added_capitals.tsv` (`jess` → `Jess`, `nasa` → `NASA`, `iphone` → `iPhone`); `add_words.py` puts them into the list.
+Read by hand, with the exceptions in `en_capitals_reviewed.txt`. Sources, each cited above: **OPUS** OpenSubtitles 2024 and
+**FineWeb** (the spellings), **Wiktionary** and the lists of names (whether a word is a name, and whether it is something else
+in small letters), **wordfreq**, **GloVe**'s order and the **ITE Typing dataset** (that phones do not hit it by mistake for a
+more frequent word).
+
+    python web_counts.py             # as above
+    python generate_capitals.py
+    python generate_corrections.py --refit
+    python pack_tables.py
+
+## Apostrophe pairs (English)
+One table ships inside the app, packed, for the ten words that are words with and without their apostrophe (`were` and
+`we're`, `its` and `it's`, ...), which the keyboard revises once the next word is typed (keyboards project, apostrophe
+pairs). `generate_apostrophes.py` writes it:
+
+    python generate_apostrophes.py
+
+- `en_apostrophe_windows.txt`: how often each of the twenty forms stands with the word before it, the words before
+  and after it, and the word after it, a clause start or end marked in their place, counted from the sentences of
+  the Leipzig packages `eng_news_2024_1M`, `eng_web_2014_1M` and `eng-com_web-public_2018_1M`. Same CC BY terms and
+  citation as the context tables above. `eng-ca_web_2020_1M` is left out on purpose, to try the thresholds on.
+
 ## Bundled languages
-English (`en`, from the upstream FlorisBoard dictionary) and German (`de`) ship inside the app; all other
-languages download on demand. The English list came entirely in lowercase; `recase.py` gave it its capitals
-(2026-11, issue #476) with the SCOWL-based Hunspell en_US dictionary as the oracle and en_GB as a second
-opinion for lowercase words (Arch package `hunspell-en_us` 2026.02.25, LGPL/BSD; wordlist.aspell.net), plus
-the mid-sentence casing of the Leipzig English web corpus `eng-com_web-public_2018_1M` (CC BY) for the names
-the dictionaries also know as words, leaving its words and frequencies as they were. The same count wrote
-`en_case_mixed.txt` beside it.
+English (`en`) and German (`de`) ship inside the app; all other languages download on demand. The text of what ships,
+with the English tables above, is in `bundled/`, and `pack_tables.py` packs it into `app/src/main/assets/ime/dict/*.bin`,
+which is all the app reads: run it after every change there. (The `*_case_mixed.txt` lists are
+small enough to ship as text, and `en_left_as_typed.txt` is searched as the text it is.) The packs hold the same data under the same licences. English is
+built like the others, but finished by `english_words.py`:
+
+    python3 generate.py en --dict en --top 80000 --leipzig eng-com_web-public_2018_1M --fold-apostrophes \
+        --out dist/en-v3
+    python english_words.py dist/en-v3/en.json --top 80000 --leipzig eng-com_web-public_2018_1M --common 6 \
+        --top-k 0 --drop-junk --british \
+        --apostrophes eng-com_web-public_2018_1M --corpus-case eng-com_web-public_2018_1M --deflate-stems \
+        --keep-scale --scale-by-rank --case-from en-before.json --keep en_kept_words.txt \
+        --mixed ../../app/src/main/assets/ime/dict/en_case_mixed.txt --out bundled/en.json
+    python add_words.py                 # the words and capitals of the sections above, from their two tables
+    python generate_rare_forms.py
+    python generate_corrections.py      # after web_counts.py and generate_left_as_typed.py
+    python pack_tables.py
+
+`generate.py --leipzig` merges the `.com` word counts into the OPUS
+ones (`--fold-apostrophes` counts `it’s` and `it's` as one word), and `english_words.py --leipzig` repeats that
+merge. The other flags are described in `english_words.py`: `--common 6` adds the lower-case words Hunspell
+rejects that the `.com` text holds 6 times or more (`omg`, `json`, `npm`), less the misspellings the table's
+sources list and contractions without their apostrophe; `--drop-junk` drops subtitle stammering (`y-you`,
+`i--i`) and a stray `SS`; `--british` puts back the words en_GB accepts and en_US rejected, at their own
+frequency; `--corpus-case` keeps a capital only where the corpus writes the word capitalised, its sightings in
+all capitals aside (`Mia` stays beside `MIA`, `rn` and `ur` become lower case, and `Cd` and `Os`, mostly `CD`
+and `OS`, go); `--deflate-stems` shares OPUS's own count of `'t` among the n't contractions and takes each share
+off its stem (`don`, `haven`, `won`, `can`); `--keep-scale --scale-by-rank` keeps the order of the counts but
+gives the n-th word the value the list it replaced gave its n-th word, because the correction code's
+thresholds were measured on that list (see `OLD_SCALE`). `--case-from` spells every
+word the list before also held as that list did. `--keep` puts back 1,921 words of that list the counts miss
+(`grandad`, `radii`, `Derbyshire`), at the values they had there; `en_kept_words.txt` says how they were chosen.
+`--mixed` adds the new words that may be names to `en_case_mixed.txt`, so that a dictation keeps their capital.
+29 slurs the subtitles hold and that list did not are left out; `OffensiveTypos.kt` has how frequent they are, and the
+other swear words and slurs the list lacks, so that a clear slip in one can be put right. `offensive_frequencies.py`
+gives them the value of listed words that OPUS counts as often. The top 80,000, the 6 and the rank scale were chosen
+with the keyboards project's development replay.
+The English list shipped before (from the upstream FlorisBoard dictionary, made from wordfreq data under
+CC BY-SA 4.0) is no longer shipped as a whole: the 1,921 words of `--keep` come from it, with their values. Its
+capitals are kept: `recase.py` gave it them (2026-11, issue #476) with
+the SCOWL-based Hunspell en_US dictionary as the oracle and en_GB as a second opinion for lowercase words (Arch
+package `hunspell-en_us` 2026.02.25, LGPL/BSD; wordlist.aspell.net), plus the mid-sentence casing of the Leipzig
+English web corpus `eng-com_web-public_2018_1M` (CC BY) for the names the dictionaries also know as words. That
+list, `en-before.json` above, is `git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`; only its casing and the
+kept words are read. The same count wrote the first 602 words of `en_case_mixed.txt`.

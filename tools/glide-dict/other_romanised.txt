@@ -1,0 +1,5 @@
+# The commonest words of languages that people write in Latin letters although their own script is another, and that no
+# word count has in that spelling: a line each, the language and its words, the commonest first, with the spellings most
+# in use side by side. Chosen by hand. Words that are as common in English (`main`, `to`, `me`, `is`, `the`) may stand
+# here: how common they are in English counts against them.
+hi	hai ka ki ke se ko ye nahi kya bhi hi aur toh ho na main mein me to yeh kar tum hain ek ab wo koi hum bhai mai ji kuch tha tu haan jo bas raha rahe tera mera mere tere abhi woh hota tak sab pe nhi thi the hu hun hoon kaha aap teri meri mujhe tujhe usko isko unko kyu kyun kyon ap apna apne apni karo karna karne karta karte karke kiya yaar bohot bahut bhot kaise kab kahan accha acha achha rha rhe rhi rahi hua hui hue gaya gaye gayi liya diya wala wale wali phir fir agar lekin magar sirf jab jaise kal aaj din baat log kaam ghar pata lag gya mat sahi thik theek dekh dekho bol bolo aise iska uska inka unka mujhko humko tumhe aapko saath sath bina paas chahiye sakta sakte hoga hogi hoge nai nahin arey yahi wahi kitna kitne matlab waise

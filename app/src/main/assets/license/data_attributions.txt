@@ -2,31 +2,55 @@ DICTATE — THIRD-PARTY DATA & MODEL ATTRIBUTIONS
 ==============================================
 
 Dictate bundles and/or downloads language data and neural models from the following
-freely licensed sources. Of the language corpora, only aggregate frequency data (word
+openly available sources. Of the language corpora, only aggregate frequency data (word
 and word-pair counts) is redistributed — never the underlying source texts. Every model
 listed here runs on your device; none of them send audio or text anywhere.
 
 
 1. Word-frequency dictionaries (glide typing, autocorrect, spell check)
 -----------------------------------------------------------------------
-Files: ime/dict/<lang>.json  (bundled English; other languages downloaded on demand)
+Files: ime/dict/en_words.bin, ime/dict/de_words.bin  (bundled)
+       <lang>.json  (every other language, downloaded on demand)
 
-Derived from the OPUS OpenSubtitles frequency lists.
+Derived from the OPUS OpenSubtitles frequency lists, made from subtitles from
+http://www.opensubtitles.org/.
   - OPUS — the open parallel corpus: https://opus.nlpl.eu
   - Please cite: P. Lison & J. Tiedemann (2016), "OpenSubtitles2016: Extracting
     Large Parallel Corpora from Movie and TV Subtitles", LREC 2016.
+  - OPUS asks for that link and that citation. It states that it does not own the
+    subtitle text the data was extracted from, and that it removes material on request.
 For Afrikaans, Hindi, Tamil and Urdu, where subtitle data alone is too sparse, word counts
 from the Leipzig Corpora Collection (CC BY, cited in section 2 below) are merged in.
 Casing was restored, and corpus noise filtered out, using Hunspell dictionaries as a
 build-time oracle only (github.com/wooorm/dictionaries and, for Afrikaans, Arabic and the
 Indic languages, github.com/LibreOffice/dictionaries); their word lists are not
-redistributed. Where the Afrikaans one accepts a name in lowercase, the casing the Leipzig
-corpus writes it in mid-sentence was used instead. The bundled English list, which comes from
-upstream FlorisBoard, had its casing restored the same way with the SCOWL-based Hunspell
-en_US and en_GB dictionaries (wordlist.aspell.net) and the casing the Leipzig English web
-corpus (eng-com_web-public_2018_1M, cited in section 2 below) writes words in mid-sentence;
-ime/dict/en_case_mixed.txt, the words that corpus writes with a capital about as often as
-without, comes from the same count. The Croatian list had its names re-cased the same way
+redistributed, apart from the rare English words of section 12. Where the Afrikaans one
+accepts a name in lowercase, the casing the Leipzig
+corpus writes it in mid-sentence was used instead.
+The bundled English list is built the same way: OPUS frequencies merged with the word counts
+of the Leipzig Corpora Collection's English .com web text (section 2), filtered and cased with
+the en_US dictionary from wooorm/dictionaries (from SCOWL, MIT and BSD licensed). The British
+spellings its en_GB dictionary accepts (same source and licence) are kept as well, since one
+English list serves every English keyboard. Its words with an apostrophe (don't, it's,
+possessives), which the OPUS lists split at the apostrophe, take their counts from the Leipzig
+corpus; the words that dictionary rejects but the corpus uses often (chat, technical words,
+brands) are added from it; and the same corpus and the SCOWL-based Hunspell en_US and en_GB
+dictionaries (wordlist.aspell.net) decide which words keep a capital. 1,921 words those counts
+miss (British place names, terms, everyday words such as "grandad") are kept, with their
+values, from the list the app shipped before, which comes from upstream FlorisBoard and was made
+from wordfreq data (github.com/rspeer/wordfreq, CC BY-SA 4.0);
+tools/glide-dict/en_kept_words.txt names them.
+How some 4,500 of its names, abbreviations and brands are written (Jess, NASA, iPhone) was counted in
+OPUS OpenSubtitles 2024 and in FineWeb, with the lists of names and the word data of section 14;
+tools/glide-dict/en_added_capitals.tsv names them.
+Some 3,300 words of today that those counts lack (names, brands, slang, words of other Englishes) were
+added: chosen by hand; from wordfreq, FineWeb and OPUS OpenSubtitles 2024, where a dictionary or a list of
+names of section 14 knows them; and from the most read articles of the English Wikipedia (Wikimedia page
+views, https://wikimedia.org/api/rest_v1/, CC0 1.0). tools/glide-dict/en_added_words.tsv names them, with
+where each comes from, and is shared under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/).
+ime/dict/en_case_mixed.txt holds the words that corpus writes with a capital about as often as
+without, from the same count, and the list's newer words that may be names. The Croatian list had its names re-cased the same way
 from the Leipzig Croatian news corpus (hrv_news_2020_1M, cited in section 2 below), which also
 gave ime/dict/hr_case_mixed.txt. The other ime/dict/<lang>_case_mixed.txt files (Danish,
 German, Esperanto, Spanish, French, Indonesian, Italian, Lithuanian, Dutch, Nynorsk, Polish,
@@ -37,8 +61,10 @@ decide which spellings without diacritics are words of their own.
 
 2. Word-pair and word-triple frequency data for context (autocorrect Tier 2, prediction)
 ----------------------------------------------------------------------------------------
-Files: ime/dict/<lang>_bigrams.txt   (bundled English; other languages downloaded on demand)
-       ime/dict/<lang>_trigrams.txt  (downloaded on demand, all languages)
+Files: ime/dict/en_context.bin       (bundled: the English word pairs and word triples, and how often each
+                                      word or word pair they condition on is followed by any word in
+                                      the same corpus)
+       <lang>_bigrams.txt, <lang>_trigrams.txt  (every other language, downloaded on demand)
 
 Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
   - © Universität Leipzig / Sächsische Akademie der Wissenschaften / InfAI
@@ -48,6 +74,15 @@ Derived from the Leipzig Corpora Collection (Wortschatz), used under CC BY.
     Languages", LREC 2012.
   - License: Creative Commons Attribution (CC BY) — the downloadable corpus
     packages are CC BY (the online query service is CC BY-NC and is not used here).
+
+How often a sentence begins with each word, also in en_context.bin, comes from the Imagine AAC
+conversational language model lm_mix_top3_3gram_abs-0.3 (https://aactext.org/imagine/), by Keith
+Vertanen and Per Ola Kristensson, licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+    Please cite: K. Vertanen & P. O. Kristensson (2011), "The Imagination of Crowds: Conversational
+    AAC Language Modeling using Crowdsourcing and Large Data Sources", EMNLP 2011.
+    Changed from the original: only the two-word sequences that hold the start of a sentence are
+    kept, as counts, and 31 words that chats begin with were raised.
 
 
 3. On-device speech-to-text models (offline transcription)
@@ -205,3 +240,106 @@ from English only, so a pair of two other languages is translated through Englis
   - ruy, © Google, Apache License 2.0; cpuinfo, BSD 2-Clause; simd_utils, BSD 2-Clause;
     PCRE2, BSD 3-Clause; yaml-cpp and pathie-cpp, MIT / BSD 2-Clause; ssplit-cpp, Apache License 2.0.
 
+
+11. English misspelling table (autocorrect)
+-------------------------------------------
+File: ime/dict/en_fixes.bin  (bundled: the misspellings in it)
+
+Common English misspellings and the word each stands for, which autocorrect puts right when you
+type a space. Taken from two lists and kept only where the misspelling is not a word and the
+correction is one, by the English word list in section 1:
+  - Wikipedia, "Lists of common misspellings/For machines", revision 1199637275, by the
+    Wikipedia contributors. License: CC BY-SA 4.0.
+    https://en.wikipedia.org/wiki/Wikipedia:Lists_of_common_misspellings/For_machines
+  - codespell's dictionary (codespell_lib/data/dictionary.txt at commit 0e4af6b3), by the
+    codespell contributors. License: CC BY-SA 3.0, which allows an adaptation to be shared
+    under a later version. https://github.com/codespell-project/codespell
+Names and brands, as Hunspell en_US and en_GB spell them, were left out, and so was what people
+write on purpose (section 14). Misspellings that are names as well, by the Leipzig corpus in
+section 2 or by FineWeb and the lists of names in section 14, are answered only when typed in lower
+case.
+The table is an adaptation of both lists and is shared under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/), not under the Apache-2.0 license of the
+app's code. The app holds it packed; as text, with a header that names the exact sources, it is
+tools/glide-dict/bundled/en_corrections.txt in the Dictate repository, written by
+tools/glide-dict/generate_corrections.py.
+
+
+12. Rare English words (autocorrect)
+------------------------------------
+File: ime/dict/en_fixes.bin  (bundled: the rare words in it)
+
+English words of four letters or more that the en_US or the en_GB Hunspell dictionary accepts and
+the English word list in section 1 leaves out. Autocorrect changes one of seven letters or more only when a
+correction clearly leads, and never reads one as two words typed as one, so a rare word written on
+purpose stays as typed. Never used as a correction. From the en_US and en_GB dictionaries of
+wooorm/dictionaries (commit 8cfea406), both made from SCOWL (http://wordlist.aspell.net):
+
+  Copyright 2000-2018 by Kevin Atkinson
+
+  Permission to use, copy, modify, distribute and sell these word lists, the associated scripts,
+  the output created from the scripts, and its documentation for any purpose is hereby granted
+  without fee, provided that the above copyright notice appears in all copies and that both that
+  copyright notice and this permission notice appear in supporting documentation. Kevin Atkinson
+  makes no representations about the suitability of this array for any purpose. It is provided
+  "as is" without express or implied warranty.
+
+SCOWL's full notice, with those of the works it draws on (Ispell, WordNet and others), ships as
+license/scowl_en_us.txt. Regenerate both with tools/glide-dict/generate_rare_forms.py.
+
+
+13. Missing apostrophes (autocorrect)
+-------------------------------------
+File: ime/dict/en_apostrophes.bin  (bundled)
+
+Ten English words are words with and without their apostrophe: were and we're, its and it's, your
+and you're, well and we'll, lets and let's, cant and can't, wont and won't, ill and I'll, hell and
+he'll, wed and we'd. Once the next word is typed, autocorrect puts the apostrophe back where the
+words around such a word favour the contraction, judged by how often each of the twenty forms
+stands beside those words in the Leipzig Corpora Collection's English packages eng_news_2024_1M,
+eng_web_2014_1M and eng-com_web-public_2018_1M, used under CC BY and cited in section 2 above. Only
+the counts are shipped.
+Regenerate with tools/glide-dict/generate_apostrophes.py.
+
+
+14. Words left as typed (autocorrect, spell checker)
+----------------------------------------------------
+File: ime/dict/en_left_as_typed.txt  (bundled)
+
+Slang, names, foreign words and jargon that people write on purpose. Autocorrect leaves them as typed
+and the spell checker does not underline them. Most are not in the English word list in section 1, and
+those are never suggested; some hundreds are, the words of today that were added to it. The table was
+chosen by counting, with data from these sources; none of their text is in it:
+  - wordfreq, by Robyn Speer (https://github.com/rspeer/wordfreq). Data: CC BY-SA 4.0.
+  - Wiktionary, by its contributors, CC BY-SA 4.0, as extracted by wiktextract (https://kaikki.org).
+    Please cite: T. Ylonen (2022), "Wiktextract: Wiktionary as Machine-Readable Structured Data",
+    LREC 2022.
+  - FineWeb, by Hugging Face (https://huggingface.co/datasets/HuggingFaceFW/fineweb). License: ODC-BY
+    1.0 (https://opendatacommons.org/licenses/by/1-0/); Common Crawl's terms of use apply as well
+    (https://commoncrawl.org/terms-of-use).
+  - GloVe's Twitter vectors, by J. Pennington, R. Socher and C. Manning, Stanford University
+    (https://nlp.stanford.edu/projects/glove/). Public Domain Dedication and License 1.0.
+  - OPUS OpenSubtitles 2024, cited in section 1.
+  - ITE Typing dataset, by Katri Leino (https://doi.org/10.5281/zenodo.12528163), CC BY 4.0
+    (https://creativecommons.org/licenses/by/4.0/). Changed: only how often each kind of slip was made
+    is used.
+  - Baby names in England and Wales, Office for National Statistics. Contains public sector information
+    licensed under the Open Government Licence v3.0
+    (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+  - Surnames of the 2000 census, US Census Bureau, public domain, in FiveThirtyEight's copy, CC BY 4.0
+    (https://github.com/fivethirtyeight/data).
+The table is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), not under
+the Apache-2.0 license of the app's code. Regenerate it with tools/glide-dict/generate_left_as_typed.py.
+
+
+15. The commonest words of other languages (autocorrect)
+--------------------------------------------------------
+File: ime/dict/en_other_languages.txt  (bundled)
+
+By the 400 commonest words of 26 languages, and those of Hindi as people write it in Latin letters,
+the English autocorrect tells that a text is in another language and leaves it as it is. None of the
+words is ever suggested. From wordfreq, by Robyn Speer (https://github.com/rspeer/wordfreq). Data:
+CC BY-SA 4.0. Changed: only the commonest words are kept, in their order and without accents. The
+Hindi words were chosen by hand, the English ones are those of section 1.
+The table is shared under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), not under
+the Apache-2.0 license of the app's code. Regenerate it with tools/glide-dict/generate_other_languages.py.

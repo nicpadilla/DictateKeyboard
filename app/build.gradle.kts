@@ -213,6 +213,48 @@ tasks.withType<Test> {
     // finishes shutting down (issue #331).
     maxHeapSize = "2g"
     useJUnitPlatform()
+    // Outside the sources, so Gradle has to be told: PackedTablesTest compares these tables with the packs made of
+    // them, and would else count as up to date after a table was changed and not packed.
+    inputs.dir(rootProject.file("tools/glide-dict/bundled"))
+        .withPropertyName("bundledTables")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// DevSetReplayTest (keyboards project, phase 3a) takes its input and output paths from these and skips without
+// them. A test runs in a JVM of its own, which does not see the -D flags given to Gradle, so they are handed on
+// to the one task that runs it. While they are given, that task always runs and never comes from the build
+// cache: the replay writes its report outside the task's outputs, so a run skipped as up to date would leave
+// the last report standing as if it were new.
+// Phase 6 adds the continuations (replay.next), the sentence-by-sentence mode (replay.sentences) and its noisy taps
+// (replay.taps). Then replay.quick keeps the development-set replay to the passes a decision needs, and replay.batch
+// names a file of jobs, each with replay.* settings of its own, that one run works through: every new -D value costs
+// a configuration of the build, so a phase's replays now pay for one instead of one each. Phase 8 adds the learning
+// replay: its tap plans (replay.learning, a folder too large to fingerprint on every run, so not an input: the task
+// reruns whenever replay.cases is given anyway), the history, the people, states and conditions, the numbers moved,
+// the history's pairs (replay.pairs), and the adversarial pairs (replay.adversarial). The apostrophe pairs add their
+// switch (replay.apostrophePairs). CorrectionEvidenceDump works the same way: the cases to type and the file to write
+// (evidence.cases, evidence.out), for tools/autocorrect.
+tasks.withType<Test>().named { it == "testDebugUnitTest" }.configureEach {
+    val replay = listOf(
+        "replay.cases", "replay.keymap", "replay.compare", "replay.out", "replay.next", "replay.sentences",
+        "replay.taps", "replay.quick", "replay.batch", "replay.learning", "replay.history", "replay.users",
+        "replay.states", "replay.conditions", "replay.tuning", "replay.pairs", "replay.adversarial",
+        "replay.apostrophePairs",
+        "evidence.cases", "evidence.out",
+    )
+        .mapNotNull { key -> providers.systemProperty(key).orNull?.let { key to it } }
+        .toMap()
+    replay.forEach { (key, value) -> systemProperty(key, value) }
+    if ("replay.cases" in replay || "replay.batch" in replay || "evidence.cases" in replay) {
+        val files = listOf(
+            "replay.cases", "replay.keymap", "replay.compare", "replay.next", "replay.taps", "replay.batch",
+            "replay.pairs", "evidence.cases",
+        )
+        inputs.files(files.mapNotNull { replay[it] })
+            .withPropertyName("replayInputs")
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("the replay writes its report outside the task's outputs") { true }
+    }
 }
 
 kover {

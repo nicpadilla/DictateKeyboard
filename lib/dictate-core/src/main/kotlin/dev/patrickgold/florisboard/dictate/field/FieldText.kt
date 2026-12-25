@@ -15,8 +15,8 @@ package dev.patrickgold.florisboard.dictate.field
  * searches (issue #424) — with its cursor and an optional marked stretch.
  *
  * These fields have no InputConnection: the keyboard keeps their text itself and draws it. Everything an
- * app's editor would do for them — insert at the cursor, take a suggestion, undo an autocorrection, show a
- * live dictation — is done here, as plain functions on a value, so each rule exists once and is tested.
+ * app's editor would do for them — insert at the cursor, take a suggestion, show a live dictation — is done
+ * here, as plain functions on a value, so each rule exists once and is tested.
  *
  * [selection] is `start..end` with `end` **exclusive** (an [IntRange] is used for its two numbers, not for
  * iteration); it is `null` when nothing is marked.
@@ -81,20 +81,5 @@ data class FieldText(
     fun replaceBeforeCursor(deleteBefore: Int, replacement: String): FieldText {
         val from = (cursor - deleteBefore).coerceAtLeast(0)
         return FieldText(text.replaceRange(from, cursor, replacement), from + replacement.length)
-    }
-}
-
-/**
- * An autocorrection made in a field when Space was typed: [original] at [start] became [corrected], and
- * the space after it. One Backspace straight afterwards takes it back — the same one-keystroke undo the
- * app path has (issue #150) — but only while the field still reads exactly that.
- */
-data class FieldAutoCorrection(val start: Int, val original: String, val corrected: String) {
-    /** The field with the correction undone, or `null` when the text has moved on since. */
-    fun undo(field: FieldText): FieldText? {
-        val end = start + corrected.length + 1
-        if (field.selection != null || field.cursor != end || end > field.text.length) return null
-        if (field.text.substring(start, end) != "$corrected ") return null
-        return FieldText(field.text.replaceRange(start, end, original), start + original.length)
     }
 }

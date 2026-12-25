@@ -64,6 +64,9 @@ import java.text.Normalizer
  * [LatinLanguageProvider.normalizeLang] lives in a companion object.
  */
 object DictFold {
+    private const val FIRST_BEYOND_ASCII = '\u0080'
+    private const val FIRST_COMBINING_MARK = '\u0300'
+
     /** Languages written in the Arabic script, using [foldArabic] instead of a plain lowercase. */
     private val ARABIC_SCRIPT = setOf("ar", "fa", "ur", "ckb")
     /**
@@ -86,8 +89,9 @@ object DictFold {
      * Without that, a word learned before the change is filed under a key nothing asks for any more.
      *
      * 1: Polish starts folding its accents (issue #451).
+     * 2: English reads the curly apostrophe as the straight one.
      */
-    const val REVISION = 1
+    const val REVISION = 2
 
     /**
      * Whether [lang] folds to something other than its lowercase form. Callers use this to skip folded
@@ -98,11 +102,13 @@ object DictFold {
 
     /**
      * The dictionary key for [word] in [lang]. Both the stored words and the typed word go through this,
-     * so the two always meet.
+     * so the two always meet. The English list writes every apostrophe straight, and `don’t` is the same word: it is
+     * what the long press on the apostrophe key gives, and what apps put into text of their own accord.
      */
     fun foldKey(lang: String, word: String): String = when {
         lang in ARABIC_SCRIPT -> foldArabic(word)
         lang in ACCENT_FOLDED -> foldAccents(word)
+        lang == "en" -> word.lowercase().replace('’', '\'')
         else -> word.lowercase()
     }
 
@@ -116,14 +122,20 @@ object DictFold {
      * `tools/glide-dict/generate.py` (`fold_accents`) applies the same rule when it decides which
      * spellings of a Polish word belong in the dictionary; the two must agree.
      */
-    fun foldAccents(word: String): String = Normalizer.normalize(word, Normalizer.Form.NFD)
-        .asSequence()
-        .filter { it.category != CharCategory.NON_SPACING_MARK }
-        .joinToString("")
-        .lowercase()
-        .replace("œ", "oe")
-        .replace("æ", "ae")
-        .replace("ł", "l")
+    fun foldAccents(word: String): String {
+        // Most words have nothing to fold, and reading a language brings half a million of them.
+        if (word.all { it < FIRST_BEYOND_ASCII }) return word.lowercase()
+        val decomposed = Normalizer.normalize(word, Normalizer.Form.NFD)
+        val base = StringBuilder(decomposed.length)
+        for (ch in decomposed) {
+            if (ch < FIRST_COMBINING_MARK || ch.category != CharCategory.NON_SPACING_MARK) base.append(ch)
+        }
+        return base.toString()
+            .lowercase()
+            .replace("œ", "oe")
+            .replace("æ", "ae")
+            .replace("ł", "l")
+    }
 
     /**
      * Reduce an Arabic-script word to its lookup key. Also lowercases, because Arabic text is full of

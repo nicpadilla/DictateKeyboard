@@ -42,7 +42,7 @@ class ExpectedContentTest {
     fun `the report of the picked word finds the line break behind it`() = runTest {
         queue.push(written("So wo"))
         queue.push(written("So work "))
-        assertTrue(queue.replaceNewest(written("So work\n")))
+        assertTrue(queue.pushOver(written("So work\n"), written("So work ")))
 
         assertEquals("So work\n", queue.peekNewestOrNull()?.text)
         assertEquals("So wo", reported(5)?.text)
@@ -53,7 +53,7 @@ class ExpectedContentTest {
     @Test
     fun `the first letter of the new line is not taken for the line break`() = runTest {
         queue.push(written("So work "))
-        queue.replaceNewest(written("So work\n"))
+        queue.pushOver(written("So work\n"), written("So work "))
         queue.push(written("So work\nT"))
 
         assertEquals("So work\nT", reported(9)?.text)
@@ -61,7 +61,14 @@ class ExpectedContentTest {
 
     @Test
     fun `with no report on its way there is nothing to replace`() = runTest {
-        assertFalse(queue.replaceNewest(written("So work\n")))
+        assertFalse(queue.pushOver(written("So work\n"), written("So work ")))
         assertNull(queue.peekNewestOrNull(), "a content nobody reports would be waited for until the next key")
+    }
+
+    @Test
+    fun `a different cursor position still needs its own report`() = runTest {
+        assertTrue(queue.pushOver(written("So work\n"), written("So wo")))
+        assertEquals("So work\n", reported(8)?.text)
+        assertNull(queue.peekNewestOrNull())
     }
 }

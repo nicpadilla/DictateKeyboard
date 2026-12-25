@@ -34,6 +34,22 @@ class FlorisEditorInfo private constructor(val base: EditorInfo) {
     val packageName: String?
         get() = base.packageName
 
+    /** What the empty field says it is for, or null when the app does not tell. */
+    val hintText: String?
+        get() = base.hintText?.toString()
+
+    /** Whether the keyboard may change the word that ends here unasked, [textBefore] standing in front of it. */
+    fun mayChangeUnasked(textBefore: CharSequence): Boolean =
+        mayChangeUnasked(inputAttributes, packageName, hintText, textBefore)
+
+    /** Whether two taps of Space write here what they are set to (see the function of the same name). */
+    fun mayActOnDoubleSpace(textBefore: CharSequence): Boolean =
+        mayActOnDoubleSpace(inputAttributes, packageName, textBefore)
+
+    /** Whether the field is for code or other exact text (see the function of the same name). */
+    val takesExactText: Boolean
+        get() = takesExactText(inputAttributes, packageName)
+
     val initialSelection: EditorRange
         get() = if (base.initialSelStart >= 0 && base.initialSelEnd >= 0) {
             EditorRange.normalized(base.initialSelStart, base.initialSelEnd)
@@ -67,6 +83,7 @@ class FlorisEditorInfo private constructor(val base: EditorInfo) {
         if (inputAttributes.raw != other.inputAttributes.raw) return false
         if (imeOptions.raw != other.imeOptions.raw) return false
         if (packageName != other.packageName) return false
+        if (hintText != other.hintText) return false
         if (initialSelection != other.initialSelection) return false
         if (initialCapsMode != other.initialCapsMode) return false
         if (extractedActionLabel != other.extractedActionLabel) return false
@@ -79,6 +96,7 @@ class FlorisEditorInfo private constructor(val base: EditorInfo) {
         var result = inputAttributes.raw.hashCode()
         result = 31 * result + imeOptions.raw.hashCode()
         result = 31 * result + (packageName?.hashCode() ?: 0)
+        result = 31 * result + (hintText?.hashCode() ?: 0)
         result = 31 * result + initialSelection.hashCode()
         result = 31 * result + initialCapsMode.hashCode()
         result = 31 * result + (extractedActionLabel?.hashCode() ?: 0)

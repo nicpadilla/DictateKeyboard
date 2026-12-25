@@ -11,6 +11,7 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 import java.io.File
+import kotlin.math.exp
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -76,19 +77,28 @@ internal object EvalKeyboard {
 
     // ── Dictionaries ─────────────────────────────────────────────────────────────────────────────
 
-    fun dictFile(name: String): File {
+    /** A text table that ships: one of those the packs are made of, or one of the few that ship as text. */
+    fun dictFile(name: String): File =
+        inRepository(*listOf(PACKED_FROM, "app/src/main/assets/ime/dict").map { "$it/$name" }.toTypedArray())
+
+    /** Where the text is that `tools/glide-dict/pack_tables.py` packs. */
+    const val PACKED_FROM = "tools/glide-dict/bundled"
+
+    /** The first of [paths] there is. */
+    private fun inRepository(vararg paths: String): File {
         // The working directory of a unit test is the module, but do not rely on it: walk up until the
-        // assets are found, so this also runs from the repository root or an IDE run configuration.
+        // file is found, so this also runs from the repository root or an IDE run configuration.
         var dir = File(".").absoluteFile
         repeat(5) {
-            val candidate = File(dir, "app/src/main/assets/ime/dict/$name")
-            if (candidate.isFile) return candidate
-            val here = File(dir, "src/main/assets/ime/dict/$name")
-            if (here.isFile) return here
+            for (path in paths) File(dir, path).let { if (it.isFile) return it }
             dir = dir.parentFile ?: return@repeat
         }
-        error("could not locate ime/dict/$name — run from the repository or the app module")
+        error("could not locate ${paths.first()} — run from the repository or the app module")
     }
+
+    /** The words of today that were added to `en.json` by hand and by use, in lowercase. */
+    fun addedWords(): Set<String> = inRepository("tools/glide-dict/en_added_words.tsv").readLines()
+        .filterNot { it.isBlank() || it.startsWith("#") }.mapTo(HashSet()) { it.substringBefore('\t').lowercase() }
 
     /**
      * A bundled `<lang>.json` as a word→frequency map — English keyed in lowercase, the way the keyboard
@@ -111,9 +121,41 @@ internal object EvalKeyboard {
         }
     }
 
-    /** The word→frequency map in a `<lang>.json`, for a file that is not a bundled asset. */
+    /**
+     * [WordChance] over the words of [freq] with no words before: each has the place its frequency has in the shipped
+     * list, so that a list made of a few words says of them what the whole one does. After [BEFORE] those in [expected]
+     * are as probable as makes the context's score of them ([CorrectionReaders.Tuning.context]) what is given there.
+     */
+    fun chanceOf(freq: Map<String, Int>, expected: Map<String, Double> = emptyMap()): WordChance {
+        val seen = 10_000_000
+        val reference = CorrectionReaders.Tuning().contextReference
+        val pairs = expected.entries.joinToString("\n") { (word, score) ->
+            "$BEFORE $word\t${(seen * reference * (exp(score) - 1)).toInt()}"
+        }
+        return WordChance(
+            placeOf = { word -> freq[word]?.let { placeOfFrequency[it] } ?: -1 },
+            pairs = NgramIndex.parse(pairs),
+            triples = NgramIndex.EMPTY,
+            totals = if (expected.isEmpty()) NgramIndex.EMPTY else NgramIndex.parse("$BEFORE\t$seen"),
+        )
+    }
+
+    /** The word before in [chanceOf]. */
+    const val BEFORE = "so"
+
+    /** For each frequency, how many words of the shipped list are more frequent. */
+    private val placeOfFrequency: IntArray by lazy {
+        val words = IntArray(257)
+        for (freq in readDict("en.json").values) words[freq]++
+        IntArray(256).also { places -> for (freq in 254 downTo 0) places[freq] = places[freq + 1] + words[freq + 1] }
+    }
+
+    /**
+     * The word→frequency map in a `<lang>.json`, for a file that is not a bundled asset. In the file's order, as the
+     * keyboard reads it: it is what tells apart the hundreds of words that share a frequency.
+     */
     fun parseDict(text: String): Map<String, Int> {
-        val out = HashMap<String, Int>(70_000)
+        val out = LinkedHashMap<String, Int>(70_000)
         var i = 0
         while (i < text.length) {
             val keyStart = text.indexOf('"', i)

@@ -269,6 +269,7 @@ class FlorisImeService : LifecycleInputMethodService() {
     override fun onCreate() {
         super.onCreate()
         FlorisImeServiceReference = WeakReference(this)
+        nlpManager.keyboardStarted()
         // A keyboard service is created when it becomes the selected input method and destroyed when
         // another one takes over, so being created *is* the "the user came to me" signal instant
         // recording's third mode asks for (issue #224) — and unlike watching our own switch key, it sees
@@ -378,7 +379,7 @@ class FlorisImeService : LifecycleInputMethodService() {
         super.onStartInput(info, restarting)
         if (info == null) return
         val editorInfo = FlorisEditorInfo.wrap(info)
-        editorInstance.handleStartInput(editorInfo)
+        editorInstance.handleStartInput(editorInfo, restarting)
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {

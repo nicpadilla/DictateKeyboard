@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -105,5 +106,45 @@ class NgramMemoryTest {
         println("index (150k) vs the map that shipped (60k): %.2f×".format(newIndex.toDouble() / oldMap))
 
         assertTrue(newIndex < newMap, "the index must cost less than a map of the same table")
+    }
+
+    /**
+     * What phase 3 adds (keyboards project): the history totals, one count for each history of the pair and
+     * triple tables, read through the same index as the tables.
+     */
+    @Test
+    fun `the history totals, as NgramIndex`() {
+        println()
+        println("=== history totals, JVM heap ===")
+        val name = "en_history_totals.txt"
+        val text = EvalKeyboard.dictFile(name).readText()
+        val keys = text.lineSequence().count { it.indexOf('\t') > 0 }
+        val (_, index) = cost(name) { NgramIndex.parse(text) }
+        val (_, map) = cost(name) { asMap(text) }
+        println(
+            "%-22s %7d keys: %.2f MB as NgramIndex, %.2f MB as HashMap".format(name, keys, index / 1e6, map / 1e6),
+        )
+        assertTrue(keys > 0, "$name is empty")
+    }
+
+    /**
+     * What a keyboard holds that is set to English: all four packs, with everything that is built of them. Read as text
+     * they took some 40 MB, which is what this is there to keep from coming back.
+     */
+    @Test
+    fun `the packed English tables`() {
+        println()
+        println("=== the packed English tables, JVM heap ===")
+        val packs = PackedTables { path -> ShippedHost.assetFile(path).inputStream() }
+        val results = listOf(
+            cost("words") { runBlocking { packs.words("en") } },
+            cost("context") { packs.context },
+            cost("misspellings and rare forms") { packs.fixes },
+            cost("apostrophe pairs") { packs.apostrophes },
+        )
+        for ((label, bytes) in results) println("%-28s %8.2f MB".format(label, bytes / 1e6))
+        val total = results.sumOf { it.second }
+        println("%-28s %8.2f MB".format("all of it", total / 1e6))
+        assertTrue(total in 5_000_000..12_000_000, "$total bytes")
     }
 }

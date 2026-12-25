@@ -18,6 +18,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import android.content.Context
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Image
@@ -121,7 +122,51 @@ interface SuggestionCandidate {
      */
     val keepsTailWhenShortened: Boolean
         get() = false
+
+    /**
+     * True when this candidate may replace the word only where the word really ends, at a space or at a mark
+     * that ends words, and not at an apostrophe or a hyphen, where the word goes on (keyboards project, phase
+     * 4a): a completion, which reads the first part of a compound as the start of a longer word, and a capital
+     * the word before asks for, which would write `North-central` were it taken at Space. And (phase 5) a word
+     * two edits away, which the apostrophe may yet show was meant as typed (`lookn'`). At an apostrophe, anything
+     * that only adds letters waits as well ([mayTakeAtMark]).
+     */
+    val onlyAtWordEnd: Boolean
+        get() = false
+
+    /**
+     * True when this candidate may not replace the word at a full stop, and is only offered in the strip there, as a
+     * reading below the threshold is: an initial or an abbreviation that spells the slip of another word
+     * ([ListedSlips.staysAtFullStop][dev.patrickgold.florisboard.ime.nlp.latin.ListedSlips]). A comma, like every
+     * other mark that ends words, still takes it ([mayTakeAtMark]).
+     */
+    val notAtFullStop: Boolean
+        get() = false
+
+    /**
+     * True when this candidate may not replace the word where Enter ends its line, and is only offered in the strip
+     * there: the word stands alone on the line, with nothing before it to weigh, and the correction leads by less than
+     * is asked for such a word. In a list it is as often a name or a brand, and once the cursor is on the next line a
+     * change is seen less ([mayTakeAtMark]).
+     */
+    val notAtLineBreak: Boolean
+        get() = false
+
+    /**
+     * True when the letters typed so far may well go on to another word than this candidate, one that needs no change.
+     * A space takes it now all the same if it is eligible, but the strip does not mark it before the typing pauses: a
+     * word that turns bold and plain again with every letter draws the eye away for nothing ([isMarkedInStrip]).
+     */
+    val mayStillGrow: Boolean
+        get() = false
 }
+
+/**
+ * Whether the strip marks this candidate as the one a space will write, once the typing has or has not [paused]. The
+ * mark alone waits: neither the order of the strip nor what a space does depends on it.
+ */
+internal fun SuggestionCandidate.isMarkedInStrip(paused: Boolean): Boolean =
+    isEligibleForAutoCommit && (paused || !mayStillGrow)
 
 /**
  * Default implementation for a word candidate (autocorrect and next/current word suggestion).
@@ -136,8 +181,34 @@ data class WordSuggestionCandidate(
     override val isEligibleForUserRemoval: Boolean = true,
     override val sourceProvider: SuggestionProvider? = null,
     override val isLearned: Boolean = false,
+    override val onlyAtWordEnd: Boolean = false,
+    override val notAtFullStop: Boolean = false,
+    override val notAtLineBreak: Boolean = false,
+    override val mayStillGrow: Boolean = false,
 ) : SuggestionCandidate {
     override val icon: ImageVector? = null
+}
+
+/**
+ * The word exactly as it was typed, offered back first in the strip right after a silent correction replaced it
+ * (keyboards phase 4b). A tap takes the correction back the way a backspace right after it does, rather than
+ * writing the word in as a new one.
+ *
+ * Its [text] is the typed word and nothing else, so it reads as that word, to a screen reader as to a test that
+ * looks for it. What marks it as a way back is the undo arrow and the chip it is drawn in.
+ */
+data class RestoreSuggestionCandidate(override val text: CharSequence) : SuggestionCandidate {
+    override val secondaryText: CharSequence? = null
+
+    override val confidence: Double = 1.0
+
+    override val isEligibleForAutoCommit: Boolean = false
+
+    override val isEligibleForUserRemoval: Boolean = false
+
+    override val icon: ImageVector = Icons.AutoMirrored.Filled.Undo
+
+    override val sourceProvider: SuggestionProvider? = null
 }
 
 /**

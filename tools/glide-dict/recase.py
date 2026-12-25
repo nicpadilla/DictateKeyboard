@@ -2,7 +2,7 @@
 """
 Restore the casing of an existing word list, leaving its words and their frequencies exactly as they are.
 
-The bundled English list (app/src/main/assets/ime/dict/en.json) came from upstream FlorisBoard entirely in
+The bundled English list (tools/glide-dict/bundled/en.json) came from upstream FlorisBoard entirely in
 lowercase — `tuesday`, `john`, `i` — so the keyboard could not tell a name from any other word, and a
 dictation written into the middle of a sentence could not either (issue #476). Regenerating the list with
 generate.py would have changed its words and frequencies too, and with them how glide typing and
@@ -41,7 +41,7 @@ gives the same file.
 Usage:
     recase.py <list.json> <hunspell base> [--also <base>]… [--corpus <leipzig package> [--mixed <out.txt>]]
               [--dry-run]
-    recase.py app/src/main/assets/ime/dict/en.json /usr/share/hunspell/en_US \\
+    recase.py tools/glide-dict/bundled/en.json /usr/share/hunspell/en_US \\
         --also <…>/en_GB --corpus eng-com_web-public_2018_1M \\
         --mixed app/src/main/assets/ime/dict/en_case_mixed.txt --dry-run
 

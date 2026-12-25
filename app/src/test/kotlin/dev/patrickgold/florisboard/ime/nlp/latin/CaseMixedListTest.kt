@@ -10,9 +10,14 @@
 
 package dev.patrickgold.florisboard.ime.nlp.latin
 
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -64,5 +69,20 @@ class CaseMixedListTest {
             val missing = words.split(" ").filter { it !in list(lang) }
             assertTrue(missing.isEmpty(), "$lang missing: $missing")
         }
+    }
+
+    @Test
+    fun `a dictation in mid-sentence keeps the capital of a brand, a name and what is built on one`() {
+        // The English list writes brands and many names small; these it gained when it was rebuilt (autocorrect v3).
+        val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+        val provider = LatinLanguageProvider(ShippedHost(prefs).apply { subtypes = listOf(Subtype.DEFAULT) })
+        val small = runBlocking { provider.writtenSmallMidSentence() }
+        for (word in listOf(
+            "Shopify", "Jira", "Cloudflare", "Trello", "Markle", "Mick", "English-speaking", "Chuck's", "Merkel's",
+            "I'm", "I", "O'Brien", "Tuesday", "Ben",
+        )) {
+            assertFalse(small(word), word)
+        }
+        for (word in listOf("Again", "The", "Long-term", "Dog's", "Bigger", "Website")) assertTrue(small(word), word)
     }
 }

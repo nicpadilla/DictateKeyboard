@@ -13,6 +13,10 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 /**
  * When a touch-decoded correction may replace what was typed **without being asked** (issues #242, #295).
  *
+ * In every language but English this decides the silent swap, with the strength's budget per tap. English
+ * decides by how much likelier a correction is than everything else the word may be ([CorrectionDecision]), and
+ * the strength sets how much that must be.
+ *
  * The strip always offers every candidate; this decides only the silent swap, which is the one thing a
  * keyboard does that the user did not ask for and may not notice. Three populations pull against each
  * other and a rule is only ever judged on all of them at once:
@@ -91,5 +95,55 @@ object AutoCommitGate {
     fun allows(totalCost: Float, tapCount: Int, strength: AutoCorrectStrength): Boolean {
         if (tapCount <= 0) return false
         return totalCost <= budgetPerTap(strength) * tapCount
+    }
+
+    /**
+     * Whether the English [word] is a swear word, a slur or a coarse word, which Space writes in place of another only
+     * where no other reading is worth a mention ([OffensiveTypos]). A keyboard that writes one of these for somebody
+     * who meant another word is remembered for it, however close the typed letters came. The words are
+     * [OffensiveWords]'.
+     */
+    fun isTaboo(word: String): Boolean = OffensiveWords.neverWritten(word)
+
+    /** What kind of slip an English correction puts right, which says where it may be taken. */
+    enum class Path {
+        /** Every slip in it is a tap that landed beside its key. */
+        TOUCH,
+        /** One letter swapped, left out, typed twice or typed for another. */
+        SPELLING,
+        /** The word the typed letters begin, cut short at Space. */
+        COMPLETION,
+        /** A word more than one slip away, which an apostrophe or a hyphen may yet show was meant as typed. */
+        TWO_EDITS,
+        /**
+         * Two words typed as one, the space left out or typed as a letter beside the space bar
+         * ([CorrectionReaders.splits]). [Decision.lead] holds both, a space between them.
+         */
+        SPLIT;
+
+        /** Whether it is only taken where the word has ended for good, not at an apostrophe or a hyphen. */
+        val waitsForTheEnd: Boolean get() = this == COMPLETION || this == TWO_EDITS || this == SPLIT
+    }
+
+    /**
+     * What English's corrector puts forward for [word]: [lead], the kind of slip it puts right, and [confidence], how
+     * much likelier it is than everything else the word may be, in nats ([CorrectionOdds.confidence]).
+     */
+    class Decision(
+        val word: String,
+        val lead: String,
+        val path: Path,
+        val confidence: Double,
+        /** Whether there were words before it to weigh. */
+        val hasContext: Boolean,
+        /** Whether Space must not write [lead], however sure it is: it is taboo. */
+        val isBarred: Boolean = false,
+    ) {
+        /**
+         * Whether Space takes it at [strength], or would if it had to be surer by [lead]. A stricter strength takes
+         * part of what a looser one takes.
+         */
+        fun isTakenAt(strength: AutoCorrectStrength, lead: Double = 0.0): Boolean =
+            !isBarred && confidence >= CorrectionOdds.bar(strength) + lead
     }
 }

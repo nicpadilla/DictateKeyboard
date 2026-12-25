@@ -36,6 +36,9 @@ import kotlin.test.assertTrue
  *
  * Deliberately without the bigram context bonus, as in [AutocorrectEvalTest]: it is what tells `keyboard`
  * from `kevin` after "my", and leaving it out keeps the table about the readers.
+ *
+ * One more column shows the shipped placement as English builds it, with the likeliest readings of its decision for
+ * fixes ([CorrectionDecision]): **decided**.
  */
 class PrefixSlipEvalTest {
 
@@ -65,10 +68,20 @@ class PrefixSlipEvalTest {
         val ranked: List<String>,
         val alphabet: Set<Char>,
         val index: TouchBeamDecoder.PrefixIndex,
-    )
+    ) {
+        val words = CorrectionDecision.Words(freq, alphabet, index)
+    }
 
     /** One placement: given the fixes (f), beam completions (t) and string completions (s), what follows W. */
-    private class Placement(val name: String, val place: (f: List<String>, t: List<String>, s: List<String>) -> List<String>)
+    private class Placement(
+        val name: String,
+        /** Whether the fixes are the English decision's, as the keyboard has them there; both readers' for most. */
+        val decided: Boolean = false,
+        val place: (f: List<String>, t: List<String>, s: List<String>) -> List<String>,
+    )
+
+    private fun shipped(f: List<String>, t: List<String>, s: List<String>) =
+        CorrectionReaders.withCompletions(f, CorrectionReaders.completions(t, s)) { dict.freq[it] ?: 0 }
 
     private val placements = listOf(
         Placement("before") { f, _, _ -> f },
@@ -81,9 +94,8 @@ class PrefixSlipEvalTest {
             val c = CorrectionReaders.completions(t, s)
             f.take(1) + c.take(1) + f.drop(1) + c.drop(1)
         },
-        Placement("SHIPPED") { f, t, s ->
-            CorrectionReaders.withCompletions(f, CorrectionReaders.completions(t, s)) { dict.freq[it] ?: 0 }
-        },
+        Placement("SHIPPED") { f, t, s -> shipped(f, t, s) },
+        Placement("decided", decided = true) { f, t, s -> shipped(f, t, s) },
     )
 
     private val touchNanos = ArrayList<Long>()
@@ -119,10 +131,18 @@ class PrefixSlipEvalTest {
         )
         stringNanos.add(System.nanoTime() - started)
 
+        val decided = CorrectionDecision.decide(
+            UnlistedWord(typed, typed, taps, layout), dict.words, sqDistance, contextScore = { 0.0 },
+            chance = EvalKeyboard.chanceOf(dict.words.freq),
+        ).readings.take(CorrectionReaders.MAX_CORRECTIONS).map { it.text }
+
         return placements.map { p ->
-            val offers = p.place(fixes, byTouch, byString)
+            val led = if (p.decided) decided else fixes
+            val offers = p.place(led, byTouch, byString)
             // The word the silent swap is decided about must lead the offers in every placement.
-            assertEquals(fixes.firstOrNull() ?: offers.firstOrNull(), offers.firstOrNull(), "${p.name} moved the lead for $typed")
+            assertEquals(
+                led.firstOrNull() ?: offers.firstOrNull(), offers.firstOrNull(), "${p.name} moved the lead for $typed",
+            )
             (walk + offers).distinct().take(STRIP)
         }
     }

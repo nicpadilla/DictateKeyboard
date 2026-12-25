@@ -28,9 +28,17 @@ import dev.patrickgold.florisboard.ime.clipboard.provider.ClipboardItem
 import dev.patrickgold.florisboard.ime.clipboard.provider.ItemType
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.FlorisEditorInfo
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.isInFrontOfAnotherWord
+import dev.patrickgold.florisboard.ime.editor.isInsideAddress
+import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
+import dev.patrickgold.florisboard.ime.editor.withCursorBehindWord
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
+import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionProvider
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
@@ -43,10 +51,13 @@ import dev.patrickgold.florisboard.ime.text.key.KeyVariation
 import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.lib.util.NetworkUtils
 import dev.patrickgold.florisboard.subtypeManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -54,9 +65,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.florisboard.lib.kotlin.guardedByLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.florisboard.lib.kotlin.collectIn
 import org.florisboard.lib.kotlin.collectLatestIn
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.properties.Delegates
 
 private const val BLANK_STR_PATTERN = "^\\s*$"
@@ -136,16 +147,72 @@ class NlpManager(context: Context) {
 
     private val clipboardSuggestionProvider = ClipboardSuggestionProvider(context)
     private val emojiSuggestionProvider = EmojiSuggestionProvider(context)
-    private val providers = guardedByLock {
-        mapOf(
-            LatinLanguageProvider.ProviderId to ProviderInstanceWrapper(LatinLanguageProvider(context)),
-            HanShapeBasedLanguageProvider.ProviderId to ProviderInstanceWrapper(HanShapeBasedLanguageProvider(context)),
-        )
-    }
-    // lock unnecessary because values constant
-    private val providersForceSuggestionOn = mutableMapOf<String, Boolean>()
+    private val preloader = ProviderPreloader(
+        providers = listOf(LatinLanguageProvider(context), HanShapeBasedLanguageProvider(context))
+            .associateBy { it.providerId },
+        emoji = emojiSuggestionProvider,
+        scope = scope,
+    )
+
+    private val suggestionStart = SuggestionStart(
+        prefs = prefs,
+        settingsRead = appContext.preferenceStoreLoaded,
+        activeSubtype = subtypeManager.activeSubtypeFlow,
+        forcesSuggestionOn = ::providerForcesSuggestionOn,
+    )
 
     private val internalSuggestionsGuard = Mutex()
+
+    /**
+     * One request for suggestions as Space sees it (keyboards phase 4b): the field it was made for and, once worked
+     * out, the candidate it marked for auto-commit — null when it marked none. Without [editorInfo] it is one for the
+     * translate bar, whose text is the keyboard's own.
+     *
+     * A request rather than the finished result Space used to read, because a result can only say "ready" or "not
+     * ready", and a Space that came a moment before it was ready wrote the typed word as it stood.
+     */
+    private class AutoCommitRequest(
+        val content: EditorContent,
+        val subtype: Subtype,
+        val editorInfo: FlorisEditorInfo?,
+    ) {
+        val answer = CompletableDeferred<SuggestionCandidate?>()
+
+        /**
+         * The word before this one that is to be revised once this one ends (keyboards phase 6), worked out with the
+         * answer and set before it is completed, so whoever has the answer reads it too.
+         */
+        @Volatile
+        var revision: WordRevision? = null
+
+        /** What the word could have become instead of the answer ([otherReadings]), set before that as well. */
+        @Volatile
+        var others: List<SuggestionCandidate> = emptyList()
+    }
+
+    /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
+    @Volatile
+    private var autoCommitRequest: AutoCommitRequest? = null
+
+    /** The same for the translate bar, whose word is worked out beside the app's. */
+    @Volatile
+    private var barRequest: AutoCommitRequest? = null
+
+    /**
+     * The request the last [getAutoCommitCandidate] took its answer from, for the revision worked out with it
+     * ([revisionAtWordEnd], keyboards phase 6). Read and written on the main thread only.
+     */
+    private var answeredRequest: AutoCommitRequest? = null
+
+    /** How long Space may stand still for an answer. Main thread only. */
+    private val spaceWait = SpaceWait()
+
+    /**
+     * The corrections the user took back, which Space does not make again (keyboards phase 4b). The store's, one
+     * per process, so that "Forget everything" in the settings empties the very memory this keyboard reads.
+     */
+    private val undoneCorrections get() = UndoneCorrectionsStore.memory
+
     private var internalSuggestions by Delegates.observable(SystemClock.uptimeMillis() to listOf<SuggestionCandidate>()) { _, _, _ ->
         scope.launch { assembleCandidates() }
     }
@@ -181,8 +248,11 @@ class NlpManager(context: Context) {
         prefs.suggestion.mathSuggestions.asFlow().collectLatestIn(scope) {
             assembleCandidates()
         }
-        subtypeManager.activeSubtypeFlow.collectLatestIn(scope) { subtype ->
-            preload(subtype)
+        suggestionStart.wanted.collectIn(scope) { wanted ->
+            preloader.forKeyboard(wanted)
+        }
+        scope.launch {
+            suggestionStart.followUndoneCorrections(undoneCorrections) { UndoneCorrectionsStore.all(appContext) }
         }
     }
 
@@ -206,29 +276,17 @@ class NlpManager(context: Context) {
         return keyboardManager.resources.punctuationRules.value[subtype.punctuationRule] ?: PunctuationRule.Fallback
     }
 
-    private suspend fun getSpellingProvider(subtype: Subtype): SpellingProvider {
-        return providers.withLock { it[subtype.nlpProviders.spelling] }?.provider as? SpellingProvider
-            ?: FallbackNlpProvider
-    }
+    private fun getSpellingProvider(subtype: Subtype): SpellingProvider =
+        preloader.provider(subtype.nlpProviders.spelling) as? SpellingProvider ?: FallbackNlpProvider
 
-    private suspend fun getSuggestionProvider(subtype: Subtype): SuggestionProvider {
-        return providers.withLock { it[subtype.nlpProviders.suggestion] }?.provider as? SuggestionProvider
-            ?: FallbackNlpProvider
-    }
+    private fun getSuggestionProvider(subtype: Subtype): SuggestionProvider =
+        preloader.provider(subtype.nlpProviders.suggestion) as? SuggestionProvider ?: FallbackNlpProvider
 
-    fun preload(subtype: Subtype) {
-        scope.launch {
-            emojiSuggestionProvider.preload(subtype)
-            providers.withLock { providers ->
-                subtype.nlpProviders.forEach { _, providerId ->
-                    providers[providerId]?.let { provider ->
-                        provider.createIfNecessary()
-                        provider.preload(subtype)
-                    }
-                }
-            }
-        }
-    }
+    /** The keyboard's service is starting; see [SuggestionStart.keyboardStarted]. */
+    fun keyboardStarted() = suggestionStart.keyboardStarted()
+
+    /** Prepares spell checking in [subtype], which the spell checker service asks for as it learns its language. */
+    fun preloadForSpelling(subtype: Subtype) = preloader.forSpelling(subtype)
 
     /**
      * Spell wrapper helper which calls the spelling provider and returns the result. Coroutine management must be done
@@ -255,8 +313,11 @@ class NlpManager(context: Context) {
     suspend fun determineLocalComposing(
         textBeforeSelection: CharSequence, breakIterators: BreakIteratorGroup, localLastCommitPosition: Int
     ): EditorRange {
-        return getSuggestionProvider(subtypeManager.activeSubtype).determineLocalComposing(
-            subtypeManager.activeSubtype, textBeforeSelection, breakIterators, localLastCommitPosition
+        val subtype = subtypeManager.activeSubtype
+        val provider = preloader.providerForComposing(subtype.nlpProviders.suggestion) as? SuggestionProvider
+            ?: FallbackNlpProvider
+        return provider.determineLocalComposing(
+            subtype, textBeforeSelection, breakIterators, localLastCommitPosition
         )
     }
 
@@ -264,42 +325,34 @@ class NlpManager(context: Context) {
      * [SuggestionProvider.continuesWord] for the active subtype: may [char] be written into
      * [composingWord] without ending it (issue #318)?
      *
-     * Asked by the input path, which is neither a coroutine nor allowed to be slow, hence the
-     * `runBlocking` — the same trade [providerForcesSuggestionOn] makes, and a cheaper one, because this
-     * is only reached when a separator is pressed rather than on every keystroke. Uncached on purpose: a
-     * stale boolean is harmless, a stale provider instance is not.
+     * Asked by the input path, which is neither a coroutine nor allowed to be slow.
      */
     fun continuesWord(composingWord: String, char: Char): Boolean {
         if (composingWord.isEmpty()) return false
         val subtype = subtypeManager.activeSubtype
-        return runBlocking { getSuggestionProvider(subtype) }.continuesWord(composingWord, char)
+        return getSuggestionProvider(subtype).continuesWord(composingWord, char)
     }
 
     /**
-     * The capitalised form the active language insists on for [word], or null — see
+     * The capitalised form the active language insists on for [word], typed after [before], or null — see
      * [SuggestionProvider.standaloneCapitalization]. Reached once per word boundary, on the same terms
      * as [continuesWord].
      */
-    fun standaloneCapitalization(word: String): String? {
+    fun standaloneCapitalization(word: String, before: String): String? {
         if (word.isEmpty()) return null
         val subtype = subtypeManager.activeSubtype
-        return runBlocking { getSuggestionProvider(subtype) }.standaloneCapitalization(word, subtype)
+        return getSuggestionProvider(subtype).standaloneCapitalization(word, before, subtype)
+            // …unless the user took this very capital back with the backspace (keyboards phase 4b).
+            ?.takeUnless { isUndoneCorrection(word, it, subtype) }
     }
 
     /** See [LatinLanguageProvider.writtenSmallMidSentence]; nothing is written small without that provider. */
     suspend fun writtenSmallMidSentence(): (String) -> Boolean {
-        val latin = providers.withLock { it[LatinLanguageProvider.ProviderId] }?.provider as? LatinLanguageProvider
+        val latin = preloader.provider(LatinLanguageProvider.ProviderId) as? LatinLanguageProvider
         return latin?.writtenSmallMidSentence() ?: { false }
     }
 
-    fun providerForcesSuggestionOn(subtype: Subtype): Boolean {
-        // Using a cache because I have no idea how fast the runBlocking is
-        return providersForceSuggestionOn.getOrPut(subtype.nlpProviders.suggestion) {
-            runBlocking {
-                getSuggestionProvider(subtype).forcesSuggestionOn
-            }
-        }
-    }
+    fun providerForcesSuggestionOn(subtype: Subtype): Boolean = getSuggestionProvider(subtype).forcesSuggestionOn
 
     fun isSuggestionOn(): Boolean =
         prefs.suggestion.enabled.get()
@@ -334,39 +387,128 @@ class NlpManager(context: Context) {
     private var suggestJob: Job? = null
 
     fun suggest(subtype: Subtype, content: EditorContent) {
+        val requestEditorInfo = editorInstance.activeInfo
         if (holdNextSuggest) {
             holdNextSuggest = false
+            // The glided word stands as it was committed, so Space has nothing to take for it — and, knowing that,
+            // does not go and ask for something either (keyboards phase 4b).
+            autoCommitRequest = AutoCommitRequest(content, subtype, requestEditorInfo).also { it.answer.complete(null) }
             return
         }
         val reqTime = SystemClock.uptimeMillis()
-        val word = content.composingText.toString()
+        val request = AutoCommitRequest(content, subtype, requestEditorInfo)
+        autoCommitRequest = request
         suggestJob?.cancel()
         suggestJob = scope.launch {
-            val candidates = computeSuggestions(subtype, content)
+            val candidates = workOut(request) ?: return@launch
             internalSuggestionsGuard.withLock {
                 if (internalSuggestions.first < reqTime) {
-                    suggestionsWord = word
                     internalSuggestions = reqTime to candidates
                 }
             }
+        }.also { job ->
+            // Replaced before it was worked out, a request answers nothing at once rather than keep a Space waiting.
+            job.invokeOnCompletion { request.answer.cancel() }
+        }
+    }
+
+    /** Answers [request] and returns all that was found for it, or null where nothing is known yet to answer it by. */
+    private suspend fun workOut(request: AutoCommitRequest): List<SuggestionCandidate>? {
+        val content = request.content
+        val subtype = request.subtype
+        // First of all: before this nothing is known of the language, the settings or what was taken back.
+        if (!suggestionStart.settled(subtype)) {
+            request.answer.complete(null)
+            return null
+        }
+        // Whether this field lets a word be changed unasked, by the field's own account and by the text in front
+        // of the word. Asked of the field this request was made for, whichever has the keyboard by now.
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        val mayChange = { mayChangeUnasked(request.editorInfo, textBefore) }
+        // Nor is a word changed that the user has just put back, or typed again after deleting what the keyboard
+        // made of it.
+        val candidates = suggestionsFor(subtype, content)
+            .markedWhere { mayChange() && !keyboardManager.staysAsTyped(content, isInBar = request.editorInfo == null) }
+        // The word before this one, revised once this one ends (keyboards phase 6). Worked out here, off the main
+        // thread, so that Space only has to read it.
+        val nextWritten = candidates.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+        request.revision = revisionBefore(subtype, content, nextWritten, mayChange)
+        request.others = candidates.otherReadings(typed = content.composingText)
+        request.answer.complete(candidates.firstOrNull { it.isEligibleForAutoCommit })
+        return candidates
+    }
+
+    /** What a field of the app says of itself does not count in the translate bar, where [editorInfo] is null. */
+    private fun mayChangeUnasked(editorInfo: FlorisEditorInfo?, textBefore: String): Boolean =
+        editorInfo?.mayChangeUnasked(textBefore) ?: mayChangeUnasked(textBefore)
+
+    /**
+     * [suggest] for the translate bar, whose list goes into the strip by [showFieldCandidates]. It leaves the app's
+     * request alone, and what is worked out here is what Space takes in the bar ([getAutoCommitCandidateInBar]).
+     */
+    suspend fun suggestInBar(content: EditorContent): List<SuggestionCandidate> = workOutInBar(newBarRequest(content))
+
+    private fun newBarRequest(content: EditorContent) =
+        AutoCommitRequest(content, subtypeManager.activeSubtype, editorInfo = null).also { barRequest = it }
+
+    private suspend fun workOutInBar(request: AutoCommitRequest): List<SuggestionCandidate> = try {
+        workOut(request).orEmpty()
+    } finally {
+        // Replaced before it was worked out, as by the next letter, it answers nothing at once.
+        request.answer.cancel()
+    }
+
+    /**
+     * What becomes of the word before the composing one of [content] once that one is finished
+     * ([SuggestionProvider.revisionBefore], keyboards phase 6): a correction, so only where Space corrects, with a
+     * switch of its own, and neither where the field lets nothing be changed ([mayChange]) nor where the earlier word
+     * is part of an address itself.
+     */
+    private suspend fun revisionBefore(
+        subtype: Subtype,
+        content: EditorContent,
+        nextWritten: String?,
+        mayChange: () -> Boolean,
+    ): WordRevision? {
+        if (!prefs.suggestion.autoCorrect.get() || !prefs.suggestion.reviseEarlierWords.get() ||
+            !wordSuggestionsWanted()
+        ) {
+            return null
+        }
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        return getSuggestionProvider(subtype).revisionBefore(subtype, content, nextWritten)?.takeIf {
+            mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
         }
     }
 
     /**
-     * The word being composed when the suggestions now in [internalSuggestions] were computed, or null
-     * where they did not come from [suggest] and belong to no typed word (a glide's alternatives, a clear).
-     * See [getAutoCommitCandidate] for why it is kept.
+     * The same for a word taken from the strip, the composing one of [content], which no suggestions were asked for: it
+     * was finished the moment it was there. Called on the main thread, which waits for the answer as at a Space.
      */
-    @Volatile
-    private var suggestionsWord: String? = null
+    fun revisionBeforePicked(content: EditorContent, isInBar: Boolean = false): WordRevision? {
+        val subtype = subtypeManager.activeSubtype
+        val editorInfo = if (isInBar) null else editorInstance.activeInfo
+        val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
+        val asked = scope.async { revisionBefore(subtype, content, null) { mayChangeUnasked(editorInfo, textBefore) } }
+        return runBlocking { withTimeoutOrNull(AUTO_COMMIT_WAIT_MS) { asked.await() } }
+    }
 
     /**
-     * The candidates for a keyboard-internal field (issue #424) — the translate bar or one of the searches —
-     * computed exactly as for the app's field but not published: the strip shows them only through
-     * [showFieldCandidates], so the app's suggestions and this list never overwrite each other.
+     * What the strip offers at the cursor of [content]: for the word being typed or, where the cursor was put into a
+     * word, for all of it ([withCursorBehindWord]), and then nothing is marked, since a space there divides the word.
+     * Not where the language writes no spaces, or types through its candidates.
+     *
+     * Asked directly for a keyboard-internal field (issue #424) — the translate bar or one of the searches — and then
+     * not published: the strip shows them only through [showFieldCandidates], so the app's suggestions and this list
+     * never overwrite each other. What the app's field allows does not count there: the text is the keyboard's own.
      */
-    suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> =
-        computeSuggestions(subtype, content)
+    suspend fun suggestionsFor(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> {
+        val wholeWord = content.takeUnless { it.isInFrontOfAnotherWord() || providerForcesSuggestionOn(subtype) }
+            ?.takeIf { subtype.primaryLocale.supportsAutoSpace }
+            ?.withCursorBehindWord()
+            ?: return computeSuggestions(subtype, content)
+        return computeSuggestions(subtype, wholeWord).withoutAutoCommit()
+    }
 
     private suspend fun computeSuggestions(subtype: Subtype, content: EditorContent): List<SuggestionCandidate> {
         val emojiSuggestions = when {
@@ -400,12 +542,18 @@ class NlpManager(context: Context) {
             }
             else -> {
                 val provider = getSuggestionProvider(subtype)
-                provider.suggest(
-                    subtype = subtype,
-                    content = content,
-                    maxCandidateCount = provider.maxCandidates,
-                    allowPossiblyOffensive = true,
-                    isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                // A correction the user took back is not shown as one either (keyboards phase 4b).
+                undoneCorrections.withoutUndoneAutoCommit(
+                    provider.suggest(
+                        subtype = subtype,
+                        content = content,
+                        maxCandidateCount = provider.maxCandidates,
+                        allowPossiblyOffensive = true,
+                        isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+                    ),
+                    lang = undoLangOf(subtype),
+                    typed = content.composingText,
+                    withStored = prefs.wordLearningIsOn,
                 )
             }
         }
@@ -446,6 +594,7 @@ class NlpManager(context: Context) {
     }
 
     fun suggestDirectly(suggestions: List<SuggestionCandidate>, holdNext: Boolean = false) {
+        autoCommitRequest = null
         // Glide's alternatives reach the strip without passing through [suggest], so the word switch has
         // to be honoured here as well — otherwise "Display suggestions" off would go on filling the strip
         // after every swipe, which is the same complaint one path further along (issue #297). The word is
@@ -461,34 +610,162 @@ class NlpManager(context: Context) {
         val reqTime = SystemClock.uptimeMillis()
         holdNextSuggest = holdNext
         runBlocking {
-            suggestionsWord = null
             internalSuggestions = reqTime to if (wanted) suggestions else emptyList()
         }
     }
 
     fun clearSuggestions() {
+        autoCommitRequest = null
         val reqTime = SystemClock.uptimeMillis()
         runBlocking {
-            suggestionsWord = null
             internalSuggestions = reqTime to emptyList()
         }
     }
 
     /**
-     * The candidate Space may swap in for [composingWord], if the strip holds one *for that word*.
+     * The candidate the word that is ending gets replaced with, or null to leave it as typed.
      *
-     * The strip is computed off the typing path and can lag behind it — most of all for the first words
-     * after a word list loads. Asked without checking, Space took whatever eligible candidate was still
-     * standing there from the word before and wrote it over the new one: `Ek Ek` when Afrikaans was added
-     * (only that trigger was removed then), and on Polish, where a restored `Cześć` sits eligible in the
-     * strip, `Cześć Cześć` for "czesc wiem" (issue #451). A word whose suggestions have not arrived yet
-     * now stands as typed.
+     * Waits for the word's suggestion while it is still being worked out, for at most what [SpaceWait] allows, and
+     * asks for it first when Space came before the editor reported the word's last letters back (keyboards phase
+     * 4b) — see [awaitAnswerAtSpace]. Called on the main thread; when the answer is already there, which is nearly
+     * always, nothing waits.
+     *
+     * [endingChar] is the mark that ends the word, or null for a space. At an apostrophe or a hyphen the word may
+     * go on, and what fits only a finished word is not taken there (keyboards phase 4a, see [mayTakeAtMark]).
      */
-    fun getAutoCommitCandidate(composingWord: CharSequence): SuggestionCandidate? {
-        val forWord = suggestionsWord
-        if (forWord != null && forWord != composingWord.toString()) return null
-        return activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
+    fun getAutoCommitCandidate(endingChar: Char? = null): SuggestionCandidate? = takeAnswer(
+        current = editorInstance.activeContent,
+        editorInfo = editorInstance.activeInfo,
+        endingChar = endingChar,
+        newest = { autoCommitRequest },
+        heldBack = holdNextSuggest,
+        ask = ::suggest,
+    )
+
+    /** [getAutoCommitCandidate] for the word that is ending in the translate bar, which reads [current]. */
+    fun getAutoCommitCandidateInBar(current: EditorContent, endingChar: Char?): SuggestionCandidate? = takeAnswer(
+        current = current,
+        editorInfo = null,
+        endingChar = endingChar,
+        newest = { barRequest },
+        heldBack = false,
+        ask = { _, content ->
+            val request = newBarRequest(content)
+            scope.launch { workOutInBar(request) }
+        },
+    )
+
+    private fun takeAnswer(
+        current: EditorContent,
+        editorInfo: FlorisEditorInfo?,
+        endingChar: Char?,
+        newest: () -> AutoCommitRequest?,
+        heldBack: Boolean,
+        ask: (Subtype, EditorContent) -> Unit,
+    ): SuggestionCandidate? {
+        answeredRequest = null
+        if (!wordSuggestionsWanted()) return null
+        val subtype = subtypeManager.activeSubtype
+        val correcting = prefs.suggestion.autoCorrect.get()
+        // Nothing could be taken, so there is nothing to wait for: shape-based input is the one exception below.
+        if (!correcting && !providerForcesSuggestionOn(subtype)) return null
+        val limitMs = spaceWait.limitMs(undoLangOf(subtype), getSuggestionProvider(subtype).isWarm(subtype))
+        val askedAt = SystemClock.uptimeMillis()
+        // The wait blocks the main thread, so it relies on what it waits for being worked out elsewhere: the
+        // suggestions run in [scope], on the Default dispatcher, and nothing they do needs the main thread.
+        val candidate = runBlocking {
+            awaitAnswerAtSpace(
+                newest = newest,
+                isForThisWord = { request ->
+                    val forThisWord = request.editorInfo === editorInfo && request.subtype == subtype &&
+                        autoCommitContextMatches(request.content, current)
+                    // The revision worked out with this answer goes with it (keyboards phase 6).
+                    if (forThisWord) answeredRequest = request
+                    forThisWord
+                },
+                answerOf = { it.answer },
+                mayAsk = mayAskAtSpace(current, heldBack),
+                ask = { ask(subtype, current) },
+                maxWaitMs = limitMs,
+            )
+        }.also { spaceWait.waited(SystemClock.uptimeMillis() - askedAt) } ?: return null
+        // Shape-based input still needs to commit its selected character when typo correction is off.
+        if (!correcting && candidate.sourceProvider?.forcesSuggestionOn != true) return null
+        // Never repeat a correction the user took back (keyboards phase 4b). Usually already off the strip's
+        // candidate (see [UndoneCorrections.withoutUndoneAutoCommit]); asked again here, where the decision is made.
+        if (isUndoneCorrection(current.composingText, candidate.text.toString(), subtype)) return null
+        if (!mayTakeAtMark(candidate, current.composingText, endingChar)) return null
+        return candidate
     }
+
+    /**
+     * The revision of the word before the one that just ended (keyboards phase 6): the one worked out with the answer
+     * [getAutoCommitCandidate] took for that word, asked right after it. Null when that call took no answer, or when
+     * there was nothing to revise.
+     */
+    fun revisionAtWordEnd(): WordRevision? = answeredRequest?.revision
+
+    /** What the word that just ended could have become instead of the answer it got, asked right after that one. */
+    fun otherReadingsAtWordEnd(): List<SuggestionCandidate> = answeredRequest?.others.orEmpty()
+
+    /**
+     * Whether the user took [revision]'s very change back before ([noteUndoneCorrection], keyboards phase 6): a
+     * restore counts as an undo, so the same revision is not made again.
+     */
+    fun isUndoneRevision(revision: WordRevision): Boolean =
+        isUndoneCorrection(revision.typed, revision.revised)
+
+    /**
+     * Remembers that the user took back the silent change of [typed] into [corrected], and that the word it put
+     * back stood — the keyboard calls this only then — so that Space does not make it again (keyboards phase 4b).
+     *
+     * Where a word could be learned — learning on, neither an incognito field nor word suggestions off, the rule
+     * [learnFinishedWord] follows — it is kept for the session, and stored for later ones unless it was a change
+     * of case alone or one that turns on the sentence: a mix-up, or an apostrophe the pairs put back, but for `can't`,
+     * `won't` and `let's` ([UndoneCorrections.note]). Anywhere else it is kept only until this field's input ends
+     * ([endFieldUndos]).
+     */
+    fun noteUndoneCorrection(typed: String, corrected: String) {
+        val lang = undoLangOf(subtypeManager.activeSubtype)
+        val typedWord = typed.trim()
+        val correctedWord = corrected.trim()
+        val learningAllowed = prefs.wordLearningIsOn &&
+            !keyboardManager.activeState.isIncognitoMode && wordSuggestionsWanted()
+        if (!undoneCorrections.note(lang, typedWord, correctedWord, learningAllowed)) return
+        scope.launch {
+            runCatching { UndoneCorrectionsStore.note(appContext, typedWord, correctedWord, lang) }
+        }
+    }
+
+    /**
+     * Forgets that changing [typed] into [corrected] was taken back, in memory and in the store: the user picked
+     * that very correction from the strip, so it was wanted after all (keyboards phase 4b).
+     */
+    fun forgetUndoneCorrection(typed: String, corrected: String) {
+        val lang = undoLangOf(subtypeManager.activeSubtype)
+        val typedWord = typed.trim()
+        val correctedWord = corrected.trim()
+        if (!undoneCorrections.forget(lang, typedWord, correctedWord)) return
+        scope.launch {
+            runCatching { UndoneCorrectionsStore.delete(appContext, typedWord, correctedWord, lang) }
+        }
+    }
+
+    /** The field's input ended: what was taken back where nothing may be learned is forgotten with it. */
+    fun endFieldUndos() {
+        undoneCorrections.endField()
+    }
+
+    /** Whether the user took the change of [typed] into [corrected] back before ([noteUndoneCorrection]). */
+    fun isUndoneCorrection(
+        typed: String,
+        corrected: String,
+        subtype: Subtype = subtypeManager.activeSubtype,
+    ): Boolean =
+        undoneCorrections.contains(undoLangOf(subtype), typed, corrected, withStored = prefs.wordLearningIsOn)
+
+    /** The language an undone correction is filed under: the subtype's, as the learned store names languages. */
+    private fun undoLangOf(subtype: Subtype): String = LatinLanguageProvider.normalizeLang(subtype.primaryLocale.language)
 
     /** Outcome of [addToUserDictionary], so the caller knows what (if anything) to tell the user. */
     enum class AddToDictionaryResult { ADDED, ALREADY_PRESENT, UNAVAILABLE }
@@ -632,23 +909,42 @@ class NlpManager(context: Context) {
      * If it had already been promoted, the copy in the personal dictionary goes too. Anything less would
      * be a lie: the strip would keep offering the word from the dictionary while the settings screen
      * showed nothing learned, and there would be no obvious way to get rid of it.
+     *
+     * The answer is for what the keyboard tells the user. Not every word the strip marks as theirs was learned: a name
+     * from the contacts is theirs as well, and is not taken out of the dictionary for a long press.
      */
-    fun forgetLearnedWord(subtype: Subtype, candidate: SuggestionCandidate) {
+    fun forgetLearnedWord(subtype: Subtype, candidate: SuggestionCandidate): Deferred<ForgetResult> = scope.async {
         val word = candidate.text.toString().trim()
-        if (word.isEmpty()) return
-        scope.launch {
-            val provider = getSuggestionProvider(subtype) as? LearningProvider ?: return@launch
-            val wasPromoted = provider.forgetLearnedWord(subtype, word)
-            if (wasPromoted) {
-                val dao = DictionaryManager.default().florisUserDictionaryDao()
-                runCatching {
-                    dao?.queryExactFuzzyLocale(word, subtype.primaryLocale)?.forEach { dao.delete(it) }
-                }
-                notePersonalVocabularyChanged(subtype)
-                glideTypingManager.value.invalidateWordData()
+        val outcome = runCatching {
+            (getSuggestionProvider(subtype) as? LearningProvider)?.forgetLearnedWord(subtype, word)
+        }.getOrNull() ?: ForgetOutcome.NOTHING
+        if (outcome == ForgetOutcome.WAS_PROMOTED) {
+            runCatching {
+                DictionaryManager.default().florisUserDictionaryDao()
+                    ?.let { PersonalDictionaryWriter.removeWord(it, word, undoLangOf(subtype)) }
             }
-            suggest(subtype, editorInstance.activeContent)
+            notePersonalVocabularyChanged(subtype)
+            glideTypingManager.value.invalidateWordData()
         }
+        val isStillThere = runCatching {
+            DictionaryManager.default().queryAllUserWords(subtype.primaryLocale)
+                .any { PersonalDictionaryWriter.isSameWord(it.word, word) }
+        }.getOrDefault(false)
+        scope.launch { suggest(subtype, editorInstance.activeContent) }
+        when {
+            isStillThere -> ForgetResult.IN_DICTIONARY
+            outcome == ForgetOutcome.NOTHING -> ForgetResult.NOTHING
+            else -> ForgetResult.FORGOTTEN
+        }
+    }
+
+    /** Outcome of [forgetLearnedWord]. */
+    enum class ForgetResult {
+        FORGOTTEN,
+
+        /** It is a word of the user's dictionary that the keyboard did not put there, and stays one. */
+        IN_DICTIONARY,
+        NOTHING,
     }
 
     /** Tells the active provider its cached copy of the personal dictionary is stale. */
@@ -656,9 +952,12 @@ class NlpManager(context: Context) {
         (getSuggestionProvider(subtype) as? LearningProvider)?.onPersonalVocabularyChanged()
     }
 
-    /** Records that [word] followed [previousWord], for the personal half of next-word prediction. */
+    /**
+     * Records that [word] followed [previousWord], for the personal half of next-word prediction. Words only: a number
+     * is as likely part of a code or a phone number, which has no place in a store.
+     */
     fun learnWordPair(previousWord: String, word: String) {
-        if (previousWord.isBlank() || word.isBlank() || !prefs.wordLearningIsOn) return
+        if (previousWord.none { it.isLetter() } || word.none { it.isLetter() } || !prefs.wordLearningIsOn) return
         if (keyboardManager.activeState.isIncognitoMode) return
         val subtype = subtypeManager.activeSubtype
         scope.launch {
@@ -741,8 +1040,14 @@ class NlpManager(context: Context) {
                     val content = editorInstance.activeContent
                     chooseStripCandidates(
                         words = buildList {
+                            // Right after a silent correction, and whenever the cursor comes back to one, the word as
+                            // typed comes first, so one tap takes the correction back (keyboards phase 4b), then what
+                            // else it could have become — and each only once, should a suggestion be that word.
+                            val restore = keyboardManager.restoreCandidates()
+                            addAll(restore)
+                            val restored = restore.map { it.text.toString() }
                             internalSuggestionsGuard.withLock {
-                                addAll(internalSuggestions.second)
+                                internalSuggestions.second.filterTo(this) { it.text.toString() !in restored }
                             }
                         },
                         clip = clipboardSuggestionProvider.suggest(
@@ -798,7 +1103,10 @@ class NlpManager(context: Context) {
             }
             return
         }
-        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection
+        // A double tap on a word the keyboard changed asks for the typed one back more often than for the actions,
+        // which stay one tap away behind the arrow.
+        val offersTypedWord = list1?.firstOrNull() is RestoreSuggestionCandidate
+        val isExpanded = list1.isNullOrEmpty() && list2.isNullOrEmpty() || isSelection && !offersTypedWord
         // Only write when the expanded state actually changes. This runs on every keystroke (via
         // assembleCandidates); the state usually stays the same while typing a word, so the guard avoids
         // two redundant pref writes per character that would otherwise bounce the Smartbar flows into a
@@ -819,22 +1127,6 @@ class NlpManager(context: Context) {
     fun clearDebugOverlay() {
         debugOverlaySuggestionsInfos.evictAll()
         debugOverlayVersion.update { it + 1 }
-    }
-
-    private class ProviderInstanceWrapper(val provider: NlpProvider) {
-        private var isInstanceAlive = AtomicBoolean(false)
-
-        suspend fun createIfNecessary() {
-            if (!isInstanceAlive.getAndSet(true)) provider.create()
-        }
-
-        suspend fun preload(subtype: Subtype) {
-            provider.preload(subtype)
-        }
-
-        suspend fun destroyIfNecessary() {
-            if (isInstanceAlive.getAndSet(true)) provider.destroy()
-        }
     }
 
     inner class ClipboardSuggestionProvider internal constructor(private val context: Context) : SuggestionProvider {

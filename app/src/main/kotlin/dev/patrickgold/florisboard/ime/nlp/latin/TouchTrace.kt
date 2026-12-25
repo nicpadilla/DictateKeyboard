@@ -23,6 +23,10 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * hardware keyboard, a glide commit, text arriving from dictation — simply yields null and the caller falls
  * back to the classic edit-distance path. That is far more robust than trying to hook every such site.
  *
+ * **The word finished last is kept too** ([wordEnded], [finishedPointsFor]), under the same rule, because the next word
+ * can still show it to be a slip ([ListedSlips]), and where its taps landed is half of that question. It is one word,
+ * held in memory until the next one ends or the field changes.
+ *
  * Written from the UI thread (touch handling), read from a background coroutine (suggestion generation),
  * hence the synchronization.
  */
@@ -34,9 +38,27 @@ object TouchTrace {
     /** Marks a character the user chose deliberately (long-press accent picker), where position is moot. */
     private const val EXACT = Float.NaN
 
-    private val chars = StringBuilder(MAX_LENGTH)
-    private val xs = FloatArray(MAX_LENGTH)
-    private val ys = FloatArray(MAX_LENGTH)
+    /**
+     * Where the keys write: the app's field, or the bar that translates what is typed into it. A word begun in one of
+     * them stands there still when the other gets the keys in the middle of it.
+     */
+    enum class Place { APP, BAR }
+
+    /** What is recorded of the words typed in one [Place]. */
+    private class Record {
+        val chars = StringBuilder(MAX_LENGTH)
+        val xs = FloatArray(MAX_LENGTH)
+        val ys = FloatArray(MAX_LENGTH)
+        var coordsValid = true
+        var finished: Finished? = null
+    }
+
+    private val records = Place.entries.associateWith { Record() }
+    private var record = records.getValue(Place.APP)
+
+    private val chars get() = record.chars
+    private val xs get() = record.xs
+    private val ys get() = record.ys
 
     // Position of the touch-down that is about to produce a character, in key-width units. Set when a key
     // is pressed and consumed when the resulting character is committed, so the coordinate travels with the
@@ -54,7 +76,22 @@ object TouchTrace {
      * word may enter the user's vocabulary. Before this the two were one thing, so a character without a
      * tap threw the record away entirely.
      */
-    private var coordsValid = true
+    private var coordsValid: Boolean
+        get() = record.coordsValid
+        set(value) { record.coordsValid = value }
+
+    /** The word finished last with where each of its taps landed; never changed once made. */
+    private class Finished(val word: String, val points: FloatArray)
+
+    private var finished: Finished?
+        get() = record.finished
+        set(value) { record.finished = value }
+
+    /** The keys write into [place] from here on, and its words are asked about. The tap just made goes along. */
+    @Synchronized
+    fun typeInto(place: Place) {
+        record = records.getValue(place)
+    }
 
     /** A character key was pressed at the given raw touch position (pixels). */
     @Synchronized
@@ -104,6 +141,19 @@ object TouchTrace {
         hasPending = false
     }
 
+    /**
+     * The next character is about to go behind [composing], the word as it stands. What is recorded of another one is
+     * let go of: a word swiped away over Backspace, sent by the app, typed over, or left by the cursor. Its letters
+     * would stand in front of the next word's until that one ends, which would then count as not typed. The tap just
+     * made stays, since it belongs to the character that follows.
+     */
+    @Synchronized
+    fun goOnFrom(composing: String) {
+        if (chars.isEmpty() || wasFullyTyped(composing)) return
+        chars.setLength(0)
+        coordsValid = true
+    }
+
     /** A backspace removed the last character; drop its evidence so the trace stays aligned. */
     @Synchronized
     fun pop() {
@@ -111,12 +161,40 @@ object TouchTrace {
         if (chars.isNotEmpty()) chars.setLength(chars.length - 1)
     }
 
-    /** Forget everything — the composing word ended or the editor state changed underneath us. */
+    /** Forget the composing word: it was replaced, or the editor state changed underneath us. */
     @Synchronized
     fun reset() {
         chars.setLength(0)
         hasPending = false
         coordsValid = true
+    }
+
+    /**
+     * The composing word is finished: its taps are put aside for [finishedPointsFor], in place of those of the word
+     * before it, and the next one starts afresh. Not at an apostrophe or a hyphen, where the word goes on: what was
+     * typed before "don" in "don't" is still the word before. An end with nothing typed before it, a second space,
+     * finishes no word and leaves the last one as it was.
+     */
+    @Synchronized
+    fun wordEnded() {
+        if (chars.isNotEmpty()) {
+            val word = chars.toString()
+            finished = pointsFor(word)?.let { Finished(word, it) }
+        }
+        reset()
+    }
+
+    /**
+     * Neither the composing word nor the one before it stands in [place] any more: the keyboard works on another field
+     * of an app, or the bar was closed. What is typed into the other one stands as it did.
+     */
+    @Synchronized
+    fun forget(place: Place = Place.APP) {
+        val left = records.getValue(place)
+        left.finished = null
+        left.chars.setLength(0)
+        left.coordsValid = true
+        if (record === left) hasPending = false
     }
 
     /**
@@ -157,4 +235,17 @@ object TouchTrace {
         }
         return out
     }
+
+    /**
+     * [pointsFor] of the word finished last ([wordEnded]), or null where that was another word or one not typed tap by
+     * tap. Two words spelled alike each have their own taps, the later one these. Whether [word] still stands where it
+     * was finished is not known here; the keyboard asks that of the text before it changes anything.
+     */
+    @Synchronized
+    fun finishedPointsFor(word: String): FloatArray? =
+        finished?.takeIf { it.word.equals(word, ignoreCase = true) }?.points?.copyOf()
+
+    /** [word], finished last, with the capitals its keys gave it, not those Space may have put on it since, or null. */
+    @Synchronized
+    fun finishedAsKeyed(word: String): String? = finished?.word?.takeIf { it.equals(word, ignoreCase = true) }
 }

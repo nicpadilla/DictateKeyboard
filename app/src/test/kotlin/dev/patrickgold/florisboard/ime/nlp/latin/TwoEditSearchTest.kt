@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Words with two slips, and rare words Hunspell knows, on the shipped word list and tables.
+ */
+class TwoEditSearchTest {
+
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    private fun provider() = LatinLanguageProvider(ShippedHost(prefs))
+
+    private fun suggestions(provider: LatinLanguageProvider, prefix: String, word: String): List<SuggestionCandidate> {
+        val text = prefix + word
+        val composing = EditorRange(prefix.length, text.length)
+        val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
+        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+    }
+
+    private fun taken(provider: LatinLanguageProvider, prefix: String, word: String): String? =
+        suggestions(provider, prefix, word).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    @Test
+    fun `a word two edits away is taken when it clearly leads`() {
+        val provider = provider()
+        // Two pairs of letters the wrong way round, a misspelling the table does not hold: one edit reaches nothing.
+        assertEquals("interesting", taken(provider, "That sounds really ", "intersetign"))
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
+    }
+
+    @Test
+    fun `a word two edits away waits for the word's end`() {
+        val provider = provider()
+        val beautiful = suggestions(provider, "She is ", "beutifl").first { it.isEligibleForAutoCommit }
+        assertEquals("beautiful", beautiful.text.toString())
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
+        // At an apostrophe or a hyphen the word goes on, and may be meant as typed (`lookn'`).
+        assertTrue(beautiful.onlyAtWordEnd)
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '\''))
+        assertFalse(mayTakeAtMark(beautiful, "beutifl", '-'))
+        assertTrue(mayTakeAtMark(beautiful, "beutifl", null))
+    }
+
+    @Test
+    fun `a swear word two edits away is taken where nothing else is near`() {
+        val provider = provider()
+        assertEquals("asshole", taken(provider, "He is an ", "asohle"))
+        assertEquals(AutoCommitGate.Path.TWO_EDITS, provider.lastDecision?.path)
+    }
+
+    @Test
+    fun `a rare word Hunspell accepts is left alone`() {
+        val provider = provider()
+        // Correct as typed, and once changed into a commoner word one or two edits away. `minsters` is a slip of
+        // `monsters` often enough to be corrected where the lead is wide; the others are always left alone.
+        assertNull(taken(provider, "We saw the ", "minsters"))
+        assertNull(taken(provider, "We try to ", "civilize"))
+        assertNull(taken(provider, "Students are not guaranteed a ", "practicum"))
+        assertNull(taken(provider, "", "Practicum"), "at a sentence start, in lower case")
+        // Letters Hunspell does not know are read as the commoner word all the same.
+        assertEquals("civilized", taken(provider, "They are very ", "civilizde"))
+    }
+}

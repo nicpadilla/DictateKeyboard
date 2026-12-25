@@ -726,14 +726,18 @@
     <string name="pref__suggestion__enabled__label" comment="Preference title">Display suggestions</string>
     <string name="pref__suggestion__enabled__summary" comment="Preference summary">Provides suggestions while you type</string>
     <string name="pref__suggestion__auto_correct__label" comment="Preference title">Auto-correct</string>
-    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Automatically fix typos when you type a space</string>
+    <string name="pref__suggestion__auto_correct__summary" comment="Preference summary">Fixes typos when a word ends. To take one back, press Backspace right away, or tap the word later and pick what you typed.</string>
     <string name="pref__correction__auto_correct_strength__label" comment="Preference title. How readily auto-correct replaces a word on its own.">Auto-correct strength</string>
     <string name="enum__auto_correct_strength__cautious" comment="Option of the auto-correct strength setting">Cautious</string>
-    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">Only fixes an obvious slip of the finger. Unusual spellings are never touched.</string>
+    <string name="enum__auto_correct_strength__cautious__description" comment="Description of the cautious auto-correct strength">Fixes only clear typos. More slips stay, and words you meant are rarely touched.</string>
     <string name="enum__auto_correct_strength__balanced" comment="Option of the auto-correct strength setting; this is the default">Balanced</string>
     <string name="enum__auto_correct_strength__balanced__description" comment="Description of the balanced auto-correct strength">Fixes everyday typos, including hitting the key next to the right one. Recommended.</string>
     <string name="enum__auto_correct_strength__aggressive" comment="Option of the auto-correct strength setting">Aggressive</string>
-    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">Also fixes words that are further off — and now and then replaces one you meant.</string>
+    <string name="enum__auto_correct_strength__aggressive__description" comment="Description of the aggressive auto-correct strength">Also fixes less certain typos, and now and then replaces a word you meant.</string>
+    <string name="pref__suggestion__revise_earlier_words__label" comment="Preference title. A word is corrected once the next one ends and shows it was a slip.">Correct earlier words</string>
+    <string name="pref__suggestion__revise_earlier_words__summary" comment="Preference summary">In English, also fixes the word before when the next one shows it was a slip</string>
+    <string name="pref__suggestion__contact_names__label" comment="Title of a row that leads to where names are added to the personal dictionary">Names from your contacts</string>
+    <string name="pref__suggestion__contact_names__summary" comment="Summary of that row: names added there are never auto-corrected">Add them so that they are not corrected</string>
     <string name="pref__suggestion__multilingual_typing__label" comment="Preference title">Multilingual typing</string>
     <string name="pref__suggestion__multilingual_typing__summary" comment="Preference summary">Accept words from all your keyboard languages</string>
     <string name="pref__suggestion__next_word_prediction__label" comment="Preference title">Next-word suggestions</string>
@@ -802,7 +806,7 @@
     <string name="settings__learned__sightings" comment="How often a word has been seen. The placeholder inserts a count.">Seen {count}×</string>
     <string name="settings__learned__forget" comment="Button that removes one learned word">Forget</string>
     <string name="settings__learned__forget_all" comment="Button that removes every learned word">Forget everything</string>
-    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words">Forget every learned word? Words already added to your dictionary stay there.</string>
+    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words and the autocorrections the user took back">Forget every learned word and every correction you took back? Words already added to your dictionary stay there.</string>
     <string name="settings__learned__tier_remembered" comment="Short name of the first learning stage, used as a folder title">Noticed</string>
     <string name="settings__learned__tier_suggested" comment="Short name of the second learning stage, used as a folder title">Suggested</string>
     <string name="settings__learned__tier_promoted" comment="Short name of the third learning stage, used as a folder title">In your dictionary</string>
@@ -812,6 +816,7 @@
     <string name="settings__learned__add_now" comment="Button that promotes a learned word into the personal dictionary immediately">Add to dictionary</string>
     <string name="settings__learned__how_it_works" comment="Explanation shown at the top of the learned words screen">A word is only remembered once it looks deliberate rather than mistyped. It is suggested from the second time you type it, and added to your dictionary at the third — from then on autocorrect leaves it alone.\n\nEverything stays on this device. Nothing is learned in incognito mode, in password fields, or from dictation — only from what you actually typed.</string>
     <string name="suggestion__forgot_word" comment="Toast after forgetting a learned word. The placeholder inserts the word.">Forgot “{word}”</string>
+    <string name="suggestion__restore_word" comment="Screen-reader label of the suggestion that takes an autocorrection back. The placeholder inserts the word as it was typed.">Restore {word}</string>
 
     <string name="settings__udm__title_floris" comment="Title of the User Dictionary Manager activity for internal">Internal User Dictionary</string>
     <string name="settings__udm__title_system" comment="Title of the User Dictionary Manager activity for system">System User Dictionary</string>

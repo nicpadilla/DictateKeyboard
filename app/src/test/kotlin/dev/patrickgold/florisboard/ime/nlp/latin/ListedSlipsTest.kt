@@ -1,0 +1,1052 @@
+/*
+ * Copyright (C) 2026 DevEmperor (Dictate)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+package dev.patrickgold.florisboard.ime.nlp.latin
+
+import dev.patrickgold.florisboard.app.FlorisPreferenceModel
+import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
+import dev.patrickgold.florisboard.ime.nlp.WordRevision
+import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.nlp.mayTakeAtMark
+import dev.patrickgold.florisboard.lib.FlorisLocale
+import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * The word before revised by one sum of evidence: [ListedSlips] on its own, over tables small enough to add up by hand,
+ * then the provider's use of it on the shipped word list and tables.
+ */
+class ListedSlipsTest {
+
+    // ── The sum ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private val keys = SlipOdds.Keys(EvalKeyboard.layout)
+    private val limit = ListedSlips.limit(AutoCorrectStrength.BALANCED, "hob")
+
+    /** A list whose words stand at the places given. */
+    private fun slips(places: Map<String, Int>, pairs: String = "", totals: String = ""): ListedSlips {
+        val placeOf: (String) -> Int = { places[it] ?: -1 }
+        val words = object : SlipOdds.Words {
+            override val letters = ('a'..'z').toSet()
+            override fun mayBeMeant(word: String) = word in places
+            override fun contractionOf(letters: String): String? = null
+        }
+        val chance = WordChance(placeOf, NgramIndex.parse(pairs), NgramIndex.EMPTY, NgramIndex.parse(totals))
+        return ListedSlips(words, placeOf, chance, keys)
+    }
+
+    private val hob = mapOf("the" to 0, "not" to 20, "job" to 500, "good" to 100, "hot" to 700, "hob" to 20_000, "hop" to 9_000)
+
+    @Test
+    fun `the lead adds the slip, the words before and the next word`() {
+        val slips = slips(hob, pairs = "good job\t50\njob the\t5\n", totals = "good\t1000\njob\t100\nhob\t100\n")
+        val chance = { place: Int -> 0.14 / Math.pow(place + 2.7 + 1, 1.07) }
+        val leads = slips.leads("hob", null, listOf("good"))
+        val job = leads.single { it.word == "job" }
+        // `good job` was counted 50 times in 1,000; `good hob` never, which halves what its place says.
+        val expected = kotlin.math.ln(0.00395) + kotlin.math.ln(50.0 / 1000) - kotlin.math.ln(chance(20_000) / 2)
+        assertEquals(expected, job.nats, 0.01)
+        assertEquals(job.nats, slips.leads("hob", null, listOf("good"), over = 0.0).single().nats, "no other one leads")
+        // And the next word: `job the` 5 times in 100, `hob the` half of what `the` has anywhere.
+        val after = slips.afterNextWord("hob", leads, listOf("good"), "the", limit)
+        assertEquals("job", after?.word)
+        assertEquals(expected + kotlin.math.ln(5.0 / 100) - kotlin.math.ln(chance(0) / 2), after!!.nats, 0.01)
+    }
+
+    @Test
+    fun `the reading that leads most is taken, and none under the limit`() {
+        val slips = slips(hob)
+        fun lead(word: String, nats: Double) = ListedSlips.Lead(word, nats)
+        val leads = listOf(lead("job", 4.5), lead("hot", 5.0))
+        assertEquals("hot", slips.afterNextWord("hob", leads, emptyList(), null, limit)?.word)
+        assertNull(slips.afterNextWord("hob", listOf(lead("job", limit)), emptyList(), null, limit))
+        assertNull(slips.afterNextWord("hob", emptyList(), emptyList(), "the", limit))
+        assertEquals("hot", slips.atSpace("hob", leads, limit)?.word)
+        assertNull(slips.atSpace("hob", listOf(lead("job", limit)), limit))
+        assertNull(slips.atSpace("hob", emptyList(), limit))
+        // A single letter becomes a longer word only once the next word is typed.
+        val ofF = listOf(lead("of", 6.0), lead("d", 5.0))
+        assertEquals("d", slips.atSpace("f", ofF, limit)?.word)
+        assertEquals("of", slips.afterNextWord("f", ofF, emptyList(), null, limit)?.word)
+    }
+
+    @Test
+    fun `the louder the words around speak, the less of it counts`() {
+        val quiet = ListedSlips.Lead("job", 6.0, around = 4.0)
+        val loud = ListedSlips.Lead("job", 6.0, around = 9.0)
+        assertEquals(ListedSlips.Lead("job", 6.0).nats, quiet.nats)
+        assertTrue(loud.nats < quiet.nats)
+        assertTrue(ListedSlips.Lead("job", 6.0, around = 12.0).nats < loud.nats)
+        // The next word is one of them, and what it says against the change speaks at full weight.
+        assertEquals(loud.nats, ListedSlips.Lead("job", 1.0, around = 4.0).with(next = 5.0).nats, 1e-9)
+        assertEquals(quiet.nats - 1.0, quiet.with(next = -1.0).nats, 1e-9)
+    }
+
+    @Test
+    fun `a stricter strength asks for more`() {
+        val limits = AutoCorrectStrength.entries.map { ListedSlips.limit(it, "hob") }
+        assertEquals(limits.sortedDescending(), limits, "cautious, balanced, aggressive")
+        assertEquals(3, limits.toSet().size)
+        for (short in listOf("f", "og")) assertTrue(ListedSlips.limit(AutoCorrectStrength.BALANCED, short) > limit)
+    }
+
+    @Test
+    fun `the strip shows both words among its first three and keeps its first place`() {
+        fun strip(vararg words: String) = words.map { WordSuggestionCandidate(it) }
+        val fix = WordSuggestionCandidate("the", isEligibleForAutoCommit = true)
+        fun order(vararg words: String) = withSlipAtSpace(strip(*words), "thr", fix).map { it.text.toString() }
+        assertEquals(listOf("through", "the", "thr", "three", "threw"), order("through", "three", "threw"))
+        assertEquals(listOf("through", "the", "thr", "three"), order("through", "three", "the", "thr"))
+        assertEquals(listOf("thr", "the", "through"), order("thr", "through", "the"))
+        assertEquals(listOf("the", "thr", "through"), order("the", "through"))
+        assertEquals(listOf("thr", "the"), order())
+        // The word found is there once, and as the one Space takes.
+        val marked = withSlipAtSpace(strip("the", "through"), "thr", fix).filter { it.isEligibleForAutoCommit }
+        assertEquals(listOf("the"), marked.map { it.text.toString() })
+    }
+
+    @Test
+    fun `offers come third, and change nothing where they can be seen already`() {
+        fun strip(vararg words: String) = words.map { WordSuggestionCandidate(it, confidence = 1.0) }
+        fun offered(offers: String, vararg strip: String) =
+            withOffers(strip(*strip), "thr", strip(*offers.split(' ').toTypedArray())).map { it.text.toString() }
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("the", "three", "thr", "throw", "the"))
+        assertEquals(listOf("three", "the"), offered("the", "three", "the"))
+        assertEquals(listOf("three", "thr", "the", "throw"), offered("the", "three", "thr", "the", "throw"))
+        assertEquals(listOf("the"), offered("the"))
+        assertEquals(listOf("thr", "the", "her", "three"), offered("the her", "thr", "the", "three", "her"))
+        // The typed word stays in sight.
+        assertEquals(listOf("three", "thr", "the", "threw", "throw"), offered("the", "three", "threw", "thr", "throw"))
+    }
+
+    @Test
+    fun `the last offer comes third, behind what matters more, and never first`() {
+        fun strip(vararg words: String) =
+            words.map { WordSuggestionCandidate(it.trimEnd('*'), isEligibleForAutoCommit = it.endsWith('*')) }
+        fun offered(vararg strip: String, likelier: String? = null) =
+            withLastOffer(strip(*strip), "thr", WordSuggestionCandidate("the"), likelier).map { it.text.toString() }
+        assertEquals(listOf("thr", "three", "the", "threw"), offered("thr", "three", "threw"))
+        assertEquals(listOf("thr", "the"), offered("thr"))
+        assertEquals(listOf("thr", "the"), offered())
+        // Behind the word typed, the one Space writes and the likelier one, as long as every strip shows those.
+        assertEquals(listOf("three", "threw", "thr", "the", "her"), offered("three", "threw", "thr", "her"))
+        assertEquals(listOf("three", "thr", "threw", "the"), offered("three", "thr", "threw*"))
+        assertEquals(listOf("thr", "three", "Threw", "the"), offered("thr", "three", "Threw", likelier = "threw"))
+        assertEquals(listOf("thr", "three", "the", "threw"), offered("thr", "three", "threw", likelier = "three"))
+        assertEquals(listOf("a", "b", "the", "c", "d"), offered("a", "b", "c", "d", likelier = "d"))
+        assertEquals(listOf("The", "three"), offered("The", "three"), "it is there already")
+    }
+
+    @Test
+    fun `what stands behind the cursor is another word, or the rest of this one`() {
+        assertEquals("ball", wordBehind(" ball over"))
+        assertEquals("don't", wordBehind("  don't"))
+        for (none in listOf("", " ", ", ball", "\nball", " \nball", " 5")) assertNull(wordBehind(none), "<$none>")
+        assertTrue(goesOnBehind("ow") && goesOnBehind("'s") && goesOnBehind("5"))
+        assertFalse(goesOnBehind("") || goesOnBehind(" ow") || goesOnBehind(".") || goesOnBehind("\n"))
+    }
+
+    @Test
+    fun `a word written before was meant only where nothing spoke for the other one`() {
+        val places = hob + ("thr" to 40_000)
+        val slips = slips(places, pairs = "on the\t300\nthe job\t30\n", totals = "on\t1000\nthe\t1000\n")
+        fun meant(typed: String, change: String, vararg before: List<String>) =
+            slips.isMeant(typed, change, before.asSequence(), emptyMap())
+        assertFalse(meant("hob", "job"), "never written before")
+        assertTrue(meant("hob", "hop", listOf("on", "the")), "`hop` is no likelier there")
+        assertFalse(meant("hob", "job", listOf("the")), "`job` was likelier there too: a slip left standing")
+        assertTrue(meant("hob", "job", listOf("the"), listOf("on", "good")), "one place where it was meant is enough")
+        assertFalse(meant("thr", "the", listOf("on")))
+        // One of the commonest words says nothing about itself.
+        assertFalse(meant("not", "hot", listOf("the")))
+    }
+
+    @Test
+    fun `learned pairs count the same way, from the third time`() {
+        val slips = slips(hob, pairs = "the job\t30\n", totals = "the\t1000\n")
+        fun meant(learned: Map<String, Int>) = slips.isMeant("hob", "job", emptySequence(), learned)
+        assertTrue(meant(mapOf("hot" to 2, "good" to 1)))
+        assertFalse(meant(mapOf("hot" to 2)))
+        assertFalse(meant(mapOf("the" to 9)), "a slip left standing is learned as well")
+    }
+
+    @Test
+    fun `a word is looked for as a word of its own`() {
+        assertEquals(listOf("The ", "The hob, (on a "), earlierPlaces("hob", "The hob, (on a Hob) hobby shob don't hob's ").toList())
+        assertEquals(emptyList(), earlierPlaces("hob", "The hob" + " x".repeat(600)).toList(), "too far back")
+        assertTrue(standsAlone("") && standsAlone("a ") && standsAlone("a (") && standsAlone("a \"") && standsAlone("a “"))
+        assertFalse(standsAlone("log-") || standsAlone("and/") || standsAlone("@") || standsAlone("a)"))
+    }
+
+    // ── On the shipped word list and tables ──────────────────────────────────────────────────────────────────────
+
+    private val prefs by jetprefDataStoreOf(FlorisPreferenceModel::class)
+
+    @BeforeTest
+    fun layOutKeys() {
+        KeyProximityInfo.install(EvalKeyboard.layout)
+        TouchTrace.forget()
+    }
+
+    @AfterTest
+    fun forgetKeys() {
+        KeyProximityInfo.reset()
+        TouchTrace.forget()
+    }
+
+    private val host by lazy { ShippedHost(prefs) }
+    private val provider by lazy { LatinLanguageProvider(host).also { runBlocking { it.readApostropheTables().join() } } }
+
+    /**
+     * What the word before the last of [text] is revised into once the last one is typed. [towards]: the keys its taps
+     * landed almost on instead, by the letter's place in the word; every other tap hit its key in the middle. [taps]:
+     * whether there were any taps, or a hardware keyboard.
+     */
+    private fun revised(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        taps: Boolean = true,
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+    ): String? = revision(text, *towards, taps = taps, subtype = subtype, on = on)?.revised
+
+    private fun revision(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        taps: Boolean = true,
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+        nextWritten: String? = null,
+    ): WordRevision? {
+        val next = text.substringAfterLast(' ')
+        type(text.substringBeforeLast(' ').trimEnd().takeLastWhile { it.isLetter() }, *towards, taps = taps)
+        TouchTrace.wordEnded()
+        next.forEach { TouchTrace.commit(it.toString()) }
+        return runBlocking { on.revisionBefore(subtype, composing(text, next), nextWritten) }
+    }
+
+    /** How far a tap goes towards the key it is said to go to. */
+    private var missedBy = NEARLY
+
+    private fun type(word: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) {
+        TouchTrace.forget()
+        for ((i, ch) in word.withIndex()) {
+            val (x, y) = EvalKeyboard.centres.getValue(ch.lowercaseChar())
+            val (mx, my) = towards.firstOrNull { it.first == i }?.let { EvalKeyboard.centres.getValue(it.second) } ?: (x to y)
+            if (taps) TouchTrace.pendingTap(x + (mx - x) * missedBy, y + (my - y) * missedBy)
+            TouchTrace.commit(ch.toString())
+        }
+    }
+
+    private fun composing(text: String, word: String, behind: String = ""): EditorContent {
+        val range = EditorRange(text.length - word.length, text.length)
+        return EditorContent(text + behind, 0, EditorRange.cursor(text.length), range, range)
+    }
+
+    /** The strip for the last word of [text] once it is typed, before [behind], what stands behind the cursor. */
+    private fun strip(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        taps: Boolean = true,
+        behind: String = "",
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+    ): List<SuggestionCandidate> {
+        val word = text.takeLastWhile { it.isLetter() }
+        type(word, *towards, taps = taps)
+        return runBlocking { on.suggest(subtype, composing(text, word, behind), on.maxCandidates, true, true) }
+    }
+
+    /** What Space, or [mark], writes in place of the last word of [text], or null where the word stays. */
+    private fun atSpace(
+        text: String,
+        vararg towards: Pair<Int, Char>,
+        mark: Char? = null,
+        taps: Boolean = true,
+        behind: String = "",
+        subtype: Subtype = Subtype.DEFAULT,
+        on: LatinLanguageProvider = provider,
+    ): String? = strip(text, *towards, taps = taps, behind = behind, subtype = subtype, on = on)
+        .firstOrNull { it.isEligibleForAutoCommit }
+        ?.takeIf { mayTakeAtMark(it, text.takeLastWhile { c -> c.isLetter() }, mark) }?.text?.toString()
+
+    @Test
+    fun `Space puts right a slip that spells another word`() {
+        for ((text, meant) in listOf(
+            "I saw tge" to "the", "thank tou" to "you", "salt amd" to "and", "I want ti" to "to",
+            "It was good amd" to "and",
+        )) {
+            assertEquals(meant, atSpace(text, taps = false), text)
+        }
+        // At the start of a sentence, and with two letters missed, where the taps say so.
+        assertEquals("The", atSpace("Thr", 2 to 'e'))
+        assertEquals("The", atSpace("I came. Thr", 2 to 'e'))
+        assertEquals("you", atSpace("I hope toy", 0 to 'y', 2 to 'u'))
+        assertNull(atSpace("I hope toy"), "the same keys, both hit squarely")
+        // Clear only once the next word is typed.
+        assertNull(atSpace("Congrats on the new jog"))
+    }
+
+    @Test
+    fun `the first word is read as one people begin with`() {
+        assertEquals("Hi", atSpace("Gi", 0 to 'h'))
+        assertEquals("Hi", atSpace("See you there. Ji", 0 to 'h'))
+        assertEquals("let", atSpace("Haha, ket", 0 to 'l'))
+        assertEquals("I", atSpace("sorry... j", 0 to 'i'))
+        // Elsewhere the same letters may be anything.
+        assertNull(atSpace("Judo gi", 0 to 'h'))
+        for (text in listOf("Of", "Van", "Kit", "Dan", "Ann", "Aye", "Yo", "Gone", "Haha, no", "Mine", "Ate")) {
+            assertNull(atSpace(text), text)
+        }
+    }
+
+    @Test
+    fun `a slip in a spelling of chat is put right, where it is no short one`() {
+        assertEquals("Lol", atSpace("Lok", 2 to 'l'))
+        assertEquals("Omg", atSpace("Img", 0 to 'o'))
+        assertNull(atSpace("Lol", 2 to 'k'))
+        assertNull(atSpace("I hope yr", 0 to 'u', 1 to 't'))
+        assertNull(atSpace("We went to the dam", 2 to 'n'))
+    }
+
+    @Test
+    fun `Space leaves right words, near misses among them`() {
+        for (text in listOf(
+            "Let's go hiking on", "I put it in", "We are not", "He had", "turn the hob",
+            "The grass was white with rime", "I put a tin", "We will organise", "They were bot", "He is an ad",
+        )) {
+            assertNull(atSpace(text), text)
+        }
+        assertNull(atSpace("Let's go hiking on", 0 to 'i'), "`in` a hair's breadth away")
+        assertNull(atSpace("Wait a sec", 2 to 'x'))
+        assertNull(atSpace("Oh shit", 2 to 'u'))
+        assertEquals("Tim", atSpace("I saw tim", 1 to 'o'), "a name keeps its letters")
+        assertNull(atSpace("I love ur", 1 to 'e'), "a spelling of chat")
+        // Words mixed up with one another wait for the next word.
+        assertNull(atSpace("Yesterday I got a letter form"))
+    }
+
+    @Test
+    fun `a word whose keys were hit well inside stays, however well another one goes with the words around it`() {
+        missedBy = 0.15f
+        for ((text, towards) in listOf(
+            "have you dug into" to (1 to 'i'), "stands before the might of" to (0 to 'n'), "with a tin of" to (1 to 'o'),
+        )) {
+            assertNull(atSpace(text.substringBeforeLast(' '), towards), text)
+            assertNull(revised(text, towards), text)
+        }
+        // A slip that lands as well is one still, where the word typed goes with nothing.
+        assertEquals("the", revised("this is thr best", 2 to 'e'))
+        assertEquals("just", atSpace("I hust", 0 to 'j'))
+    }
+
+    @Test
+    fun `no form of a word is put in place of another, unless only that one can stand there`() {
+        assertNull(atSpace("my biggest pet peeve"))
+        assertNull(atSpace("the FDA approves"))
+        assertNull(revised("Everyone agreed that"))
+        assertEquals("excited", atSpace("The kids are very excites", 6 to 'd'))
+        assertEquals("eyes", atSpace("Try to keep your eyed", 3 to 's'))
+        assertNull(atSpace("the detention centre"))
+        assertTrue(strip("the detention centre").any { it.text.toString() == "center" }, "it is still offered")
+    }
+
+    @Test
+    fun `Space reads a contraction that lost more than its apostrophe`() {
+        for ((text, meant) in listOf(
+            "I dknt" to "don't", "we sont" to "don't", "I didn" to "didn't", "she doesnr" to "doesn't",
+        )) {
+            assertEquals(meant, atSpace(text, 1 to 'o', 0 to 'd'), text)
+        }
+        // Where the corrector puts in the letters alone.
+        assertEquals("can't", atSpace("I cabt", 2 to 'n'))
+        // A word of its own by accident, as any other slip.
+        assertEquals("don't", atSpace("you font", 0 to 'd'))
+        assertNull(atSpace("I like the font"))
+    }
+
+    @Test
+    fun `dint is offered as don't and never becomes it unasked`() {
+        // Many write `didn't` so, and the sentence would say the opposite.
+        for (text in listOf("I dint", "But i dint", "she dint")) assertNull(atSpace(text, 1 to 'o'), text)
+        assertNull(revised("I dint know", 1 to 'o'))
+        assertTrue(strip("I dint", 1 to 'o').take(3).any { it.text.toString() == "don't" })
+    }
+
+    @Test
+    fun `a single letter that stands for itself stays`() {
+        for (text in listOf(
+            "size f", "group f", "section f", "type f", "part f", "the symbol f", "vitamin f", "vitamin w", "option b", "step e",
+        )) {
+            assertNull(atSpace(text), text)
+            assertNull(atSpace(text, taps = false), text)
+        }
+        for (text in listOf("and w are", "let t be", "where t is", "where h is", "let e be")) {
+            assertNull(revised(text), text)
+            assertNull(revised(text, taps = false), text)
+        }
+        // A tap beside the key, or a sentence that has no other place for it.
+        assertEquals("a", atSpace("it was s", 0 to 'a'))
+        assertEquals("to", revised("I was going t be"))
+    }
+
+    @Test
+    fun `o is not read as I before the next word shows it`() {
+        for (text in listOf("O", "o", "Yes. o", "but o")) assertNull(atSpace(text, 0 to 'i'), text)
+        for (text in listOf("o well", "o no", "o my", "o I", "o hello")) assertNull(revised(text), text)
+        assertEquals("I", revised("O think", 0 to 'i'))
+        assertEquals("I", revised("and o have", 0 to 'i'))
+        assertEquals("I", revised("o don't", 0 to 'i'))
+    }
+
+    @Test
+    fun `words people say and hardly write stay`() {
+        for (text in listOf(
+            "who ate", "I love to sew", "the perfect gif", "you nerd", "such a goof", "I think he's a bot", "Bot",
+            "a few tears", "raise your fist", "under oath", "a vase", "a good mmo", "we ate",
+        )) {
+            assertNull(atSpace(text), text)
+        }
+        for (text in listOf(
+            "who ate my", "can you sew this", "that gif is", "you nerd is", "please pet me", "nut allergy", "a vase of",
+            "rebase on", "walked onto the", "a bot is", "they were sued for",
+        )) {
+            assertNull(revised(text), text)
+        }
+        assertEquals("GPT", atSpace("ask chat gpt"))
+        // They are slips still where the words around say so.
+        assertEquals("first", revised("the fist time", 1 to 'i'))
+        assertEquals("not", revised("I am bot sure", 0 to 'n'))
+        assertEquals("good", revised("have a goof day", 3 to 'd'))
+        assertEquals("are", revised("how ate you", 1 to 'r'))
+        assertEquals("are", revised("we ate going", 1 to 'r'))
+    }
+
+    @Test
+    fun `a rare word is not taken for the commoner one with two of its letters swapped`() {
+        for (text in listOf("a hay bale", "put a lien", "she was a prefect", "Acme", "a coed", "on hwy")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in teh"))
+        assertEquals("able", atSpace("I will be bale"))
+    }
+
+    @Test
+    fun `js stays behind what programmers write it with`() {
+        for (text in listOf("the react js", "a Node js", "html css js", "written in js")) {
+            assertNull(atSpace(text), text)
+        }
+        assertNull(revised("a node js server"))
+        assertEquals("is", atSpace("this js", 0 to 'i'))
+        assertEquals("is", atSpace("what js", 0 to 'i'))
+    }
+
+    @Test
+    fun `thu stays behind another day and what is said of days`() {
+        for (text in listOf("wed or thu", "tue, thu", "Mon and thu", "see you thu", "this thu", "are you free thu")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("the", atSpace("in thu"))
+        assertEquals("the", atSpace("this and thu"))
+    }
+
+    @Test
+    fun `what has an owner gets the apostrophe of its possessive`() {
+        for ((text, meant) in listOf(
+            "this years team" to "year's", "last nights game" to "night's", "watched last weeks episode" to "week's",
+            "next weeks meeting" to "week's", "my moms car" to "mom's", "at my dads house" to "dad's",
+        )) {
+            assertNull(atSpace(text.substringBeforeLast(' ')), text)
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "the last weeks were", "the last years model", "in his last years with", "over the next months the",
+            "last years of", "ten years later", "my moms and", "my moms took", "their moms made", "all moms do",
+        )) {
+            assertNull(revised(text), text)
+        }
+    }
+
+    @Test
+    fun `every word for a time or a parent gets that apostrophe, however common its plural is`() {
+        for (times in MixUps.TIMES) for (before in listOf("this", "last", "next", "in last", "compared to last")) {
+            for (next in listOf("news", "headlines", "episode", "rent")) {
+                assertEquals(times.dropLast(1) + "'s", revised("$before $times $next"), "$before $times $next")
+            }
+        }
+        for (parents in MixUps.PARENTS) for (before in listOf("my", "your", "at his", "I like her")) {
+            for (next in listOf("car", "house", "old", "birthday")) {
+                assertEquals(parents.dropLast(1) + "'s", revised("$before $parents $next"), "$before $parents $next")
+            }
+            assertEquals(parents.dropLast(1) + "'s", revised("$before $parents a"), "$before $parents a nurse")
+        }
+    }
+
+    @Test
+    fun `none of them does where the plural is meant`() {
+        for (times in MixUps.TIMES) for (text in listOf(
+            "I wrote this $times ago", "I said this $times before", "over the last $times we", "the next $times will",
+            "it can last $times without", "it may last $times longer", "these last $times it", "his last $times with",
+            "last $times I", "this $times old", "in last $times the", "it is meant to last $times in",
+            "it only has to last $times rather",
+        )) {
+            assertNull(revised(text), text)
+        }
+        for (parents in MixUps.PARENTS) for (text in listOf(
+            "my $parents are", "my $parents and", "their $parents car", "the $parents group", "your $parents were",
+        )) {
+            assertNull(revised(text), text)
+        }
+    }
+
+    @Test
+    fun `an age, a graphics card and a unit stay as they are after their number`() {
+        assertEquals("to", atSpace("I want ti", 1 to 'o'))
+        for (text in listOf("a 1050 ti", "my 3080 ti")) assertNull(atSpace(text, 1 to 'o'), text)
+        for (text in listOf("he is 55 yo", "a 30 yo")) assertNull(atSpace(text, 0 to 't'), text)
+        assertNull(revised("a 1050 ti with", 1 to 'o'))
+        assertEquals("he", atSpace("I think hr", 1 to 'e'))
+        for (text in listOf("in 2 hr", "back in 15 hr")) assertNull(atSpace(text, 1 to 'e'), text)
+        assertNull(atSpace("streaming on at 8 pm", 0 to 'o', 1 to 'n'))
+        assertNull(revised("streaming on at 8 pm EST", 0 to 'o', 1 to 'n'))
+        assertNull(atSpace("add 50 ml", 0 to 'm', 1 to 'k'))
+        assertEquals("yes", atSpace("She said yrs", 1 to 'e'))
+        for (text in listOf("almost 7 yrs", "It was 2 yrs")) assertNull(atSpace(text, 1 to 'e'), text)
+        assertEquals("on", atSpace("the last 73 ob", 1 to 'n') ?: revised("the last 73 ob the", 1 to 'n'), "other words do not")
+    }
+
+    @Test
+    fun `a word becomes no third one once a change of it was taken back`() {
+        val undone = UndoneCorrections()
+        val own = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+            override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+        }
+        val on = LatinLanguageProvider(own)
+        fun toM() = atSpace("it sone", 2 to 'm', on = on)
+        fun toD() = atSpace("it sone", 0 to 'd', on = on)
+        assertEquals("some" to "done", toM() to toD())
+        undone.note("en", "sone", "some", learningAllowed = true)
+        assertEquals(null to null, toM() to toD(), "wherever its taps land the next time")
+        assertNull(revised("it sone of", 0 to 'd', on = on))
+        undone.forget("en", "sone", "some")
+        assertEquals("done", toD(), "picked from the strip after all")
+    }
+
+    @Test
+    fun `a word the list lacks is only ever read as a contraction, and not where it may be meant`() {
+        // The corrector's own words stay the corrector's.
+        assertEquals("sent", atSpace("the letter was semt", 2 to 'n'))
+        assertEquals("it'd", atSpace("I think itd"), "another contraction")
+        assertEquals("Don't", atSpace("I met Dknt", 1 to 'o'), "and it knows no name that looks like that")
+        assertNull(atSpace("I met Cabt", 2 to 'n', taps = false), "but this may be one")
+        assertNull(atSpace("I DKNT", 1 to 'o'))
+        assertNull(atSpace("run `dknt", 1 to 'o'))
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        assertEquals("don't", atSpace("I dknt", 1 to 'o', on = on))
+        own.learned.promote("dknt", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(atSpace("I dknt", 1 to 'o', on = on))
+    }
+
+    @Test
+    fun `the strip marks a contraction at once where no longer word begins like that`() {
+        val fix = strip("I dknt", 1 to 'o').single { it.isEligibleForAutoCommit }
+        assertFalse(fix.mayStillGrow)
+        assertTrue(fix.onlyAtWordEnd, "an apostrophe may still follow")
+        assertTrue(strip("you font", 0 to 'd').single { it.isEligibleForAutoCommit }.mayStillGrow)
+    }
+
+    @Test
+    fun `a name typed small is a slip like any word, and gets its capital where it is none`() {
+        assertEquals("it", atSpace("I can do jr", 0 to 'i', 1 to 't'))
+        assertEquals("Dan", atSpace("I went there with dan"))
+        assertEquals("Dan", atSpace("I went there with dan", 0 to 'c'), "whatever the tap says")
+        assertNull(atSpace("I can do Jr", 0 to 'i', 1 to 't'), "the capital was typed on purpose")
+        // For "how", nearly every time.
+        assertEquals("how", atSpace("I know hoe", 2 to 'w'))
+    }
+
+    @Test
+    fun `Space asks what the next word asks`() {
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        fun thr(text: String, subtype: Subtype = Subtype.DEFAULT) = atSpace(text, 2 to 'e', subtype = subtype, on = on)
+        assertEquals("the", thr("I just thr"))
+        for (text in listOf(
+            "I just Thr", "I just THR", "I just @thr", "I just and/thr", "I just co-thr", "I run `just thr",
+        )) {
+            assertNull(thr(text), text)
+        }
+        assertNull(atSpace("wir gehen morgen amd", taps = false, on = on), "after words that are no English")
+        assertNull(atSpace("Our gas hob is new. It is a good hob", 0 to 'j'), "meant earlier in the field")
+        assertEquals("job", atSpace("It is a good hob", 0 to 'j'))
+        assertNull(thr("I just thr", Subtype.DEFAULT.copy(primaryLocale = FlorisLocale.from("de", "DE"))))
+        own.addressField = true
+        assertNull(thr("I just thr"))
+        own.addressField = false
+        own.learned.promote("thr", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(thr("I just thr"))
+    }
+
+    @Test
+    fun `only a word typed just now is looked at`() {
+        assertEquals("you", atSpace("thank tou"))
+        TouchTrace.forget()
+        fun marked() = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("thank tou", "tou"), provider.maxCandidates, true, true)
+        }.any { it.isEligibleForAutoCommit }
+        assertFalse(marked(), "pasted, dictated or written earlier")
+        type("tou")
+        assertTrue(marked())
+    }
+
+    @Test
+    fun `a word behind the cursor counts as the next one, and letters right behind it as the word's own`() {
+        assertNull(atSpace("I just thr", 2 to 'e', behind = "ow it"), "the cursor inside `throw`")
+        assertEquals("the", atSpace("I just thr", 2 to 'e', behind = " ball"))
+        // Not clear by the words before alone, nor to be taken where the word behind speaks for the typed one.
+        assertNull(atSpace("I got a letter form"))
+        assertEquals("from", atSpace("I got a letter form", behind = " my mother"))
+        assertNull(atSpace("I got a letter form", behind = "\nmy mother"), "another line")
+    }
+
+    @Test
+    fun `where the word may go on or a mark belongs to it, it stays`() {
+        assertEquals("you", atSpace("thank tou", mark = '.'), "no next word comes after a full stop")
+        assertEquals("you", atSpace("thank tou", mark = ','))
+        assertNull(atSpace("thank tou", mark = '\''))
+        assertNull(atSpace("thank tou", mark = '-'))
+        // Initials and abbreviations keep their full stop.
+        assertEquals("a", atSpace("it was s", 0 to 'a'))
+        assertNull(atSpace("it was s", 0 to 'a', mark = '.'))
+        assertTrue(ListedSlips.staysAtFullStop("mt") && ListedSlips.staysAtFullStop("s"))
+        assertTrue(ListedSlips.staysAtFullStop("mr"), "and no Me. Smith")
+        assertFalse(ListedSlips.staysAtFullStop("tou"))
+    }
+
+    @Test
+    fun `the strip waits with its mark, and shows the typed word too`() {
+        val strip = strip("I just thr", 2 to 'e')
+        val fix = strip.single { it.isEligibleForAutoCommit }
+        assertEquals("the", fix.text.toString())
+        assertTrue(fix.mayStillGrow && fix.onlyAtWordEnd)
+        assertTrue(strip.take(3).any { it.text.toString() == "thr" } && fix in strip.take(3), "$strip")
+        // The first place is what it is without the taps that make a slip of the word.
+        TouchTrace.forget()
+        val untouched = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("I just thr", "thr"), provider.maxCandidates, true, true)
+        }
+        assertEquals(untouched.first().text.toString(), strip.first().text.toString())
+    }
+
+    @Test
+    fun `a word that is likelier by too little for Space is offered`() {
+        fun offered(text: String, meant: String, vararg towards: Pair<Int, Char>): Boolean {
+            val strip = strip(text, *towards)
+            assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+            return meant in strip.take(3).map { it.text.toString() }
+        }
+        assertTrue(offered("the last jog", "job", 2 to 'b'))
+        assertFalse(offered("the last jog", "job"), "the key hit squarely")
+        // Half of `house` more likely than a missed `hi`.
+        assertFalse(offered("It is within walking distance of my ho", "hi", 1 to 'i'))
+    }
+
+    /** The first three of the strip for the last word of [text], tapped in the middle of its keys. */
+    private fun shown(text: String, behind: String = "", on: LatinLanguageProvider = provider): List<String> {
+        val strip = strip(text, behind = behind, on = on)
+        assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+        return strip.take(3).map { it.text.toString() }
+    }
+
+    @Test
+    fun `what else a finished word may have been is one tap away, whatever the taps say`() {
+        for ((text, meant) in listOf(
+            "so nappy" to "happy", "she leaner" to "cleaner", "I sill" to "still", "it must bee" to "be",
+            "she wishes" to "wished", "a pan" to "plan",
+        )) {
+            assertTrue(meant in shown(text), "$text: ${shown(text)}")
+        }
+    }
+
+    @Test
+    fun `words mixed up with one another are always offered for one another`() {
+        for ((text, other) in listOf(
+            "over their" to "there", "I like there" to "their", "bigger then" to "than", "I ate to" to "too",
+            "Loose" to "Lose", "I have payed" to "paid", "too quite" to "quiet",
+        )) {
+            assertTrue(other in shown(text), "$text: ${shown(text)}")
+        }
+    }
+
+    @Test
+    fun `the owner is offered for a plural after my, your or last`() {
+        for ((text, owner) in listOf(
+            "my mums" to "mum's", "my sisters" to "sister's", "last weeks" to "week's", "his brothers" to "brother's",
+        )) {
+            assertTrue(owner in shown(text), "$text: ${shown(text)}")
+        }
+        assertFalse("sister's" in shown("two sisters"))
+        assertFalse("clas's" in shown("my class"))
+    }
+
+    @Test
+    fun `a word that stood there already is asked about as well`() {
+        fun older(text: String, behind: String): List<String> {
+            TouchTrace.forget()
+            val content = composing(text, text.substringAfterLast(' '), behind)
+            val strip = runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+            assertTrue(strip.none { it.isEligibleForAutoCommit }, text)
+            return strip.take(3).map { it.text.toString() }
+        }
+        assertTrue("find" in older("come fund", " us"), "${older("come fund", " us")}")
+        assertTrue("there" in older("we went their", " yesterday"))
+    }
+
+    @Test
+    fun `no other word is offered where none may be put in`() {
+        assertFalse("find" in shown("run `fund"), "code")
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        assertTrue("happy" in shown("so nappy", on = on))
+        own.learned.promote("nappy", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertFalse("happy" in shown("so nappy", on = on), "the user's own word")
+        // Nor one that is never brought up.
+        for (text in listOf("a duck", "a shot", "oh shot", "a hick")) {
+            assertTrue(shown(text).none { SlipOdds.isNeverPutIn(it) || OffensiveWords.neverOffered(it) }, text)
+        }
+    }
+
+    @Test
+    fun `alone on its line a word needs to lead by more for Enter`() {
+        fun waits(text: String, vararg towards: Pair<Int, Char>) =
+            strip(text, *towards).single { it.isEligibleForAutoCommit }.notAtLineBreak
+        assertTrue(waits("Hob", 0 to 'j'), "`Job` by a little")
+        assertFalse(waits("Wjat", 1 to 'h'), "`What` by far")
+        assertFalse(waits("a jog", 2 to 'b'), "and with a word before it as anywhere")
+    }
+
+    @Test
+    fun `without auto-correction the other word is only offered`() {
+        val was = prefs.suggestion.autoCorrect.get()
+        runBlocking { prefs.suggestion.autoCorrect.set(false) }
+        try {
+            val strip = strip("I just thr", 2 to 'e')
+            assertTrue(strip.none { it.isEligibleForAutoCommit })
+            assertTrue(strip.take(3).any { it.text.toString() == "the" }, "$strip")
+        } finally {
+            runBlocking { prefs.suggestion.autoCorrect.set(was) }
+        }
+    }
+
+    @Test
+    fun `the strength decides how much Space asks`() {
+        val was = prefs.correction.autoCorrectStrength.get()
+        // At Cautious, Balanced and Aggressive.
+        fun atEach(text: String, vararg towards: Pair<Int, Char>, taps: Boolean = true) =
+            AutoCorrectStrength.entries.map { strength ->
+                runBlocking { prefs.correction.autoCorrectStrength.set(strength) }
+                atSpace(text, *towards, taps = taps)
+            }
+        try {
+            assertEquals(listOf("you", "you", "you"), atEach("thank tou", 0 to 'y'))
+            assertEquals(listOf(null, "job", "job"), atEach("a jog", 2 to 'b'))
+            assertEquals(listOf(null, null, "the"), atEach("I just thr", taps = false))
+        } finally {
+            runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+        }
+    }
+
+    @Test
+    fun `a slip that spells another word is put right once the next word is typed`() {
+        for ((text, meant) in listOf(
+            "I just thr ball" to "the", "I just got hone from" to "home",
+            "Thinking od you" to "of", "thank tou so" to "you", "salt amd pepper" to "and", "I want ti go" to "to",
+        )) {
+            assertEquals(meant, revised(text, taps = false), text)
+        }
+        // A near miss is read as one, and a key hit squarely takes more to doubt.
+        assertEquals("job", revised("Congrats on the new jog at", 2 to 'b'))
+        assertEquals("you", revised("I hope toy are", 0 to 'y', 2 to 'u'), "two near misses in one word")
+        assertNull(revised("I hope toy are"), "the same keys, both hit squarely")
+    }
+
+    @Test
+    fun `a revision says where the word stands and what follows it`() {
+        val home = assertNotNull(revision("I just got hone  from", taps = false))
+        assertEquals("hone" to "home", home.typed to home.revised)
+        assertEquals(11, home.start)
+        assertEquals("  " to "from", home.between to home.next)
+    }
+
+    @Test
+    fun `a slip in the next word does not hide the one before it`() {
+        // `frpm` says nothing about `hone`, and "from" that Space writes for it does.
+        val home = assertNotNull(revision("I just got hone frpm", taps = false, nextWritten = "from"))
+        assertEquals("home" to "from", home.revised to home.next)
+        assertNull(revision("I just got hone frpm", taps = false), "nor is anything known by the slip alone")
+        // Two words that Space makes of one: the first follows.
+        assertEquals("home", revision("I just got hone fromthe", taps = false, nextWritten = "from the")?.revised)
+        // A word put there by a tap on the strip is not one that Space corrects.
+        type("hone", taps = false)
+        TouchTrace.wordEnded()
+        TouchTrace.reset()
+        val picked = composing("I just got hone frpm", "frpm")
+        assertNull(runBlocking { provider.revisionBefore(Subtype.DEFAULT, picked, nextWritten = "from") })
+    }
+
+    @Test
+    fun `a capital that Space or the sentence gave a word does not make it meant`() {
+        // `Hus` is a name: written so in mid-sentence it is meant, and at a start the capital is the sentence's.
+        assertEquals("His", revised("Hus brother", 1 to 'i'))
+        assertNull(revised("I met Hus brother", 1 to 'i'))
+        // Typed small, it is the list that gave it the capital, at Space.
+        type("hus", 1 to 'i')
+        TouchTrace.wordEnded()
+        "brother".forEach { TouchTrace.commit(it.toString()) }
+        val text = composing("I met Hus brother", "brother")
+        assertEquals("his", runBlocking { provider.revisionBefore(Subtype.DEFAULT, text) }?.revised)
+    }
+
+    /** What the word before [next] becomes, a word the list lacks that Space left as it was after [before]. */
+    private fun onceMore(
+        before: String,
+        word: String,
+        next: String,
+        standing: String = word,
+        on: LatinLanguageProvider = provider,
+    ): String? {
+        assertNull(atSpace("$before$word", on = on), "$word is changed at Space already")
+        TouchTrace.wordEnded()
+        next.forEach { TouchTrace.commit(it.toString()) }
+        return runBlocking { on.revisionBefore(Subtype.DEFAULT, composing("$before$standing $next", next)) }?.revised
+    }
+
+    @Test
+    fun `a slip in the first word of a name becomes the word as the name has it`() {
+        fun first(text: String, nextWritten: String? = null) = revision(text, nextWritten = nextWritten)?.revised
+        assertEquals("New", first("to nee york", nextWritten = "York"))
+        assertEquals("New", first("in mew zealand", nextWritten = "Zealand"))
+        assertEquals("Black", first("on back friday", nextWritten = "Friday"))
+        assertEquals("new", first("from nee jersey"), "the last word stays small, and so does the first")
+        runBlocking { prefs.correction.autoCapitalization.set(false) }
+        assertEquals("new", first("to nee york", nextWritten = "York"))
+    }
+
+    @Test
+    fun `a word the list lacks is weighed once more with the next word`() {
+        assertEquals("talk", onceMore("Did you ", "talt", "to"))
+        assertEquals("there", onceMore("Because ", "ther", "is"))
+        assertNull(onceMore("Did you ", "talt", "xylophone"), "nothing is known of that word")
+        assertNull(onceMore("Did you ", "talt", "to", standing = "tolt"), "another word stands there now")
+        val undone = UndoneCorrections()
+        val on = LatinLanguageProvider(
+            object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+                override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+            },
+        )
+        undone.note("en", "talt", "tale", learningAllowed = true)
+        assertNull(onceMore("Did you ", "talt", "to", on = on), "a change of it was taken back")
+    }
+
+    @Test
+    fun `im is in where the words before and the tap say so`() {
+        assertEquals("in", atSpace("I am very interested im", 1 to 'n'))
+        assertEquals("I'm", atSpace("Yes, im"))
+        assertEquals("I'm", atSpace("I think im"))
+        // With its capital, or where the tap was in the middle of the m, it is the contraction as before.
+        assertEquals("I'm", atSpace("Im", 1 to 'n'))
+    }
+
+    @Test
+    fun `also at the start of a sentence and after a comma`() {
+        assertEquals("The", revised("Thr other", 2 to 'e'), "with the keyboard's capital")
+        assertEquals("The", revised("I came. Thr other", 2 to 'e'))
+        assertEquals("the", revised("thr other", 2 to 'e'))
+        assertEquals("the", revised("If so, thr other", 2 to 'e'))
+        assertEquals("the", revised("(thr other", 2 to 'e'))
+    }
+
+    @Test
+    fun `the apostrophe of I'd comes back`() {
+        assertEquals("I'd", revised("I think id be"))
+        assertEquals("I'd", revised("Id rather"))
+        // Its capital is the pronoun's in mid-sentence too, where any other one is a name's.
+        assertEquals("I'd", revised("If it weren't for him, Id be"))
+        assertEquals("I'll", revised("If you don't come down, Ill be"))
+        for (text in listOf("id have", "id go", "id prefer", "if id known", "and id love", "yeah id say")) {
+            assertEquals("I'd", revised(text), text)
+        }
+        assertNull(revised("Show me your id before"))
+        assertNull(revised("will my id be"))
+        assertNull(revised("the user id is"))
+        assertNull(revised("I need your id card"))
+    }
+
+    @Test
+    fun `words mixed up with one another are told apart by both neighbours`() {
+        for ((text, meant) in listOf(
+            "Yesterday I got a letter form my" to "from", "It is bigger then the" to "than", "You could of been" to "have",
+            "I love there new" to "their", "I don't know weather it" to "whether",
+        )) {
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "Please fill in this form and", "First we eat and then we", "A cup of tea", "We went there for", "The weather is",
+            "It was worse than the", "I want to go", "They live in their own", "a new version of you", "still of the belief",
+        )) {
+            assertNull(revised(text), text)
+        }
+        // "to much" is hardly ever meant, while "to many" and "to late" may be.
+        for (text in listOf("way to much", "this is to much", "you eat to much")) {
+            assertEquals("too", revised(text), text)
+        }
+        assertEquals("Too", revised("To much"))
+        for (text in listOf("it led to much", "due to much", "it never amounts to much")) {
+            assertNull(revised(text), text)
+        }
+        assertNull(revised("I talk to many"))
+        assertNull(revised("due to late"))
+        // Only the next word tells, so nothing is known of it before.
+        val slips = slips(mapOf("form" to 700, "from" to 40), pairs = "letter from\t900\n", totals = "letter\t1000\n")
+        val mixUp = slips.mixUps("form", listOf("letter"), "my").single()
+        assertEquals("from", mixUp.word)
+        assertTrue(mixUp.nats > slips.leads("form", null, listOf("letter")).single().nats)
+        assertEquals(emptyList(), slips.mixUps("hone", listOf("letter"), "my"))
+    }
+
+    @Test
+    fun `somebody passed two years ago, and walked past two houses`() {
+        for (text in listOf("my mom passed two", "he passed 3", "she passed ten", "we passed one", "passed five")) {
+            assertNull(revised(text), text)
+        }
+        for (text in listOf(
+            "walked passed the", "he ran passed me", "he walked passed two", "half passed 3", "half passed six",
+            "it is ten passed eight", "in the passed two",
+        )) {
+            assertEquals("past", revised(text), text)
+        }
+    }
+
+    @Test
+    fun `of is have only after could, must and their like`() {
+        for (before in listOf("i could", "should", "he couldn't", "must not", "would never", "i'd")) {
+            assertEquals(listOf("have"), MixUps.meantBy("of", before.split(' ')), before)
+        }
+        for (before in listOf("version", "or not", "not", "can", "")) {
+            assertEquals(emptyList(), MixUps.meantBy("of", before.split(' ').filter { it.isNotEmpty() }), before)
+        }
+        assertEquals(listOf("from"), MixUps.meantBy("form", emptyList()))
+    }
+
+    @Test
+    fun `a last letter hit twice that makes a rare word is taken back once the next word is there`() {
+        for ((text, meant) in listOf(
+            "shouting it from thee rooftops" to "the", "he left thee house" to "the", "It should bee up" to "be",
+            "I'm not going to bee there" to "be", "there may be truth inn the" to "in", "every day wee hit" to "we",
+            "didn't you see them att dinner" to "at", "I want to doo that" to "do",
+        )) {
+            assertEquals(meant, revised(text), text)
+        }
+        for (text in listOf(
+            "I love thee with", "not for thee but", "I shall not leave thee alone", "a bee stung", "the queen bee and",
+            "busy as a bee today", "we stayed at an inn near", "the inn was", "a wee bit", "the wee man", "a wee dram",
+            "black goo on", "a hiss of", "it is soo good", "we have too many", "he took off the",
+        )) {
+            assertNull(revised(text), text)
+        }
+        // Not at Space, where nothing tells yet what follows.
+        for (text in listOf("I love thee", "to thee", "a bee", "the inn", "just wee")) assertNull(atSpace(text), text)
+    }
+
+    @Test
+    fun `right words stay, near misses among them`() {
+        for (text in listOf(
+            "Let's go hiking on Sunday", "I put it in the", "We are not spending our money", "He had a good time",
+            "The grass was white with rime in", "turn the hob off", "a bit of a wad of", "I sat on it",
+        )) {
+            assertNull(revised(text), text)
+        }
+        assertNull(revised("Let's go hiking on Sunday", 0 to 'i'), "`in` a hair's breadth away")
+        assertNull(revised("We will organise the"), "British")
+        assertNull(revised("I realise that"))
+    }
+
+    @Test
+    fun `only a word on its own, written small, is asked about`() {
+        assertEquals("the", revised("I just thr ball", 2 to 'e'))
+        for (text in listOf(
+            "I just Thr ball", "I just THR ball", "I just @thr ball", "I just and/thr ball", "I just co-thr ball",
+            "I just thr, ball", "I run `just thr ball",
+        )) {
+            assertNull(revised(text, 2 to 'e'), text)
+        }
+        // A name the list writes with a capital, a spelling of chat, a swear word.
+        assertNull(revised("I saw tim to"))
+        assertNull(revised("Aww thanks, I love ur new"))
+        assertNull(revised("Please let em know"))
+        assertNull(revised("Oh shit the", 2 to 'u'))
+        assertNull(revised("Wait a sec please", 2 to 'x'))
+    }
+
+    @Test
+    fun `nothing is changed in a field for addresses, nor a word this user or their other language holds`() {
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        assertEquals("the", revised("I just thr ball", 2 to 'e', on = on))
+        own.addressField = true
+        assertNull(revised("I just thr ball", 2 to 'e', on = on))
+        own.addressField = false
+        own.learned.promote("thr", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(revised("I just thr ball", 2 to 'e', on = on))
+        assertNull(revised("I just thr ball", 2 to 'e', subtype = Subtype.DEFAULT.copy(primaryLocale = FlorisLocale.from("de", "DE"))))
+    }
+
+    @Test
+    fun `words before that are no English ask for more`() {
+        assertEquals("the", revised("we saw the man thr ball", taps = false))
+        assertNull(revised("wir gehen morgen thr ball", taps = false))
+    }
+
+    @Test
+    fun `a word meant earlier in the field is meant again, and a slip left standing is not`() {
+        assertEquals("job", revised("It is a good hob for", 0 to 'j'))
+        assertNull(revised("Our gas hob is new. It is a good hob for", 0 to 'j'))
+        assertEquals("you", revised("I love tou. See tou at", 0 to 'y'))
+    }
+
+    @Test
+    fun `the taps of the word before are its own`() {
+        // The same two words with the next word typed: only where the `g` of `jog` landed differs.
+        assertEquals("job", revised("Congrats on the new jog and", 2 to 'b'))
+        assertNull(revised("Congrats on the new jog and"))
+    }
+
+    private companion object {
+        /** How far a missed tap went towards the key that was meant: just short of the border. */
+        const val NEARLY = 0.45f
+    }
+}

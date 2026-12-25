@@ -11,9 +11,11 @@
 package dev.patrickgold.florisboard.ime.dictionary
 
 import android.content.Context
+import android.util.AtomicFile
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
+import java.io.File
 import org.florisboard.lib.kotlin.guardedByLock
 
 /**
@@ -27,11 +29,15 @@ import org.florisboard.lib.kotlin.guardedByLock
  *
  * ### Caching
  *
- * Two caches, both keyed by language and both dropped on any write:
+ * Two caches, both keyed by language:
  *
  *  - [snapshot] — the words, sorted and decayed, for the suggestion strip.
  *  - [bigrams] — `"prev word" → count`, shaped exactly like the static bigram tables so next-word
  *    prediction can consult both without knowing they came from different places.
+ *
+ * The table of pairs is dropped on any write, the words on any write of words. So the pair a word end
+ * learns before the word itself (`LearningTracker`) does not make the word's learning read every learned
+ * word again (keyboards phase 8).
  *
  * Dropping the whole cache on a write is deliberately blunt. Writes happen once per finished word;
  * rebuilding is a sorted copy of a few thousand strings, and the alternative — maintaining the sorted
@@ -87,6 +93,9 @@ object LearnedWordsStore {
     private const val META_PREFS = "dictate_learned_words_meta"
     private const val FOLD_REVISION_KEY = "fold_revision"
 
+    /** Averages of where the user's taps landed, which the keyboard once kept: nothing reads them now, so they go. */
+    private const val OLD_TAP_OFFSETS = "dictate_tap_offsets.json"
+
     @Volatile
     private var foldChecked = false
 
@@ -131,8 +140,19 @@ object LearnedWordsStore {
         foldChecked = true
     }
 
-    private suspend fun invalidate(lang: String? = null) {
-        snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
+    /**
+     * Deletes what an older version kept of the user's taps. At a start and with everything else that is forgotten:
+     * who switched learning off never has the learned words read.
+     */
+    private fun deleteOldTapOffsets(context: Context) =
+        AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
+
+    /**
+     * Drops what was worked out from [lang]'s rows, or every language's; [words] says whether the words' [snapshot]
+     * goes too, which a write of pairs alone leaves.
+     */
+    private suspend fun invalidate(lang: String? = null, words: Boolean = true) {
+        if (words) snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramCache.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
     }
 
@@ -183,7 +203,7 @@ object LearnedWordsStore {
     /** Records that [word] followed [prev] (both folded by the caller for [prev]). */
     suspend fun noteBigram(context: Context, prev: String, word: String, lang: String) {
         db(context).dao().noteBigram(prev, word, lang, nowSeconds())
-        invalidate(lang)
+        invalidate(lang, words = false)
     }
 
     /** Marks [id] as living in the personal dictionary from now on (or no longer). */
@@ -197,22 +217,34 @@ object LearnedWordsStore {
     /** Every learned word, promoted first then by weight — the list the user inspects and edits. */
     fun flow(context: Context): Flow<List<LearnedWordEntry>> = db(context).dao().allAsFlow()
 
-    suspend fun forget(context: Context, entry: LearnedWordEntry) {
-        db(context).dao().deleteWord(entry.id)
-        invalidate(entry.lang)
+    /**
+     * Forgets [word], filed under [key], and says what there was of it ([LearnedWordsDao.forgetWord]). The corrections
+     * of it that were taken back go with it.
+     *
+     * Where it was promoted, the caller has one more thing to do: the copy in the personal dictionary has to go too
+     * ([PersonalDictionaryWriter.removeWord]), or the word stays "learned" from the user's point of view while this
+     * store insists it has forgotten it.
+     */
+    suspend fun forgetWord(
+        context: Context,
+        word: String,
+        lang: String,
+        key: String = DictFold.foldKey(lang, word),
+    ): ForgetOutcome {
+        val outcome = db(context).dao().forgetWord(lang, key)
+        if (outcome != ForgetOutcome.NOTHING) {
+            invalidate(lang)
+            // Or a slip that was kept once would stand from then on, though the keyboard says it has forgotten it.
+            // Should that store fail, the caller must still learn that the word is gone, and take it out of the
+            // dictionary.
+            runCatching { UndoneCorrectionsStore.forgetTyped(context, word, lang) }
+        }
+        return outcome
     }
 
-    /**
-     * Removes [word] by name and returns the row that was there, or null if there was none.
-     *
-     * The row is returned rather than a boolean because the caller has one more thing to do when it was
-     * promoted: the copy in the personal dictionary has to go too, or the word stays "learned" from the
-     * user's point of view while this store insists it has forgotten it.
-     */
-    suspend fun forgetWord(context: Context, word: String, lang: String): LearnedWordEntry? {
-        val removed = db(context).dao().deleteWordByName(lang, word)
-        if (removed != null) invalidate(lang)
-        return removed
+    /** The same in every language it was learned in. */
+    suspend fun forgetWordEverywhere(context: Context, word: String) {
+        for (lang in db(context).dao().languages()) forgetWord(context, word, lang)
     }
 
     /**
@@ -231,6 +263,9 @@ object LearnedWordsStore {
         db(context).dao().deleteUnpromotedWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
+        deleteOldTapOffsets(context)
+        // The corrections the user took back are observations too, kept beside these (keyboards phase 4b).
+        UndoneCorrectionsStore.forgetAll(context)
     }
 
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
@@ -253,6 +288,9 @@ object LearnedWordsStore {
         db(context).dao().deleteAllWords()
         db(context).dao().deleteAllBigrams()
         invalidate()
+        deleteOldTapOffsets(context)
+        // Not in the backup, so a store replaced from one starts without them (keyboards phase 4b).
+        UndoneCorrectionsStore.forgetAll(context)
     }
 
     // ── Housekeeping ─────────────────────────────────────────────────────────────────────────────
@@ -265,6 +303,7 @@ object LearnedWordsStore {
      * Called when a language is preloaded, so it costs nothing during typing.
      */
     suspend fun prune(context: Context, lang: String) {
+        deleteOldTapOffsets(context)
         val dao = db(context).dao()
         val now = nowSeconds()
         val cutoff = now - PRUNE_MAX_AGE_DAYS * 86_400L
@@ -321,32 +360,7 @@ object LearnedWordsStore {
         words: List<LearnedWordEntry>,
         bigrams: List<LearnedBigramEntry>,
     ) {
-        val dao = db(context).dao()
-        for (entry in words) {
-            // Matched on the folded key, like every other write since issue #375 — a backup taken before
-            // that change still holds `Prateek` and `prateek` as separate rows, and looking them up by
-            // spelling would file them apart again on the way back in.
-            val existing = dao.findWordByKey(entry.lang, entry.key)
-            if (existing == null) {
-                dao.insertWord(entry.copy(id = 0))
-            } else {
-                dao.setWordCount(
-                    existing.id,
-                    maxOf(existing.count, entry.count),
-                    maxOf(existing.lastUsed, entry.lastUsed),
-                )
-                // The newer sighting also decides the spelling, for the same reason the migration keeps
-                // the most recent one: it is what the user is writing now.
-                if (entry.lastUsed > existing.lastUsed && entry.word != existing.word) {
-                    dao.retitleWord(existing.id, entry.word)
-                }
-                if (entry.promoted && !existing.promoted) dao.setPromoted(existing.id, true)
-            }
-        }
-        for (entry in bigrams) {
-            val existing = dao.findBigram(entry.lang, entry.prev, entry.word)
-            if (existing == null) dao.insertBigram(entry.copy(id = 0)) else dao.bumpBigram(existing.id, entry.lastUsed)
-        }
+        db(context).dao().merge(words, bigrams) { lang, word -> DictFold.foldKey(lang, word) }
         invalidate()
     }
 }

@@ -18,6 +18,7 @@ import android.view.textclassifier.TextLanguage
 import dev.patrickgold.florisboard.FlorisImeService
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.editorInstance
+import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.subtypeManager
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -147,6 +148,7 @@ class TranslateBarController(
         cursor.value = 0
         selection.value = null
         focused.value = true
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
         startLive()
     }
 
@@ -164,6 +166,8 @@ class TranslateBarController(
         cursor.value = 0
         selection.value = null
         focused.value = true
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        TouchTrace.typeInto(TouchTrace.Place.APP)
         stopLive()
         val before = finishing
         finishing = scope.launch {
@@ -219,6 +223,7 @@ class TranslateBarController(
     fun unfocus() {
         if (query.value == null || !focused.value) return
         focused.value = false
+        TouchTrace.typeInto(TouchTrace.Place.APP)
         _state.update { it.copy(picking = null) }
         stopLive()
     }
@@ -241,6 +246,7 @@ class TranslateBarController(
         }
         if (focused.value) return
         focused.value = true
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
         startLive()
     }
 
@@ -491,8 +497,24 @@ class TranslateBarController(
         /**
          * Whether the next letter typed into [query] starts a sentence, for auto-capitalisation — also the
          * first of a new line, which the bar can hold now (issue #433).
+         *
+         * By the rule Android has for an app's field: quotation marks and brackets around the space do not matter
+         * (`"No." `), and the stops of `e.g.` end no sentence.
          */
-        fun startsSentence(query: String): Boolean =
-            query.isBlank() || Regex("""(?:[.!?…]\s+|\n\s*)$""").containsMatchIn(query)
+        fun startsSentence(query: String): Boolean {
+            val before = query.trimEnd { isQuote(it) || it.category == CharCategory.START_PUNCTUATION }
+            val ended = before.trimEnd()
+            if (ended.isEmpty() || '\n' in before.substring(ended.length)) return true
+            if (ended.length == before.length) return false
+            val sentence = ended.trimEnd { isQuote(it) || it.category == CharCategory.END_PUNCTUATION }
+            return SENTENCE_END.containsMatchIn(sentence) && !ABBREVIATION_END.containsMatchIn(sentence)
+        }
+
+        private fun isQuote(char: Char) = char == '"' || char == '\''
+
+        private val SENTENCE_END = Regex("[.!?…]$")
+
+        /** The last stop of `e.g.` or `U.S.` */
+        private val ABBREVIATION_END = Regex("\\.\\p{L}+\\.$")
     }
 }

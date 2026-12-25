@@ -1,0 +1,362 @@
+# Everyday English sentences that EverydayTypingTest types: Tatoeba's sentence number<TAB>the sentence.
+# From the sentences their authors gave to Tatoeba (https://tatoeba.org) under CC0 1.0, the public domain dedication
+# (https://creativecommons.org/publicdomain/zero/1.0/), of its export eng_sentences_CC0, read on 2026-12-22.
+# Chosen at random among those of 4 to 12 common words, more of them with an apostrophe or `were`; a few taken out by hand.
+5200520	How much is it in dollars?
+6366595	Isn't that a spaghetti western, Tom?
+6824078	I'm just asking questions.
+6978081	I don't like fireworks.
+7087078	Who's a good kitty?
+7843793	That's why I cannot believe it.
+7983655	Mary doesn't like hot coffee.
+8108721	Maybe the real treasure was the friends we made along the way.
+8289410	Smash the boiled pumpkin pieces then add some salt and spices.
+8310517	Is the clip valid?
+8668880	Stella is a widow.
+8691588	It is true that we have the art of missing opportunities.
+8770074	Mary didn't approve of the way Tom dressed.
+8790725	I didn't learn much I didn't already have experience with.
+8790866	I know some beaches have opened.
+8791269	Hopefully things won't get bad again.
+8791272	Maybe it'd be good for her.
+8805539	This is some of your best work.
+8805573	It's a bit of a sore point.
+8813143	I'll have what Mary's having.
+8813329	The child is a dear.
+8893819	Awareness is necessary but not sufficient.
+8896000	Have you sent the book yet?
+8899999	Tom asked to speak to the manager.
+8936211	Here comes the turn of those who had nothing to say.
+8988070	I might fall asleep.
+9006980	I'll get you some milk.
+9009197	I still have such a long way to go!
+9045957	No one knew Tom's French was so good.
+9054421	You're nothing like your sister.
+9056830	I forgot to check up on Tom.
+9122657	Tom's got road rage.
+9143819	Mary is the only person wearing a tie.
+9289001	You can't use too much garlic.
+9314361	The beans were delicious.
+9323226	Seeing the worst in everything doesn't make you smart.
+9399345	Tom wouldn't do that for free.
+9443585	It's come to be viewed as an alternate spelling.
+9473147	Are there great peoples and small peoples?
+9477244	I can't figure out how to do it.
+9497260	I can't keep up with everything that's happening.
+9510617	You said you were afraid.
+9700153	He tries to understand too much.
+9714278	Tom wouldn't do something like that, would he?
+9732703	Who has time for that?
+9747216	Would that be important?
+9765208	They run one behind the other.
+9801075	When do you serve breakfast?
+9805150	How do I check my pulse?
+9805245	Why is my waist size important?
+9805664	What would your direct reports say about you?
+9805681	What commonly accepted view do you disagree with and why?
+9805834	What's the longest you've gone without sleep and why?
+9844302	How would you put this sentence in French?
+9844304	How would you say it in French?
+9937381	If you don't come down, I'll be the one going up.
+10005460	Your son doesn't look like you.
+10013709	It doesn't bother me either way.
+10031139	At times it can get extremely painful.
+10048652	He said he was trying to get better.
+10058431	You can't turn back time.
+10066305	Everyone deserves good things, including you.
+10074169	Tom saw his name on the roster.
+10087288	The wedding will be nice.
+10087367	You most certainly will need to do that now.
+10096847	His parents split up when he was young.
+10101833	Coffee makes me sleepy.
+10101836	I haven't had any coffee today.
+10109851	Tom and Mary have some common interests.
+10110300	Did you take notes during the lecture?
+10112172	Did he tell you where she lived?
+10112450	What size is he?
+10114126	Who are these messages from?
+10116269	What was he trying to say?
+10116297	Tom couldn't provide evidence for his claims.
+10116610	My teacher is smart.
+10117056	Take your phone with you.
+10117078	Did I leave the hall light on?
+10128049	Nobody knows what I'm about to say.
+10128050	I'm sorry, did I ask you?
+10141937	The clothes aren't dry.
+10142074	The pen is in the box.
+10142077	The book is on my desk.
+10142226	Tom shifted into second gear.
+10142971	Tom got into a heated internet argument.
+10147144	Some people were trying to get inside.
+10147145	It sounded like some people were fighting.
+10147153	Tom had mud on his shoes.
+10147154	Tom had mud on his boots.
+10147179	People were running in different directions.
+10147200	The phone is in the bag.
+10147206	Maybe you left it on your desk.
+10147255	I couldn't see anything because the lights were off.
+10147280	Tom left the fridge door open, so I shut it.
+10147455	Some parts were missing.
+10152493	Were there a lot of people at the party?
+10153017	That doesn't sound healthy.
+10157349	You were in on it the whole time.
+10159526	I skipped the introduction.
+10161785	Can you give me a brief overview?
+10161797	You can quiz me.
+10170178	Tom, share with your brother.
+10172917	Tom's overall message was good, but the delivery was way off.
+10209168	Stay home. I'll be right there.
+10247763	Write your name and phone number on the list.
+10264910	I couldn't find where it was.
+10288841	Don't stop now! You're almost at the finish line.
+10291577	If you're not here within five minutes, the deal is off.
+10291600	We have to send the samples in for testing.
+10295652	To be honest, I'm not thinking very clearly lately.
+10320623	I'm just following the argument to its logical conclusion.
+10320628	The future is not a given.
+10349830	I'll let you know by this evening at the latest.
+10349836	How much will all that cost?
+10359355	You were a great therapist.
+10359375	I know someone looking for a French teacher.
+10359391	I'd bring my own food if I were you.
+10460391	Unfortunately, we're unable to accommodate your request.
+10510881	No one cares, Tom.
+10553744	I make graphics, but I wouldn't call myself an artist.
+10564959	If you're not willing to help, get out of my way.
+10571510	May those who are hungry never get their fill!
+10587703	We're going to have to wait.
+10646817	He doesn't like to be called that.
+10735868	Promise not to forget about the good times we had.
+10741557	Why does it cost so much?
+10742752	There were bars on the windows.
+10750476	That's not much of an incentive.
+10755907	Did Tom say anything about where he was going?
+10762613	It doesn't get any easier than that.
+10762615	It's as easy as can be.
+10762626	I already turned my computer off.
+10808838	I guess I'll have to take your word for it.
+10830096	I felt like I was going to throw up.
+10830266	What are we paying Tom for, anyway?
+10832618	The rain started picking up.
+10832779	Stop by if you're in the neighborhood.
+10948763	I can fix him.
+10985031	I don't think your alarm went off.
+10989788	Could you hold my purse for a minute?
+11007946	Will you drink more coffee if I make it?
+11019832	I don't think I was there.
+11024486	We made it back safe.
+11033026	Can you pick up a tomato?
+11034514	Please do what's necessary.
+11042703	The Internet is forever.
+11043275	So what's going on with that project you were working on?
+11065449	We're making vegan stuffed peppers.
+11069525	Tom looks like an egg.
+11096394	Tom's campaign was successful.
+11097578	I have nine lives.
+11104424	I want a pet flying fox.
+11124276	The wicked are the most suspicious.
+11127462	People aren't like that.
+11144693	He keeps yelling at me.
+11150484	I'm going to write your theme song.
+11153117	He really doesn't know how to do anything else.
+11156250	Tom is always saying that, too.
+11170224	No, I'm not a fox. Why do you ask?
+11187827	If anything happens to me, tell Tom I love him.
+11214890	Do you have your receipt?
+11220125	I'd do it again if I had the chance.
+11229765	This is the first time I've run into a situation like this.
+11237473	The defendant was found fit to stand trial.
+11238478	Why do dogs bark so much more than wolves do?
+11240738	They're just doing it for Internet points.
+11247740	Upon review of the facts, we have concluded that you were correct.
+11265826	Cookie is on his ninth life.
+11266554	That's the worst thing I've seen all day.
+11267128	It's saying the battery is bad.
+11339283	That's pretty clever. Did you come up with that yourself?
+11383651	We were destined to meet.
+11400782	There were chickens everywhere.
+11520729	Nobody helped anyone out.
+11520920	Tom, you're the last one out. Turn the light off.
+11521181	It couldn't have gone any differently.
+11521404	There's so much left to do with our lives.
+11523525	We're lucky to live at the time we do.
+11538893	These cookies were made with love and magic.
+11553269	It's within the realm of possibility.
+11554991	Can I have a menu?
+11563252	Tom's making things up again.
+11568368	Who could hope to fill Tom's shoes?
+11619454	Lately Tom has seemed willing to believe just about anything.
+11627580	Tom wouldn't study French.
+11670063	Let's fix it together.
+11696336	We were all swimming in the creek.
+11720416	We can't wait until night.
+11744266	This may just be what we were looking for.
+11787813	It's a whole thing.
+11854883	Tom doesn't want to put his grandma in a home.
+11857214	Can I see your book?
+11885749	I left my water in there.
+11902444	What's the new language that was added?
+11920929	Is this your towel?
+11923139	Tom used to hunt and fish.
+11927059	I see myself in Tom.
+11927072	It's hard to avoid what forms the basis of the economic system.
+11951533	How do you know your ancestors even lived where you do now?
+11959451	The blade was quite dull.
+11970262	I saw you were afraid to throw that at Tom.
+11970265	Tom was afraid to be funny.
+11970269	I'm afraid your dog is thirsty.
+12006325	The soil is alive.
+12020428	We fight for peas.
+12029194	There's still some in there.
+12055714	I'm a youth pastor.
+12062526	Time seems to speed up as you get older.
+12065575	The package was delivered on time.
+12082520	I know I'm silly.
+12099024	Her writers won't come back because she broke the strike.
+12110947	Tom has track practice after school.
+12110955	We were in the same friend group.
+12112357	We started our own nation on an artificial platform on the sea.
+12129564	What can you do to reach your goals?
+12131457	Tom wants to be of service to others.
+12140199	Who are your social supports?
+12140232	My goal is to help you empower yourself.
+12146359	Numbers were not supposed to be given names.
+12149103	What is a community?
+12154392	When should we plant the pepper seeds?
+12188804	No one had ever said anything of the sort to me.
+12192475	I had no way of knowing why you were doing it.
+12193348	That would be a long time.
+12197009	AI can do any task poorly.
+12245420	We have Tom to thank for this.
+12249205	Who let a crow in here?
+12249236	I have to wait a whole year just for that.
+12249859	They were all found.
+12262043	My French isn't good enough to read poetry yet.
+12262061	If it were my story, I'd cut the first paragraph.
+12272677	Why does Tom act like that?
+12315789	I had three days to pack all my things and go.
+12328628	My brother used to do that.
+12334916	This isn't a charity.
+12343238	I'm showing my age.
+12386551	Your sales are looking good this month.
+12391103	I'm going to need you guys to keep it down.
+12391124	I want to see you walk out that door.
+12397219	Is this a need or a want?
+12397354	That's a good album.
+12421912	Those are unfair labor practices.
+12424312	Cookie needs a bath.
+12424644	Generally speaking, Tom is bad at things like that.
+12432103	The website was anything but user friendly.
+12432375	There was a single potato chip on each plate.
+12434472	I'll be back to my computer soon.
+12435341	Can you expand on what you were talking about earlier?
+12455989	I'm back at my desktop.
+12475166	You ruined my wedding.
+12475171	Is there an open bar or a cash bar?
+12486850	Tom has a free community library in front of his house.
+12759635	Space travel may one day become a common experience for people.
+12759797	Mary enjoys how Tom challenges her thinking in positive ways.
+12764849	The mountain cabin had a stunning view of the valley below.
+12765166	They were part of the effort to maintain peace and order.
+12765977	Has the mission been delayed?
+12766645	Impressions are not always accurate.
+12766812	Seeking knowledge is a lifelong journey.
+12767006	Privacy protection ensures dignity.
+12767828	Data security is essential in the digital age.
+12768013	Mary's garden project has taught her the importance of patience.
+12768059	Are Tom and Mary prepared for an emergency situation?
+12768172	They met at dawn by the river.
+12768177	They'll figure it out eventually.
+12768219	Have you finished your task yet?
+12768303	Beauty shines brighter when it's shared.
+12768475	Mary's laughter filled the air.
+12768538	The wind swept across the open field.
+12768589	The garden was alive with color.
+12768832	Her grace is quiet power.
+12768861	They rise in quiet power.
+12768920	The river winds with purpose.
+12768949	He stands tall in silence.
+12768989	The stars shine for those who seek.
+12769050	The stars shine for the wise.
+12769129	The mountains echo with ancient knowledge.
+12769392	I seek peace in the unknown.
+12769433	We rise, hand in hand, stronger together.
+12770598	You carry the light of the dawn within.
+12770626	Why does the ocean sing so softly?
+12770665	What stories do the winds tell you?
+12770747	I carry peace within my heart.
+12770956	They waited, but nothing happened.
+12771008	If it weren't for him, I'd be lost.
+12771086	You wouldn't have believed it.
+12771149	Can it get any clearer than this?
+12771217	Couldn't you have asked earlier?
+12771324	Could you explain it differently?
+12771342	Despite the odds, they remained hopeful.
+12772563	Had she asked, I would've stayed.
+12772578	Not a word was said after that.
+12772600	Had they acted sooner, things might be different.
+12772612	How could they have missed such a detail?
+12772616	Had they stayed, everything would be different.
+12772635	Was this all just a coincidence?
+12772669	Nothing was left to chance.
+12772733	Better prepared than we thought, they were.
+12772739	More than anyone, he understood the risk.
+12773198	Had it been easier, everyone would have done it.
+12773221	Few people truly understand the stakes.
+12773224	Had it been different, we wouldn't be here.
+12773231	Had they waited, they might have seen the truth.
+12773237	No matter the outcome, we'll be there.
+12773291	Would it make a difference if I stayed?
+12773294	Do you think they were right all along?
+12773303	The sooner we leave, the better for all.
+12773347	Better to know than to wonder forever.
+12773393	Never once did they doubt themselves.
+12773428	More than anything, they needed hope.
+12773450	Do you think they were aware of the risks?
+12773496	What more could we have done?
+12773584	Had we understood the risks, we'd have planned differently.
+12773622	Could this be the start of something new?
+12773770	Had we known the risks, we'd have acted differently.
+12773793	Could we have done more to prevent this?
+12773832	Could this have been the plan all along?
+12773841	Couldn't they have tried harder?
+12773844	May the truth guide our way forward.
+12773878	Few people were as prepared as they were.
+12773979	Could this have been avoided altogether?
+12773993	Could we have anticipated this earlier?
+12774706	Are we ready for an agreement?
+12774715	He wants mutual respect.
+12774765	Does Mary believe in justice?
+12774811	She aims for global peace.
+12774816	Are we open to collaboration?
+12774837	Will they maintain peace?
+12774858	They need trust to move forward.
+12774983	He imagined life on distant planets.
+12775052	He questioned the need to explore.
+12775054	She calculated the risks of exploration.
+12775204	She looks for growth opportunities.
+12775249	They set up camp by the river.
+12775270	She tied her horse to the post.
+12775744	Mary rode ahead to scout the trail.
+12775749	He kept his eyes on the horizon.
+12775993	The royal gardens were in full bloom for the celebration.
+12776044	He believes everyone has a purpose.
+12776056	They explore the meaning of happiness.
+12776609	Are you free for dinner tomorrow?
+12776661	He sent her a smile from across the room.
+12776733	He gave her a smile that said everything.
+12776843	Are you committed to your creative vision?
+12776895	She writes a paper on cultural shifts.
+12777253	Is music part of your career?
+12777271	She loves singing in different languages.
+12777396	She stayed loyal through thick and thin.
+12777418	She trusted him with her heart.
+12777422	They created a lasting connection.
+12777525	They formed a bond built on mutual respect.
+12777570	Can we ever truly know ourselves?
+12777574	Is the universe infinite?
+12777629	Can we ever find true peace?
+12777689	What is the purpose of existence?
+12777731	Is love the ultimate truth?
+12777825	Is chaos the natural state of existence?
+12777832	Can we change who we are?

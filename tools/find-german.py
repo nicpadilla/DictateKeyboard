@@ -42,6 +42,8 @@ ALLOWED = [
      'emoji keywords, one data file per language'),
     (r'/assets/ime/dict/',
      'word and bigram data — corpus output, not prose'),
+    (r'^tools/glide-dict/bundled/',
+     'the same data as text, before it is packed'),
     (r'(data_attributions\.txt|ATTRIBUTION\.md|generate_bigrams\.py)$',
      'source attributions: institution names are quoted verbatim'),
     (r'^cloud/src/admin/',

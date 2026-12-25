@@ -56,7 +56,16 @@ object TouchBeamDecoder {
      * [freqs], when given, holds each word's dictionary frequency at the same position, so a range can be
      * searched for its most frequent words without a map lookup per entry (issue #381).
      */
-    class PrefixIndex(val words: Array<String>, val freqs: IntArray = IntArray(0)) {
+    class PrefixIndex internal constructor(val words: WordList, val freqs: IntArray, counted: LetterModel? = null) {
+        constructor(words: Array<String>, freqs: IntArray = IntArray(0)) : this(StringWordList(words), freqs)
+
+        /**
+         * How well letters follow each other in these words. Where that was not counted beforehand, it is when first
+         * asked for: only English asks.
+         */
+        internal val letters: LetterModel by lazy {
+            counted ?: LetterModel((0 until words.size).asSequence().map(words::wordAt).asIterable())
+        }
 
         /**
          * Narrows `[lo, hi)` — all words sharing a prefix of length [depth] — to those whose character at
@@ -68,14 +77,22 @@ object TouchBeamDecoder {
         fun narrow(lo: Int, hi: Int, depth: Int, ch: Char): Long {
             val start = lowerBound(lo, hi, depth, ch)
             if (start >= hi) return -1L
-            val w = words[start]
-            if (w.length <= depth || w[depth] != ch) return -1L
+            if (keyAt(start, depth) != ch.code) return -1L
             val end = upperBound(start, hi, depth, ch)
             return (start.toLong() shl 32) or (end.toLong() and 0xFFFFFFFFL)
         }
 
         /** The packed range of every word starting with [prefix], or -1 when none does. */
         fun rangeOf(prefix: String): Long = extend(0, words.size, 0, prefix, 0)
+
+        /**
+         * Whether a word goes on with another letter where [prefix] ends. The possessive and the contractions of
+         * [prefix] itself do not count: an apostrophe sorts before every letter, so the last word tells.
+         */
+        fun anyLongerThan(prefix: String): Boolean {
+            val range = rangeOf(prefix)
+            return range >= 0 && keyAt((range and 0xFFFFFFFFL).toInt() - 1, prefix.length) > '\''.code
+        }
 
         /**
          * Narrows `[lo, hi)` — words sharing a prefix of length [depth] — by the characters of [s] from
@@ -101,8 +118,8 @@ object TouchBeamDecoder {
          */
         fun exactWord(packed: Long, length: Int): String? {
             if (packed < 0) return null
-            val word = words[(packed ushr 32).toInt()]
-            return if (word.length == length) word else null
+            val first = (packed ushr 32).toInt()
+            return if (words.lengthOf(first) == length) words.wordAt(first) else null
         }
 
         /**
@@ -112,19 +129,18 @@ object TouchBeamDecoder {
          */
         fun forEachChild(lo: Int, hi: Int, depth: Int, action: (ch: Char, lo: Int, hi: Int) -> Unit) {
             var p = lo
-            while (p < hi && words[p].length <= depth) p++
+            while (p < hi && words.lengthOf(p) <= depth) p++
             while (p < hi) {
-                val ch = words[p][depth]
+                val ch = words.charAt(p, depth)
                 val end = upperBound(p, hi, depth, ch)
                 action(ch, p, end)
                 p = end
             }
         }
 
-        private fun keyAt(index: Int, depth: Int): Int {
-            val w = words[index]
-            return if (w.length <= depth) -1 else w[depth].code
-        }
+        /** The letter of word [index] at [depth], or -1, which sorts before every letter, where the word has ended. */
+        private fun keyAt(index: Int, depth: Int): Int =
+            if (words.lengthOf(index) <= depth) -1 else words.charAt(index, depth).code
 
         private fun lowerBound(lo: Int, hi: Int, depth: Int, ch: Char): Int {
             var a = lo
@@ -169,8 +185,9 @@ object TouchBeamDecoder {
         // shorter-or-equal entries sort first among words sharing the prefix.
         val out = ArrayList<Candidate>(minOf(beam.size, maxResults))
         for (reading in beam) {
-            val word = index.words[reading.lo]
-            if (word.length == length) out.add(Candidate(word, reading.cost))
+            if (index.words.lengthOf(reading.lo) == length) {
+                out.add(Candidate(index.words.wordAt(reading.lo), reading.cost))
+            }
             if (out.size >= maxResults) break
         }
         return out

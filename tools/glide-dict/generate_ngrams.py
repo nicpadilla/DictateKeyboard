@@ -23,11 +23,19 @@ Quasthoff, LREC 2012, and "© Universität Leipzig / Sächsische Akademie der Wi
 What counts as a word comes from wordfilter.py, shared with generate.py, so a language's word list and
 its context tables never disagree about their own vocabulary.
 
-Prints the two catalog lines on success, for pasting into BigramCatalog.kt / TrigramCatalog.kt.
+Prints the two catalog lines on success, for pasting into BigramCatalog.kt / TrigramCatalog.kt. Also writes
+`<lang>_history_totals.txt` beside the tables (keyboards project, phase 3): for each of their histories, how
+often the whole corpus follows it with a word, so the keyboard can weigh a pair as a share of everything that
+follows its history rather than of the rows the table kept. For tables already built:
+
+    python3 generate_ngrams.py en --totals dist/en_bigrams_150k.txt dist/en_trigrams_100k.txt
+
+The three English tables ship in the APK: copied to bundled/ as en_bigrams.txt, en_trigrams.txt and
+en_history_totals.txt, always all three of one run, and packed by pack_tables.py.
 """
 import os, sys, argparse
 
-from ngramcount import count_ngrams, runs_path, write_table
+from ngramcount import count_ngrams, history_totals, runs_path, table_histories, write_table
 
 # Which Leipzig package each language is built from. generate_bigrams.py had this table too and it
 # only ever held nine of the forty-one shipped languages, so the record of what most files were built
@@ -37,7 +45,10 @@ KNOWN_PACKAGES = {
     "ar": "ara_news_2022_1M",
     "bn": "ben_wikipedia_2021_1M",
     "de": "deu_news_2022_1M",
-    "en": "eng_news_2024_1M",
+    # v3: the .com web package rather than eng_news_2024_1M — blogs, Q&A and forums write the way people
+    # type. Of the keyboard benchmark's 673 development contexts, its pairs hold 62.4 % and its triples
+    # 18.1 %, against 51.1 % and 13.1 % from the news package.
+    "en": "eng-com_web-public_2018_1M",
     "fi": "fin_news_2022_1M",
     "hi": "hin_news_2022_1M",
     "id": "ind_news_2022_1M",
@@ -55,11 +66,17 @@ def main():
     ap.add_argument("--trigrams", type=int, default=100_000)
     ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "dist"))
     ap.add_argument("--cache", default=os.path.join(os.path.dirname(__file__), "dist", "corpora"))
+    ap.add_argument("--totals", nargs="+", metavar="TABLE",
+                    help="write <lang>_history_totals.txt for these existing tables instead of building tables")
     a = ap.parse_args()
 
     pkg = a.pkg or KNOWN_PACKAGES.get(a.lang)
     if not pkg:
         sys.exit(f"error: no package recorded for {a.lang} — pass --pkg")
+
+    if a.totals:
+        write_totals(a, pkg, a.totals)
+        return
 
     sys.stderr.write(f"counting {pkg} for {a.lang}\n")
     # The whole corpus, not the training slice: the held-out tenth exists so a measurement has text
@@ -67,6 +84,7 @@ def main():
     _, bi, tri, n = count_ngrams(runs_path(pkg, a.cache, "all"), a.bigrams, a.trigrams)
     sys.stderr.write(f"  {n} runs · {len(bi)} bi · {len(tri)} tri\n")
 
+    written = []
     for kind, counts, top, cls in (("bigrams", bi, a.bigrams, "BigramDict"),
                                    ("trigrams", tri, a.trigrams, "TrigramDict")):
         # The prune size is part of the file name, so a regenerated table is always a *new* asset
@@ -79,6 +97,18 @@ def main():
         size, entries, sha = write_table(counts, top, path)
         sys.stderr.write(f"  wrote {path} ({size} bytes, {entries} entries)\n")
         print(f'{cls}("{a.lang}", "$REL/{name}", {size}, "{sha}"),')
+        written.append(path)
+    write_totals(a, pkg, written)
+
+
+def write_totals(a, pkg: str, tables: list):
+    """`<lang>_history_totals.txt`: every history of [tables] with how often the whole corpus follows it with a
+    word, counted from the same runs the tables were (keyboards project, phase 3)."""
+    histories = set().union(*(table_histories(t) for t in tables))
+    totals = history_totals(runs_path(pkg, a.cache, "all"), histories)
+    path = os.path.join(a.out, f"{a.lang}_history_totals.txt")
+    size, entries, sha = write_table(totals, len(totals), path, min_count=1)
+    sys.stderr.write(f"  wrote {path} ({size} bytes, {entries} histories, sha256 {sha})\n")
 
 
 if __name__ == "__main__":

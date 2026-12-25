@@ -18,6 +18,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import android.icu.text.BreakIterator
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
@@ -41,14 +42,20 @@ sealed interface NlpProvider {
     val providerId: String
 
     /**
-     * Is called exactly once before any [preload] or task specific requests, which allows to make one-time setups, set
-     * up necessary native bindings, threads, etc.
+     * Is called exactly once, before any [preload], which allows to make one-time setups, set up necessary native
+     * bindings, threads, etc.
+     *
+     * A task specific request may come before this has ended, or before it is called: the first letters after a start
+     * do not wait for it. Only where [SuggestionProvider.forcesSuggestionOn] is set does telling what is being composed
+     * wait ([ProviderPreloader.providerForComposing]).
      */
     suspend fun create()
 
     /**
-     * Is called at least once before a task specific request occurs, to allow for locale-specific preloading of
-     * dictionaries and language models.
+     * Is called whenever [subtype] becomes the active one, or the spell checker's, in the background: the place to find
+     * out which data serves the language and to fetch what is missing. Nothing that takes long to read belongs here, as
+     * the spell checker asks for it too; see [SuggestionProvider.warm] for that. A task specific request may come
+     * before this has ended, or before it is called.
      *
      * @param subtype Information about the subtype to preload, primarily used for getting the primary and secondary
      *  language for correct dictionary selection.
@@ -111,6 +118,38 @@ interface SpellingProvider : NlpProvider {
  * Interface for an NLP provider specializing in next/current-word suggestion and autocorrect services.
  */
 interface SuggestionProvider : NlpProvider {
+    /**
+     * Reads ahead what typing in [subtype] is going to ask for, so that the first word does not wait for it. Called in
+     * the background after [preload], and only where the keyboard is there to be typed on; again whenever a feature is
+     * switched on that needs more. What is there already costs nothing.
+     *
+     * No request relies on it: whatever is missing when it is needed is read then.
+     *
+     * @param forTyping False where words are swiped but none are suggested: the word list alone is needed then
+     *  ([getListOfWords]).
+     */
+    suspend fun warm(subtype: Subtype, forTyping: Boolean) {}
+
+    /**
+     * Reads what typing in [subtype] needs beyond [warm] and what takes too long to be read at every start, also for
+     * somebody who only dictates: waits for the first letter typed in [subtype]'s language, however long that takes,
+     * and reads it then. Called after [warm], in the background. Where [warm] reads everything, this has nothing to do.
+     */
+    suspend fun warmOnceTyped(subtype: Subtype) {}
+
+    /**
+     * Whether all that typing in [subtype] needs has been read ([warm], [warmOnceTyped]), or tried in vain: whether
+     * waiting for a suggestion is a matter of working it out, not of reading tables first. Asked by Space on the main
+     * thread.
+     */
+    fun isWarm(subtype: Subtype): Boolean = true
+
+    /** Whether something that is there could not be read, for want of memory say, so that another [warm] may. */
+    val isIncomplete: Boolean get() = false
+
+    /** Housekeeping for [subtype]'s language that nobody waits for, called in the background after everything else. */
+    suspend fun tidy(subtype: Subtype) {}
+
     /**
      * Callback from the editor logic that the editor content has changed and that new suggestions should be generated
      * for the new user input. There is no guarantee that candidates returned are actually used, as there may be sudden
@@ -258,9 +297,31 @@ interface SuggestionProvider : NlpProvider {
      * other language on the list. Polish writes "i" for *and* and Italian uses it as a plural article,
      * so this has to be a per-language statement rather than a dictionary entry.
      *
+     * [before] is the text before [word], which may be in another language than the keyboard's.
+     *
      * Default null, so a provider without an opinion changes nothing.
      */
-    fun standaloneCapitalization(word: String, subtype: Subtype): String? = null
+    fun standaloneCapitalization(word: String, before: String, subtype: Subtype): String? = null
+
+    /**
+     * The word before the one composing in [content], revised because it was most likely a slip that spelled
+     * another word, to be written once the composing word is finished (keyboards project, phase 6) — or null.
+     *
+     * Asked with the suggestions for [content], off the main thread. The keyboard writes it only if the composing
+     * word then ends at Space or at a mark that ends words, the earlier word stood as typed, and the text still reads
+     * as it did here. For a word taken from the strip it is asked too, and only a capital is written then.
+     *
+     * [nextWritten] is what Space will write in place of the composing word, or null where that stays as it is. The
+     * word before is judged by it, since a slip in this word says nothing about that one, and the revision's
+     * [WordRevision.next] names it.
+     *
+     * Default null, so a provider without an opinion changes nothing.
+     */
+    suspend fun revisionBefore(
+        subtype: Subtype,
+        content: EditorContent,
+        nextWritten: String? = null,
+    ): WordRevision? = null
 
     val forcesSuggestionOn
         get() = false
@@ -306,7 +367,8 @@ enum class WordOrigin {
  *
  * [readyForPromotion] is answered by the provider but *acted on* by [NlpManager], because promotion means
  * writing into the personal dictionary and rebuilding the glide index — neither of which a language
- * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing.
+ * provider should reach into. The provider knows the vocabulary; the manager owns the plumbing. [word] is
+ * the word as it is to stand there.
  */
 data class LearnOutcome(
     val learned: Boolean,
@@ -375,10 +437,10 @@ interface LearningProvider {
     suspend fun learnPickedWord(subtype: Subtype, word: String): LearnOutcome
 
     /**
-     * Drops [word] from the learned vocabulary entirely and reports whether it had already been promoted
-     * into the personal dictionary — in which case the caller has that copy to remove as well.
+     * Drops [word] from the learned vocabulary entirely and says what there was of it. Where it had already been
+     * promoted into the personal dictionary, the caller has that copy to remove as well.
      */
-    suspend fun forgetLearnedWord(subtype: Subtype, word: String): Boolean
+    suspend fun forgetLearnedWord(subtype: Subtype, word: String): ForgetOutcome
 
     /**
      * The personal dictionary changed underneath the provider — drop whatever it cached from it.

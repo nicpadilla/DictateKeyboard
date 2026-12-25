@@ -29,10 +29,12 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * buys 4.0 of the 5.3 points available after a function word, 100k buys 4.6, and the last 0.7 costs
  * two and a half times the bytes — bytes that are worth more spent on bigram rows.
  *
- * **Nothing here reaches the corrector.** These tables only ever add candidates to the strip, which the
- * user has to tap; the context term in `bigramContextScore` still sees one word. Re-ranking a *silent*
- * replacement on corpus context was measured to mangle 2.4–9.2 % of correctly typed words, and the
- * harness that would have to clear a deeper model has no running text in it at all.
+ * **In English these reach the corrector too** (keyboards project, phase 3): `LatinLanguageProvider.contextScore`
+ * weighs a correction by the two words before it where the table saw that triple often enough. Every other
+ * language's corrector still sees one word, in `bigramContextScore`, and there these tables only add
+ * candidates to the strip. Re-ranking a *silent* replacement on raw corpus counts was once measured to
+ * mangle 2.4–9.2 % of correctly typed words; the English decision weighs context as a share of everything
+ * that follows the words before, and `DevSetReplayTest` counts what it harms on running text.
  *
  * Data is generated from the Leipzig Corpora Collection (wortschatz-leipzig.de, CC BY) by
  * `tools/glide-dict/generate_ngrams.py`; paste the script-printed catalog line here after uploading the
@@ -49,13 +51,12 @@ object TrigramCatalog {
     const val REL = "https://github.com/DevEmperor/DictateKeyboard/releases/download/trigram-dicts-v1"
 
     /**
-     * Languages whose trigram file ships in the APK ([ime/dict/<lang>_trigrams.txt]) — never
-     * downloaded, never deleted.
+     * Languages whose triples ship in the APK ([PackedContext]) — never downloaded, never deleted.
      *
      * English, so the keyboard is whole the moment it is installed: its word list and both context
      * tables are all in the APK, and someone who types English on a fresh phone with no connection
-     * gets the finished engine rather than a version of it that improves later. It costs 1.8 MB of
-     * download size once, against 1.8 MB fetched by nearly every user anyway.
+     * gets the finished engine rather than a version of it that improves later. It adds less
+     * to the APK, packed, than the 1.8 MB of text nearly every user would fetch anyway.
      */
     val BUNDLED = setOf("en")
 

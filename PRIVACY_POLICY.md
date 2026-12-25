@@ -1,7 +1,7 @@
 # Privacy Policy for Dictate Keyboard
 
 **Effective date:** 31 August 2026
-**Last updated:** 6 October 2026
+**Last updated:** 24 December 2026
 
 This Privacy Policy explains how **Dictate Keyboard** (the "App", application ID
 `net.devemperor.dictate`) handles your information. The App is developed and
@@ -54,9 +54,11 @@ existed: we have no server in your path and no data about you.
   (section 3.5).
 - The App contains **no advertising, no tracking, no telemetry, and no
   crash-reporting SDKs**.
-- As a keyboard, the App **does not log your keystrokes or collect what you type**
-  in other apps. It only processes audio that you explicitly record by pressing
-  the dictation button.
+- As a keyboard, the App **does not log your keystrokes, keep the text you type,
+  or send it to us or anyone else**, unless you ask for it: by having a text
+  reworded (section 2.2) or by searching for a GIF (section 3.2). To correct your
+  typing better it remembers some words, pairs of words and habits, **only on your
+  device**, and you can switch that off or erase it (section 2.9).
 - **All of this can be checked.** The App and the Dictate Cloud server are open
   source and readable in full — see section 8.
 
@@ -158,6 +160,42 @@ when you ask for a language (section 3.4).
 
 Scan text uses Google's ML Kit library, which on its own reports usage statistics
 about the feature to Google. The App switches that reporting off.
+
+### 2.9 What the keyboard learns from your typing
+So that autocorrect knows your names and terms and stops repeating a change you
+do not want, the App remembers a few things about how you type. This is **on by
+default**, and you can switch it off under Settings → Typing → User dictionaries →
+"Learn words as you type". It stores, in the App's private storage on your device:
+
+- **Words that no dictionary knows**, with how often you typed them and when you
+  last did. A word you type three times is added to your personal dictionary by
+  itself. Before that, a word typed only once is forgotten after 30 days, and one
+  you no longer use some months later, the next time the keyboard loads that
+  language.
+- **Pairs of words you typed one after the other**, ordinary words included, with
+  how often you typed them, to suggest your next word: at most 20,000 pairs for each
+  language. Nothing longer than two words is kept, and no numbers.
+- **Corrections you took back**, or turned down by picking the word as you had typed
+  it: that word, and the word autocorrect had put, or would have put, in its place.
+
+Nothing is learned in password fields, in incognito mode or from dictation, and
+your sentences and messages are never stored. None of this is sent to us, to your AI
+provider or to anyone else, and Android's own backup (section 2.6) contains only
+your personal dictionary. A backup file you make yourself with "Back up & Restore"
+includes the learned words and the pairs, unless you untick "Personal dictionary and
+learned words".
+
+"Learned words", on the same settings page, shows the words and lets you remove
+them one by one. "Forget everything" there erases the words, the pairs and the
+corrections you took back together. It leaves the words that were already added to
+your personal dictionary; those you remove one by one.
+
+While you write in a text field or in the translate bar, the keyboard also holds the
+last corrections it made there, twenty at most, each with the word you typed, the few
+characters in front of it and the two next best guesses, so that you can take one back
+later. It does so in incognito mode and with learning switched off as well. This is
+never stored, and it is gone when you leave the field or the page or list it is part
+of, or close the bar.
 
 ---
 
@@ -422,8 +460,9 @@ You can see and delete these names in the App's dictionary settings.
 
 ## 6. Data storage and retention
 
-- **On your device:** API keys, settings, prompts and your dictation history
-  remain on your device until you delete them in the App or uninstall it. If you
+- **On your device:** API keys, settings, prompts, your dictation history and what
+  the keyboard learned from your typing (section 2.9) remain on your device until
+  you delete them in the App or uninstall it. If you
   use Android's own backup, it holds a copy of the settings (section 2.6).
   Temporary audio recordings are deleted automatically after transcription.
 - **With your chosen provider:** any retention of audio or text is governed by
@@ -431,18 +470,21 @@ You can see and delete these names in the App's dictionary settings.
 - **With the Developer:** nothing — unless you use Dictate Cloud, where section
   4.4 applies.
 
-To erase all locally stored data, clear the App's keys, history and settings in
-its settings screens, or uninstall the App.
+To erase all locally stored data, clear the App's keys, history, settings, learned
+words and personal dictionary in its settings screens, or uninstall the App.
 
 ---
 
 ## 7. We do not collect what you type
 
-Although Dictate Keyboard is an input method (a keyboard), it does **not** record,
-log, store, or transmit your general typing. Only audio you deliberately record
-for dictation is processed, and only for the purpose of returning a transcript.
-Password fields and incognito mode are excluded from the dictation history
-entirely; section 2.3 names the one request whose field the App cannot see.
+Although Dictate Keyboard is an input method (a keyboard), it does **not** log or
+transmit your typing, and it does not keep the text you type. What it does
+remember, unknown words, pairs of words and habits that make autocorrect better,
+stays on your device and is described in section 2.9. Only audio you deliberately record,
+text you ask the App to reword and what you type into the GIF search are processed
+beyond that, and only to return the result to you. Password fields and incognito mode are excluded from what the
+keyboard learns, and from the dictation history; section 2.3 names the one request
+whose field the App cannot see.
 
 ---
 
@@ -516,6 +558,8 @@ For Dictate Cloud, the transfer arrangements are set out in section 4.3.
 - You can change or delete your API keys at any time in the App's settings.
 - You can delete your dictation history, your custom prompts and reset settings
   in the App.
+- You can switch off what the keyboard learns from your typing, and erase it
+  (section 2.9).
 - You can delete your Dictate Cloud account (section 4.5).
 - You can uninstall the App to remove all locally stored data.
 - Under the GDPR you have the rights of access, rectification, erasure,
