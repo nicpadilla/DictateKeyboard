@@ -90,7 +90,7 @@ class TrialLogTest {
 
     private fun reasons(what: TrialReasons.Reasons.() -> Unit) = TrialReasons.Reasons(0).apply(what)
 
-    private fun decided(lead: String, isTaken: Boolean) = TrialReasons.Decided(
+    private fun decided(lead: String, isTaken: Boolean, tapOnly: String? = null) = TrialReasons.Decided(
         lead = lead,
         path = AutoCommitGate.Path.TOUCH,
         confidence = if (isTaken) 6.5012 else 1.25,
@@ -100,6 +100,7 @@ class TrialLogTest {
         asTyped = -14.0,
         readings = listOf(TrialReasons.Weighed(lead, -7.5), TrialReasons.Weighed("other", Double.NEGATIVE_INFINITY)),
         isTaken = isTaken,
+        tapOnly = tapOnly,
     )
 
     /** [keys] tapped [dx] and [dy] key widths off the middle of each, those without a key nowhere. */
@@ -363,6 +364,17 @@ class TrialLogTest {
         val strip = listOf(clip) + listOf("a", "b", "c", "d", "e", "f").map { WordSuggestionCandidate(it) }
         assertEquals(listOf("a", "b", "c", "d", "e"), wordLine("a", "a", strip = strip).words("strip"))
         assertEquals(listOf("a", "b", "c", "d", "e"), wordLine("x", "a", strip = strip).words("strip"))
+    }
+
+    @Test
+    fun `the log distinguishes a tap from an ignored offer and leaves out an offer that never appeared`() {
+        val why = reasons { decided = decided("shot", false, tapOnly = "shit") }
+        val strip = listOf("Shkt", "Shot", "Shit").map { WordSuggestionCandidate(it) }
+        val pick = wordLine("Shkt", "Shit", end = TrialEvents.END_PICK, slot = 2, reasons = why, strip = strip)
+        assertEquals(listOf("Shit", "pick", "Shit"), pick.strings("tapOnly", "end", "wrote"))
+        assertFalse("src" in pick)
+        assertEquals("Shit", wordLine("Shkt", "Shkt", reasons = why, strip = strip).string("tapOnly"))
+        assertFalse("tapOnly" in wordLine("Shkt", "Shkt", reasons = why, strip = strip.take(2)))
     }
 
     @Test

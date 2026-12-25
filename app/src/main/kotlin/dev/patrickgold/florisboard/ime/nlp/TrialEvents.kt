@@ -290,7 +290,12 @@ internal object TrialEvents {
         if (word.end != END_PICK && word.wrote != word.typed) put("src", sourceOf(word))
         if (isReadable) {
             word.reasons?.let { putReasons(it, word) }
-            putWords("strip", stripWords(word.strip).map(::masked))
+            val shown = stripWords(word.strip)
+            putWords("strip", shown.map(::masked))
+            // A suggestion can lose its place to a better one. Count only offers that reached the strip.
+            word.reasons?.decided?.tapOnly?.let { offer ->
+                shown.firstOrNull { isSame(it, offer) }?.let { put("tapOnly", masked(it)) }
+            }
         }
         // The hint has let the field be recorded, so it is not asked again.
         val attributes = InputAttributes.wrap(here.inputType)

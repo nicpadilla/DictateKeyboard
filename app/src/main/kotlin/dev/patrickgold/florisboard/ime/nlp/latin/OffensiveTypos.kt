@@ -13,19 +13,23 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 import kotlin.math.abs
 
 /**
- * When a slip in an [OffensiveWords] word is clear enough for the keyboard to write that word: `fuvk`.
+ * What the keyboard makes of a slip in an [OffensiveWords] word. Where the slip is clear it writes the word: `fuvk`.
+ * Where it is not, the strip may still offer a swear word, `shkt`, `whire`, and only a tap writes it.
  *
  * Whoever swears and slips wants it put right like any other slip. But one innocent word that becomes a swear word does
- * more harm than a hundred slips left standing, and a slur more than a thousand. So such a word has to lead by far
- * more than others, and against two things apart. Against the ordinary words the typed one may stand for, the odds of
- * the decision say how often a slip was one of them. The bars leave room for what they cannot know: just above them one
- * slip in 400 was an ordinary word, and one in thousands for slurs. Against its being meant as it stands they say too
- * little, as they count every unlisted string alike: what people write beside these words are names, words of other
- * languages, abbreviations and milder words (`jsps`, `sehit`, `bullshirt`).
+ * more harm than a hundred slips left standing, and a slur more than a thousand. So to be written, such a word has to
+ * lead by far more than others, and against two things apart. Against the ordinary words the typed one may stand for,
+ * the odds of the decision say how often a slip was one of them. The bars leave room for what they cannot know: just
+ * above them one slip in 400 was an ordinary word, and one in thousands for slurs. Against its being meant as it stands
+ * they say too little, as they count every unlisted string alike: what people write beside these words are names, words
+ * of other languages, abbreviations and milder words (`jsps`, `sehit`, `bullshirt`).
  *
  * Of the slips thumbs make in a million words, 93 in swear words end up as no word of the list, and this puts 45 of
  * them right; of 11 in slurs it is 2, and of 20 in coarse words 7. One ordinary word in fifty million becomes one of
  * these, nearly always by two slips at once.
+ *
+ * An offer changes nothing by itself, so it need not lead: it only has to be one of the likely things. Slurs and porn
+ * are never offered so, and the coarse words that are ordinary enough to complete have their place in the strip anyway.
  */
 internal object OffensiveTypos {
 
@@ -46,6 +50,9 @@ internal object OffensiveTypos {
      */
     private const val OVER_WORDS_WHERE_ASKED = 2.0
 
+    /** Minimum log odds against the other readings and keeping the spelling, about a 1 in 13 chance. */
+    private const val OFFERED = -2.5
+
     /**
      * How frequent the words are that the list leaves out, on its scale, as it has words the subtitles hold as often
      * (tools/glide-dict/offensive_frequencies.py); the others are as rare as its rarest.
@@ -58,11 +65,17 @@ internal object OffensiveTypos {
     private const val UNLISTED_LEAST = 128
 
     /**
-     * The offensive word that [typed] is a clear slip of, or null. [readings] are the words it may stand for, weighed,
-     * [asTyped] is what speaks for leaving it as it is, and [chance] how probable the words before make a word.
-     * [before] are those words themselves, the last two.
+     * One of these words that a slip was made in: clearly, so that it may be written, or perhaps, and then the strip
+     * may offer it, but [behind] the one word that is likelier, if there is one.
      */
-    fun clearlyMeant(
+    class Meant(val reading: Reading, val isClear: Boolean, val behind: Reading? = null)
+
+    /**
+     * The offensive word that [typed] is a clear slip of, or a swear word near enough to offer, or null. [readings] are
+     * the words it may stand for, weighed, [asTyped] is what speaks for leaving it as it is, and [chance] how probable
+     * the words before make a word. [before] are those words themselves, the last two.
+     */
+    fun meantBy(
         typed: UnlistedWord,
         readings: List<Reading>,
         asTyped: Double,
@@ -72,33 +85,59 @@ internal object OffensiveTypos {
         rules: Rules,
         before: List<String> = emptyList(),
         checkCancelled: () -> Unit = {},
-    ): Reading? {
+    ): Meant? {
         if (typed.folded.length < SHORTEST || typed.folded.any { it !in 'a'..'z' } || mayBeMeant(typed)) return null
         // Before any word is weighed: it settles most letters of most words.
         val asked = askedForAfter(before)
         val beginsAnother = beginsAnotherWord(typed.folded, words.index)
         if (beginsAnother && asked.isEmpty()) return null
         val evidence = SlipEvidence(typed.folded, typed.points, typed.layout, sqDistance)
-        fun weighed(word: String, freq: Int, chance: Double): Reading? {
-            val slips = evidence.of(word) ?: return null
+        fun weighed(word: String, freq: Int, chance: Double, meant: String = word): Reading? {
+            val slips = evidence.of(meant) ?: return null
             return Reading(word, freq, slips).apply { weighFor(typed, rules, chance) }.takeIf { it.isRival }
         }
 
         val (offensive, ordinary) = readings.filter { it.isRival }.partition { it.isOffensive }
         val all = offensive + unlisted(typed, words, ::weighed)
-        val lead = all.filter { it.split == null }.maxByOrNull { it.odds } ?: return null
-        val isSlur = OffensiveWords.isSlur(lead.text)
-        val isAsked = lead.text in asked
-        if (beginsAnother && !isAsked) return null
-        if (lead.odds - asTyped < (if (isSlur) SLUR_OVER_AS_TYPED else OVER_AS_TYPED)) return null
-        if (isWrittenSo(typed.folded, lead) || isMilderForm(typed.folded, lead.text, words)) return null
-        val bar = if (isSlur) SLUR_OVER_WORDS else if (isAsked) OVER_WORDS_WHERE_ASKED else OVER_WORDS
-        fun leads(others: List<Reading>) = CorrectionOdds.confidence(lead.odds, others.map { it.odds }) >= bar
-        if (!leads(ordinary)) return null
-        val others = ordinary + furtherOff(typed, readings, words, chance, ::weighed, checkCancelled)
-        // Of `reyarded` the odds are a matter of where one tap landed, and no tap is as certain as a slur has to be.
-        if (isSlur && others.any { it.split == null && it.slips.edits < 2 }) return null
-        return lead.takeIf { leads(if (isSlur) others + (all - lead) else others) }
+        // The words it may be that nobody has weighed yet, looked for only once one of these leads the others.
+        val further by lazy(LazyThreadSafetyMode.NONE) {
+            furtherOff(typed, readings, words, chance, ::weighed, checkCancelled)
+        }
+
+        fun isClear(lead: Reading): Boolean {
+            val isSlur = OffensiveWords.isSlur(lead.text)
+            val isAsked = lead.text in asked
+            if (beginsAnother && !isAsked) return false
+            if (lead.odds - asTyped < (if (isSlur) SLUR_OVER_AS_TYPED else OVER_AS_TYPED)) return false
+            if (isWrittenSo(typed.folded, lead) || isMilderForm(typed.folded, lead.text, words)) return false
+            val bar = if (isSlur) SLUR_OVER_WORDS else if (isAsked) OVER_WORDS_WHERE_ASKED else OVER_WORDS
+            fun leads(others: List<Reading>) = CorrectionOdds.confidence(lead.odds, others.map { it.odds }) >= bar
+            if (!leads(ordinary)) return false
+            val others = ordinary + further
+            // Of `reyarded` the odds are a matter of where one tap landed, and no tap is as sure as a slur has to be.
+            if (isSlur && others.any { it.split == null && it.slips.edits < 2 }) return false
+            return leads(if (isSlur) others + (all - lead) else others)
+        }
+
+        fun offerOf(swearWord: Reading): Meant? {
+            if (beginsAnother || words.own.anyLongerThan(typed.folded) || isWrittenSo(typed.folded, swearWord)) return null
+            // `whori` goes on to "whoring", and none of these words is completed.
+            if (WORDS.any { it.text.startsWith(typed.folded) }) return null
+            fun isLikely(others: List<Reading>) =
+                CorrectionOdds.confidence(swearWord.odds, others.map { it.odds } + asTyped) >= OFFERED
+            // Which other swear word it may be makes this one no less fit to stand there.
+            var others = ordinary + all.filterNot { OffensiveWords.isSwearWord(it.text) }
+            if (!isLikely(others) || isMilderForm(typed.folded, swearWord.text, words)) return null
+            others = others + further + begun(typed, words, chance, ::weighed)
+            val likelier = others.filter { it.odds > swearWord.odds }.distinctBy { it.text }
+            if (!isLikely(others) || likelier.size > 1) return null
+            return Meant(swearWord, isClear = false, behind = likelier.firstOrNull())
+        }
+
+        val whole = all.filter { it.split == null }
+        val lead = whole.maxByOrNull { it.odds } ?: return null
+        if (isClear(lead)) return Meant(lead, isClear = true)
+        return whole.filter { OffensiveWords.isSwearWord(it.text) }.maxByOrNull { it.odds }?.let(::offerOf)
     }
 
     /** The words that [before], what stands before the typed one, calls for: "holy shti", "a piece of ahit". */
@@ -153,6 +192,29 @@ internal object OffensiveTypos {
         val range = index.rangeOf(typed)
         return range >= 0 && ((range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt())
             .any { index.words.wordAt(it) !in OffensiveWords.ALL }
+    }
+
+    /**
+     * What [typed] may be the beginning of, right so far or with one slip: from each such beginning on the commonest
+     * longer word. The decision leaves them out, as Space ends the word, but the strip is read while it is typed.
+     */
+    private fun begun(
+        typed: UnlistedWord,
+        words: CorrectionDecision.Words,
+        chance: (String) -> Double,
+        weighed: (word: String, freq: Int, chance: Double, start: String) -> Reading?,
+    ): List<Reading> {
+        val index = words.index
+        val starts = EditDistance.edits1(typed.folded, words.alphabet)
+        return starts.filter { it.length >= SHORTEST - 1 }.mapNotNull { start ->
+            val range = index.rangeOf(start)
+            if (range < 0) return@mapNotNull null
+            val at = ((range ushr 32).toInt() until (range and 0xFFFFFFFFL).toInt()).asSequence()
+                .filter { index.words.lengthOf(it) > start.length && index.words.wordAt(it) !in OffensiveWords.ALL }
+                .maxByOrNull { index.freqs.getOrNull(it) ?: 0 } ?: return@mapNotNull null
+            val word = index.words.wordAt(at)
+            weighed(word, index.freqs.getOrNull(at) ?: 0, chance(word), start)
+        }
     }
 
     /**

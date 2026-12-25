@@ -363,6 +363,28 @@ internal fun withOffers(
     return front + new + strip.filterNot { front.holds(it.text) || new.holds(it.text) }
 }
 
+/**
+ * [strip] with [offer] in the last of the three places every strip shows, for a word nobody should have in front of
+ * them who did not mean it. It stands behind those of the three that matter more: the word [typed], what Space writes
+ * and [likelier], the word more probable than it. The first place it never has, not even where the strip was empty.
+ */
+internal fun withLastOffer(
+    strip: List<SuggestionCandidate>,
+    typed: String,
+    offer: SuggestionCandidate,
+    likelier: String?,
+): List<SuggestionCandidate> {
+    if (strip.any { it.text.toString().equals(offer.text.toString(), ignoreCase = true) }) return strip
+    val words = strip.ifEmpty {
+        listOf(WordSuggestionCandidate(text = typed, confidence = 1.0, sourceProvider = offer.sourceProvider))
+    }
+    val third = words.getOrNull(2)
+    val staysThird = third != null && (third.isEligibleForAutoCommit || third.text.toString() == typed ||
+        third.text.toString().equals(likelier, ignoreCase = true))
+    val place = minOf(if (staysThird) 3 else 2, words.size)
+    return words.take(place) + offer + words.drop(place)
+}
+
 /** [text] up to each place [word] stands at as a word of its own, in any case, in its last [FIELD_ASKED] characters. */
 internal fun earlierPlaces(word: String, text: String): Sequence<String> {
     fun inWord(c: Char?) = c != null && (DictFold.isWordChar(c) || c.isDigit() || c == '\'' || c == '’')

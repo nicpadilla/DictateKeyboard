@@ -223,9 +223,10 @@ class Offensive(unittest.TestCase):
     def test_both_sets_are_read_out_of_the_code(self):
         self.assertIn("fucking", NEVER_OFFERED)
         self.assertIn("sex", NEVER_WRITTEN - NEVER_OFFERED)
-        self.assertIn("faggot", NEVER_OFFERED, "a slur, in a list of its own there")
-        self.assertEqual((frozenset({"a", "b", "d"}), frozenset({"c"})), read_sets(
-            'val SLURS = words(\n"""d""")\n val NEVER_OFFERED = words(\n"""\n a\n b\n""",)\n'
+        self.assertLessEqual({"faggot", "porn"}, NEVER_OFFERED, "a slur and porn, in lists of their own there")
+        self.assertEqual((frozenset({"a", "b", "d", "e"}), frozenset({"c"})), read_sets(
+            'val SLURS = words(\n"""d""")\n val SWEAR_WORDS = words(\n"""\n a\n b\n""",)\n'
+            ' val PORN = words("""e""")\n val NEVER_OFFERED = SWEAR_WORDS + PORN + SLURS\n'
             ' val NEVER_WRITTEN = words(\n"""c""")'))
 
 

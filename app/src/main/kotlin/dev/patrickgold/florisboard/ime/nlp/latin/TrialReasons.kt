@@ -84,6 +84,8 @@ internal object TrialReasons {
         val readings: List<Weighed>,
         /** Space may write the lead, as far as the corrector goes. */
         val isTaken: Boolean,
+        /** A close typo for which the strip can offer a swear word only on a tap. */
+        val tapOnly: String? = null,
     )
 
     /**
@@ -174,6 +176,7 @@ internal object TrialReasons {
             asTyped = outcome.asTyped,
             readings = outcome.readings.filter { it.isPossible }.take(READINGS).map { Weighed(it.text, it.odds) },
             isTaken = isTaken,
+            tapOnly = outcome.offered?.text,
         )
         note(word) { decided = seen }
     }

@@ -84,6 +84,14 @@ class TrialReasonsTest {
     }
 
     @Test
+    fun `a swear word offered for a close typo is separate from the automatic change`() {
+        val why = reasons("Oh ", "shkt")
+        assertEquals("shit", why.decided?.tapOnly)
+        assertFalse(why.marked == "shit")
+        assertNull(reasons("What the ", "fuvk").decided?.tapOnly)
+    }
+
+    @Test
     fun `a word the list lacks comes with the lead, its odds and the bar`() {
         val written = space("I will see you ", "tomprrow")
         assertEquals("tomorrow", written)

@@ -203,6 +203,8 @@ internal object CorrectionDecision {
      * What was found: all [readings], likeliest first, for the strip; what speaks for the word [asTyped]; and what
      * Space may do, null where nothing may take the word's place. [clearTypoOf] is the swear word or slur among the
      * readings that the word is a clear slip of ([OffensiveTypos]), and that the keyboard may show and write for it.
+     * [offered] is a swear word that it is a slip of only perhaps: the strip may have it, [behind] the word that is
+     * likelier, if one is, and nothing but a tap writes it.
      */
     class Outcome(
         val typed: UnlistedWord,
@@ -210,6 +212,8 @@ internal object CorrectionDecision {
         val asTyped: Double,
         val decision: AutoCommitGate.Decision?,
         val clearTypoOf: Reading? = null,
+        val offered: Reading? = null,
+        val behind: Reading? = null,
     ) {
         /**
          * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
@@ -270,14 +274,18 @@ internal object CorrectionDecision {
         }
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
         if (CorrectionReaders.beginsContraction(folded, words.index)) return Outcome(typed, readings, asTyped, null)
-        val offensive = OffensiveTypos.clearlyMeant(
+        val meant = OffensiveTypos.meantBy(
             typed, readings, asTyped, words, sqDistance, chanceHere, rules, before, checkCancelled,
         )
+        val offensive = meant?.reading?.takeIf { meant.isClear }
         // One the list leaves out is among them only now.
         if (offensive != null && offensive !in readings) {
             readings = (readings + offensive).sortedByDescending { it.odds }
         }
-        return Outcome(typed, readings, asTyped, leadOf(typed, readings, asTyped, offensive), offensive)
+        return Outcome(
+            typed, readings, asTyped, leadOf(typed, readings, asTyped, offensive), offensive,
+            offered = meant?.reading?.takeUnless { meant.isClear }, behind = meant?.behind,
+        )
     }
 
     /** The words [typed] may stand for, the [WEIGHED] likeliest, weighed and in their order. */
