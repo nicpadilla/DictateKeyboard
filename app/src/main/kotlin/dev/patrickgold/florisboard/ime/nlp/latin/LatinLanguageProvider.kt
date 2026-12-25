@@ -2395,7 +2395,8 @@ class LatinLanguageProvider internal constructor(
      * Whether the keyboard may bring [word], of the list of [lang], up by itself: as a completion, a correction, a next
      * word or the reading of a swipe. Not a swear word or a slur ([OffensiveWords]), which a user has to type, in full
      * or with a slip that leaves no doubt ([OffensiveTypos]), or to have among their own words: those are offered from
-     * there. Only English has such a list.
+     * there. For a less certain typo, [withLastOffer] can add a swear word for the user to tap. Only English has
+     * such a list.
      */
     private fun mayBringUp(word: String, lang: String?): Boolean = lang != "en" || !OffensiveWords.neverOffered(word)
 
@@ -3105,6 +3106,9 @@ class LatinLanguageProvider internal constructor(
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
         // What the English corrector puts in the word's place, once it has.
         var decided: String? = null
+        // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
+        var swearWord: SuggestionCandidate? = null
+        var likelierThanIt: String? = null
         // Where no word is learned, none is remembered for it either.
         val mayBeLearned = !isPrivateSession && prefs.wordLearningIsOn
 
@@ -3867,6 +3871,13 @@ class LatinLanguageProvider internal constructor(
                 }
                 decision = outcome?.decision
                 clearTypoOf = outcome?.clearTypoOf?.let(::written)
+                // Capitals do not stand in its way, but a tag, a code span and a text of another language do.
+                if (outcome?.offered != null && !isNoEnglish && !isProtectedToken(word.lowercase(), before)) {
+                    swearWord = outcome.offered.let {
+                        WordSuggestionCandidate(cased(written(it)), confidence = it.freq / 255.0, sourceProvider = this)
+                    }
+                    likelierThanIt = outcome.behind?.let { cased(written(it)) }
+                }
                 lastDecision = decision
                 allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true &&
                     (!isShouting(before, index) ||
@@ -4161,6 +4172,8 @@ class LatinLanguageProvider internal constructor(
                 )
             }
         }
+
+        swearWord?.let { strip = withLastOffer(strip, word, it, likelierThanIt) }
 
         // A word the user kept from one change was meant, so it becomes no third word either, whatever made that
         // likelier this time. A change of its case is still the same word.

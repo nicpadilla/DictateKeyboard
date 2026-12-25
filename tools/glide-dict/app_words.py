@@ -12,10 +12,10 @@ CODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app
 
 
 def read_sets(text: str) -> tuple[frozenset, frozenset]:
-    """(never offered, never written though it may be offered), from the Kotlin source [text]."""
+    """(never brought up, never written though it may be offered), from the Kotlin source [text]."""
     found = {name: frozenset(words.split())
              for name, words in re.findall(r'val (\w+) = words\(\s*"""(.*?)"""', text, re.DOTALL)}
-    return found["NEVER_OFFERED"] | found["SLURS"], found["NEVER_WRITTEN"]
+    return found["SWEAR_WORDS"] | found["PORN"] | found["SLURS"], found["NEVER_WRITTEN"]
 
 
 def read_chat(text: str) -> frozenset:

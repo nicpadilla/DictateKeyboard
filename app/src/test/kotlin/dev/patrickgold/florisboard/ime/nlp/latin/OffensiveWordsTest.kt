@@ -59,6 +59,17 @@ class OffensiveWordsTest {
     }
 
     @Test
+    fun `the kinds are told apart`() {
+        for (word in listOf("shit", "whore", "cunt", "cock", "dick", "slut", "tits", "fuck", "bitch", "pissed")) {
+            assertTrue(OffensiveWords.isSwearWord(word) && OffensiveWords.neverOffered(word), word)
+        }
+        for (word in listOf("porn", "dildo", "rapist", "nigger", "faggot", "piss", "sex", "homo", "duck")) {
+            assertFalse(OffensiveWords.isSwearWord(word), word)
+        }
+        assertTrue(OffensiveWords.ALL.none { OffensiveWords.isSwearWord(it) && OffensiveWords.isSlur(it) })
+    }
+
+    @Test
     fun `a swear word is not completed, and an ordinary word still is`() {
         for ((prefix, word) in listOf("What the " to "fuc", "" to "shi", "You " to "bitc", "" to "Fuc")) {
             val offered = strip(prefix, word)
@@ -75,11 +86,11 @@ class OffensiveWordsTest {
     }
 
     @Test
-    fun `a slip that leaves a doubt is not read as one, in the strip or by the spell checker`() {
+    fun `a slip that leaves a doubt is not read as one, at Space or by the spell checker`() {
         // Without a keyboard to say which keys lie side by side, fewer of them are clear than in OffensiveTyposTest.
         for ((prefix, slip) in listOf("Holy " to "shut", "Holy " to "shiy", "You " to "bitxh", "A " to "dicl")) {
-            val offered = strip(prefix, slip)
-            assertTrue(offered.none { OffensiveWords.neverOffered(it) }, "$slip: $offered")
+            val taken = candidates(prefix, slip).filter { it.isEligibleForAutoCommit }.map { it.text.toString() }
+            assertTrue(taken.none { OffensiveWords.neverOffered(it) }, "$slip: $taken")
             val fixes = runBlocking { provider.spellingFixesFor(slip, Subtype.DEFAULT, emptyList(), 5) }.orEmpty()
             assertTrue(fixes.none { OffensiveWords.neverOffered(it) }, "$slip, underlined: $fixes")
         }

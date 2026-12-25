@@ -11,8 +11,8 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 /**
- * The English swear words, slurs and coarse words the keyboard treats with care. It never brings one up by itself, and
- * it never takes one away from somebody who typed it: a listed one is a word like any other, and one the list leaves
+ * The English swear words, slurs and coarse words the keyboard treats with care. It never brings one up out of nothing,
+ * and never takes one away from somebody who typed it: a listed one is a word like any other, and one the list leaves
  * out is left as typed ([LeftAsTyped]).
  *
  * Two questions, because the harm differs. A word in the strip can be ignored; a word Space wrote is in the message.
@@ -21,8 +21,9 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  *  - [neverWritten]: those, and words that are ordinary enough to complete (`ass`, `sex`, `rape`) but that no ordinary
  *    word may become: "wait a sec" must not turn into the other thing.
  *
- * Both give way where what was typed is no word at all and one of these is clearly meant (`fuvk`): [OffensiveTypos]
- * says when.
+ * Both give way where what was typed is no word at all but a slip of one of these. If it is a clear one (`fuvk`), the
+ * word may be written like any other. If not (`shkt`), it depends on the kind: a swear word ([isSwearWord]) may stand
+ * last in the strip, to be tapped, but for slurs and porn nothing changes. [OffensiveTypos] says when.
  *
  * The providers' `allowPossiblyOffensive` is always true and read by none, so nothing here depends on it.
  *
@@ -34,18 +35,24 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 internal object OffensiveWords {
 
     /**
-     * Whether the English [word] is only ever offered to a user who made it one of their own words, or for a clear slip
-     * of it.
+     * Whether the English [word] is only ever offered to a user who made it one of their own words, or for a slip of
+     * it: a clear one, or for a swear word one that is close.
      */
     fun neverOffered(word: String): Boolean = word.lowercase() in NEVER_OFFERED
 
     /** Whether no rule may write the English [word] in place of what was typed, but for a clear slip of it. */
     fun neverWritten(word: String): Boolean = word.lowercase() in ALL
 
+    /**
+     * Whether [word], in lower case, is one people swear with, and not ordinary enough to complete: of these words the
+     * only ones the strip offers for a slip that is not clear.
+     */
+    fun isSwearWord(word: String): Boolean = word in SWEAR_WORDS
+
     /** Whether [word], in lower case, calls people something for what they are, or is used so more often than not. */
     fun isSlur(word: String): Boolean = word in SLURS || word in OFTEN_SLURS
 
-    /** Those of [NEVER_OFFERED] that call people something for what they are. */
+    /** Words that call people something for what they are. */
     private val SLURS = words(
         """
         abo abos beaner beaners boong chink chinks chinky coolie coolies coon coons dago dagos darkie darkies dyke dykes
@@ -60,8 +67,8 @@ internal object OffensiveWords {
     /** Of [NEVER_WRITTEN]: history and other languages have them, too. */
     private val OFTEN_SLURS = setOf("homo", "homos", "negro", "negroes")
 
-    /** The words of [neverOffered], in lower case. */
-    val NEVER_OFFERED = words(
+    /** What people swear with. */
+    private val SWEAR_WORDS = words(
         """
         arsehole arseholes asshole assholes bastard bastards bat-shit batshit bitch bitch-ass bitched bitches bitching
         bitchy bollocks bullshit bullshitter bullshitting chicken-shit chickenshit clusterfuck cock cocks cocksucker
@@ -70,14 +77,22 @@ internal object OffensiveWords {
         fucktard horseshit man-whore motherfucker motherfuckers motherfuckin motherfucking piece-of-shit pissed
         pissed-off pussies pussy pussy-whipped shit shit's shit-eating shit-faced shit-for-brains shit-hole shit-ton
         shite shitfaced shithead shitheads shithole shitless shitload shits shitter shittiest shitting shitty skank slag
-        slags slut sluts slutty son-of-a-bitch twat twats un-fucking-believable wank wanked wanker wankers wanking whore
-        whorehouse whorehouses whores whoring
+        slags slut sluts slutty son-of-a-bitch tits titties titty twat twats un-fucking-believable wank wanked wanker
+        wankers wanking whore whorehouse whorehouses whores whoring
+        """,
+    )
 
+    /** Porn, and `rapist`. */
+    private val PORN = words(
+        """
         blowjob blowjobs bukkake creampie cumshot cumshots cunnilingus deepthroat dildo dildos fellatio gangbang
         gangbangs handjob handjobs jizz milf milfs nympho porn porno pornos pornstar pornstars rapist rapists rimjob
-        tits titties titty upskirt
+        upskirt
         """,
-    ) + SLURS
+    )
+
+    /** The words of [neverOffered], in lower case. */
+    val NEVER_OFFERED = SWEAR_WORDS + PORN + SLURS
 
     private val NEVER_WRITTEN = words(
         """

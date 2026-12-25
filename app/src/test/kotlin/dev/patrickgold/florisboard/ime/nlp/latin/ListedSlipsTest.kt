@@ -139,6 +139,24 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `the last offer comes third, behind what matters more, and never first`() {
+        fun strip(vararg words: String) =
+            words.map { WordSuggestionCandidate(it.trimEnd('*'), isEligibleForAutoCommit = it.endsWith('*')) }
+        fun offered(vararg strip: String, likelier: String? = null) =
+            withLastOffer(strip(*strip), "thr", WordSuggestionCandidate("the"), likelier).map { it.text.toString() }
+        assertEquals(listOf("thr", "three", "the", "threw"), offered("thr", "three", "threw"))
+        assertEquals(listOf("thr", "the"), offered("thr"))
+        assertEquals(listOf("thr", "the"), offered())
+        // Behind the word typed, the one Space writes and the likelier one, as long as every strip shows those.
+        assertEquals(listOf("three", "threw", "thr", "the", "her"), offered("three", "threw", "thr", "her"))
+        assertEquals(listOf("three", "thr", "threw", "the"), offered("three", "thr", "threw*"))
+        assertEquals(listOf("thr", "three", "Threw", "the"), offered("thr", "three", "Threw", likelier = "threw"))
+        assertEquals(listOf("thr", "three", "the", "threw"), offered("thr", "three", "threw", likelier = "three"))
+        assertEquals(listOf("a", "b", "the", "c", "d"), offered("a", "b", "c", "d", likelier = "d"))
+        assertEquals(listOf("The", "three"), offered("The", "three"), "it is there already")
+    }
+
+    @Test
     fun `what stands behind the cursor is another word, or the rest of this one`() {
         assertEquals("ball", wordBehind(" ball over"))
         assertEquals("don't", wordBehind("  don't"))
