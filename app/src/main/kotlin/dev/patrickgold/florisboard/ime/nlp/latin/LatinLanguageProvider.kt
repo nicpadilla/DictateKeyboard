@@ -2460,6 +2460,18 @@ class LatinLanguageProvider internal constructor(
 
     // --- Next-word prediction (issue #245) ----------------------------------------------------------
 
+    @Volatile
+    private var lastContinuations: LearnedContinuations? = null
+
+    /** The store replaces its map on each change. Scan it only once while a word grows. */
+    private suspend fun learnedAfter(previous: String, lang: String): LearnedContinuations? {
+        if (!prefs.wordLearningIsOn || coroutineContext[PrivateTyping] != null) return null
+        val pairs = runCatching { host.learnedPairs(lang) }.getOrNull().orEmpty()
+        if (pairs.isEmpty()) return null
+        lastContinuations?.let { if (it.matches(pairs, previous, lang)) return it }
+        return LearnedContinuations(pairs, previous, lang).also { lastContinuations = it }
+    }
+
     /**
      * Likely continuations of the word before the cursor, for the moment when nothing is being composed —
      * the one case where the strip used to be empty even though the bigram tables were already in memory.
@@ -2491,29 +2503,11 @@ class LatinLanguageProvider internal constructor(
                 emptyList()
             }
         val bigrams = bigramsFor(subtype)
-        val prefix = "$prevWord "
-
-        // The pairs this user has actually written, ahead of the corpus (issue #318). This is the half of
-        // word learning people recognise as the keyboard knowing them: a learned single word only helps
-        // while that word is being typed, but a learned *pair* answers before they have typed anything.
-        //
-        // Here, and not in the corrector's context: context that re-ranks a silent replacement was measured to
-        // mangle 2.4–9.2 % of correctly typed words even with the large corpus tables, and a handful of personal
-        // pairs is far thinner evidence. English's corrector was measured with them three times, and fixed no more.
-        // Offering a prediction still risks nothing — it sits in the strip until it is chosen.
-        val learnedPairs = if (!isPrivateSession && prefs.wordLearningIsOn) {
-            dictLangFor(subtype)
-                ?.let { lang -> runCatching { host.learnedPairs(lang) }.getOrNull() }
-                .orEmpty()
-                .asSequence()
-                .filter { it.key.startsWith(prefix) && it.value >= WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS }
-                .sortedByDescending { it.value }
-                .map { it.key.substring(prefix.length) }
-                .filter { it.isNotBlank() }
-                .toList()
-        } else {
-            emptyList()
-        }
+        val history = if (isPrivateSession || host.isAddressField() ||
+            isEnglish && (!mayChangeUnasked(content.textBeforeSelection) || inCodeSpan(content.textBeforeSelection))
+        ) null else learnedAfter(prevWord, index.lang)
+        val learnedPairs = history?.ranked.orEmpty().take(maxCandidateCount).map { it.key }
+        val saved = if (isEnglish && learnedPairs.isNotEmpty()) userVocabularyFor(subtype) else null
         // Two words of context before one (issue #334). Measured on held-out text, this is the only
         // thing that helps where most predictions are asked for: after "the", "to", "of" — 46 % of all
         // prediction points — a five-times-larger bigram table is worth *exactly nothing*, because
@@ -2559,11 +2553,15 @@ class LatinLanguageProvider internal constructor(
         fun List<String>.straight() = if (isEnglish) map { it.replace('’', '\'') } else this
 
         return mergePredictions(
-            learnedPairs.straight(), phraseOffers(content, index) + deepPairs.straight(),
+            learnedPairs, phraseOffers(content, index) + deepPairs.straight(),
             corpusPairs.straight() + fallback, maxCandidateCount,
         ).map { (candidate, isLearned) ->
-            // A learned pair is stored as the user typed it, so it needs no spelling looked up.
-            val text = if (isLearned) index.canonical[candidate] ?: candidate else index.spell(candidate, written(candidate))
+            val text = if (isLearned) {
+                val spelling = history?.get(candidate)?.spelling ?: candidate
+                saved?.spellingOf(spelling) ?: index.canonical[spelling] ?: spelling
+            } else {
+                index.spell(candidate, written(candidate))
+            }
             nextWord(candidate, withPronoun(text, index.lang), index, isLearned)
         }.let { asLastOfName(it, typed = "", before = "${content.textBeforeSelection} ", subtype, index) }
     }
@@ -2782,6 +2780,7 @@ class LatinLanguageProvider internal constructor(
     private val userVocabularyByLocale = guardedByLock { mutableMapOf<String, UserVocabulary>() }
 
     override suspend fun onPersonalVocabularyChanged() {
+        lastContinuations = null
         userVocabularyByLocale.withLock { it.clear() }
     }
 
@@ -4478,7 +4477,9 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        if (index.lang == "en" && word.length >= 2 && !untouchable &&
+        val previous = ctxPrevWord?.takeIf { mayBeLearned && before.endsWith(' ') }
+        val canCompletePair = previous != null && prefs.suggestion.nextWordPrediction.get()
+        if (index.lang == "en" && (word.length >= 2 || canCompletePair) && !untouchable &&
             shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
         ) {
             val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
@@ -4524,23 +4525,34 @@ class LatinLanguageProvider internal constructor(
                 // A competing automatic edit must lose its mark, even if it was listed first.
                 strip = withSlipAtSpace(strip.map { if (it.isEligibleForAutoCommit) notTaken(it) else it }, word, fix)
             }
-            val previous = ctxPrevWord?.takeIf { mayBeLearned && before.endsWith(' ') }
-            val next = if (content.textAfterSelection.startsWith(' ')) {
+            val next = if (word.length >= 2 && content.textAfterSelection.startsWith(' ')) {
                 wordBehind(content.textAfterSelection)?.lowercase()
             } else null
             if (preferred != null || previous != null || next != null) {
-                val history = if (previous == null) emptyMap() else runCatching { host.learnedPairs(index.lang) }
-                    .getOrNull().orEmpty()
-                val pairs = if (next == null) null else bigramsFor(subtype)
-                strip = rankAlternatives(
-                    strip, word, preferred,
-                    history = { if (history.isEmpty()) 0 else history["$previous $it"] ?: 0 },
-                    following = { pairs?.countOf("$it $next") ?: 0L },
-                )
+                val history = previous?.let { learnedAfter(it, index.lang) }
+                // Predictions are tap-only. Add one after Space has made its decision, including
+                // when eight common dictionary words already filled the strip.
+                if (canCompletePair && preferred == null && !goesOnBehind(content.textAfterSelection)) {
+                    val match = history?.completing(foldedTyped)
+                    if (match != null && mayBringUp(match.key, "en")) {
+                        val spelling = ownSpellings?.spellingOf(match.spelling)
+                            ?: index.canonical[match.spelling] ?: match.spelling
+                        val offer = nextWord(match.key, cased(spelling), index, isLearned = true)
+                        strip = withLearnedCompletion(strip, word, offer)
+                    }
+                }
+                if (word.length >= 2) {
+                    val pairs = if (next == null) null else bigramsFor(subtype)
+                    strip = rankAlternatives(
+                        strip, word, preferred,
+                        history = { history?.get(it)?.count ?: 0 },
+                        following = { pairs?.countOf("$it $next") ?: 0L },
+                    )
+                }
             }
             // Keep the original, the first two choices and any saved correction where they are.
             val third = strip.getOrNull(2)
-            if (preferred == null && !goesOnBehind(content.textAfterSelection) &&
+            if (word.length >= 2 && preferred == null && !goesOnBehind(content.textAfterSelection) &&
                 third?.isLearned != true && third?.isEligibleForAutoCommit != true &&
                 !third?.text?.toString().equals(word, true)
             ) {

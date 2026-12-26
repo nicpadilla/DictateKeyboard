@@ -1222,6 +1222,57 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun familiarNamesStayAvailableAsYouTypeOnlyWhenLearningIsAllowed() {
+        fun choices(letters: String, before: String = "Call ", private: Boolean = false): List<SuggestionCandidate> {
+            type(letters)
+            return runBlocking {
+                provider.suggest(Subtype.DEFAULT, composing(before + letters, letters), 8, true, private)
+            }
+        }
+        val target = "Caspiana"
+        fun absent(letters: String, before: String = "Call ", private: Boolean = false) =
+            assertTrue(choices(letters, before, private).none { it.text.toString().equals(target, true) })
+        val ordinary = choices("c")
+        host.learned.notePair("call", target, "en")
+        absent("")
+        absent("ca")
+        host.learned.notePair("call", target, "en")
+        host.learned.notePair("call", target.lowercase(), "en")
+        for (letters in listOf("", "c", "ca", "cas")) {
+            val offered = choices(letters)
+            val name = offered.single { it.text.toString().equals(target, true) }
+            assertTrue(name in offered.take(3), letters)
+            assertTrue(name.isLearned)
+            assertEquals(target, name.text)
+            assertFalse(name.isEligibleForAutoCommit)
+            absent(letters, private = true)
+            absent(letters, "Call\n  ")
+            absent(letters, "Run `call ")
+        }
+        assertEquals(ordinary.take(2).map { it.text }, choices("c").take(2).map { it.text })
+        assertEquals(target, choices("ca").first().text)
+        host.addressField = true
+        absent("")
+        absent("ca")
+        host.addressField = false
+        runBlocking { prefs.suggestion.nextWordPrediction.set(false) }
+        absent("")
+        absent("c")
+        absent("ca")
+        runBlocking {
+            prefs.suggestion.nextWordPrediction.set(true)
+            prefs.suggestion.learnTypedWords.set(false)
+        }
+        absent("")
+        absent("ca")
+        runBlocking { prefs.suggestion.learnTypedWords.set(true) }
+        assertEquals(target, choices("ca").first().text)
+        host.learned.clear()
+        absent("")
+        absent("ca")
+    }
+
+    @Test
     fun `explicit choices and learned pairs rank alternatives only when learning is on`() {
         fun offered(text: String, private: Boolean = false): List<String> {
             val word = text.substringAfterLast(' ')

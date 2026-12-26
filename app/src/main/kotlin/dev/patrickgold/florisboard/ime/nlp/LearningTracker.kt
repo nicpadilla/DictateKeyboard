@@ -106,14 +106,15 @@ internal class LearningTracker {
      * [textBefore], with nothing but marks and spaces after it.
      */
     fun sent(textBefore: CharSequence): Kept? {
-        val last = pending ?: return null
-        pending = null
-        return last.keptBefore(textBefore, textBefore.length, gapNeeded = false)
+        val last = pending
+        letGo()
+        return last?.keptBefore(textBefore, textBefore.length, gapNeeded = false)
     }
 
     /** The keyboard starts on a field or leaves one: the word waiting there is no longer judged (phase 8). */
     fun letGo() {
         pending = null
+        lastTypedWord = null
     }
 
     companion object {
@@ -132,7 +133,8 @@ internal class LearningTracker {
             val head = body.subSequence(0, body.length - word.length)
             if (head.lastOrNull()?.let(::isWordChar) == true) return null
             if (this.start >= 0 && start >= 0 && this.start + word.length + gap.length != start) return null
-            val words = head.trimEnd()
+            // Indentation does not connect the first word of a line to the last one above it.
+            val words = head.trimEnd { it.isWhitespace() && it != '\n' && it != '\r' }
             val isPair = head.length > words.length && words.endsWith(before, ignoreCase = true) &&
                 words.getOrNull(words.length - before.length - 1)?.let(::isWordChar) != true
             return if (isPair) Kept(word, before) else null

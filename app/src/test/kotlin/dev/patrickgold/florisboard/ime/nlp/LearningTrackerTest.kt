@@ -169,6 +169,30 @@ class LearningTrackerTest {
     }
 
     @Test
+    fun `a pair cannot span two lines even after indentation or a pick`() {
+        for (gap in listOf("\n", "\n  ", "\r\n\t ", "\r ")) {
+            val tracker = LearningTracker()
+            tracker.type("call", "")
+            tracker.type("later", "call$gap")
+            assertNull(tracker.sent("call${gap}later "), gap)
+            tracker.type("call", "")
+            tracker.picked("later", 4 + gap.length, "call$gap", previous = "call", mayLearn = true)
+            assertNull(tracker.sent("call${gap}later "), gap)
+        }
+    }
+
+    @Test
+    fun `a new field with the same last word cannot inherit a pair`() {
+        val tracker = LearningTracker()
+        tracker.type("call", "")
+        tracker.letGo()
+        tracker.type("somebody", "call ")
+        assertNull(tracker.sent("call somebody "))
+        tracker.type("tomorrow", "somebody ")
+        assertNull(tracker.sent("somebody tomorrow "))
+    }
+
+    @Test
     fun `a pick after a word that was not typed pairs with nothing`() {
         val tracker = LearningTracker()
         // "Call the clinic" was dictated or pasted: the keyboard never saw `clinic` typed.

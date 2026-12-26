@@ -232,9 +232,16 @@ object LearnedWordsStore {
         return bigramCache.withLock { cache ->
             cache.getOrPut(lang) {
                 val hidden = if (lang == "en") vocabulary(context, lang).hidden else emptySet()
-                db(context).dao().bigramsFor(lang).filterNot { it.word in hidden || it.prev in hidden }
-                    .associate { "${it.prev} ${it.word}" to it.count }
+                visiblePairs(db(context).dao().bigramsFor(lang), hidden)
             }
+        }
+    }
+
+    /** The previous word is already folded. The following one keeps its original capitals. */
+    internal fun visiblePairs(rows: List<LearnedBigramEntry>, hidden: Set<String>): Map<String, Int> = buildMap {
+        for (row in rows) {
+            if (hidden.isNotEmpty() && (row.prev in hidden || DictFold.foldKey(row.lang, row.word) in hidden)) continue
+            put("${row.prev} ${row.word}", row.count)
         }
     }
 
