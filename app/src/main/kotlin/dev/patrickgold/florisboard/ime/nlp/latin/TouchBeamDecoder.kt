@@ -26,8 +26,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * as the legacy proximity model instead of drowning the language model.
  *
  * Pruning uses [PrefixIndex], a plain sorted word list: a path is a range `[lo, hi)` of dictionary entries
- * sharing that prefix, and extending it by one character narrows the range by binary search. No trie, no
- * extra memory, and no string allocation anywhere in the loop.
+ * sharing that prefix. A binary search narrows it to the next letter. For common starts the index keeps
+ * the bounds of each next letter ready. Neither path needs strings in the loop.
  */
 object TouchBeamDecoder {
 
@@ -67,6 +67,50 @@ object TouchBeamDecoder {
             counted ?: LetterModel((0 until words.size).asSequence().map(words::wordAt).asIterable())
         }
 
+        // A two-edit search revisits nearly every two-letter prefix. Keep the next letters and their
+        // bounds for the large ranges near the start. Deeper and smaller ranges stay cheap to search.
+        private class Branch(val lo: Int, val hi: Int, val letters: CharArray, val bounds: IntArray) {
+            fun range(ch: Char): Long {
+                val i = letters.binarySearch(ch)
+                if (i < 0) return -1L
+                return (bounds[i].toLong() shl 32) or bounds[i + 1].toLong()
+            }
+        }
+
+        private val branches = buildBranches()
+
+        private fun buildBranches(): Array<Array<Branch?>> {
+            // At one depth the ranges are disjoint. Two this wide cannot start in the same block.
+            val levels = Array(3) { arrayOfNulls<Branch>(words.size / MIN_WORDS + 1) }
+            var letters = CharArray(32)
+            var bounds = IntArray(letters.size + 1)
+            fun save(lo: Int, hi: Int, depth: Int) {
+                if (depth >= levels.size || hi - lo < MIN_WORDS) return
+                var count = 0
+                scanChildren(lo, hi, depth) { ch, first, _ ->
+                    if (count == letters.size) {
+                        letters = letters.copyOf(count * 2)
+                        bounds = bounds.copyOf(count * 2 + 1)
+                    }
+                    letters[count] = ch
+                    bounds[count++] = first
+                }
+                bounds[count] = hi
+                val branch = Branch(lo, hi, letters.copyOf(count), bounds.copyOf(count + 1))
+                levels[depth][lo / MIN_WORDS] = branch
+                if (depth + 1 < levels.size) {
+                    for (i in branch.letters.indices) save(branch.bounds[i], branch.bounds[i + 1], depth + 1)
+                }
+            }
+            save(0, words.size, 0)
+            return levels
+        }
+
+        private fun branch(lo: Int, hi: Int, depth: Int): Branch? {
+            if (depth >= branches.size || hi - lo < MIN_WORDS) return null
+            return branches[depth][lo / MIN_WORDS]?.takeIf { it.lo == lo && it.hi == hi }
+        }
+
         /**
          * Narrows `[lo, hi)` — all words sharing a prefix of length [depth] — to those whose character at
          * [depth] equals [ch]. Returns the packed range `(lo shl 32) or hi`, or -1 when nothing matches.
@@ -75,6 +119,7 @@ object TouchBeamDecoder {
          * entries are always contiguous and binary search applies.
          */
         fun narrow(lo: Int, hi: Int, depth: Int, ch: Char): Long {
+            branch(lo, hi, depth)?.let { return it.range(ch) }
             val start = lowerBound(lo, hi, depth, ch)
             if (start >= hi) return -1L
             if (keyAt(start, depth) != ch.code) return -1L
@@ -122,18 +167,28 @@ object TouchBeamDecoder {
             return if (words.lengthOf(first) == length) words.wordAt(first) else null
         }
 
+        // Keep these three arguments unboxed on every step of the search.
+        internal fun interface Child {
+            fun visit(ch: Char, lo: Int, hi: Int)
+        }
+
         /**
          * Calls [action] once per character occurring at position [depth] in `[lo, hi)` — words sharing a
          * prefix of length [depth] — with the sub-range of entries that have it there. The entry that ends
          * at [depth], if there is one, sorts first and has no such character.
          */
-        fun forEachChild(lo: Int, hi: Int, depth: Int, action: (ch: Char, lo: Int, hi: Int) -> Unit) {
+        internal fun forEachChild(lo: Int, hi: Int, depth: Int, action: Child) {
+            val branch = branch(lo, hi, depth) ?: return scanChildren(lo, hi, depth, action)
+            for (i in branch.letters.indices) action.visit(branch.letters[i], branch.bounds[i], branch.bounds[i + 1])
+        }
+
+        private fun scanChildren(lo: Int, hi: Int, depth: Int, action: Child) {
             var p = lo
             while (p < hi && words.lengthOf(p) <= depth) p++
             while (p < hi) {
                 val ch = words.charAt(p, depth)
                 val end = upperBound(p, hi, depth, ch)
-                action(ch, p, end)
+                action.visit(ch, p, end)
                 p = end
             }
         }
@@ -162,6 +217,10 @@ object TouchBeamDecoder {
                 if (keyAt(mid, depth) <= target) a = mid + 1 else b = mid
             }
             return a
+        }
+
+        private companion object {
+            const val MIN_WORDS = 32
         }
     }
 

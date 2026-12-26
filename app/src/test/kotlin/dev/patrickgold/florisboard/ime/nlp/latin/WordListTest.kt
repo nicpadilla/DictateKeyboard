@@ -90,6 +90,41 @@ class WordListTest {
     }
 
     @Test
+    fun `common prefixes keep their exact bounds including smaller searches inside them`() {
+        val alphabet = ('a'..'z') + listOf('\'', 'à', 'ä', 'é', 'î', 'ö', 'ü', 'ÿ')
+        val sorted = buildList {
+            for (first in "ayü") {
+                add("$first")
+                for (second in "abé") {
+                    add("$first$second")
+                    for (last in alphabet) add("$first$second$last")
+                }
+            }
+        }.sorted().toTypedArray()
+        for (words in listOf(packed(sorted), StringWordList(sorted))) {
+            val index = TouchBeamDecoder.PrefixIndex(words, IntArray(0))
+            for (prefix in listOf("", "a", "aa", "ab", "y", "yé", "ü", "üé")) {
+                val start = sorted.indexOfFirst { it.startsWith(prefix) }
+                val end = sorted.indexOfLast { it.startsWith(prefix) } + 1
+                for ((lo, hi) in listOf(start to end, start + 1 to end, start to end - 1)) {
+                    val depth = prefix.length
+                    val groups = (lo until hi).filter { sorted[it].length > depth }.groupBy { sorted[it][depth] }
+                    val seen = mutableListOf<Char>()
+                    index.forEachChild(lo, hi, depth) { ch, first, last ->
+                        seen.add(ch)
+                        assertEquals(groups[ch], (first until last).toList(), "$prefix$ch")
+                    }
+                    assertEquals(groups.keys.toList(), seen, prefix)
+                    for (ch in alphabet + 'X') {
+                        val expected = groups[ch]?.let { (it.first().toLong() shl 32) or (it.last() + 1).toLong() }
+                        assertEquals(expected ?: -1L, index.narrow(lo, hi, depth, ch), "$prefix$ch")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `beam, completions and two-edit search find the same English words on both forms`() {
         val freq = EvalKeyboard.readDict("en.json").filterKeys { EvalKeyboard.typeable(it) }
         val sorted = freq.keys.toTypedArray().apply { sort() }
