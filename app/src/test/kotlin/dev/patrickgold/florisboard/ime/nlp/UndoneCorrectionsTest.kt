@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -128,6 +129,42 @@ class UndoneCorrectionsTest {
         val undone = UndoneCorrections()
         undone.note("en", "wend", "end", learningAllowed = true)
         assertFalse(undone.contains("de", "wend", "end", withStored = false))
+    }
+
+    @Test
+    fun `private undo and pick never read or erase the ordinary refusal`() {
+        val ordinary = UndoneCorrectionsStore.forSession(incognito = false)
+        val private = UndoneCorrectionsStore.forSession(incognito = true)
+        val typed = "tehh"
+        try {
+            ordinary.note("en", typed, "the", learningAllowed = true)
+            assertFalse(private.tookBack("en", typed, withStored = true))
+            private.note("en", typed, "the", learningAllowed = false)
+            assertTrue(private.contains("en", typed, "the", withStored = false))
+            assertFalse(private.forget("en", typed, "the", learningAllowed = false))
+            assertFalse(private.tookBack("en", typed, withStored = true))
+            private.note("en", typed, "the", learningAllowed = false)
+            UndoneCorrectionsStore.endField()
+            assertFalse(private.tookBack("en", typed, withStored = true))
+            assertTrue(ordinary.tookBack("en", typed, withStored = true))
+        } finally {
+            ordinary.forget("en", typed, "the")
+            UndoneCorrectionsStore.endField()
+        }
+    }
+
+    @Test
+    fun `a pick with learning off forgets only the current field and never requests a disk change`() {
+        val undone = UndoneCorrections()
+        undone.replaceStored(listOf(Triple("en", "yurt", "hurt")))
+        undone.note("en", "wend", "end", learningAllowed = true)
+        undone.note("en", "thr", "the", learningAllowed = false)
+        for ((typed, corrected) in listOf("yurt" to "hurt", "wend" to "end", "thr" to "the")) {
+            assertFalse(undone.forget("en", typed, corrected, learningAllowed = false))
+        }
+        assertTrue(undone.contains("en", "yurt", "hurt", withStored = true))
+        assertTrue(undone.contains("en", "wend", "end", withStored = false))
+        assertFalse(undone.contains("en", "thr", "the", withStored = true))
     }
 
     @Test

@@ -35,7 +35,7 @@ class LearnedByTheDecisionTest {
     /** The words whose change the user took back (`UndoneCorrections.tookBack`). */
     private val tookBack = HashSet<String>()
     private val provider = LatinLanguageProvider(object : LatinLanguageProvider.Host by host {
-        override fun tookBack(lang: String, typed: String): Boolean = lang == "en" && typed in tookBack
+        override suspend fun tookBack(lang: String, typed: String): Boolean = lang == "en" && typed in tookBack
     })
     private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
 

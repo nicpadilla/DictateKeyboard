@@ -462,12 +462,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * app's are from the app's, and shown in the strip in their place. The app's go on being computed
      * underneath and come back the moment no field has the keys.
      */
-    private suspend fun updateFieldSuggestions(state: Pair<InternalField, FieldText>?) {
+    private suspend fun updateFieldSuggestions(state: Pair<InternalField, FieldText>?, session: Long) {
         if (state == null) {
             fieldCandidatesFor = null
             heldFieldText = null
             if (nlpManager.isFieldMode) {
-                nlpManager.showFieldCandidates(null)
+                nlpManager.showFieldCandidates(null, session = session)
                 resetSuggestions(editorInstance.activeContent)
             }
             return
@@ -477,7 +477,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         heldFieldText = null
         if (field.selection != null) {
             fieldCandidatesFor = FieldCandidatesFor(field, word = "")
-            nlpManager.showFieldCandidates(emptyList())
+            nlpManager.showFieldCandidates(emptyList(), session = session)
             return
         }
         val content = contentOfField(field)
@@ -497,7 +497,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         } else {
             null
         }
-        nlpManager.showFieldCandidates(candidates, clipSpot)
+        nlpManager.showFieldCandidates(candidates, clipSpot, session)
     }
 
     /** [field] as an editor would report it, with the word at its cursor as the one being typed. */
@@ -681,8 +681,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     ),
                 ) {
                     activeInternalField()?.let { field -> fieldText(field)?.let { field to it } }
-                }.distinctUntilChanged().collectLatest { state ->
-                    updateFieldSuggestions(state)
+                }.distinctUntilChanged().combine(nlpManager.privacyChanges) { state, session ->
+                    state to session
+                }.collectLatest { (state, session) ->
+                    updateFieldSuggestions(state, session)
                 }
             }
             editorInstance.activeContentFlow.collectIn(scope) { content ->
@@ -2587,19 +2589,25 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
-    /**
-     * Handles a [KeyCode.TOGGLE_INCOGNITO_MODE] event.
-     */
-    private suspend fun handleToggleIncognitoMode() {
-        prefs.suggestion.forceIncognitoModeFromDynamic.set(!prefs.suggestion.forceIncognitoModeFromDynamic.get())
-        val newState = !activeState.isIncognitoMode
+    /** Clear both the app and the translate bar before either can show results from the old session. */
+    internal fun setIncognitoMode(enabled: Boolean) {
+        if (enabled == activeState.isIncognitoMode) return
         // Finish the old field's undo under its original privacy rules.
         letGoOfCorrections()
         recentCorrections.clear()
+        barTyping.forget()
+        fieldCandidatesFor = null
+        heldFieldText = null
         nlpManager.endFieldUndos()
-        activeState.isIncognitoMode = newState
+        activeState.isIncognitoMode = enabled
         nlpManager.privacyChanged()
-        nlpManager.suggest(subtypeManager.activeSubtype, editorInstance.activeContent)
+    }
+
+    private suspend fun handleToggleIncognitoMode() {
+        prefs.suggestion.forceIncognitoModeFromDynamic.set(!prefs.suggestion.forceIncognitoModeFromDynamic.get())
+        val newState = !activeState.isIncognitoMode
+        setIncognitoMode(newState)
+        resetSuggestions(editorInstance.activeContent)
         lastToastReference.get()?.cancel()
         lastToastReference = WeakReference(
             if (newState) {
@@ -3282,7 +3290,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             KeyCode.TOGGLE_ACTIONS_EDITOR -> {
                 activeState.isActionsEditorVisible = !activeState.isActionsEditorVisible
             }
-            KeyCode.TOGGLE_INCOGNITO_MODE -> scope.launch { handleToggleIncognitoMode() }
+            KeyCode.TOGGLE_INCOGNITO_MODE -> scope.launch(Dispatchers.Main.immediate) { handleToggleIncognitoMode() }
             KeyCode.TOGGLE_NUMBER_ROW -> scope.launch { handleToggleNumberRow() }
             KeyCode.UNDO -> editorInstance.performUndo()
             KeyCode.VIEW_CHARACTERS -> activeState.keyboardMode = KeyboardMode.CHARACTERS

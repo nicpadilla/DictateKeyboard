@@ -135,6 +135,15 @@ object UndoneCorrectionsStore {
 
     /** What Space checks. Filled by the keyboard as corrections are taken back, and from the file while learning is on. */
     internal val memory = UndoneCorrections()
+    private val privateField = UndoneCorrections()
+
+    /** A pick in a private field can change its own undo history only. */
+    internal fun forSession(incognito: Boolean) = if (incognito) privateField else memory
+
+    internal fun endField() {
+        memory.endField()
+        privateField.clear()
+    }
 
     @Volatile
     private var instance: UndoneCorrectionsDatabase? = null
@@ -176,6 +185,7 @@ object UndoneCorrectionsStore {
     /** Forgets every pair, the ones in memory included — "Forget everything", and a restore that replaces. */
     suspend fun forgetAll(context: Context) {
         memory.clear()
+        privateField.clear()
         db(context).dao().deleteAll()
     }
 }

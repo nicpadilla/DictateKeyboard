@@ -152,7 +152,7 @@ class LatinLanguageProvider internal constructor(
          * Whether the user took a change of [typed] back and kept it ([UndoneCorrections.tookBack]), so that it is no
          * slip of any other word either.
          */
-        fun tookBack(lang: String, typed: String): Boolean = false
+        suspend fun tookBack(lang: String, typed: String): Boolean = false
 
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
@@ -241,8 +241,9 @@ class LatinLanguageProvider internal constructor(
 
         override suspend fun learnedPairs(lang: String): Map<String, Int> = LearnedWordsStore.bigrams(appContext, lang)
 
-        override fun tookBack(lang: String, typed: String): Boolean =
-            UndoneCorrectionsStore.memory.tookBack(lang, typed, withStored = prefs.wordLearningIsOn)
+        override suspend fun tookBack(lang: String, typed: String): Boolean =
+            UndoneCorrectionsStore.forSession(coroutineContext[PrivateTyping] != null)
+                .tookBack(lang, typed, withStored = prefs.wordLearningIsOn)
 
         override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry? =
             LearnedWordsStore.note(appContext, word, key, lang, weight)

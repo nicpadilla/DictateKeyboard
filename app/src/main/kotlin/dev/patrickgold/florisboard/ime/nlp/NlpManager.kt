@@ -64,8 +64,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.florisboard.lib.kotlin.collectIn
 import org.florisboard.lib.kotlin.collectLatestIn
@@ -162,7 +160,11 @@ class NlpManager(context: Context) {
         forcesSuggestionOn = ::providerForcesSuggestionOn,
     )
 
-    private val internalSuggestionsGuard = Mutex()
+    private val internalSuggestionsGuard = Any()
+
+    // A result started before an incognito switch cannot repopulate the strip, even after two switches.
+    private val privacySession = MutableStateFlow(0L)
+    internal val privacyChanges = privacySession.asStateFlow()
 
     /**
      * One request for suggestions as Space sees it (keyboards phase 4b): the field it was made for and, once worked
@@ -212,7 +214,10 @@ class NlpManager(context: Context) {
      * The corrections the user took back, which Space does not make again (keyboards phase 4b). The store's, one
      * per process, so that "Forget everything" in the settings empties the very memory this keyboard reads.
      */
-    private val undoneCorrections get() = UndoneCorrectionsStore.memory
+    private val undoneCorrections get() = UndoneCorrectionsStore.forSession(keyboardManager.activeState.isIncognitoMode)
+
+    private fun mayLearnUndo() = prefs.wordLearningIsOn &&
+        !keyboardManager.activeState.isIncognitoMode && wordSuggestionsWanted()
 
     private var internalSuggestions by Delegates.observable(SystemClock.uptimeMillis() to listOf<SuggestionCandidate>()) { _, _, _ ->
         scope.launch { assembleCandidates() }
@@ -253,7 +258,7 @@ class NlpManager(context: Context) {
             preloader.forKeyboard(wanted)
         }
         scope.launch {
-            suggestionStart.followUndoneCorrections(undoneCorrections) { UndoneCorrectionsStore.all(appContext) }
+            suggestionStart.followUndoneCorrections(UndoneCorrectionsStore.memory) { UndoneCorrectionsStore.all(appContext) }
         }
     }
 
@@ -402,7 +407,7 @@ class NlpManager(context: Context) {
         suggestJob?.cancel()
         suggestJob = scope.launch {
             val candidates = workOut(request) ?: return@launch
-            internalSuggestionsGuard.withLock {
+            synchronized(internalSuggestionsGuard) {
                 if (request === autoCommitRequest && internalSuggestions.first <= reqTime) {
                     internalSuggestions = reqTime to candidates
                 }
@@ -594,9 +599,16 @@ class NlpManager(context: Context) {
 
     val isFieldMode: Boolean get() = fieldCandidates != null
 
-    fun showFieldCandidates(candidates: List<SuggestionCandidate>?, clipSpot: FieldClipSpot? = null) {
-        fieldCandidates = candidates
-        fieldClipSpot = clipSpot.takeIf { candidates != null }
+    fun showFieldCandidates(
+        candidates: List<SuggestionCandidate>?,
+        clipSpot: FieldClipSpot? = null,
+        session: Long = privacySession.value,
+    ) {
+        synchronized(internalSuggestionsGuard) {
+            if (session != privacySession.value) return
+            fieldCandidates = candidates
+            fieldClipSpot = clipSpot.takeIf { candidates != null }
+        }
         scope.launch { assembleCandidates() }
     }
 
@@ -616,7 +628,7 @@ class NlpManager(context: Context) {
         }
         val reqTime = SystemClock.uptimeMillis()
         holdNextSuggest = holdNext
-        runBlocking {
+        synchronized(internalSuggestionsGuard) {
             internalSuggestions = reqTime to if (wanted) suggestions else emptyList()
         }
     }
@@ -625,16 +637,19 @@ class NlpManager(context: Context) {
         holdNextSuggest = false
         barRequest = null
         answeredRequest = null
-        fieldCandidates = fieldCandidates?.let { emptyList() }
-        activeCandidates = emptyList()
-        clearSuggestions()
+        synchronized(internalSuggestionsGuard) {
+            fieldCandidates = fieldCandidates?.let { emptyList() }
+            activeCandidates = emptyList()
+            clearSuggestions()
+            privacySession.value++
+        }
     }
 
     fun clearSuggestions() {
         autoCommitRequest = null
         suggestJob?.cancel()
         val reqTime = SystemClock.uptimeMillis()
-        runBlocking {
+        synchronized(internalSuggestionsGuard) {
             internalSuggestions = reqTime to emptyList()
         }
     }
@@ -753,8 +768,7 @@ class NlpManager(context: Context) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        val learningAllowed = prefs.wordLearningIsOn &&
-            !keyboardManager.activeState.isIncognitoMode && wordSuggestionsWanted()
+        val learningAllowed = mayLearnUndo()
         if (learningAllowed && lang == "en") {
             LearnedWordsStore.choices(appContext).setSuggestionOnly(typedWord, correctedWord, true)
         }
@@ -772,7 +786,7 @@ class NlpManager(context: Context) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        if (!undoneCorrections.forget(lang, typedWord, correctedWord)) return
+        if (!undoneCorrections.forget(lang, typedWord, correctedWord, mayLearnUndo())) return
         scope.launch {
             runCatching { UndoneCorrectionsStore.delete(appContext, typedWord, correctedWord, lang) }
         }
@@ -780,7 +794,7 @@ class NlpManager(context: Context) {
 
     /** The field's input ended: what was taken back where nothing may be learned is forgotten with it. */
     fun endFieldUndos() {
-        undoneCorrections.endField()
+        UndoneCorrectionsStore.endField()
     }
 
     /** Whether the user took the change of [typed] into [corrected] back before ([noteUndoneCorrection]). */
@@ -1058,6 +1072,12 @@ class NlpManager(context: Context) {
     }
 
     private fun assembleCandidates() {
+        val session = privacySession.value
+        fun publish(candidates: List<SuggestionCandidate>): Boolean = synchronized(internalSuggestionsGuard) {
+            if (session != privacySession.value) return false
+            activeCandidates = candidates
+            true
+        }
         runBlocking {
             fieldCandidates?.let { field ->
                 // No sum here: it reads the app's field, not the one being typed in. The copied text is
@@ -1079,8 +1099,7 @@ class NlpManager(context: Context) {
                         isAtWordBoundary = spot.isAtWordBoundary,
                     )
                 }
-                activeCandidates = shown
-                autoExpandCollapseSmartbarActions(shown, null)
+                if (publish(shown)) autoExpandCollapseSmartbarActions(shown, null)
                 return@runBlocking
             }
             val candidates = when {
@@ -1094,7 +1113,7 @@ class NlpManager(context: Context) {
                             val restore = keyboardManager.restoreCandidates()
                             addAll(restore)
                             val restored = restore.map { it.text.toString() }
-                            internalSuggestionsGuard.withLock {
+                            synchronized(internalSuggestionsGuard) {
                                 internalSuggestions.second.filterTo(this) { it.text.toString() !in restored }
                             }
                         },
@@ -1113,8 +1132,7 @@ class NlpManager(context: Context) {
                 }
                 else -> emptyList()
             }
-            activeCandidates = candidates
-            autoExpandCollapseSmartbarActions(candidates, NlpInlineAutofill.suggestions.value)
+            if (publish(candidates)) autoExpandCollapseSmartbarActions(candidates, NlpInlineAutofill.suggestions.value)
         }
     }
 

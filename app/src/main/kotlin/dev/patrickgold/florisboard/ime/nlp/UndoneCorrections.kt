@@ -95,12 +95,13 @@ internal class UndoneCorrections {
     /**
      * Lets go of the pair everywhere it is held, the copy read from the store included: the user picked that very
      * correction from the strip, so it was wanted after all. True when it was held, and the store should forget it
-     * too.
+     * too. Where learning is off, only the current field can change and nothing goes to disk.
      */
-    fun forget(lang: String, typed: String, corrected: String): Boolean {
+    fun forget(lang: String, typed: String, corrected: String, learningAllowed: Boolean = true): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
-        val inSession = session.remove(key)
         val inField = field.remove(key)
+        if (!learningAllowed) return false
+        val inSession = session.remove(key)
         val inStore = key in stored
         if (inStore) stored = stored - key
         return inSession || inField || inStore

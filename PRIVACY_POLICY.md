@@ -187,7 +187,9 @@ default**, and you can switch it off under Settings → Typing → User dictiona
 
 When you delete the space after a word you just typed, the keyboard can
 learn from how you retype it. In incognito mode it skips personal spelling
-suggestions and predictions. An exact dictionary match can still protect
+suggestions and predictions. It keeps undo choices in the current private
+field only. Choosing a suggestion there leaves your saved choices alone.
+An exact dictionary match can still protect
 a word you have already typed from a change.
 
 The keyboard skips likely typos in learned suggestions. You can review them

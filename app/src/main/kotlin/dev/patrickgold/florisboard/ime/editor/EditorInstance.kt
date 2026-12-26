@@ -355,6 +355,14 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
+    // Hardware input can start without a view. Check again when the view opens after a settings change.
+    private fun privateInput(editorInfo: FlorisEditorInfo) = when (prefs.suggestion.incognitoMode.get()) {
+        IncognitoMode.FORCE_OFF -> false
+        IncognitoMode.FORCE_ON -> true
+        IncognitoMode.DYNAMIC_ON_OFF ->
+            editorInfo.imeOptions.flagNoPersonalizedLearning || prefs.suggestion.forceIncognitoModeFromDynamic.get()
+    }
+
     override fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
         // A space the keyboard has written ahead stays its own where the app starts the same field anew under it, as
         // some rich text editors do at every space, with the cursor where the keyboard has left it.
@@ -366,6 +374,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         } else {
             letGoOfSpaces()
         }
+        keyboardManager.setIncognitoMode(privateInput(editorInfo))
         super.handleStartInput(editorInfo, isRestart)
         // What the keyboard remembers about its last correction belongs to the field it was made in (keyboards
         // phase 4b).
@@ -396,6 +405,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         activeState.isActionsOverflowVisible = false
         activeState.isActionsEditorVisible = false
         activeState.isTranscriptionProviderSelectionVisible = false
+        keyboardManager.setIncognitoMode(privateInput(editorInfo))
         super.handleStartInputView(editorInfo, isRestart)
         val keyboardMode = when (editorInfo.inputAttributes.type) {
             InputAttributes.Type.NUMBER -> {
@@ -453,13 +463,6 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
             // NO_SUGGESTIONS in shouldDetermineComposingRegion (issue #296), and AUTO_COMPLETE nowhere,
             // because nothing in the keyboard reads it as a block.
             else -> activeState.keyVariation != KeyVariation.PASSWORD
-        }
-        activeState.isIncognitoMode = when (prefs.suggestion.incognitoMode.get()) {
-            IncognitoMode.FORCE_OFF -> false
-            IncognitoMode.FORCE_ON -> true
-            IncognitoMode.DYNAMIC_ON_OFF -> {
-                editorInfo.imeOptions.flagNoPersonalizedLearning || prefs.suggestion.forceIncognitoModeFromDynamic.get()
-            }
         }
     }
 

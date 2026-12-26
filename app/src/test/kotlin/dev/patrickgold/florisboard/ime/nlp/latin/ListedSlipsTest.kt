@@ -539,7 +539,7 @@ class ListedSlipsTest {
     fun `a word becomes no third one once a change of it was taken back`() {
         val undone = UndoneCorrections()
         val own = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
-            override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+            override suspend fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
         }
         val on = LatinLanguageProvider(own)
         fun toM() = atSpace("it sone", 2 to 'm', on = on)
@@ -870,7 +870,7 @@ class ListedSlipsTest {
         val undone = UndoneCorrections()
         val on = LatinLanguageProvider(
             object : LatinLanguageProvider.Host by ShippedHost(prefs) {
-                override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+                override suspend fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
             },
         )
         undone.note("en", "talt", "tale", learningAllowed = true)

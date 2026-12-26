@@ -116,14 +116,15 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
             return
         }
 
+        val session = nlpManager.privacyChanges.value
+        val private = keyboardManager.activeState.isIncognitoMode
+        val subtype = subtypeManager.activeSubtype
         scope.launch(Dispatchers.Default) {
-            val private = keyboardManager.activeState.isIncognitoMode
-            val subtype = subtypeManager.activeSubtype
             val results = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
             val suggestions = if (private) nlpManager.privateGlideSuggestions(subtype, results) else results
 
             withContext(Dispatchers.Main) {
-                if (private != keyboardManager.activeState.isIncognitoMode || subtype != subtypeManager.activeSubtype) {
+                if (session != nlpManager.privacyChanges.value || subtype != subtypeManager.activeSubtype) {
                     callback.invoke(false)
                     return@withContext
                 }

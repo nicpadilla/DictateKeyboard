@@ -377,7 +377,7 @@ class OffensiveTyposTest {
     fun `what was taken back stays`() {
         val undone = UndoneCorrections()
         val host = object : LatinLanguageProvider.Host by ShippedHost(prefs) {
-            override fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+            override suspend fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
         }
         val on = LatinLanguageProvider(host)
         assertEquals("fuck", atSpace("What the fuvk", on = on))
