@@ -3518,131 +3518,15 @@ class LatinLanguageProvider internal constructor(
         return candidate.copy(text = text, isEligibleForAutoCommit = candidate.isEligibleForAutoCommit && text != typed)
     }
 
-    override suspend fun suggest(
+    private suspend fun offerSpellingVariants(
         subtype: Subtype,
         content: EditorContent,
-        maxCandidateCount: Int,
-        allowPossiblyOffensive: Boolean,
-        isPrivateSession: Boolean,
-    ): List<SuggestionCandidate> {
-        if (isPrivateSession && coroutineContext[PrivateTyping] == null) {
-            return inSession(true) { suggest(subtype, content, maxCandidateCount, allowPossiblyOffensive, true) }
-        }
-        // Word completion: prefix-match the word being composed against the dictionary, most frequent
-        // first (issue #127 follow-up).
-        val word = content.composingText
-        // English is read with straight apostrophes throughout, as its list and its tables are written. Whoever typed a
-        // curly one gets it back in whatever is offered.
-        if ('’' in content.text && dictLangFor(subtype) == "en") {
-            val straight = content.copy(text = content.text.replace('’', '\''))
-            val offered = suggest(subtype, straight, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
-            return if ('’' in word) offered.map(::withCurlyApostrophe) else offered
-        }
-        // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
-        if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount, isPrivateSession)
-        // What [warmOnceTyped] waits for.
-        typedIn.value = normalizeLang(subtype.primaryLocale.language)
-        inSmallLettersIfShouted(word, subtype, content)?.let { quiet ->
-            return suggest(subtype, quiet, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
-                .map { inCapitals(it, word) }.distinctBy { it.text.toString() }
-        }
-
-        val wantCapitalized = word.first().isUpperCase()
-        // The pronoun takes its capital in the strip as at Space, but not in `@i`.
-        val isPronoun = word == "i" && !isTag(content.textBeforeSelection.removeSuffix(word))
-        fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)
-            .let { if (isPronoun && it == word) withPronoun(it, subtype.primaryLocale.language) else it }
-
-        // Dedup by lowercase key, preserving order: German umlaut/ß restoration first (so it leads the
-        // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
-        val out = LinkedHashMap<String, SuggestionCandidate>()
-        val index = lowerIndexFor(subtype)
-        // v3 (phase 4a): a token written that way on purpose is changed by no rule at Space (rule 1), and in English a
-        // capitalised word in mid-sentence, most likely a name, only by a change of case or by a word that is no
-        // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
-        val before = content.textBeforeSelection.removeSuffix(word)
-        // Nor any word in a code span, in English: to whoever writes "run `cta", that is a name in code. Nor one in a
-        // text of another language.
-        val isNoEnglish = index.lang == "en" && (inCodeSpan(before) || isInAnotherLanguage(word, before, index))
-        val untouchable = isNoEnglish || isProtectedToken(word, before)
-        if (untouchable && index.lang == "en") {
-            Contractions.offerForBreak(word)?.let { contraction ->
-                val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
-                if (isNoEnglish || !standsAlone(before) || goesOnBehind(content.textAfterSelection)) {
-                    return listOf(typed).take(maxCandidateCount)
-                }
-                val capital = wantCapitalized ||
-                    (prefs.correction.autoCapitalization.get() && contraction.startsWith("i'"))
-                val offer = WordSuggestionCandidate(
-                    text = withFirstCapital(contraction, capital), confidence = 1.0, sourceProvider = this,
-                )
-                return listOf(typed, offer).take(maxCandidateCount)
-            }
-        }
-        val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
-        // The user's own words take part in English's decision, and the last filter below has to know the same ones,
-        // even when another is learned meanwhile.
-        val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
-        fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
-            // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
-            // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
-            untouchable -> index.lang == "en" && !isNoEnglish && !isTag(before) &&
-                (OwnWords.hasCapitalsOf(fix, word) || isShiftHitFor(fix, word))
-            nameInSentence -> isOwn || isPronounAndWord(word, fix) || mayReplaceName(word, fix, index)
-            else -> true
-        }
-        // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
-        // strip either way; this only ever decides `isEligibleForAutoCommit` (issue #381). It used to gate
-        // the fixes themselves, so switching autocorrect off — which the setting describes as "fix typos
-        // when you type a space" — also emptied the strip on every typo: `helwo` showed nothing at all,
-        // one letter away from `hello`. The people who turn it off are the ones who fix by tapping.
-        val autoCorrectOn = prefs.suggestion.autoCorrect.get()
-        // What the English corrector puts in the word's place, once it has.
-        var decided: String? = null
-        var splitOrDistantGuess: SuggestionCandidate? = null
-        // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
-        var swearWord: SuggestionCandidate? = null
-        var likelierThanIt: String? = null
-        // Where no word is learned, none is remembered for it either.
-        val mayBeLearned = !isPrivateSession && prefs.wordLearningIsOn
-
-        // The bundled frequency list contained common misspellings (including "teh" and "dont") before v3.
-        // Resolve a small set of clear English errors before the known-word gate, while respecting
-        // deliberately saved words and other active languages. Keep the original tappable and undoable.
-        // v3: and the bundled table of common misspellings, whose misspellings the word list never holds.
-        val englishFix = englishFixFor(word, subtype, index)
-        // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
-        // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
-        // (`adres`, `deine`).
-        val useEnglishFix = englishFix != null && !untouchable &&
-            (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
-            !isAmongItsLike(word, before, index) &&
-            !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
-        var tapFix = if (!autoCorrectOn && useEnglishFix) englishFix else null
-        if (autoCorrectOn && useEnglishFix) {
-            val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
-            val fix = WordSuggestionCandidate(
-                text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
-            )
-            // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
-            // to be ready when a quick Space arrives, not after the whole pass below.
-            val folded = index.fold(word)
-            // A saved choice may have disabled this fix or supplied a different one.
-            if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded) &&
-                (!mayBeLearned || stripChoices.preferred(folded) == null)
-            ) {
-                if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
-                return listOf(typed, fix).take(maxCandidateCount)
-            }
-            // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
-            // it, so the completions stay. The fix keeps the auto-commit slot and nothing below takes it: the
-            // corrector stands aside on `slotClaimed`, the noun capitalisation and the English apostrophe
-            // restoration on an eligible candidate already in [out], and nothing else below is ever eligible
-            // for an English word.
-            out[word.lowercase()] = typed
-            out[englishFix.lowercase()] = fix
-        }
-
+        index: LowerIndex,
+        word: String,
+        autoCorrectOn: Boolean,
+        out: MutableMap<String, SuggestionCandidate>,
+        cased: (String) -> String,
+    ) {
         // German umlaut/ß restoration (issue #219) runs FIRST, so the correct spelling leads the strip and a
         // non-word is auto-committed even when the ASCII form prefixes real words (fur→für). Because this
         // fills [out], the generic edit-distance autocorrect below stands aside for these words, so a plain
@@ -3790,7 +3674,18 @@ class LatinLanguageProvider internal constructor(
                 }
             }
         }
+    }
 
+    private suspend fun offerApostrophes(
+        subtype: Subtype,
+        content: EditorContent,
+        index: LowerIndex,
+        word: String,
+        before: String,
+        autoCorrectOn: Boolean,
+        out: MutableMap<String, SuggestionCandidate>,
+        cased: (String) -> String,
+    ) {
         // Apostrophe/contraction restoration (issue #212): "whats"→"what's", "cant"→"can't", "dont"→"don't",
         // "im"→"I'm". The apostrophe-less form is often itself a dictionary word (so the generic correction
         // path below skips it), yet the apostrophe form is usually what was meant and more common. Offered at
@@ -3926,6 +3821,130 @@ class LatinLanguageProvider internal constructor(
                 )
             }
         }
+    }
+
+    override suspend fun suggest(
+        subtype: Subtype,
+        content: EditorContent,
+        maxCandidateCount: Int,
+        allowPossiblyOffensive: Boolean,
+        isPrivateSession: Boolean,
+    ): List<SuggestionCandidate> {
+        if (isPrivateSession && coroutineContext[PrivateTyping] == null) {
+            return inSession(true) { suggest(subtype, content, maxCandidateCount, allowPossiblyOffensive, true) }
+        }
+        // Word completion: prefix-match the word being composed against the dictionary, most frequent
+        // first (issue #127 follow-up).
+        val word = content.composingText
+        // English is read with straight apostrophes throughout, as its list and its tables are written. Whoever typed a
+        // curly one gets it back in whatever is offered.
+        if ('’' in content.text && dictLangFor(subtype) == "en") {
+            val straight = content.copy(text = content.text.replace('’', '\''))
+            val offered = suggest(subtype, straight, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
+            return if ('’' in word) offered.map(::withCurlyApostrophe) else offered
+        }
+        // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
+        if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount, isPrivateSession)
+        // What [warmOnceTyped] waits for.
+        typedIn.value = normalizeLang(subtype.primaryLocale.language)
+        inSmallLettersIfShouted(word, subtype, content)?.let { quiet ->
+            return suggest(subtype, quiet, maxCandidateCount, allowPossiblyOffensive, isPrivateSession)
+                .map { inCapitals(it, word) }.distinctBy { it.text.toString() }
+        }
+
+        val wantCapitalized = word.first().isUpperCase()
+        // The pronoun takes its capital in the strip as at Space, but not in `@i`.
+        val isPronoun = word == "i" && !isTag(content.textBeforeSelection.removeSuffix(word))
+        fun cased(dictWord: String): String = withFirstCapital(dictWord, wantCapitalized)
+            .let { if (isPronoun && it == word) withPronoun(it, subtype.primaryLocale.language) else it }
+
+        // Dedup by lowercase key, preserving order: German umlaut/ß restoration first (so it leads the
+        // strip), then the user's personal dictionary, then the main dictionary ranked by frequency.
+        val out = LinkedHashMap<String, SuggestionCandidate>()
+        val index = lowerIndexFor(subtype)
+        // v3 (phase 4a): a token written that way on purpose is changed by no rule at Space (rule 1), and in English a
+        // capitalised word in mid-sentence, most likely a name, only by a change of case or by a word that is no
+        // name's spelling (rules 2, 5 and 6, see [mayReplaceName]).
+        val before = content.textBeforeSelection.removeSuffix(word)
+        // Nor any word in a code span, in English: to whoever writes "run `cta", that is a name in code. Nor one in a
+        // text of another language.
+        val isNoEnglish = index.lang == "en" && (inCodeSpan(before) || isInAnotherLanguage(word, before, index))
+        val protection = WordProtection(word, before, index, isNoEnglish)
+        val untouchable = protection.untouchable
+        if (untouchable && index.lang == "en") {
+            Contractions.offerForBreak(word)?.let { contraction ->
+                val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+                if (isNoEnglish || !standsAlone(before) || goesOnBehind(content.textAfterSelection)) {
+                    return listOf(typed).take(maxCandidateCount)
+                }
+                val capital = wantCapitalized ||
+                    (prefs.correction.autoCapitalization.get() && contraction.startsWith("i'"))
+                val offer = WordSuggestionCandidate(
+                    text = withFirstCapital(contraction, capital), confidence = 1.0, sourceProvider = this,
+                )
+                return listOf(typed, offer).take(maxCandidateCount)
+            }
+        }
+        val nameInSentence = protection.nameInSentence
+        // The user's own words take part in English's decision, and the last filter below has to know the same ones,
+        // even when another is learned meanwhile.
+        val ownWords = if (index.lang == "en") ownWordsFor(subtype, index) else OwnWords.NONE
+        // Whether Space may swap a fix in *silently* — and nothing more. Every fix below is offered in the
+        // strip either way; this only ever decides `isEligibleForAutoCommit` (issue #381). It used to gate
+        // the fixes themselves, so switching autocorrect off — which the setting describes as "fix typos
+        // when you type a space" — also emptied the strip on every typo: `helwo` showed nothing at all,
+        // one letter away from `hello`. The people who turn it off are the ones who fix by tapping.
+        val autoCorrectOn = prefs.suggestion.autoCorrect.get()
+        // What the English corrector puts in the word's place, once it has.
+        var decided: String? = null
+        var splitOrDistantGuess: SuggestionCandidate? = null
+        // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
+        var swearWord: SuggestionCandidate? = null
+        var likelierThanIt: String? = null
+        // Where no word is learned, none is remembered for it either.
+        val mayBeLearned = !isPrivateSession && prefs.wordLearningIsOn
+
+        // The bundled frequency list contained common misspellings (including "teh" and "dont") before v3.
+        // Resolve a small set of clear English errors before the known-word gate, while respecting
+        // deliberately saved words and other active languages. Keep the original tappable and undoable.
+        // v3: and the bundled table of common misspellings, whose misspellings the word list never holds.
+        val englishFix = englishFixFor(word, subtype, index)
+        // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
+        // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
+        // (`adres`, `deine`).
+        val useEnglishFix = englishFix != null && !untouchable &&
+            (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
+            !isAmongItsLike(word, before, index) &&
+            !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+        var tapFix = if (!autoCorrectOn && useEnglishFix) englishFix else null
+        if (autoCorrectOn && useEnglishFix) {
+            val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+            val fix = WordSuggestionCandidate(
+                text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
+            )
+            // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
+            // to be ready when a quick Space arrives, not after the whole pass below.
+            val folded = index.fold(word)
+            // A saved choice may have disabled this fix or supplied a different one.
+            if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded) &&
+                (!mayBeLearned || stripChoices.preferred(folded) == null)
+            ) {
+                if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
+                return listOf(typed, fix).take(maxCandidateCount)
+            }
+            // One that begins a word (`witho`, on the way to `without`) leads the strip rather than being all of
+            // it, so the completions stay. The fix keeps the auto-commit slot and nothing below takes it: the
+            // corrector stands aside on `slotClaimed`, the noun capitalisation and the English apostrophe
+            // restoration on an eligible candidate already in [out], and nothing else below is ever eligible
+            // for an English word.
+            out[word.lowercase()] = typed
+            out[englishFix.lowercase()] = fix
+        }
+
+        if (isGermanSubtype(subtype) || DictFold.hasNonTrivialFold(index.lang)) {
+            offerSpellingVariants(subtype, content, index, word, autoCorrectOn, out, ::cased)
+        }
+        offerApostrophes(subtype, content, index, word, before, autoCorrectOn, out, ::cased)
 
         // Noun capitalisation (issue #242 follow-up). German capitalises every noun, but typing one
         // lowercase produced no correction at all: the case-folded index reports "haus" as a known word, so
@@ -4356,11 +4375,11 @@ class LatinLanguageProvider internal constructor(
                     mayBecome = { reading ->
                         val isFree = !untouchable && !nameInSentence
                         !isOfOneLetter(reading.text) && (isFree || reading.split == null &&
-                            (mayReplace(written(reading), reading.own != null) ||
+                            (protection.mayReplace(written(reading), reading.own != null) ||
                                 !untouchable && !addsApostrophe(word, reading.text)) ||
                             !untouchable && isPronounAndWord(word, reading.text))
                     },
-                    isNamesSpelling = { mayReplace(written(it), it.own != null) },
+                    isNamesSpelling = { protection.mayReplace(written(it), it.own != null) },
                     isContractionInS = { it.text.endsWith("'s") && isContraction(it.text) },
                 )
                 val outcome = decisionOn(
@@ -4860,46 +4879,79 @@ class LatinLanguageProvider internal constructor(
 
         swearWord?.let { strip = withLastOffer(strip, word, it, likelierThanIt) }
 
-        // A word the user kept from one change was meant, so it becomes no third word either, whatever made that
-        // likelier this time. A change of its case is still the same word.
-        fun becomesAnother(candidate: SuggestionCandidate) =
-            candidate.isEligibleForAutoCommit && !candidate.text.toString().equals(word, ignoreCase = true)
-        if (index.lang == "en" && strip.any(::becomesAnother) && host.tookBack(index.lang, word)) {
-            strip = strip.map { if (becomesAnother(it)) notTaken(it) else it }
+        return protection.finish(strip, subtype, maxCandidateCount, foldedTyped, ownWords, decided, mayBeLearned)
+    }
+
+    /** Apply the same checks while choosing a correction and before marking it for Space. */
+    private inner class WordProtection(
+        private val word: String,
+        private val before: String,
+        private val index: LowerIndex,
+        private val isNoEnglish: Boolean,
+    ) {
+        val untouchable = isNoEnglish || isProtectedToken(word, before)
+        val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
+
+        fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
+            // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
+            // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
+            untouchable -> index.lang == "en" && !isNoEnglish && !isTag(before) &&
+                (OwnWords.hasCapitalsOf(fix, word) || isShiftHitFor(fix, word))
+            nameInSentence -> isOwn || isPronounAndWord(word, fix) || mayReplaceName(word, fix, index)
+            else -> true
         }
 
-        // Two capitals or more were typed on purpose, so the strip goes on in them. What Space takes is as it was: in
-        // capitals only among others ([isShouted]).
-        if (index.lang == "en" && word.length > 1 && word.all { it.isUpperCase() }) {
-            strip = strip.map { candidate ->
-                val goesOn = !candidate.isEligibleForAutoCommit && candidate.text.startsWith(word, ignoreCase = true)
-                if (goesOn) inCapitals(candidate, word) else candidate
-            }.distinctBy { it.text.toString() }
-        }
+        suspend fun finish(
+            suggestions: List<SuggestionCandidate>,
+            subtype: Subtype,
+            maxCandidateCount: Int,
+            foldedTyped: String,
+            ownWords: OwnWords,
+            decided: String?,
+            mayBeLearned: Boolean,
+        ): List<SuggestionCandidate> {
+            var strip = suggestions
+            // A word the user kept from one change was meant, so it becomes no third word either, whatever made that
+            // likelier this time. A change of its case is still the same word.
+            fun becomesAnother(candidate: SuggestionCandidate) =
+                candidate.isEligibleForAutoCommit && !candidate.text.toString().equals(word, ignoreCase = true)
+            if (index.lang == "en" && strip.any(::becomesAnother) && host.tookBack(index.lang, word)) {
+                strip = strip.map { if (becomesAnother(it)) notTaken(it) else it }
+            }
 
-        val candidates = asLastOfName(strip.take(maxCandidateCount), word, before, subtype, index)
-        if (candidates.none { it.isEligibleForAutoCommit }) return candidates
-        // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
-        // may still go on to a word that needs no change. English only, whose words are all at hand here.
-        val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
-        // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
-        // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
-        // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
-        val marked = candidates.map { candidate ->
-            if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
-            val text = candidate.text.toString()
-            val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
-                mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
-            if (!stays) return@map notTaken(candidate)
-            val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
-            candidate.copy(text = written, mayStillGrow = candidate.mayStillGrow || mayGrow)
+            // Two capitals or more were typed on purpose, so the strip goes on in them. What Space takes is as it was: in
+            // capitals only among others ([isShouted]).
+            if (index.lang == "en" && word.length > 1 && word.all { it.isUpperCase() }) {
+                strip = strip.map { candidate ->
+                    val goesOn = !candidate.isEligibleForAutoCommit && candidate.text.startsWith(word, ignoreCase = true)
+                    if (goesOn) inCapitals(candidate, word) else candidate
+                }.distinctBy { it.text.toString() }
+            }
+
+            val candidates = asLastOfName(strip.take(maxCandidateCount), word, before, subtype, index)
+            if (candidates.none { it.isEligibleForAutoCommit }) return candidates
+            // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
+            // may still go on to a word that needs no change. English only, whose words are all at hand here.
+            val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
+            // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
+            // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
+            // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
+            val marked = candidates.map { candidate ->
+                if (candidate !is WordSuggestionCandidate || !candidate.isEligibleForAutoCommit) return@map candidate
+                val text = candidate.text.toString()
+                val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
+                    mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
+                if (!stays) return@map notTaken(candidate)
+                val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
+                candidate.copy(text = written, mayStillGrow = candidate.mayStillGrow || mayGrow)
+            }
+            // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
+            // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
+            if (mayBeLearned && index.lang == "en" && marked.any(::becomesAnother)) {
+                slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
+            }
+            return marked
         }
-        // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
-        // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.
-        if (mayBeLearned && index.lang == "en" && marked.any(::becomesAnother)) {
-            slipOddsSeen.note(foldedTyped, RecentSlipOdds.CERTAIN)
-        }
-        return marked
     }
 
     /**
