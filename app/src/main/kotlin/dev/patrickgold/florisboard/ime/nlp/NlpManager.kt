@@ -44,6 +44,7 @@ import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionProvider
 import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
 import dev.patrickgold.florisboard.ime.media.emoji.emojiQuerySource
 import dev.patrickgold.florisboard.ime.nlp.han.HanShapeBasedLanguageProvider
+import dev.patrickgold.florisboard.ime.nlp.latin.Contractions
 import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.math.Calculator
@@ -727,6 +728,9 @@ class NlpManager(context: Context) {
         // candidate (see [UndoneCorrections.withoutUndoneAutoCommit]); asked again here, where the decision is made.
         if (isUndoneCorrection(current.composingText, candidate.text.toString(), subtype)) return null
         if (!mayTakeAtMark(candidate, current.composingText, endingChar)) return null
+        if ((endingChar == '\'' || endingChar == '’') && subtype.primaryLocale.language == "en" &&
+            Contractions.waitForApostrophe(current.textBeforeSelection, current.composingText, candidate.text)
+        ) return null
         return candidate
     }
 

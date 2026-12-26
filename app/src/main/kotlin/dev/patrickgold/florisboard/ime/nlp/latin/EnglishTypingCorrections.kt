@@ -90,7 +90,7 @@ internal object EnglishTypingCorrections {
         // takes it only when the fix is no name's spelling (keyboards phase 4a, rule 2).
         if (word != lower && word != lower.replaceFirstChar { it.titlecase(Locale.ROOT) }) return null
         if (word != lower && lower in lowerCaseOnly) return null
-        val replacement = (corrections ?: replacements)[lower] ?: return null
+        val replacement = Contractions.apostropheSlip(lower) ?: (corrections ?: replacements)[lower] ?: return null
         return when {
             autoCapitalize && replacement.startsWith("i'") -> replacement.replaceFirstChar { 'I' }
             else -> withFirstCapital(replacement, capitalized = word.first().isUpperCase())

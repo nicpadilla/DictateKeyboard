@@ -8,6 +8,38 @@ import kotlin.test.assertTrue
 
 class EnglishTypingCorrectionsTest {
     @Test
+    fun repairRepeatedContractionEndingsAndLateApostrophes() {
+        for ((typed, expected) in mapOf(
+            "dont't" to "don't", "Don't't" to "Don't", "don''t" to "don't", "dont'" to "don't",
+            "theyre're" to "they're", "we're're" to "we're", "you''ll" to "you'll", "isnt't" to "isn't",
+            "im'm" to "I'm", "i''m" to "I'm", "youve've" to "you've",
+        )) {
+            assertEquals(expected, EnglishTypingCorrections.correctionFor(typed, "en", true), typed)
+            assertNull(EnglishTypingCorrections.correctionFor(typed, "fr", true), typed)
+        }
+        for (word in listOf(
+            "don't'", "we'll", "I'd've", "dogs'", "its'", "well'", "ill'", "sayin'", "James's", "ID'd", "DON''T",
+        )) assertNull(EnglishTypingCorrections.correctionFor(word, "en", true), word)
+    }
+
+    @Test
+    fun onlyExtendTheComposingWordForAnExactContractionSlip() {
+        assertEquals(2, Contractions.startOfSlip("I don''t", 7))
+        assertEquals(2, Contractions.startOfSlip("I don’’t", 7))
+        assertEquals(0, Contractions.startOfSlip("Youre'", 6))
+        assertEquals(0, Contractions.startOfSlip("we''d", 4))
+        assertEquals(4, Contractions.startOfSlip("go''d", 4))
+        for (text in listOf(
+            "say 'dont'", "say ‘please dont’", "he said 'theyre'", "my friends'", "we don't'", "a dogs'",
+            "foo_dont'", "example.com/dont'", "sayin'", "its'", "ID'",
+        )) assertEquals(text.length, Contractions.startOfSlip(text, text.length), text)
+        assertTrue(Contractions.waitForApostrophe("I don't think theyre", "theyre", "they're"))
+        assertFalse(Contractions.waitForApostrophe("say 'dont", "dont", "don't"))
+        assertFalse(Contractions.waitForApostrophe("He said ‘please dont", "dont", "don’t"))
+        assertFalse(Contractions.waitForApostrophe("Go to london", "london", "London"))
+    }
+
+    @Test
     fun `frequent typos and missing apostrophes have a clear correction`() {
         for ((typed, expected) in mapOf(
             "teh" to "the", "Thsi" to "This", "recieve" to "receive",

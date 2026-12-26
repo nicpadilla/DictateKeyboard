@@ -3217,7 +3217,11 @@ class LatinLanguageProvider internal constructor(
             subtype, textBeforeSelection, breakIterators, localLastCommitPosition,
         )
         val end = textBeforeSelection.length
-        val start = WordRun.runStart(textBeforeSelection, if (base.isValid) base.start else end)
+        val boundary = if (base.isValid) base.start else end
+        val wordStart = if (subtype.primaryLocale.language == "en") {
+            Contractions.startOfSlip(textBeforeSelection, boundary)
+        } else boundary
+        val start = WordRun.runStart(textBeforeSelection, wordStart)
         return when {
             base.isValid -> if (start < base.start) EditorRange(start, base.end) else base
             start < end -> EditorRange(start, end)

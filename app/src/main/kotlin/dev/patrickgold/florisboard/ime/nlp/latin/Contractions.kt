@@ -30,6 +30,61 @@ internal object Contractions {
         "could've", "would've", "should've",
     ).associateBy { it.replace("'", "") }
 
+    private val repeated = buildMap {
+        for ((letters, contraction) in byLetters) {
+            val suffix = contraction.substring(contraction.indexOf('\''))
+            put(letters + suffix, contraction) // dont't
+            put(contraction + suffix, contraction) // don't't
+            put(contraction.replace("'", "''"), contraction) // don''t
+        }
+    }
+
+    /** A repeated ending, or an apostrophe typed late in a familiar misspelling. */
+    fun apostropheSlip(word: String): String? {
+        if ('\'' !in word) return null
+        repeated[word]?.let { return it }
+        if (!word.endsWith('\'')) return null
+        val letters = word.dropLast(1)
+        return byLetters[letters]?.takeIf { EnglishTypingCorrections.isCommonSlip(letters) }
+    }
+
+    private fun Char.isApostrophe() = this == '\'' || this == '’'
+
+    /** Keep the closing quote in "say 'dont'" and ignore apostrophes inside words. */
+    private fun inQuotes(text: CharSequence, start: Int): Boolean {
+        for (i in start - 1 downTo 0) {
+            val c = text[i]
+            if (c == '\n' || c == '\r') break
+            if (c == '‘') return true
+            if (!c.isApostrophe()) continue
+            if (i == 0 || !text[i - 1].isLetterOrDigit()) return true
+            if (text.getOrNull(i + 1)?.isLetterOrDigit() != true) return false
+        }
+        return false
+    }
+
+    /** Wait for the end of "dont'" or "dont't" instead of first turning "dont" into "don't". */
+    fun waitForApostrophe(text: CharSequence, typed: String, proposed: CharSequence): Boolean {
+        val letters = typed.lowercase()
+        val contraction = byLetters[letters] ?: return false
+        return EnglishTypingCorrections.isCommonSlip(letters) && text.endsWith(typed) &&
+            proposed.toString().replace('’', '\'').equals(contraction, true) && !inQuotes(text, text.length - typed.length)
+    }
+
+    /** The word iterator treats the final mark in "dont'" and both marks in "don''t" as boundaries. */
+    fun startOfSlip(text: CharSequence, start: Int): Int {
+        if (start == 0 || !text[start - 1].isApostrophe()) return start
+        val trailing = start == text.length
+        if (!trailing && (start < 2 || !text[start - 2].isApostrophe())) return start
+        var left = start - if (trailing) 1 else 2
+        if (left <= 0 || !text[left - 1].isLetter()) return start
+        while (left > 0 && text[left - 1].isLetter() && text.length - left < 14) left--
+        if (left > 0 && (text[left - 1].isLetterOrDigit() || text[left - 1] in "_/@#")) return start
+        val word = text.substring(left).lowercase().replace('’', '\'')
+        if (apostropheSlip(word) == null || trailing && inQuotes(text, left)) return start
+        return left
+    }
+
     /**
      * Whether [typed] reads as two contractions of which the likelier may turn a sentence into its opposite: a missed
      * key makes `dint` of `don't`, and many write `didn't` so. Typed for `didn't` in comments, two in five became
