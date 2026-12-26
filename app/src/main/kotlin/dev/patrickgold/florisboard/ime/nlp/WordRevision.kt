@@ -44,6 +44,17 @@ class WordRevision(
     /** Whether this simply puts the originally typed letters back. */
     val restoresTyped: Boolean get() = correctedFrom == revised
 
+    internal val isCompound: Boolean get() = between == "-"
+
+    /** A hyphen makes one word. Undoing "rom-com" should say nothing about "rom" on its own. */
+    internal fun wasUndone(contains: (String, String) -> Boolean): Boolean = when {
+        isCompound -> contains(typed + between + next, revised + between + next)
+        joinsNext -> contains(typed + between + next, revised)
+        else -> contains(typed, revised) || capitalizedNext?.let { last ->
+            contains(next, last) || contains(typed + between + next, revised + between + last)
+        } == true
+    }
+
     internal fun allowsEnding(mark: Char?): Boolean =
         !onlyAtSentenceEnd || mark == '.' || mark == '?' || mark == '!'
 
@@ -96,6 +107,10 @@ internal fun revisionEdit(
     // The typed word as a whole word: what stands before it, if anything is left of the text, is no letter.
     val before = beforeNext.dropLast(typedAndBetween.length)
     if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\'' || it == '’' } == true) return null
+    if (revision.isCompound) {
+        if (isNextPicked || !body.endsAsWritten(revision.next)) return null
+        return RevisionEdit(body.drop(before.length), revision.revised + revision.between + revision.next, boundary)
+    }
     if (revision.joinsNext) {
         if (isNextPicked || revision.between != " " || !body.endsAsWritten(revision.next)) return null
         return RevisionEdit(body.drop(before.length), revision.revised, boundary)
@@ -156,6 +171,9 @@ internal class RevisionTracker {
     /** The letters before the apostrophe or hyphen of the word being typed, where all of them came from key presses. */
     private var begunAsTyped: Finished? = null
 
+    /** The first part as it appears in the editor, even if the hyphen corrected it. */
+    private var beforeHyphen: Finished? = null
+
     /** The revision the word that just ended allows, until the space or mark that ended it is written. */
     var pending: WordRevision? = null
         private set
@@ -212,11 +230,20 @@ internal class RevisionTracker {
         if (word.isNotEmpty() || endingChar != null) atSecondSpace = null
         // The taps of a word with an apostrophe in it are known only from there on.
         val isTyped = asTyped || begunAsTyped?.let { it.start == start && isMoreOf(it.text, word) } == true
+        val prefix = beforeHyphen
+        beforeHyphen = if (endingChar == '-' && word.isNotEmpty() && start >= 0 && (asTyped || correctedFromKeys)) {
+            Finished(written, start, asTyped, correctedFrom = word.takeIf { correctedFromKeys && word != written })
+        } else null
         val goesOn = endingChar != null && endingChar in WORD_GOES_ON
         begunAsTyped = if (goesOn && isTyped) Finished(word, start, asTyped = true) else null
         if (word.isEmpty() || goesOn) return null
         val last = lastFinished
-        val previous = if (revision != null && ' ' in revision.typed) {
+        val previous = if (revision?.isCompound == true) {
+            prefix?.takeIf {
+                asTyped && word == written && start == it.start + it.text.length + 1 &&
+                    it.start == revision.start && it.correctedFrom == revision.correctedFrom
+            }
+        } else if (revision != null && ' ' in revision.typed) {
             if (asTyped && word == written) typedPair(revision, start) else null
         } else if (revision == null || revision.between.isBlank()) {
             last
@@ -242,6 +269,8 @@ internal class RevisionTracker {
         val isAllowed = if (revision.joinsNext) {
             previous.asTyped && asTyped && previous.start >= 0 && previous.start == revision.start &&
                 start == previous.start + previous.text.length + 1 && written == word
+        } else if (revision.isCompound) {
+            previous.asTyped || previous.correctedFrom != null
         } else if (revision.correctedFrom != null) {
             isTyped && previous.start >= 0 && previous.start == revision.start &&
                 previous.correctedFrom == revision.correctedFrom && (revision.between.isBlank() || last?.asTyped == true)
@@ -338,6 +367,7 @@ internal class RevisionTracker {
         lastFinished = null
         finishedBefore = null
         begunAsTyped = null
+        beforeHyphen = null
         pending = null
         atSecondSpace = null
         written = null
@@ -357,6 +387,12 @@ internal class RevisionTracker {
     fun leftBehind(oldStart: Int, newStart: Int, newEnd: Int) {
         fun behind(start: Int?) =
             start != null && start >= 0 && oldStart >= start && (newStart != newEnd || newStart < start)
+        // "nno-" becoming "no-" moves the cursor back one before the hyphen goes in.
+        beforeHyphen?.let {
+            val shortened = it.correctedFrom != null && oldStart == it.start + it.correctedFrom.length &&
+                newStart == it.start + it.text.length
+            if (newStart != newEnd || newStart < oldStart && !shortened) beforeHyphen = null
+        }
         if (behind(written?.start)) written = null
         if (behind(lastFinished?.start)) {
             lastFinished = null

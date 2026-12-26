@@ -1482,6 +1482,111 @@ class LatinLanguageProvider internal constructor(
         return edit
     }
 
+    /** Keep one side of the hyphen fixed. The other side must have just one spelling a single edit away. */
+    private fun compoundPart(
+        typed: String,
+        index: LowerIndex,
+        prefix: TouchBeamDecoder.PrefixIndex,
+        left: String = "",
+        right: String = "",
+        supportsRare: (String) -> Boolean,
+    ): String? {
+        val whole = left + typed + right
+        if (whole.length > WordRun.MAX_LENGTH || whole in index.freq) return null
+        if (left.isNotEmpty() && !prefix.anyLongerThan(left)) return null
+        val match = CorrectionReaders.distance1(whole, index.alphabet, prefix).singleOrNull {
+            it.startsWith(left) && it.endsWith(right) &&
+                it.substring(left.length, it.length - right.length).all { ch -> ch in 'a'..'z' }
+        } ?: return null
+        val part = match.substring(left.length, match.length - right.length)
+        val frequency = index.freq[match] ?: return null
+        val first = left.isEmpty()
+        if (!mayBringUp(match, "en") || !mayBringUp(part, "en") ||
+            AutoCommitGate.isTaboo(match) || AutoCommitGate.isTaboo(part)
+        ) return null
+        if (first && frequency < AUTOCORRECT_MIN_FREQ && englishLeftAsTyped.amongOddWords(typed)) return null
+        if (CorrectionReaders.isSwap(typed, part)) return part
+        // A short pair may be two sounds ("uh-buh"). Leave endings and plurals such as "one-armer" and
+        // "no-brainers" alone. For rare compounds ask for support from the spelling of the part itself.
+        if (whole.length <= 6 || part.length < typed.length || !first && part.last() != typed.last() ||
+            !CorrectionReaders.isTypingSlip(typed, part, keyDistances("en"))
+        ) return null
+        // The lowest frequency includes many names, such as "hee-chul" beside "hae-chul".
+        if (first && typed.length == 3 && frequency <= 128) return null
+        if (frequency < AUTOCORRECT_MIN_FREQ && !supportsRare(part)) return null
+        return part
+    }
+
+    /** A hyphen delayed a completion like "brick" because "bric-a-brac" was still possible. */
+    private fun deferredCompletion(
+        earlier: WeighedWord?,
+        typed: String,
+        next: String,
+        index: LowerIndex,
+        prefix: TouchBeamDecoder.PrefixIndex,
+    ): String? {
+        val decision = earlier?.outcome?.decision ?: return null
+        val lead = decision.lead
+        if (typed.length < 4 || next !in index.freq || !lead.startsWith(typed) || lead.length != typed.length + 1 ||
+            !decision.isTakenAt(prefs.correction.autoCorrectStrength.get(), earlier.lead) ||
+            !prefix.anyLongerThan("$typed-") || prefix.anyLongerThan("$typed-$next-") ||
+            !mayBringUp(lead, "en") || AutoCommitGate.isTaboo(lead)
+        ) return null
+        return lead
+    }
+
+    /** The second part of "nno-profit" can settle the first, even if the hyphen already wrote "no". */
+    private suspend fun compoundStart(
+        subtype: Subtype,
+        index: LowerIndex,
+        content: EditorContent,
+        untilNext: String,
+        next: String,
+    ): WordRevision? {
+        if (content.offset < 0 || next.length < 2 || next.any { it !in 'a'..'z' } ||
+            !TouchTrace.wasFullyTyped(next) || goesOnBehind(content.textAfterSelection) ||
+            prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
+            !mayChangeUnasked(untilNext)
+        ) return null
+        val written = untilNext.dropLast(1).takeLastWhile { it.isLetter() }
+        val shown = index.fold(written)
+        if (written.isEmpty() || "$shown-$next" in index.freq) return null
+        val before = untilNext.dropLast(written.length + 1)
+        if (!standsAlone(before) || inCodeSpan(before)) return null
+        val earlier = weighedWords.firstOrNull {
+            it.before.takeLast(SAME_PLACE) == before.takeLast(SAME_PLACE) &&
+                (it.word == written || it.outcome.decision?.lead == shown && it.written(shown) == written)
+        }
+        val typed = earlier?.word ?: written
+        val folded = index.fold(typed)
+        val whole = "$folded-$next"
+        if (folded.length < 3 || folded in index.freq || folded.any { it !in 'a'..'z' } ||
+            typed.drop(1) != folded.drop(1) || typed.first().isUpperCase() && !startsSentence(before) ||
+            earlier?.firstName == true || isProtectedToken(typed, before) ||
+            whole.length > WordRun.MAX_LENGTH || whole in index.freq
+        ) return null
+        val prefix = prefixIndexFor(subtype) ?: return null
+        val match = compoundPart(folded, index, prefix, right = "-$next") {
+            (index.freq[it] ?: 0) >= AUTOCORRECT_MIN_FREQ
+        }
+        val part = match ?: run {
+            if (typed != written) return null
+            deferredCompletion(earlier, folded, next, index, prefix) ?: return null
+        }
+        // Keep an earlier completion if the other spelling would just add a different last letter.
+        if (written != typed && written.startsWith(typed) && part.startsWith(folded)) return null
+        if (staysAsTyped(typed, before, index) || isRareForm(typed, before) ||
+            isWordInAnotherLanguage(typed, subtype) || isUsersOwnSpelling(typed, subtype) ||
+            isUsersOwnSpelling(whole, subtype) || host.tookBack("en", typed) ||
+            prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null && stripChoices.preferred(typed) != null
+        ) return null
+        val fix = if (typed.first().isUpperCase()) part.replaceFirstChar { it.uppercaseChar() } else part
+        return WordRevision(
+            written, fix, content.offset + before.length, "-", next,
+            correctedFrom = typed.takeIf { it != written },
+        )
+    }
+
     private suspend fun proposedRevision(
         subtype: Subtype,
         content: EditorContent,
@@ -1496,6 +1601,9 @@ class LatinLanguageProvider internal constructor(
         if (!textBeforeCursor.endsWith(composing)) return null
         val next = nextWritten?.replace('’', '\'') ?: composing
         val untilNext = textBeforeCursor.dropLast(composing.length)
+        if (untilNext.endsWith('-') && nextWritten == null) {
+            return compoundStart(subtype, index, content, untilNext, composing)
+        }
         val between = untilNext.takeLastWhile { it == ' ' }
         if (between.isEmpty()) return null
         val untilGap = untilNext.dropLast(between.length)
@@ -4942,28 +5050,13 @@ class LatinLanguageProvider internal constructor(
             ) return null
             val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
             if (left.length < 2 || left.startsWith('-') || "--" in left) return null
-            val whole = left + word
-            if (whole.length > WordRun.MAX_LENGTH || whole in index.freq || ownWords[whole] != null) return null
+            if (ownWords[left + word] != null) return null
             val prefix = prefixIndexFor(subtype) ?: return null
-            if (!prefix.anyLongerThan(left)) return null
-            val match = CorrectionReaders.distance1(whole, index.alphabet, prefix).singleOrNull {
-                it.startsWith(left) && it.drop(left.length).all { ch -> ch in 'a'..'z' }
+            val part = compoundPart(word, index, prefix, left = left) { candidate ->
+                strip.any { it.text.toString().equals(candidate, ignoreCase = true) }
             } ?: return null
-            val part = match.drop(left.length)
-            // Leave endings alone (one-armer, no-brainers) unless two letters traded places.
-            // For rare compounds, ask for support from the spelling of the part itself.
-            if (!CorrectionReaders.isSwap(word, part)) {
-                // Both parts may be sounds, as in "uh-buh". Keep short words like these as typed.
-                if (whole.length <= 6 || part.length < word.length || part.last() != word.last() ||
-                    !CorrectionReaders.isTypingSlip(word, part, keyDistances("en"))
-                ) return null
-                if ((index.freq[match] ?: 0) < AUTOCORRECT_MIN_FREQ &&
-                    strip.none { it.text.toString().equals(part, ignoreCase = true) }
-                ) return null
-            }
             if (staysAsTyped(word, before, index) || isRareForm(word, before) ||
-                isWordInAnotherLanguage(word, subtype) || !mayBringUp(part, "en") || !mayBringUp(match, "en") ||
-                AutoCommitGate.isTaboo(part) || AutoCommitGate.isTaboo(match)
+                isWordInAnotherLanguage(word, subtype)
             ) return null
             return WordSuggestionCandidate(
                 text = part, confidence = 0.9, sourceProvider = this@LatinLanguageProvider,

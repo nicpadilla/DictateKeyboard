@@ -640,7 +640,10 @@ internal class DevSetReplay(
                 asTyped = taken == null && fullyTyped,
                 endingChar = endingChar,
                 revision = revisionAnswer,
-                isUndone = { undone.contains(lang, it.typed, it.revised, withStored = learning) },
+                isUndone = { revision ->
+                    revision.wasUndone { typed, revised -> undone.contains(lang, typed, revised, withStored = learning) }
+                },
+                correctedFromKeys = taken != null && fullyTyped,
             )
         }
 

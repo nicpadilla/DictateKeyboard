@@ -29,6 +29,70 @@ class RevisionTrackerTest {
     private val never: (WordRevision) -> Boolean = { false }
 
     @Test
+    fun aHyphenJoinsOnlyTheTwoPartsTypedInPlace() {
+        val change = WordRevision("rmo", "rom", 2, "-", "com")
+        fun finish(
+            mark: Char = '-',
+            first: Int = 2,
+            next: Int = 6,
+            firstTyped: Boolean = true,
+            lastTyped: Boolean = true,
+            interrupt: (RevisionTracker) -> Unit = {},
+        ): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded("rmo", "rmo", first, firstTyped, mark, null, never)
+            interrupt(tracker)
+            return tracker.wordEnded("com", "com", next, lastTyped, null, change, never)
+        }
+        assertSame(change, finish())
+        assertSame(change, finish { it.leftBehind(5, 6, 6) })
+        assertNull(finish(mark = '\''))
+        assertNull(finish(first = -1))
+        assertNull(finish(first = 1))
+        assertNull(finish(next = 7))
+        assertNull(finish(firstTyped = false))
+        assertNull(finish(lastTyped = false))
+        assertNull(finish { it.fieldChanged() })
+        assertNull(finish { it.leftBehind(6, 4, 4) })
+        assertNull(finish { it.leftBehind(6, 6, 7) })
+        assertNull(finish { it.wordEnded("", "", 6, false, '-', null, never) })
+        val edit = assertNotNull(revisionEdit("A rmo-com! ", change))
+        assertEquals("! ", edit.tail)
+        assertEquals("rmo-com", edit.typed)
+        assertEquals("rom-com", edit.revised)
+        assertTrue(change.wasUndone { typed, revised -> typed == edit.typed && revised == edit.revised })
+        assertFalse(change.wasUndone { typed, revised -> typed == "rmo" && revised == "rom" })
+        assertNull(revisionEdit("A rmo-com ", change, isNextPicked = true))
+        assertNull(revisionEdit("A rmo-Com ", change))
+        assertNull(revisionEdit("A rmo-con! ", change))
+        assertNull(revisionEdit("A rmo com! ", change))
+    }
+
+    @Test
+    fun checkTheOriginalLettersWhenTheHyphenChangedTheFirstPart() {
+        val change = WordRevision("no", "non", 2, "-", "profit", correctedFrom = "nno")
+        fun finish(
+            typed: String,
+            fromKeys: Boolean = true,
+            undo: Boolean = false,
+            to: Int = 4,
+        ): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded(typed, "no", 2, false, '-', null, never, correctedFromKeys = fromKeys)
+            // The editor reports "nno" shrinking to "no" before the hyphen appears.
+            tracker.leftBehind(5, to, to)
+            tracker.leftBehind(4, 5, 5)
+            return tracker.wordEnded("profit", "profit", 5, true, null, change, { undo })
+        }
+        assertSame(change, finish("nno"))
+        assertNull(finish("onn"))
+        assertNull(finish("no"))
+        assertNull(finish("nno", fromKeys = false))
+        assertNull(finish("nno", undo = true))
+        assertNull(finish("nno", to = 3))
+    }
+
+    @Test
     fun aPairRequiresAllThreeWordsTypedInPlace() {
         val change = WordRevision("id of", "I'd have", 8, " ", "known")
         fun finish(

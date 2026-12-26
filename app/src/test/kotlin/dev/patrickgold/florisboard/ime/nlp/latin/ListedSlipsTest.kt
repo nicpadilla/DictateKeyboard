@@ -1526,6 +1526,53 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun reviseTheFirstPartOnlyWhenTheRestConfirmsIt() {
+        fun first(before: String, next: String, behind: String = "", picked: String? = null): WordRevision? {
+            type(next)
+            val content = composing(before + next, next, behind)
+            return runBlocking { provider.revisionBefore(Subtype.DEFAULT, content, nextWritten = picked) }
+        }
+        val rom = assertNotNull(first("A rmo-", "com"))
+        assertEquals("rmo" to "rom", rom.typed to rom.revised)
+        assertEquals(2, rom.start)
+        assertEquals("-", rom.between)
+        assertEquals("com", rom.next)
+        assertEquals("Rom", first("Rmo-", "com")?.revised)
+        assertNull(first("A rom-", "com"))
+        assertNull(first("A no-", "profit"))
+        assertNull(first("A rmo-", "com", behind = "pany"))
+        assertNull(first("A rmo-", "com", picked = "company"))
+        assertNull(first("A rmo-", "cOm"))
+        assertNull(first("A Rmo-", "com"))
+        assertNull(first("A twi-", "night"))
+        assertNull(first("A nat-", "man"))
+        assertNull(first("A hae-", "chul"))
+        for (token in listOf("@", "--", "src/", "#", "`")) assertNull(first("Use ${token}rmo-", "com"))
+        val strength = prefs.correction.autoCorrectStrength.get()
+        try {
+            runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+            assertNull(first("A rmo-", "com"))
+        } finally {
+            runBlocking { prefs.correction.autoCorrectStrength.set(strength) }
+        }
+    }
+
+    @Test
+    fun aHyphenCanDeferOrReconsiderTheCorrectionOfTheFirstPart() {
+        fun next(before: String, word: String): WordRevision? {
+            type(word)
+            return runBlocking { provider.revisionBefore(Subtype.DEFAULT, composing(before + word, word)) }
+        }
+        assertEquals("no", atSpace("This is nno", mark = '-'))
+        val revised = assertNotNull(next("This is no-", "profit"))
+        assertEquals("no" to "non", revised.typed to revised.revised)
+        assertEquals("nno", revised.correctedFrom)
+        assertNull(atSpace("Tom was reading a bric", mark = '-'))
+        assertEquals("brick", next("Tom was reading a bric-", "thick")?.revised)
+        assertNull(next("Tom was reading a bric-", "a"))
+    }
+
+    @Test
     fun aCompoundCanResolveASlipInItsLastPart() {
         for ((text, ending) in mapOf(
             "A long-trem" to "term", "A short-trm" to "term", "A third-pary" to "party",
