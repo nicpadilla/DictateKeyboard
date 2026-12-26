@@ -170,6 +170,9 @@ internal object CorrectionOdds {
     /** How much surer than at Space a word has to be to be changed then, while the user is a word further on. */
     const val NEXT_WORD_LEAD = 0.2
 
+    /** Replacing an earlier correction takes at least twice the odds that put it there. */
+    val SECOND_CHOICE_LEAD = ln(2.0)
+
     /**
      * Word learning remembers a word only while the odds that another was meant are below this
      * ([CorrectionDecision.Outcome.slipOdds]): while it is likelier to be meant than not. Asking for more loses the own

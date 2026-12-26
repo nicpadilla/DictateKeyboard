@@ -1520,6 +1520,14 @@ class LatinLanguageProvider internal constructor(
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
             if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
                 val start = if (content.offset >= 0) content.offset + textBefore.length else -1
+                if (typedTogether && replaced != null && typed.all { it.isLetter() } && next.all { it.isLetter() } &&
+                    !isProtectedToken(replaced.first, textBefore) && index.fold(next) in index.freq
+                ) {
+                    val alternative = unlistedSlipOf(subtype, index, replaced.first, textBefore, next, written = typed)
+                    if (alternative != null) {
+                        return WordRevision(typed, alternative, start, between, next, correctedFrom = replaced.first)
+                    }
+                }
                 val original = replaced?.let { reconsider(subtype, index, typed, textBefore, next, it) }
                 if (original != null) {
                     return WordRevision(typed, original, start, between, next, correctedFrom = original)
@@ -1807,9 +1815,10 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * What [typed], a word the list lacks that Space left as it was after [textBefore], is to become now that [next]
+     * What [typed], a word the list lacks after [textBefore], is to become now that [next]
      * follows it: the corrector's sum ([CorrectionDecision]) with what the next word says added to it. `takn` in "has
-     * takn over" was as likely "talk" before "over" came.
+     * takn over" was as likely "talk" before "over" came. If Space already chose [written], require stronger
+     * evidence to replace that exact choice.
      */
     private suspend fun unlistedSlipOf(
         subtype: Subtype,
@@ -1817,6 +1826,7 @@ class LatinLanguageProvider internal constructor(
         typed: String,
         textBefore: String,
         next: String,
+        written: String? = null,
     ): String? {
         if (index.fold(typed) in index.freq) return null
         val nextWord = index.fold(next.substringBefore(' '))
@@ -1827,11 +1837,33 @@ class LatinLanguageProvider internal constructor(
         } ?: return null
         // What was remembered as a word of theirs a moment ago is not changed now.
         if (weighed.outcome.slipOdds < CorrectionOdds.LEARNED_BELOW) return null
+        val prior = weighed.outcome.decision ?: return null
+        val strength = prefs.correction.autoCorrectStrength.get()
+        if (written != null) {
+            // "hwo are" could be "how are" or "who are". Keep an established pair. Only revisit a
+            // choice this same decision made, never a contraction, a name, or a personal spelling.
+            if (strength == AutoCorrectStrength.CAUTIOUS || prior.lead != index.fold(written) ||
+                !prior.isTakenAt(strength, weighed.lead) || isListedName(prior.lead, index) ||
+                weighed.written(prior.lead) != written ||
+                bigramsFor(subtype).countOf("${prior.lead} $nextWord") > 0L
+            ) return null
+        }
         val before = wordsBefore(textBefore, index, 1, stopAtLineBreak = true)
         val chance = wordChances(index)
         val decision = weighed.outcome.withNextWord { words -> chance.after((before + words).takeLast(2))(nextWord) }
-        val strength = prefs.correction.autoCorrectStrength.get()
         if (decision?.isTakenAt(strength, lead = weighed.lead + CorrectionOdds.NEXT_WORD_LEAD) != true) return null
+        if (written != null) {
+            // "wnat are" gives "what" much stronger support than "want" had on its own.
+            val other = decision.lead
+            val previous = if (startsSentence(textBefore)) null else before.lastOrNull()
+            if (other == prior.lead || decision.confidence < prior.confidence + CorrectionOdds.SECOND_CHOICE_LEAD ||
+                !other.all { it.isLetter() } || other !in index.freq || isListedName(other, index) ||
+                !PhraseContext.supportsChange(previous, prior.lead, other, nextWord, bigramsFor(subtype)) ||
+                weighed.outcome.readings.any { it.own != null && (it.text == other || it.text == prior.lead) } ||
+                isUsersOwnSpelling(typed, subtype) || isUsersOwnSpelling(written, subtype) ||
+                host.tookBack(index.lang, written, other)
+            ) return null
+        }
         return if (host.tookBack(index.lang, typed)) null else weighed.written(decision.lead)
     }
 

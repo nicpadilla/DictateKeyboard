@@ -1281,6 +1281,53 @@ class ListedSlipsTest {
         assertNull(revised("Das ist gut. als Kind"))
     }
 
+    private fun followingCorrection(
+        original: String, next: String, before: String = "", endedAs: String? = null,
+        behind: String = "", keyed: Boolean = true, pickedNext: Boolean = false,
+    ): WordRevision? {
+        val first = assertNotNull(atSpace(before + original))
+        val written = endedAs ?: first
+        TouchTrace.wordEnded(written)
+        if (keyed) next.forEach { TouchTrace.commit(it.toString()) }
+        val content = composing("$before$written $next", next, behind)
+        return runBlocking { provider.revisionBefore(Subtype.DEFAULT, content, next.takeIf { pickedNext }) }
+    }
+
+    @Test
+    fun `the next typed word can distinguish two corrections of the same typo`() {
+        val edit = assertNotNull(followingCorrection("wnat", "are"))
+        assertEquals("wnat", edit.correctedFrom)
+        assertEquals("want", edit.typed)
+        assertEquals("what", edit.revised)
+        assertFalse(edit.restoresTyped)
+        assertEquals("What", followingCorrection("Wnat", "do")?.revised)
+        assertEquals("who", followingCorrection("hwo", "teaches")?.revised)
+        assertEquals("every", followingCorrection("veery", "morning")?.revised)
+    }
+
+    @Test
+    fun `the next word must rule out the earlier correction`() {
+        assertNull(followingCorrection("wnat", "to"))
+        assertNull(followingCorrection("hwo", "are"))
+        assertNull(followingCorrection("hwo", "was"))
+        assertNull(followingCorrection("ths", "beach", "we have played at "))
+        assertNull(followingCorrection("veery", "good"))
+        assertNull(followingCorrection("veery", "patient", "she's being "))
+        assertNull(followingCorrection("forgivn", "me", "tom and mary have "))
+        assertNull(followingCorrection("wre", "hesitant", "i thought you said you "))
+        assertNull(followingCorrection("wnot", "allow", "they "))
+    }
+
+    @Test
+    fun `a second choice needs the same taps and both words in place`() {
+        assertNull(followingCorrection("wnat", "are", endedAs = "wait"))
+        assertNull(followingCorrection("wnat", "are", behind = "as nearby"))
+        assertNull(followingCorrection("wnat", "are", keyed = false))
+        assertNull(followingCorrection("wnat", "are", pickedNext = true))
+        assertNull(revised("want are"))
+        assertNull(revised("how teaches"))
+    }
+
     @Test
     fun `a strong next word can overturn the tap reading that actually won`() {
         fun after(next: String): WordRevision? {

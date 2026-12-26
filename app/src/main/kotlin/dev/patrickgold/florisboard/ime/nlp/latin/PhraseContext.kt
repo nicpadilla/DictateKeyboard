@@ -61,6 +61,25 @@ internal object PhraseContext {
         return likelyNoun(last, pairs)
     }
 
+    private val determiners = setOf(
+        "the", "this", "that", "these", "those", "a", "an", "my", "his", "her", "your", "its", "our", "their",
+    )
+
+    /** Check a second choice against the words on both sides of a typo that Space already corrected. */
+    fun supportsChange(previous: String?, written: String, other: String, next: String, pairs: NgramCounts): Boolean {
+        // "this beach" and "the beach" both work, even when only one pair has a count.
+        if (written in determiners && other in determiners) return false
+        // "you were hesitant" need not become "you are hesitant" just because it is less common.
+        if (written in formsOfBe && other in formsOfBe || written in perfect && other in perfect) return false
+        // A common pair like "forgive me" must not break "have forgiven me".
+        if ((previous in perfect || previous?.endsWith("'ve") == true) &&
+            Contractions.isParticiple(written) && !Contractions.isParticiple(other)
+        ) return false
+        if (pairs.countOf("$other $next") == 0L) return false
+        // "every patient" is common, but it breaks "being very patient".
+        return previous == null || pairs.countOf("$previous $written") == 0L || pairs.countOf("$previous $other") > 0L
+    }
+
     private fun likelyNoun(word: String, pairs: NgramCounts): Boolean {
         val count = pairs.countOf("the $word")
         if (count < 7 * (pairs.countOf("is $word") + pairs.countOf("are $word") + pairs.countOf("very $word"))) {
