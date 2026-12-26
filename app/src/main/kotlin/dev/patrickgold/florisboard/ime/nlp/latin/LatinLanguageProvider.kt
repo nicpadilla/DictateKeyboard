@@ -3316,7 +3316,9 @@ class LatinLanguageProvider internal constructor(
         if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)?.take(maxCount.coerceAtLeast(0))
         val before = precedingWords.joinToString("") { "$it " }
         if (staysAsTyped(word, before, index)) return null
-        if (maxCount <= 0) return emptyList()
+        if (maxCount <= 0 && (index.lang != "en" || !NameContext.fits(word, precedingWords))) {
+            return emptyList()
+        }
         if (index.lang != "en") {
             val prevWord = precedingWords.lastOrNull()
                 ?.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
@@ -3346,8 +3348,14 @@ class LatinLanguageProvider internal constructor(
             folded, previous, wordChances(index, withContext = previous.isNotEmpty()), keyDistances("en"),
             index, title = initial && typed.drop(1).none { it.isUpperCase() }, capitals = capitals,
         )
-        val reading = correctionsFor(folded, index, prefix, maxCount, order::score)
+        val reading = correctionsFor(folded, index, prefix, maxOf(1, maxCount), order::score)
         val preferred = swearing ?: direct
+        // A greeting or introduction can explain a word the dictionary cannot match. Check
+        // for a match even if Android only asks for the underline.
+        if (preferred == null && reading.words.isEmpty() && NameContext.fits(word, precedingWords) &&
+            (initial || prefix != null && prefix.letters.meanLog(folded) >= NameContext.MIN_LETTER_SCORE)
+        ) return null
+        if (maxCount <= 0) return emptyList()
         val options = if (preferred == null) order.fill(reading, prefix, maxCount) else reading.words
         val fixes = options.map { index.canonical[it] ?: it }.filter { mayBringUp(it, "en") }
         val better = if (swearing == null && direct != null && text.isNotEmpty()) {

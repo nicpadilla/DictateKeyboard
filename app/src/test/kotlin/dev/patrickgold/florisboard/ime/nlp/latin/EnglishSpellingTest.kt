@@ -104,6 +104,28 @@ class EnglishSpellingTest {
     }
 
     @Test
+    fun skipAnEmptyUnderlineForAnUnfamiliarName() {
+        for (count in listOf(0, 1, 5)) {
+            assertNull(fixes("Chinnici", "Hi,", count = count))
+            assertNull(fixes("chinnici", "Happy", "birthday", count = count))
+            assertNull(fixes("chinnici", "My", "name", "is", count = count))
+            assertNull(fixes("Ndirangu", "My", "cousin", count = count))
+            assertEquals(emptyList(), fixes("Chinnici", count = count))
+            assertEquals(emptyList(), fixes("chinnici", "I", "said", "hi", count = count))
+            assertEquals(emptyList(), fixes("chinnici", "My", "cousin", count = count))
+            assertEquals(emptyList(), fixes("ibwteed", "Hey", count = count))
+        }
+    }
+
+    @Test
+    fun aGreetingStillAllowsCorrectionsToNamesAndOrdinaryWords() {
+        for ((word, answer) in listOf("Micahel" to "Michael", "wrold" to "world", "recieve" to "receive")) {
+            assertEquals(listOf(answer), fixes(word, "Hello", count = 1), word)
+            assertEquals(emptyList(), fixes(word, "Hello", count = 0), word)
+        }
+    }
+
+    @Test
     fun automaticCapitalsAndAutomaticCorrectionHaveSeparateSwitches() = runBlocking {
         val capitalize = prefs.correction.autoCapitalization
         val correct = prefs.suggestion.autoCorrect
