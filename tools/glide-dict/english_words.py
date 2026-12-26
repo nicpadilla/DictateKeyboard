@@ -248,6 +248,9 @@ def junk(word: str, form: str) -> str:
     generate.py capitalises a word by upper-casing its first letter, which Python turns from a lone `ß` into
     `SS`: a spelling of no word in the list.
     """
+    # The subtitle spelling starts the second word of "good-looking" with an i.
+    if word == "good-iooking":
+        return "misread letter"
     if "--" in form:
         return "double hyphen"
     parts = form.lower().split("-")

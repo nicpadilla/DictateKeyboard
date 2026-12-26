@@ -837,7 +837,7 @@ class ProtectionRulesTest {
     }
 
     @Test
-    fun `at a hyphen only a completion waits`() {
+    fun `at a hyphen a completion waits but a typo can still be fixed`() {
         // `wel` is in the table, and `wel-known` is `well-known`.
         assertEquals("well", takenAt('-', "He is ", "wel"))
         assertNull(takenAt('\'', "He is ", "wel"))
@@ -847,6 +847,23 @@ class ProtectionRulesTest {
         assertTrue(another.onlyAtWordEnd)
         assertFalse(mayTakeAtMark(another, "anoth", '-'))
         assertTrue(mayTakeAtMark(another, "anoth", null))
+    }
+
+    @Test
+    fun keepBothPartsOfKnownCompounds() {
+        assertEquals("from", taken("This is ", "rom"))
+        assertNull(takenAt('-', "This is ", "rom"))
+        assertNull(takenAt('-', "This is ", "fro"))
+        for ((prefix, word) in listOf(
+            "right-" to "hander", "left-" to "hander", "high-" to "fiving",
+            "two-" to "parter", "lip-" to "synching", "cd-" to "rom",
+        )) {
+            assertNull(taken("This is $prefix", word), prefix + word)
+        }
+        assertTrue(suggestions("This is right-", "hander").any { it.text == "handler" })
+        assertEquals("handler", taken("This is a ", "hander"))
+        assertEquals("known", taken("This is well-", "knwon"))
+        assertEquals("looking", taken("This is good-", "iooking"))
     }
 
     // ── At a line break ──────────────────────────────────────────────────────────────────────────────────

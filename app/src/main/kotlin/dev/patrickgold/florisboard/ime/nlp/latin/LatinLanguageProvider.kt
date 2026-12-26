@@ -3929,6 +3929,7 @@ class LatinLanguageProvider internal constructor(
             if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded) &&
                 (!mayBeLearned || stripChoices.preferred(folded) == null)
             ) {
+                if (protection.breaksCompound(englishFix)) return listOf(typed, notTaken(fix)).take(maxCandidateCount)
                 if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
@@ -4892,6 +4893,13 @@ class LatinLanguageProvider internal constructor(
         val untouchable = isNoEnglish || isProtectedToken(word, before)
         val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
 
+        /** Keep `right-hander` when only `handler` is familiar on its own. */
+        fun breaksCompound(fix: String): Boolean {
+            if (index.lang != "en" || !before.endsWith('-') || word.equals(fix, ignoreCase = true)) return false
+            val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
+            return left + index.fold(word) in index.freq
+        }
+
         fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {
             // Capitals inside a word are there on purpose, and still the word may have a slip in it: `iPhoen`.
             // Or the one capital there is Shift, hit in place of the letter beside it: `thT` of "that".
@@ -4933,6 +4941,9 @@ class LatinLanguageProvider internal constructor(
             // Over every path above, so that none can forget it: what the strip marks waits for a pause while the letters
             // may still go on to a word that needs no change. English only, whose words are all at hand here.
             val mayGrow = index.lang == "en" && beginsLongerWord(foldedTyped, subtype, index, ownWords)
+            // Keep "rom" at the hyphen of "rom-com", but allow "from" in "come-rom-behind".
+            val startsCompound = mayGrow && !before.endsWith('-') && candidates.any(::becomesAnother) &&
+                prefixIndexFor(subtype)?.anyLongerThan("$foldedTyped-") == true
             // v3 (phase 4a, rules 1 and 5): and so is this. A token written on purpose is taken over by nothing at Space,
             // and a name in mid-sentence by nothing but a change of case, a word that is no name's spelling
             // ([mayReplaceName]), or what the corrector has decided on with the capital in mind ([Reading.isSmallForName]).
@@ -4941,9 +4952,12 @@ class LatinLanguageProvider internal constructor(
                 val text = candidate.text.toString()
                 val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                     mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
-                if (!stays) return@map notTaken(candidate)
+                if (!stays || breaksCompound(text)) return@map notTaken(candidate)
                 val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
-                candidate.copy(text = written, mayStillGrow = candidate.mayStillGrow || mayGrow)
+                candidate.copy(
+                    text = written, mayStillGrow = candidate.mayStillGrow || mayGrow,
+                    onlyAtWordEnd = candidate.onlyAtWordEnd || startsCompound,
+                )
             }
             // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it
             // (`FieldPolicy`), and what is left standing in a field for names is no word of the user's own for that.

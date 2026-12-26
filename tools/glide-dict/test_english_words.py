@@ -19,6 +19,10 @@ class Junk(unittest.TestCase):
         for form in ("i--i", "just--just"):
             self.assertEqual("double hyphen", junk(form, form), form)
 
+    def test_reject_the_misread_letter_in_good_looking(self):
+        self.assertEqual("misread letter", junk("good-iooking", "good-iooking"))
+        self.assertEqual("", junk("good-looking", "good-looking"))
+
     def test_the_capital_of_a_lone_sharp_s_is_junk(self):
         self.assertEqual("case artefact", junk("ß", "SS"))
 

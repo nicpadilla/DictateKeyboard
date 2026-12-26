@@ -165,7 +165,9 @@ class FlorisSpellCheckerService : SpellCheckerService() {
                 Array(textInfos.size) { i ->
                     val info = textInfos[i]
                     val text = info.text.orEmpty()
-                    val sentence = SpellingSentence(text)
+                    val sentence = SpellingSentence(text) { token ->
+                        nlpManager.spell(subtype, token, emptyList(), emptyList(), 0, session).isValidWord
+                    }
                     val results = ArrayList<SuggestionsInfo>()
                     val offsets = ArrayList<Int>()
                     val lengths = ArrayList<Int>()

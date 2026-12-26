@@ -1,6 +1,7 @@
 package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.editor.PackageCommand
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,11 +31,23 @@ class SpellingContextTest {
         assertEquals(recent, precedingSpellingWords(batch, batch.lastIndex, sequential = true))
     }
 
-    private fun contexts(text: String): List<List<String>?> {
-        val sentence = SpellingSentence(text)
-        return Regex("[A-Za-z'’]+").findAll(text).map {
+    private fun contexts(text: String, known: (String) -> Boolean = { false }): List<List<String>?> = runBlocking {
+        val sentence = SpellingSentence(text) { known(it) }
+        Regex("[A-Za-z'’]+").findAll(text).toList().map {
             sentence.before(it.range.first, it.range.last + 1)
-        }.toList()
+        }
+    }
+
+    @Test
+    fun checkEachCompoundOnceAndKeepWordOffsetsForUnknownOnes() {
+        val lookedUp = mutableListOf<String>()
+        val words = contexts("A (right-hander) and well-knwon words") {
+            lookedUp.add(it)
+            it == "right-hander"
+        }
+        assertEquals(listOf("right-hander", "well-knwon"), lookedUp)
+        assertEquals(listOf(null, null, emptyList(), listOf("and"), listOf("and", "well")), words.subList(1, 6))
+        contexts("Use --no-ff with wait--what and `right-hander`") { error("Checked $it") }
     }
 
     @Test

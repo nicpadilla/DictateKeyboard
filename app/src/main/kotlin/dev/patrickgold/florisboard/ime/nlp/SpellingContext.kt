@@ -23,15 +23,18 @@ internal fun precedingSpellingWords(words: List<String>, at: Int, sequential: Bo
 }
 
 /** Read the original text between Android's word boundaries, in order, for one sentence request. */
-internal class SpellingSentence(private val text: String) {
+internal class SpellingSentence(
+    private val text: String,
+    private val knownCompound: suspend (String) -> Boolean,
+) {
     private val history = ArrayDeque<String>(HISTORY)
     private var lastEnd = 0
     private var inCode = false
     private var tokenEnd = 0
-    private var address = false
+    private var verbatim = false
 
     /** Return null to leave a word in a link, handle or code span alone. */
-    fun before(start: Int, end: Int): List<String>? {
+    suspend fun before(start: Int, end: Int): List<String>? {
         for (i in lastEnd until start) {
             val c = text[i]
             if (c in ENDINGS) history.clear()
@@ -48,10 +51,15 @@ internal class SpellingSentence(private val text: String) {
             tokenEnd = end
             while (tokenEnd < text.length && !text[tokenEnd].isWhitespace()) tokenEnd++
             val token = text.substring(from, tokenEnd).trim { it in "\"'()[]{}<>“”‘’,.!?…" }
-            address = token.any { it in "@#_/\\=" } || isLongOption(token) ||
+            verbatim = token.any { it in "@#_/\\=" } || isLongOption(token) ||
                 WordRun.isWebPrefixed(token) || WordRun.isDottedName(token) || PackageCommand.takesName(text, from)
+            // Android sends "hander" by itself in "right-hander". Check the whole token once.
+            if (!inCode && !verbatim && token.length > end - start && token.length in 3..WordRun.MAX_LENGTH &&
+                '-' in token && "--" !in token && token.first().isLetter() && token.last().isLetter() &&
+                token.all { it.isLetter() || it == '-' }
+            ) verbatim = knownCompound(token)
         }
-        if (inCode || address || end - start > WordRun.MAX_LENGTH) {
+        if (inCode || verbatim || end - start > WordRun.MAX_LENGTH) {
             history.clear()
             return null
         }
