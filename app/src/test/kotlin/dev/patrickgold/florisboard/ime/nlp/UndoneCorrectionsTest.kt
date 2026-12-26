@@ -87,6 +87,10 @@ class UndoneCorrectionsTest {
         // A mix-up is a matter of the sentence as well.
         assertFalse(undone.note("en", "form", "from", learningAllowed = true))
         assertTrue(undone.contains("en", "form", "from", withStored = false), "but held for the session")
+        assertFalse(undone.note("en", "On", "In", learningAllowed = true))
+        assertTrue(undone.contains("en", "on", "in", withStored = false))
+        assertFalse(undone.contains("en", "in", "on", withStored = false))
+        assertFalse(undone.note("en", "in", "on", learningAllowed = true))
         // Every other undo is stored as before: another apostrophe, another word for a pair's word, another language.
         assertTrue(undone.note("en", "dont", "don't", learningAllowed = true))
         assertTrue(undone.note("en", "were", "where", learningAllowed = true))

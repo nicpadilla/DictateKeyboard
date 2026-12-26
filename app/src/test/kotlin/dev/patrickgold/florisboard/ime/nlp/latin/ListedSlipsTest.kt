@@ -1874,6 +1874,52 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun inAndOnWaitForTheWordsThatDecideThePhrase() {
+        for ((text, want) in listOf(
+            "I plan in going" to "on", "I did it in purpose" to "on", "What in earth" to "on",
+            "She depends in you" to "on", "I am in the verge" to "on", "In account of" to "On",
+            "It gets in my nerves" to "on", "She went in a diet" to "on",
+            "Please keep on mind" to "in", "Thanks on advance" to "in", "I fell on love" to "in",
+            "We're interested on learning" to "in", "We stood on front of" to "in", "On case of" to "In",
+            "She is on charge of" to "in", "I left on a hurry" to "in", "I left on order to" to "in",
+            "I think on terms of" to "in", "Three days on a row" to "in", "He was on favour of" to "in",
+        )) assertEquals(want, revised(text), text)
+        val edit = assertNotNull(revision("We stood on front of"))
+        assertEquals("on", edit.typed)
+        assertEquals(" front ", edit.between)
+        assertEquals("of", edit.next)
+        assertEquals("We stood ".length, edit.start)
+    }
+
+    @Test
+    fun leaveInAndOnWhereEitherWorks() {
+        for (text in listOf(
+            "We stood on front", "It's in the", "I am in time", "I am on time", "I'm in my way", "I'm on my way",
+            "Take pride in your work", "They were united in purpose", "It depends in part", "I plan in advance",
+            "Please put our plan in writing", "We have it on order to", "We agreed on terms of",
+            "Click on a row", "I spoke on behalf of", "The book is on love with", "Printed on front of",
+            "The course on addition to", "They work on control of", "She went on exchange for",
+            "See @on front of", "Use src/on front of", "Use `on front of", "We stood On front of",
+            "We stood on Front of", "We stood on front Of", "We stood on  front of", "We stood on front  of",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun aSavedPrepositionAndAnAddressFieldBothKeepTheTypedWord() {
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        for ((text, word) in listOf("I plan in going" to "in", "We stood on front of" to "on")) {
+            assertNotNull(revised(text, on = on), text)
+            own.addressField = true
+            assertNull(revised(text, on = on), text)
+            own.addressField = false
+            own.learned.promote(word, -1L, "en-US")
+            runBlocking { on.onPersonalVocabularyChanged() }
+            assertNull(revised(text, on = on), text)
+        }
+    }
+
+    @Test
     fun theirThereAndTheyAreWaitForClearContext() {
         assertEquals("They're", revised("Their going to"))
         assertEquals("they're", revised("I think there going to"))

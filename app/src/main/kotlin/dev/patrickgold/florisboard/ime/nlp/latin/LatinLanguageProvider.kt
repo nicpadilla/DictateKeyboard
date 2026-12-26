@@ -1831,6 +1831,14 @@ class LatinLanguageProvider internal constructor(
         val ordinary = when (first) {
             "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
             "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype)) ?: return null
+            "in", "on" -> {
+                if (start < 0 || !TouchTrace.wasFullyTyped(last ?: next)) return null
+                // Look back far enough to keep "we have the part on order to replace it".
+                val left = if (next == "order" && last == "to") {
+                    wordsBefore(before, index, 4, stopAtLineBreak = true)
+                } else placeAfter(before, index)
+                InOrOn.choose(first, left, next, last) ?: return null
+            }
             "whys" -> Contractions.whyIs(before, next) ?: return null
             "of" -> {
                 if (!MixUps.needsHave(placeAfter(before, index), next) || !TouchTrace.wasFullyTyped(next)) return null
@@ -1877,7 +1885,8 @@ class LatinLanguageProvider internal constructor(
         val first = index.fold(typed)
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
-            "to", "too", "your", "its", "it's", "id", "wed", "wherever", "whenever", "who've", "what've", "how've" -> Unit
+            "to", "too", "in", "on", "your", "its", "it's", "id", "wed", "wherever", "whenever", "who've", "what've",
+            "how've" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
