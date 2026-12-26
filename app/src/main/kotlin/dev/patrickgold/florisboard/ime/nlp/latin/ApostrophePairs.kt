@@ -356,6 +356,9 @@ internal object ApostrophePairs {
      * also behind a mark. "Well look at that" speaks to somebody, where "we'll look at it" is the rarer beginning.
      */
     private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
+        "its" -> context.r1 == "time" && (context.l1 == "before" || context.l1 == "overstays") ||
+            context.r1 == "worth" && context.l1 in BEFORE_WORTH ||
+            context.r1 == "due" && context.l2 == "give"
         "your" -> context.r1?.endsWith("ing") == true &&
             (context.l1 in BEFORE_GERUND || context.l1 == "like" && context.l2 in BEFORE_LIKE)
         "wed" -> context.r1 in NO_VERBS
@@ -411,8 +414,13 @@ internal object ApostrophePairs {
         else -> ASKED_INSIDE
     }
 
+    private val BEFORE_WORTH = setOf(
+        "prove", "proved", "proves", "proving", "show", "shows", "showed", "estimate", "estimated", "underestimated",
+        "overestimated", "demonstrate", "demonstrates", "demonstrated", "measure", "measured",
+    )
     private val BEFORE_GERUND = setOf(
         "of", "on", "with", "without", "by", "about", "appreciate", "mind", "love", "hate", "prevented", "enjoyed",
+        "hated", "opposed", "endure", "appreciated", "enjoy", "enjoys", "dislike", "resent", "resented",
     )
     private val BEFORE_LIKE = setOf("i", "we", "they", "don't", "didn't", "doesn't")
     private val WEATHER = setOf("rainy", "cloudy", "sunny", "snowy", "foggy", "windy", "chilly", "warm", "cold", "hot")

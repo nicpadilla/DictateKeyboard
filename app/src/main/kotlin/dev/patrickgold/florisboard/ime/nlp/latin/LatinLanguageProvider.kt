@@ -1640,7 +1640,7 @@ class LatinLanguageProvider internal constructor(
             }
         }
         if ((first == "you're" || first == "it's") &&
-            PhraseContext.possessive(first, second, index.fold(next), bigramsFor(subtype))
+            PhraseContext.possessive(first, before, second, index.fold(next), bigramsFor(subtype))
         ) {
             val plain = if (first == "you're") "your" else "its"
             return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)

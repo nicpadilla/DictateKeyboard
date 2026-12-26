@@ -393,6 +393,24 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `restore a possessive before a noun or its own verb`() {
+        for (text in listOf(
+            "You're wrong answer", "You're working hours", "You're helping hand", "You're busy schedule",
+            "You're happy smile", "You're sick child", "It's true colors", "It's true worth", "It's good points",
+            "It's only chance", "It's bark is", "It's density is", "It's light has", "It's writing rules",
+        )) {
+            val edit = revision(text, text.substringAfterLast(' '))
+            assertEquals(if (text.startsWith("You")) "Your" else "Its", edit?.revised, text)
+            assertTrue(edit!!.restoresTyped, text)
+        }
+        for (text in listOf(
+            "You're only human", "You're busy people", "It's good exercise", "It's simple things",
+            "It's weird isn't", "It's true that", "What it's doing is", "You're working hard",
+            "I hated your leaving", "We opposed your going", "It proved its worth", "Give it its due",
+        )) assertNull(revision(text, text.substringAfterLast(' ')), text)
+    }
+
+    @Test
     fun `well look speaks to somebody`() {
         for (text in listOf("Well look", "well look", "Hey. Well look", "Oh yeah, well look", "\"Well look")) {
             assertNull(revision(text, "look"), text)

@@ -12,38 +12,63 @@ internal object PhraseContext {
         "right", "left", "great", "new", "true", "official", "real", "big", "little", "long", "small", "old",
         "best", "cold", "warm", "sweet", "high", "younger", "older", "heavy", "happy", "thick", "light",
         "wonderful", "unfair", "loud", "beautiful", "terrible", "perfect", "important", "hard", "deep", "free",
-        "entire", "full", "strong", "wide", "famous", "blue", "hot",
+        "entire", "full", "strong", "wide", "famous", "blue", "hot", "amazing", "simple", "dark", "busy",
+        "sharp", "young", "horrible", "huge",
     )
+    private val peopleDescriptions = setOf(
+        "sick", "wrong", "safe", "late", "smart", "lost", "good", "fine", "rich",
+    )
+    private val afterOnly = setOf("chance", "choice", "friend", "source", "purpose", "problem", "option", "question")
+    private val afterTrue = setOf("colors", "colours", "worth", "intentions", "purpose", "warmth", "significance")
+    private val afterGoodOrBad = setOf("name", "points", "side", "habits", "habit", "ones", "reputation")
     private val standAlone = setOf(
         "money", "love", "way", "news", "time", "work", "weather", "practice", "purpose", "use", "fun", "luck",
         "quality", "wine", "life", "today", "school", "business", "outside", "inside", "wonder", "improvement",
+        "people", "things", "stuff", "exercise",
     )
 
     /** "It's true that" can stand. In "its true value" the last word usually follows an article or an owner. */
-    fun possessive(first: String, middle: String, last: String, pairs: NgramCounts): Boolean {
+    fun possessive(first: String, before: String, middle: String, last: String, pairs: NgramCounts): Boolean {
+        // "Its bark is loud" has its own verb. Keep "what it's doing is odd" and "it's weird isn't it".
+        val verb = last in formsOfBe || last == "has" || last == "will" || last == "does"
+        if (first == "it's" && verb && middle != "one" && middle != "only") {
+            if (likelyNoun(middle, pairs)) return true
+            if (middle != "what" && middle != "who" && '\'' !in last &&
+                (before.isBlank() || before.trimEnd().last() in ".!?")
+            ) return true
+        }
         when (middle) {
+            "true" -> if (last in afterTrue) return true
+            "only" -> return last in afterOnly
+            "good", "bad" -> if (last in afterGoodOrBad) return true
+            "working" -> return last == "hours" || last == "conditions"
+            "helping" -> return last == "hand"
+            "sitting" -> return last == "room"
+            "sleeping" -> return last == "bag" || last == "bags"
+            "living" -> return last == "room"
             "left", "right" -> if (last in afterRight) return true
             "welcome" -> return last in afterWelcome
             "very" -> return last == "own" || last == "first" || last == "best" || last == "last"
-            "running" -> return last == "shoes" || last == "shoe" || last == "shorts" || last == "club"
+            "running" -> return last == "shoes" || last == "shoe" || last == "shorts" || last == "club" ||
+                last == "costs" || last == "form"
             "driving" -> return last == "test" || last == "license" || last == "licence" || last == "lessons"
-            "writing" -> return last == "style" || last == "skills" || last == "desk"
+            "writing" -> return last == "style" || last == "skills" || last == "desk" || last == "rules"
             "typing" -> return last == "speed" || last == "skills"
             "half", "younger", "older" -> if (last == "sister" || last == "brother") return true
         }
-        if (first != "it's") return false
-        if (last in formsOfBe || last == "has" || last == "will" || last == "does") {
-            return middle != "one" && middle != "only" && likelyNoun(middle, pairs)
-        }
-        return middle in descriptions && last !in standAlone && likelyNoun(last, pairs)
+        if (middle !in descriptions && !(first == "you're" && middle in peopleDescriptions)) return false
+        if (last in standAlone && !(first == "you're" && (last == "work" || last == "school"))) return false
+        return likelyNoun(last, pairs)
     }
 
     private fun likelyNoun(word: String, pairs: NgramCounts): Boolean {
         val count = pairs.countOf("the $word")
-        if (count < 20 || count < 7 * (pairs.countOf("is $word") + pairs.countOf("are $word") +
-                pairs.countOf("very $word"))) return false
-        return pairs.countOf("a $word") + pairs.countOf("an $word") + pairs.countOf("your $word") +
-            pairs.countOf("their $word") > 0
+        if (count < 7 * (pairs.countOf("is $word") + pairs.countOf("are $word") + pairs.countOf("very $word"))) {
+            return false
+        }
+        val indefinite = pairs.countOf("a $word") + pairs.countOf("an $word")
+        if (count < 20) return indefinite >= 100
+        return indefinite + pairs.countOf("your $word") + pairs.countOf("their $word") > 0
     }
 
     // "It's to hot" but "go to Hot Springs" and "the key is to work".
