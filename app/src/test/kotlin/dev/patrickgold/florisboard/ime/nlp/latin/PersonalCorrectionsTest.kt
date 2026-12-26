@@ -4,10 +4,40 @@ import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PersonalCorrectionsTest {
+    @Test
+    fun recentSpellingsNeedWholeKnownWordsInThisParagraph() {
+        fun find(before: String, typed: String = "plan") =
+            RecentSpelling.find(typed, before) { it in setOf("plane", "planet", "blink") }
+        assertEquals("plane", find("A plane, then a "))
+        assertEquals("planet", find("Planet Earth is a "))
+        assertEquals("blink", find("Cats blink slowly. Now ", "blnk"))
+        for (before in listOf(
+            "Plane\nNext ", "Plane\rNext ", "Plane " + "x".repeat(160) + " ",
+            "Visit https://plane.example/ then ", "Contact plane@example.org or ", "Run `plane` and ",
+            "Ask @plane or ", "Check #plane and ", "The plane_id is ", "Planers or ", "Plankton and ",
+        )) assertNull(find(before), before)
+    }
+
+    @Test
+    fun keepTheShorterCompletionAndStrongPhrases() {
+        val pairs = object : NgramCounts {
+            private val counts = mapOf("movie theater" to 38L, "it seriously" to 19L, "is green" to 11L, "a cone" to 17L)
+            override val size = counts.size
+            override fun countOf(key: String) = counts[key] ?: 0L
+        }
+        assertTrue(RecentSpelling.keep("miss", "mission", "missions", emptyMap(), null, pairs))
+        assertTrue(RecentSpelling.keep("stati", "station", "stationery", emptyMap(), null, pairs))
+        assertTrue(RecentSpelling.keep("th", "theater", "this", emptyMap(), "movie", pairs))
+        assertTrue(RecentSpelling.keep("ser", "seriously", "serious", emptyMap(), "it", pairs))
+        assertTrue(RecentSpelling.keep("gr", "green", "grass", emptyMap(), "is", pairs))
+        assertFalse(RecentSpelling.keep("cons", "cone", "conservatory", emptyMap(), "a", pairs))
+    }
+
     @Test
     fun manualReplacementMustStayAtItsOriginalPosition() {
         val edit = ManualEdit()

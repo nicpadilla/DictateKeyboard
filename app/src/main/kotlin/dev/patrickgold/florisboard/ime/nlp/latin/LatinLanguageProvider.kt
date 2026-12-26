@@ -4503,6 +4503,28 @@ class LatinLanguageProvider internal constructor(
                     following = { pairs?.countOf("$it $next") ?: 0L },
                 )
             }
+            // A spelling used earlier in the paragraph can take third place. Keep the typed spelling
+            // and the word Space will insert where they are.
+            val third = strip.getOrNull(2)
+            if (preferred == null && mayBeLearned && !goesOnBehind(content.textAfterSelection) &&
+                third?.isEligibleForAutoCommit != true && !third?.text?.toString().equals(word, true)
+            ) {
+                val recent = RecentSpelling.find(foldedTyped, before) {
+                    it in index.freq && mayBringUp(it, "en") && !AutoCommitGate.isTaboo(it)
+                }
+                if (recent != null && strip.take(3).none { it.text.toString().equals(recent, true) } &&
+                    (third == null || !RecentSpelling.keep(
+                        foldedTyped, index.fold(third.text.toString()), recent, index.freq, previous, bigramsFor(subtype),
+                    ))
+                ) {
+                    val offer = strip.firstOrNull { it.text.toString().equals(recent, true) }
+                        ?: WordSuggestionCandidate(
+                            text = cased(index.canonical[recent] ?: recent), confidence = 0.5, sourceProvider = this,
+                            isEligibleForAutoCommit = false,
+                        )
+                    strip = if (strip.isEmpty()) withSlipAtSpace(strip, word, offer) else withOffers(strip, word, listOf(offer))
+                }
+            }
         }
 
         swearWord?.let { strip = withLastOffer(strip, word, it, likelierThanIt) }

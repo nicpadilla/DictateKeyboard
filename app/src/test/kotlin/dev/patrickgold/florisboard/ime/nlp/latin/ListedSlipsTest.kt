@@ -1270,6 +1270,31 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aRepeatedWordCanBeTappedWithoutMovingTheFirstTwoChoices() {
+        fun options(text: String, private: Boolean) = runBlocking {
+            val word = text.substringAfterLast(' ')
+            type(word)
+            provider.suggest(Subtype.DEFAULT, composing(text, word), 8, true, private)
+        }
+        for ((text, expected) in listOf(
+            "I watched the plane land and made a plan" to "plane",
+            "The conservatory has a cons" to "conservatory",
+            "When cats slowly blink at you, it means they trust you. Slowly blnk" to "blink",
+        )) {
+            val ordinary = options(text, false)
+            val private = options(text, true)
+            assertTrue(ordinary.take(3).any { it.text == expected && !it.isEligibleForAutoCommit }, text)
+            assertTrue(private.take(3).none { it.text == expected }, text)
+            assertEquals(private.take(2).map { it.text }, ordinary.take(2).map { it.text }, text)
+            assertEquals(private.filter { it.isEligibleForAutoCommit }.map { it.text },
+                ordinary.filter { it.isEligibleForAutoCommit }.map { it.text }, text)
+            assertEquals(1, ordinary.count { it.text == expected }, text)
+        }
+        assertTrue(options("That bag is mine. Meet me in ten minu", false).take(3).any { it.text == "minutes" })
+        assertTrue(options("Your father went through all th", false).take(3).any { it.text == "that" })
+    }
+
+    @Test
     fun aLaterWordCannotOverrideSuggestOnly() {
         for ((typed, fixed, text) in listOf(
             Triple("there", "their", "I like there dog"),
