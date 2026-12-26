@@ -118,6 +118,16 @@ class EnglishSpellingTest {
     }
 
     @Test
+    fun checkBothPartsOfANameBeforeUnderliningIt() {
+        for (count in listOf(0, 3)) {
+            for (name in listOf("Min-gyu", "Jin-im", "Seo-jun", "Hsi-men", "Nami-san")) {
+                assertNull(fixes(name, count = count), name)
+            }
+            assertTrue(fixes("pre-wrok", count = count) != null)
+        }
+    }
+
+    @Test
     fun aGreetingStillAllowsCorrectionsToNamesAndOrdinaryWords() {
         for ((word, answer) in listOf("Micahel" to "Michael", "wrold" to "world", "recieve" to "receive")) {
             assertEquals(listOf(answer), fixes(word, "Hello", count = 1), word)

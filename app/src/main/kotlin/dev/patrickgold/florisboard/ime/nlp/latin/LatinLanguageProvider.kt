@@ -1535,6 +1535,12 @@ class LatinLanguageProvider internal constructor(
         return lead
     }
 
+    private fun weighedBeforeHyphen(before: String, written: String, shown: String) =
+        weighedWords.firstOrNull {
+            it.before.takeLast(SAME_PLACE) == before.takeLast(SAME_PLACE) &&
+                (it.word == written || it.outcome.decision?.lead == shown && it.written(shown) == written)
+        }
+
     /** The second part of "nno-profit" can settle the first, even if the hyphen already wrote "no". */
     private suspend fun compoundStart(
         subtype: Subtype,
@@ -1543,7 +1549,7 @@ class LatinLanguageProvider internal constructor(
         untilNext: String,
         next: String,
     ): WordRevision? {
-        if (content.offset < 0 || next.length < 2 || next.any { it !in 'a'..'z' } ||
+        if (content.offset < 0 || next.length < 2 || next.any { !it.isLetter() } ||
             !TouchTrace.wasFullyTyped(next) || goesOnBehind(content.textAfterSelection) ||
             prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
             !mayChangeUnasked(untilNext)
@@ -1553,13 +1559,26 @@ class LatinLanguageProvider internal constructor(
         if (written.isEmpty() || "$shown-$next" in index.freq) return null
         val before = untilNext.dropLast(written.length + 1)
         if (!standsAlone(before) || inCodeSpan(before)) return null
-        val earlier = weighedWords.firstOrNull {
-            it.before.takeLast(SAME_PLACE) == before.takeLast(SAME_PLACE) &&
-                (it.word == written || it.outcome.decision?.lead == shown && it.written(shown) == written)
-        }
+        val earlier = weighedBeforeHyphen(before, written, shown)
         val typed = earlier?.word ?: written
         val folded = index.fold(typed)
+        if (prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null && stripChoices.preferred(typed) != null) {
+            return null
+        }
+        if (NameContext.hyphenated(folded, index.fold(next))) {
+            if (typed == written || host.tookBack("en", written, typed)) return null
+            return WordRevision(written, typed, content.offset + before.length, "-", next, correctedFrom = typed)
+        }
+        if (next.any { it !in 'a'..'z' }) return null
         val whole = "$folded-$next"
+        // The hyphen held a listed fix in case this was a name. Check it again once we know the ending.
+        if (typed == written && NameContext.startsName(folded) && next in index.freq) {
+            val fix = englishFixFor(typed, subtype, index)
+            if (fix != null && !isProtectedToken(typed, before) && !hasCapitalInSentence(typed, before) &&
+                mayUseListedFix(typed, before, subtype, index) && !host.tookBack("en", typed) &&
+                !isUsersOwnSpelling(whole, subtype)
+            ) return WordRevision(typed, fix, content.offset + before.length, "-", next)
+        }
         if (folded.length < 3 || folded in index.freq || folded.any { it !in 'a'..'z' } ||
             typed.drop(1) != folded.drop(1) || typed.first().isUpperCase() && !startsSentence(before) ||
             earlier?.firstName == true || isProtectedToken(typed, before) ||
@@ -1577,8 +1596,7 @@ class LatinLanguageProvider internal constructor(
         if (written != typed && written.startsWith(typed) && part.startsWith(folded)) return null
         if (staysAsTyped(typed, before, index) || isRareForm(typed, before) ||
             isWordInAnotherLanguage(typed, subtype) || isUsersOwnSpelling(typed, subtype) ||
-            isUsersOwnSpelling(whole, subtype) || host.tookBack("en", typed) ||
-            prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null && stripChoices.preferred(typed) != null
+            isUsersOwnSpelling(whole, subtype) || host.tookBack("en", typed)
         ) return null
         val fix = if (typed.first().isUpperCase()) part.replaceFirstChar { it.uppercaseChar() } else part
         return WordRevision(
@@ -3433,6 +3451,10 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    private suspend fun mayUseListedFix(word: String, before: String, subtype: Subtype, index: LowerIndex): Boolean =
+        !isAmongItsLike(word, before, index) && !isOwnAsTyped(word, subtype) &&
+            !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+
     /** Use the same spelling and case for a known slip on the keyboard and in Android's spell checker. */
     private fun englishFixFor(word: String, subtype: Subtype, index: LowerIndex): String? {
         if (index.lang != "en") return null
@@ -3480,6 +3502,9 @@ class LatinLanguageProvider internal constructor(
         if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)?.take(maxCount.coerceAtLeast(0))
         val before = precedingWords.joinToString("") { "$it " }
         if (staysAsTyped(word, before, index)) return null
+        if (index.lang == "en" && '-' in word &&
+            NameContext.hyphenated(index.fold(word.substringBefore('-')), index.fold(word.substringAfter('-')))
+        ) return null
         if (maxCount <= 0 && (index.lang != "en" || !NameContext.fits(word, precedingWords))) {
             return emptyList()
         }
@@ -4044,13 +4069,14 @@ class LatinLanguageProvider internal constructor(
         // (`adres`, `deine`).
         val useEnglishFix = englishFix != null && !untouchable &&
             (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
-            !isAmongItsLike(word, before, index) &&
-            !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
+            mayUseListedFix(word, before, subtype, index)
         var tapFix = if (!autoCorrectOn && useEnglishFix) englishFix else null
         if (autoCorrectOn && useEnglishFix) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+            // "hsi" usually means "his" but can also start "Hsi-men".
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
+                onlyAtWordEnd = NameContext.startsName(index.fold(word)),
             )
             // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
             // to be ready when a quick Space arrives, not after the whole pass below.
@@ -5033,9 +5059,18 @@ class LatinLanguageProvider internal constructor(
 
         /** Keep `right-hander` when only `handler` is familiar on its own. */
         fun breaksCompound(fix: String): Boolean {
-            if (index.lang != "en" || !before.endsWith('-') || word.equals(fix, ignoreCase = true)) return false
-            val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
-            return left + index.fold(word) in index.freq
+            if (index.lang != "en" || !before.endsWith('-')) return false
+            val written = before.dropLast(1).takeLastWhile { it.isLetter() || it == '-' }
+            val left = index.fold(written)
+            val right = index.fold(word)
+            if (NameContext.hyphenated(left, right)) return true
+            // An earlier slip may have changed "taek" to "take". Keep "jun" intact so the
+            // next revision can restore the name, after it checks that both parts came from keys.
+            if (NameContext.endsName(right)) {
+                val earlier = weighedBeforeHyphen(before.dropLast(written.length + 1), written, left)
+                if (earlier != null && NameContext.hyphenated(index.fold(earlier.word), right)) return true
+            }
+            return !word.equals(fix, ignoreCase = true) && "$left-$right" in index.freq
         }
 
         /** Use the whole spelling only when one ending fits and the part has no fix of its own. */
@@ -5122,7 +5157,8 @@ class LatinLanguageProvider internal constructor(
                 val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
                 candidate.copy(
                     text = written, mayStillGrow = candidate.mayStillGrow || mayGrow,
-                    onlyAtWordEnd = candidate.onlyAtWordEnd || startsCompound,
+                    onlyAtWordEnd = candidate.onlyAtWordEnd || startsCompound ||
+                        index.lang == "en" && written.equals(word, ignoreCase = true) && NameContext.startsName(foldedTyped),
                 )
             }
             // Whatever rule would change the word, it is a slip to word learning, too. Not every field lets Space change it

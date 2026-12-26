@@ -2,6 +2,29 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 /** Cues for a name that the English dictionary lacks. */
 internal object NameContext {
+    // Romanized given names often join two short syllables, as in "Min-gyu" and "Hye-won".
+    // Require a pair: "gyu" on its own can still be a transposition of "guy".
+    private val syllables = setOf(
+        "ae", "ah", "an", "bae", "baek", "bak", "beom", "bin", "chae", "chan", "chang", "cheol", "chi", "chil",
+        "cho", "choi", "chul", "da", "dae", "do", "dong", "duk", "eun", "gae", "geun", "gun", "gwang", "gyeong",
+        "gyu", "gyun", "ha", "hae", "haeng", "han", "hee", "heon", "ho", "hong", "hoon", "hsi", "hsin", "hua",
+        "huan", "hui", "hwa", "hwan", "hye", "hyeon", "hyo", "hyuk", "hyun", "il", "im", "in", "ja", "jae",
+        "jeong", "ji", "jin", "jo", "jong", "joo", "joon", "joong", "ju", "jun", "jung", "kang", "keun", "ki",
+        "kil", "kim", "kook", "kwan", "kyu", "kyun", "kyung", "lee", "ling", "mei", "men", "mi", "min", "myung",
+        "na", "nam", "oh", "park", "ri", "rin", "rong", "sang", "seo", "seok", "seon", "seong", "seung", "shi",
+        "shin", "sik", "soo", "sook", "su", "suh", "suk", "sun", "sung", "tae", "taek", "tung", "won", "woo",
+        "woon", "yau", "ye", "yee", "yeo", "yeon", "yeong", "yi", "yong", "yoo", "yoon", "young", "yu", "yun",
+    )
+    private val suffixTitles = setOf("chan", "kun", "san", "sama", "sensei")
+
+    fun hyphenated(left: String, right: String): Boolean =
+        left.length >= 2 && (left in syllables && right in syllables ||
+            right in suffixTitles && left.last() in "aeioun" && left.all { it in 'a'..'z' })
+
+    fun startsName(left: String): Boolean = left in syllables
+
+    fun endsName(right: String): Boolean = right in syllables || right in suffixTitles
+
     // Lowercase typing gives less evidence. Require letters that tend to occur together.
     const val MIN_LETTER_SCORE = -3.5
 

@@ -1573,6 +1573,33 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun keepTheSpellingAndCaseOfHyphenatedNames() {
+        for (name in listOf("Min-gyu", "Jin-im", "Seo-jun", "Seo-Jun", "Tomo-san", "Jun-taek")) {
+            assertNull(atSpace("I met $name"), name)
+        }
+        assertNull(atSpace("I met Seo", mark = '-'))
+        assertNull(atSpace("I met hsi", mark = '-'))
+        type("speed")
+        val text = composing("I met hsi-speed", "speed")
+        assertEquals("his", runBlocking { provider.revisionBefore(Subtype.DEFAULT, text) }?.revised)
+        assertEquals("his", atSpace("I saw hsi"))
+        assertEquals("guy", atSpace("I met a gyu"))
+        assertEquals("work", atSpace("We met pre-wrok"))
+        assertTrue(strip("I met Min-gyu").any { it.text == "guy" })
+    }
+
+    @Test
+    fun theRestOfANameCanShowThatTheFirstChangeWasWrong() {
+        assertEquals("take", atSpace("I met taek", mark = '-'))
+        assertNull(atSpace("I met take-jun"))
+        val content = composing("I met take-jun", "jun")
+        val revision = assertNotNull(runBlocking { provider.revisionBefore(Subtype.DEFAULT, content) })
+        assertEquals("take" to "taek", revision.typed to revision.revised)
+        assertTrue(revision.restoresTyped)
+        assertNull(runBlocking { provider.revisionBefore(Subtype.DEFAULT, content, nextWritten = "June") })
+    }
+
+    @Test
     fun aCompoundCanResolveASlipInItsLastPart() {
         for ((text, ending) in mapOf(
             "A long-trem" to "term", "A short-trm" to "term", "A third-pary" to "party",
