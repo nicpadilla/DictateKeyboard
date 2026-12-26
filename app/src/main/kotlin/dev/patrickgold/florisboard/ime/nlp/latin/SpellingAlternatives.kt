@@ -2,6 +2,19 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 /** Try a single change in how a sound is written. These alternatives always require a tap. */
 internal object SpellingAlternatives {
+    /** When Space leaves the text alone, the third choice can show the likely fix. */
+    fun canReplaceThird(typed: String, current: String, fix: String, index: LowerIndex): Boolean {
+        val rank = index.placeOf(current)
+        if (rank in 0..999) return false
+        if (current.startsWith(typed)) {
+            // Keep common completions and inflections like "restrained" beside "restrain".
+            if (rank in 0..9_999 || fix.startsWith(typed) && current.startsWith(fix)) return false
+        } else if (current.length == typed.length + 1 && spellingDistance(typed, current) == 1) {
+            return false
+        }
+        return true
+    }
+
     private class Change(val from: String, val alternatives: List<String>)
 
     private val changes = run {

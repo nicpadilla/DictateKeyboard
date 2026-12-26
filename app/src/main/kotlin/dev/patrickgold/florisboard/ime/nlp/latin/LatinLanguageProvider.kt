@@ -3352,20 +3352,20 @@ class LatinLanguageProvider internal constructor(
         // Resolve a small set of clear English errors before the known-word gate, while respecting
         // deliberately saved words and other active languages. Keep the original tappable and undoable.
         // v3: and the bundled table of common misspellings, whose misspellings the word list never holds.
-        val englishFix = if (autoCorrectOn) {
-            EnglishTypingCorrections.correctionFor(
-                word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
-                if (index.lang == "en") englishCorrections.fixes else null,
-                if (index.lang == "en") englishCorrections.lowerCaseOnly else emptySet(),
-            )?.let { smallIfTypedSmall(it, word) }
-        } else null
+        val englishFix = EnglishTypingCorrections.correctionFor(
+            word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
+            if (index.lang == "en") englishCorrections.fixes else null,
+            if (index.lang == "en") englishCorrections.lowerCaseOnly else emptySet(),
+        )?.let { smallIfTypedSmall(it, word) }
         // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
         // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
         // (`adres`, `deine`).
-        if (englishFix != null && !untouchable && (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
+        val useEnglishFix = englishFix != null && !untouchable &&
+            (!nameInSentence || mayReplaceName(word, englishFix, index)) &&
             !isAmongItsLike(word, before, index) &&
             !isOwnAsTyped(word, subtype) && !isLowercaseWordInAnotherLanguage(word.lowercase(), subtype)
-        ) {
+        var tapFix = if (!autoCorrectOn && useEnglishFix) englishFix else null
+        if (autoCorrectOn && useEnglishFix) {
             val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
             val fix = WordSuggestionCandidate(
                 text = englishFix, confidence = 1.0, isEligibleForAutoCommit = true, sourceProvider = this,
@@ -4121,14 +4121,18 @@ class LatinLanguageProvider internal constructor(
                     likelierThanIt = outcome.behind?.let { cased(written(it)) }
                 }
                 lastDecision = decision
-                allowLead = autoCorrectOn && !slotClaimed && decision?.isTakenAt(strength) == true &&
+                val strongLead = !slotClaimed && decision?.isTakenAt(strength) == true &&
                     (!isShouting(before, index) ||
                         decision.confidence >= CorrectionOdds.bar(strength) + SHOUTED_LEAD)
+                allowLead = autoCorrectOn && strongLead
+                if (!autoCorrectOn && strongLead && tapFix == null && !untouchable && !nameInSentence) {
+                    tapFix = outcome.readings.firstOrNull { it.text == decision.lead }?.let { cased(written(it)) }
+                }
                 leadIsThin = isAloneOnItsLine(before) &&
                     decision?.isTakenAt(strength, lead = CorrectionOdds.LONE_WORD_LEAD) != true
                 // Below the bar, too, the likeliest word leads the strip, one tap away. What the typed letters only
                 // begin is there already, among the completions.
-                val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision?.lead }
+                val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision.lead }
                 val offered = if (isBrief) lead else lead + others.filter { cased(written(it)).lowercase() !in out }
                 corrections = offered.take(CORRECTION_MAX).map(::written)
                 ownFixes = offered
@@ -4537,10 +4541,19 @@ class LatinLanguageProvider internal constructor(
                         foldedTyped, third?.let { index.fold(it.text.toString()) }, index, ctxPrevWord, bigramsFor(subtype),
                     )?.takeIf { mayBringUp(it, "en") && !AutoCommitGate.isTaboo(it) }
                 } else null
-                if (extra != null && strip.take(3).none { it.text.toString().equals(extra, true) }) {
-                    val offer = strip.firstOrNull { it.text.toString().equals(extra, true) }
+                // With autocorrect off, offer the fix Space would have made behind the first two
+                // completions. Leave recent words, familiar prefixes and strong alternatives in place.
+                val addition = extra ?: tapFix?.takeIf { fix ->
+                    val key = index.fold(fix)
+                    recent == null && mayBringUp(key, "en") && !AutoCommitGate.isTaboo(key) &&
+                        (third == null || SpellingAlternatives.canReplaceThird(
+                            foldedTyped, index.fold(third.text.toString()), key, index,
+                        ))
+                }
+                if (addition != null && strip.take(3).none { it.text.toString().equals(addition, true) }) {
+                    val offer = strip.firstOrNull { it.text.toString().equals(addition, true) }
                         ?: WordSuggestionCandidate(
-                            text = cased(index.canonical[extra] ?: extra), confidence = 0.5, sourceProvider = this,
+                            text = cased(index.canonical[addition] ?: addition), confidence = 0.5, sourceProvider = this,
                             isEligibleForAutoCommit = false,
                         )
                     strip = if (strip.isEmpty()) withSlipAtSpace(strip, word, offer) else withOffers(strip, word, listOf(offer))

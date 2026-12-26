@@ -750,6 +750,27 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun offerLikelyFixesBehindCompletionsWhenAutocorrectIsOff() {
+        val was = prefs.suggestion.autoCorrect.get()
+        try {
+            runBlocking { prefs.suggestion.autoCorrect.set(false) }
+            for ((text, expected) in mapOf(
+                "We wrote transferd" to "transferred", "I hope you had a gret" to "great",
+                "I am sure you could not sp" to "speak", "The speaker was restrai" to "restrained",
+            )) {
+                val choices = strip(text)
+                assertTrue(choices.none { it.isEligibleForAutoCommit }, text)
+                assertTrue(choices.take(3).any { it.text.toString() == expected }, "$text $choices")
+            }
+            val choices = strip("We wrote gret").map { it.text.toString() }
+            assertEquals(listOf("Gretchen", "Greta", "great"), choices.take(3))
+            assertEquals(1, choices.count { it == "great" })
+        } finally {
+            runBlocking { prefs.suggestion.autoCorrect.set(was) }
+        }
+    }
+
+    @Test
     fun `without auto-correction the other word is only offered`() {
         val was = prefs.suggestion.autoCorrect.get()
         runBlocking { prefs.suggestion.autoCorrect.set(false) }
