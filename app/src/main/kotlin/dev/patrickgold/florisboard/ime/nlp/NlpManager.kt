@@ -55,6 +55,7 @@ import dev.patrickgold.florisboard.lib.util.NetworkUtils
 import dev.patrickgold.florisboard.subtypeManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -796,7 +797,7 @@ class NlpManager(context: Context) {
             LearnedWordsStore.choices(appContext).setSuggestionOnly(typedWord, correctedWord, true)
         }
         if (!undoneCorrections.note(lang, typedWord, correctedWord, learningAllowed)) return
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { UndoneCorrectionsStore.note(appContext, typedWord, correctedWord, lang) }
         }
     }
@@ -810,7 +811,7 @@ class NlpManager(context: Context) {
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
         if (!undoneCorrections.forget(lang, typedWord, correctedWord, mayLearnWords())) return
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { UndoneCorrectionsStore.delete(appContext, typedWord, correctedWord, lang) }
         }
     }

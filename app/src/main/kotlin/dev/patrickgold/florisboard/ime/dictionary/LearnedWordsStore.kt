@@ -39,14 +39,8 @@ import org.florisboard.lib.kotlin.guardedByLock
  *  - [bigrams] — `"prev word" → count`, shaped exactly like the static bigram tables so next-word
  *    prediction can consult both without knowing they came from different places.
  *
- * The table of pairs is dropped on any write, the words on any write of words. So the pair a word end
- * learns before the word itself (`LearningTracker`) does not make the word's learning read every learned
- * word again (keyboards phase 8).
- *
- * Dropping the whole cache on a write is deliberately blunt. Writes happen once per finished word;
- * rebuilding is a sorted copy of a few thousand strings, and the alternative — maintaining the sorted
- * arrays incrementally — is the kind of cleverness that silently disagrees with the database after the
- * third edge case.
+ * A word end can change the vocabulary without changing a single pair. Check whether the set of
+ * hidden slips changed before reloading the pairs. A new pair updates both lookup directions in place.
  */
 object LearnedWordsStore {
     private var tables: PackedTables? = null
@@ -112,7 +106,11 @@ object LearnedWordsStore {
 
     private class Vocabulary(val visible: LearnedSnapshot, val hidden: Set<String>)
     private val snapshots = guardedByLock { mutableMapOf<String, Vocabulary>() }
-    private val bigramCache = guardedByLock { mutableMapOf<String, LearnedPairs>() }
+    private class CachedPairs(lang: String, rows: List<LearnedBigramEntry>, val hidden: Set<String>) {
+        val index = LearnedPairs(lang, rows, hidden)
+        var checkWords = false
+    }
+    private val bigramCache = guardedByLock { mutableMapOf<String, CachedPairs>() }
 
     private fun db(context: Context): LearnedWordsDatabase =
         instance ?: synchronized(this) {
@@ -178,7 +176,13 @@ object LearnedWordsStore {
     private fun deleteOldTapOffsets(context: Context) =
         AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
 
-    /** A change of vocabulary can also hide or restore words in predictions. */
+    /** A word was learned, promoted or kept after undo. Only English hides suspected slips in pairs. */
+    internal suspend fun vocabularyChanged(lang: String) {
+        snapshots.withLock { it.remove(lang) }
+        if (lang == "en") bigramCache.withLock { it[lang]?.checkWords = true }
+    }
+
+    /** A deletion or import may have changed both the words and the pairs. */
     private suspend fun invalidate(lang: String? = null) {
         snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramCache.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
@@ -224,10 +228,16 @@ object LearnedWordsStore {
     internal suspend fun bigrams(context: Context, lang: String): LearnedPairs {
         ensureFolded(context)
         return bigramCache.withLock { cache ->
-            cache.getOrPut(lang) {
-                val hidden = if (lang == "en") vocabulary(context, lang).hidden else emptySet()
-                LearnedPairs(lang, db(context).dao().bigramsFor(lang), hidden)
+            val cached = cache[lang]
+            if (cached != null && !cached.checkWords) return@withLock cached.index
+            val hidden = if (lang == "en") vocabulary(context, lang).hidden else emptySet()
+            if (cached != null && cached.hidden == hidden) {
+                cached.checkWords = false
+                return@withLock cached.index
             }
+            val pairs = CachedPairs(lang, db(context).dao().bigramsFor(lang), hidden)
+            cache[lang] = pairs
+            pairs.index
         }
     }
 
@@ -246,7 +256,7 @@ object LearnedWordsStore {
         weight: Int = 1,
     ): LearnedWordEntry? {
         val entry = db(context).dao().noteWord(word, key, lang, weight, nowSeconds())
-        invalidate(lang)
+        vocabularyChanged(lang)
         return entry
     }
 
@@ -258,7 +268,7 @@ object LearnedWordsStore {
             val pairs = cache.remove(lang)
             db(context).dao().noteBigram(prev, word, lang, nowSeconds())
             if (pairs != null) {
-                pairs.note(prev, word)
+                pairs.index.note(prev, word)
                 cache[lang] = pairs
             }
         }
@@ -267,7 +277,7 @@ object LearnedWordsStore {
     /** Marks [id] as living in the personal dictionary from now on (or no longer). */
     suspend fun setPromoted(context: Context, id: Long, promoted: Boolean, lang: String) {
         db(context).dao().setPromoted(id, promoted)
-        invalidate(lang)
+        vocabularyChanged(lang)
     }
 
     // ── The settings screen ──────────────────────────────────────────────────────────────────────

@@ -50,6 +50,7 @@ import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
+import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import dev.patrickgold.florisboard.lib.FlorisLocale
@@ -97,7 +98,8 @@ fun LearnedWordsScreen() = FlorisScreen {
         // out while the dictionary a learned word graduates into is off, and a user who arrives here
         // wondering why nothing is being learned needs to be told *which* of the two it is (issue #375).
         val internalDictionaryOn by prefs.dictionary.enableFlorisUserDictionary.collectPrefAsState()
-        val entries by LearnedWordsStore.flow(context).collectAsState(initial = emptyList())
+        val entries by remember(context) { LearnedWordsStore.flow(context) }.collectAsState(initial = emptyList())
+        val undos by remember(context) { UndoneCorrectionsStore.all(context) }.collectAsState(initial = emptyList())
 
         var pickedLang by remember { mutableStateOf<String?>(null) }
         var pickedStage by remember { mutableStateOf<WordLearningGate.Stage?>(null) }
@@ -189,7 +191,7 @@ fun LearnedWordsScreen() = FlorisScreen {
         val choices = remember(context) { LearnedWordsStore.choices(context) }
         val saved by choices.entries.collectAsState()
         val suggestionOnly by choices.suggestionOnly.collectAsState()
-        val suspects by produceState(emptyMap<String, String>(), entries) {
+        val suspects by produceState(emptyMap<String, String>(), entries, undos) {
             value = withContext(Dispatchers.IO) { LearnedWordsStore.suspects(context, entries) }
         }
         if (stage == null && pickedLang == null) {

@@ -24,7 +24,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import dev.patrickgold.florisboard.ime.nlp.UndoneCorrections
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal const val UNDONE_CORRECTIONS_TABLE = "undone_corrections"
 
@@ -160,9 +164,18 @@ object UndoneCorrectionsStore {
 
     private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
 
+    // Join the queue in key order before leaving the input thread. A pick can arrive while the
+    // preceding undo is still being saved. It must read the result of that write before deleting it.
+    private val writes = Mutex()
+
+    private suspend fun write(block: suspend () -> Unit) {
+        writes.withLock { withContext(Dispatchers.IO) { block() } }
+    }
+
     /** Records that the user took back the change of [typed] into [corrected] in [lang]. */
-    suspend fun note(context: Context, typed: String, corrected: String, lang: String) {
+    suspend fun note(context: Context, typed: String, corrected: String, lang: String) = write {
         db(context).dao().note(typed, corrected, lang, nowSeconds(), MAX_PER_LANG)
+        if (lang == "en") LearnedWordsStore.vocabularyChanged(lang)
     }
 
     internal suspend fun keptEnglish(context: Context): Set<String> =
@@ -174,9 +187,12 @@ object UndoneCorrectionsStore {
     /** Removes the stored pair [typed]→[corrected] of [lang], in whatever case it was stored. */
     suspend fun delete(context: Context, typed: String, corrected: String, lang: String) {
         val key = UndoneCorrections.keyOf(lang, typed, corrected) ?: return
-        val dao = db(context).dao()
-        val ids = dao.allFor(lang).filter { UndoneCorrections.keyOf(it.lang, it.typed, it.corrected) == key }.map { it.id }
-        if (ids.isNotEmpty()) dao.delete(ids)
+        write {
+            val dao = db(context).dao()
+            val ids = dao.allFor(lang).filter { UndoneCorrections.keyOf(it.lang, it.typed, it.corrected) == key }
+            if (ids.isNotEmpty()) dao.delete(ids.map { it.id })
+            if (lang == "en") LearnedWordsStore.vocabularyChanged(lang)
+        }
     }
 
     /** Forgets every pair of the word [typed] in [lang], with what else was learned of it. */
@@ -186,17 +202,19 @@ object UndoneCorrectionsStore {
     internal suspend fun forgetWords(context: Context, words: Collection<String>, lang: String) {
         val keys = words.mapTo(HashSet()) { UndoneCorrections.typedKey(lang, it) }
         memory.forgetKeys(lang, keys)
-        val dao = db(context).dao()
-        val ids = dao.allFor(lang).mapNotNull { row ->
-            row.id.takeIf { UndoneCorrections.typedKey(lang, row.typed) in keys }
+        write {
+            val dao = db(context).dao()
+            val ids = dao.allFor(lang).mapNotNull { row ->
+                row.id.takeIf { UndoneCorrections.typedKey(lang, row.typed) in keys }
+            }
+            if (ids.isNotEmpty()) dao.delete(ids)
         }
-        if (ids.isNotEmpty()) dao.delete(ids)
     }
 
     /** Forgets every pair, the ones in memory included — "Forget everything", and a restore that replaces. */
     suspend fun forgetAll(context: Context) {
         memory.clear()
         privateField.clear()
-        db(context).dao().deleteAll()
+        write { db(context).dao().deleteAll() }
     }
 }

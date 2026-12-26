@@ -223,6 +223,25 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun aLateReadCannotBringBackAnUndoAfterAPick() {
+        val undone = UndoneCorrections()
+        val late = listOf(Triple("en", "wrok", "work"), Triple("en", "wrok", "wrong"), Triple("de", "wrok", "work"))
+        undone.note("en", "wrok", "work", learningAllowed = true)
+        assertTrue(undone.forget("en", "Wrok", "Work"))
+        undone.replaceStored(late)
+        assertFalse(undone.contains("en", "wrok", "work", withStored = true))
+        assertTrue(undone.contains("en", "wrok", "wrong", withStored = true))
+        assertTrue(undone.contains("de", "wrok", "work", withStored = true))
+        undone.note("en", "wrok", "work", learningAllowed = true)
+        undone.replaceStored(emptyList())
+        assertTrue(undone.contains("en", "wrok", "work", withStored = true))
+        undone.forget("en", "wrok", "work")
+        undone.clear()
+        undone.replaceStored(late)
+        assertTrue(undone.contains("en", "wrok", "work", withStored = true))
+    }
+
+    @Test
     fun `forget everything empties the session, the field and what was read from the store`() {
         val undone = UndoneCorrections()
         undone.note("en", "yurt", "hurt", learningAllowed = true)

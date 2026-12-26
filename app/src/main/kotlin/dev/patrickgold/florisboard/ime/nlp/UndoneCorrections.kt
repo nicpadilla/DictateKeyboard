@@ -45,6 +45,8 @@ import java.util.concurrent.ConcurrentHashMap
 internal class UndoneCorrections {
     private val session = ConcurrentHashMap.newKeySet<String>()
     private val field = ConcurrentHashMap.newKeySet<String>()
+    // A delayed snapshot of the database must not undo a later tap on the correction.
+    private val accepted = HashSet<String>()
 
     @Volatile
     private var stored: Set<String> = emptySet()
@@ -54,20 +56,25 @@ internal class UndoneCorrections {
      * allowed ([learningAllowed]), otherwise for this field only. True when the pair should also be stored, which
      * a change of case alone never is, nor one that turns on the sentence ([turnsOnSentence], [isAccentsOnly]).
      */
+    @Synchronized
     fun note(lang: String, typed: String, corrected: String, learningAllowed: Boolean): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
         if (!learningAllowed) {
             field.add(key)
             return false
         }
+        accepted.remove(key)
         session.add(key)
         return !typed.equals(corrected, ignoreCase = true) && !turnsOnSentence(lang, typed, corrected) &&
             !isAccentsOnly(lang, typed, corrected)
     }
 
     /** Replaces what was read from the store with [pairs], each as (language, typed, corrected). */
+    @Synchronized
     fun replaceStored(pairs: Iterable<Triple<String, String, String>>) {
-        stored = pairs.mapNotNullTo(HashSet()) { (lang, typed, corrected) -> keyOf(lang, typed, corrected) }
+        stored = pairs.mapNotNullTo(HashSet()) { (lang, typed, corrected) ->
+            keyOf(lang, typed, corrected)?.takeUnless { it in accepted }
+        }
     }
 
     /**
@@ -107,12 +114,14 @@ internal class UndoneCorrections {
      * correction from the strip, so it was wanted after all. True when it was held, and the store should forget it
      * too. Where learning is off, only the current field can change and nothing goes to disk.
      */
+    @Synchronized
     fun forget(lang: String, typed: String, corrected: String, learningAllowed: Boolean = true): Boolean {
         val key = keyOf(lang, typed, corrected) ?: return false
         val inField = field.remove(key)
         if (!learningAllowed) return false
         val inSession = session.remove(key)
         val inStore = key in stored
+        if (inSession || inStore) accepted.add(key)
         if (inStore) stored = stored - key
         return inSession || inField || inStore
     }
@@ -124,6 +133,7 @@ internal class UndoneCorrections {
     fun forgetTyped(lang: String, typed: String) = forgetKeys(lang, setOf(typedKey(lang, typed)))
 
     /** Forget all selected spellings in one pass over each set. */
+    @Synchronized
     fun forgetKeys(lang: String, keys: Set<String>) {
         fun isOfWord(key: String): Boolean {
             val (keyLang, keyTyped) = key.split('\u0000')
@@ -131,6 +141,7 @@ internal class UndoneCorrections {
         }
         session.removeIf(::isOfWord)
         field.removeIf(::isOfWord)
+        accepted.removeAll(::isOfWord)
         stored = stored.filterNotTo(HashSet(), ::isOfWord)
     }
 
@@ -140,9 +151,11 @@ internal class UndoneCorrections {
     }
 
     /** Forgets everything, as "Forget everything" in the settings and a restore that replaces the store ask. */
+    @Synchronized
     fun clear() {
         session.clear()
         field.clear()
+        accepted.clear()
         stored = emptySet()
     }
 
