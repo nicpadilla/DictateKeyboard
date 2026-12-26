@@ -237,6 +237,17 @@ internal class PackedStrings(private val bytes: ByteArray, private val starts: I
 
     fun stringAt(i: Int): String = String(bytes, starts[i], starts[i + 1] - starts[i], Charsets.UTF_8)
 
+    /** Compare only as far as [prefix]. A word that starts with it compares equal. */
+    fun comparePrefix(i: Int, prefix: ByteArray): Int {
+        val start = starts[i]
+        val length = starts[i + 1] - start
+        for (at in 0 until minOf(length, prefix.size)) {
+            val difference = (bytes[start + at].toInt() and 0xFF) - (prefix[at].toInt() and 0xFF)
+            if (difference != 0) return difference
+        }
+        return if (length < prefix.size) -1 else 0
+    }
+
     /** The place of `text[from until to]` among them, or -1. */
     fun placeOf(text: String, from: Int = 0, to: Int = text.length): Int {
         for (at in from until to) {
@@ -458,8 +469,8 @@ internal class PackedContext(input: PackInput) {
         override fun spellingOf(key: String): Pair<String, Int>? =
             if (' ' in key) historyTotals.spellingOf(key) else countOf(key).toInt().takeIf { it > 0 }?.let { key to it }
 
-        override fun topContinuations(prefix: String, max: Int): List<String> =
-            historyTotals.topContinuations(prefix, max)
+        override fun topContinuations(prefix: String, max: Int, startingWith: String): List<String> =
+            historyTotals.topContinuations(prefix, max, startingWith)
     }
 
     /** The number of the word or the words in `key[0 until end]`, or -1. */
@@ -493,11 +504,28 @@ internal class PackedContext(input: PackInput) {
             return if (place < 0) null else key.substringAfterLast(' ') to counts[place]
         }
 
-        override fun topContinuations(prefix: String, max: Int): List<String> {
+        override fun topContinuations(prefix: String, max: Int, startingWith: String): List<String> {
             val row = before.rowOf(prefix, prefix.length)
             if (row < 0 || max <= 0) return emptyList()
-            val top = Commonest(max)
-            for (place in rows.startOf(row) until rows.endOf(row)) top.offer(place, counts[place])
+            var from = rows.startOf(row)
+            val end = rows.endOf(row)
+            if (from == end) return emptyList()
+            val letters = if (startingWith.isEmpty()) null else startingWith.toByteArray(Charsets.UTF_8)
+            if (letters != null) {
+                // Word numbers within a row follow the same order as the vocabulary.
+                var high = end
+                while (from < high) {
+                    val mid = (from + high) ushr 1
+                    if (vocabulary.comparePrefix(rows.numberAt(mid), letters) < 0) from = mid + 1 else high = mid
+                }
+                if (from == end || vocabulary.comparePrefix(rows.numberAt(from), letters) != 0) return emptyList()
+            }
+            val top = Commonest(minOf(max, end - from))
+            top.offer(from, counts[from])
+            for (place in from + 1 until end) {
+                if (letters != null && vocabulary.comparePrefix(rows.numberAt(place), letters) != 0) break
+                top.offer(place, counts[place])
+            }
             return top.entries().map { vocabulary.stringAt(rows.numberAt(it)) }
         }
     }

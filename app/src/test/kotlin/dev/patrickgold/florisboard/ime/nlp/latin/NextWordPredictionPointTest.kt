@@ -73,6 +73,14 @@ class NextWordPredictionPointTest {
     }
 
     @Test
+    fun `indentation does not invite a prediction from the line above`() {
+        assertFalse(atPoint("thank\n "))
+        assertFalse(atPoint("thank\r\n\t  "))
+        assertFalse(atPoint("thank\r ", phantomSpacePending = true))
+        assertTrue(atPoint("thank\n you "))
+    }
+
+    @Test
     fun `several spaces are looked past`() {
         assertTrue(atPoint("das ist   "))
         assertFalse(atPoint("das ist gut.   "))

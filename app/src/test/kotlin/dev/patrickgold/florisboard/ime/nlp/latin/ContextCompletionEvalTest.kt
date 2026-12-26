@@ -33,7 +33,7 @@ import kotlin.test.assertTrue
  * from, so nothing here was trained on). For every word with at least one word of context in front of it,
  * every prefix of that word is typed in turn, and two strips are built for each prefix:
  *
- *  - **today** — the frequency walk alone, which is what the keyboard does now;
+ *  - **today** — the frequency walk alone;
  *  - **with context** — [LatinLanguageProvider.orderContextCompletions] leading it, which is the change.
  *
  * ### The two numbers, and why both
@@ -86,6 +86,11 @@ class ContextCompletionEvalTest {
         val bigrams = NgramIndex.parse(EvalKeyboard.dictFile("en_bigrams.txt").readText())
         val trigrams = NgramIndex.parse(EvalKeyboard.dictFile("en_trigrams.txt").readText())
 
+        val places = LowerIndex.of("en", SourceTables.words("en"))
+        val model = WordChance(
+            places::placeOf, bigrams, trigrams, NgramIndex.parse(EvalKeyboard.dictFile("en_history_totals.txt").readText()),
+        )
+
         // The frequency walk, precomputed per prefix on demand: the dictionary sorted by frequency, and
         // for one prefix the first [STRIP] words that start with it. Same order the provider walks in.
         val ranked = freq.entries.sortedByDescending { it.value }.map { it.key }
@@ -136,8 +141,8 @@ class ContextCompletionEvalTest {
                             val deep = if (prev2 != null && !trigrams.isEmpty) {
                                 val deepPrefix = "$prev2 $prev"
                                 trigrams
-                                    .topContinuations(deepPrefix, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN)
-                                    .firstOrNull { it.startsWith(typed) && freq.containsKey(it) }
+                                    .topContinuations(deepPrefix, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN, typed)
+                                    .firstOrNull { freq.containsKey(it) }
                                     ?.takeIf {
                                         trigrams.countOf("$deepPrefix $it") >=
                                             LatinLanguageProvider.IN_WORD_PREDICTION_MIN_COUNT
@@ -146,11 +151,15 @@ class ContextCompletionEvalTest {
                                 null
                             }
                             val blessed = bigrams
-                                .topContinuations(prev, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN)
-                                .filter { it.startsWith(typed) && freq.containsKey(it) }
+                                .topContinuations(prev, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN, typed)
+                                .filter { freq.containsKey(it) }
                             val lead = LatinLanguageProvider.orderContextCompletions(
                                 deep,
-                                blessed,
+                                if (typed.length >= 2 && blessed.size > 1) {
+                                    model.rankCompletions(listOfNotNull(prev2, prev), blessed)
+                                } else {
+                                    blessed
+                                },
                                 LatinLanguageProvider.CONTEXT_COMPLETION_MAX,
                             )
                             val updated = (lead + today).distinct().take(STRIP)

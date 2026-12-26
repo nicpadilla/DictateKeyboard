@@ -134,6 +134,19 @@ class PackedTablesTest {
         for (history in histories) {
             assertEquals(parsed.topContinuations(history, 32), packed.topContinuations(history, 32), history)
         }
+        // Search long rows, short rows and the first and last matches within each.
+        val sample = histories.filterIndexed { i, _ -> i % 173 == 0 }.toSet() + setOf("the", "in the", "<s>")
+        val rows = counts.entries.filter { ' ' in it.key && it.key.substringBeforeLast(' ') in sample }
+            .groupBy { it.key.substringBeforeLast(' ') }
+        for ((history, row) in rows) {
+            val all = row.sortedBy { it.key }.sortedByDescending { it.value }.map { it.key.substringAfterLast(' ') }
+            val prefixes = listOf(all.first().take(1), all.last().take(2), all.last(), "zzxyz", "é")
+            for (prefix in prefixes) {
+                val expected = all.filter { it.startsWith(prefix) }.take(3)
+                assertEquals(expected, parsed.topContinuations(history, 3, prefix), "$history $prefix")
+                assertEquals(expected, packed.topContinuations(history, 3, prefix), "$history $prefix")
+            }
+        }
         val first = counts.keys.first { ' ' in it }
         val absent = listOf("zzyzxqk", "zzyzxqk the", "the zzyzxqk", "$first ", " $first", "$first zzyzxqk", "\u4e16 a")
         for (key in absent + "" + " ") {
@@ -142,6 +155,17 @@ class PackedTablesTest {
             assertEquals(parsed.topContinuations(key, 3), packed.topContinuations(key, 3), "'$key'")
         }
         assertEquals(emptyList(), packed.topContinuations(histories.first(), 0))
+    }
+
+    @Test
+    fun `packed prefix comparisons follow unsigned byte order and stop at a word boundary`() {
+        val bytes = "aété🍎".toByteArray()
+        val strings = PackedStrings(bytes, intArrayOf(0, 1, 6, bytes.size))
+        assertTrue(strings.comparePrefix(0, "aé".toByteArray()) < 0)
+        assertTrue(strings.comparePrefix(1, "a".toByteArray()) > 0)
+        assertEquals(0, strings.comparePrefix(1, "ét".toByteArray()))
+        assertTrue(strings.comparePrefix(1, "🍎".toByteArray()) < 0)
+        assertEquals(0, strings.comparePrefix(2, "🍎".toByteArray()))
     }
 
     @Test

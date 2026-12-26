@@ -35,11 +35,10 @@ abstract class NgramIndex : NgramCounts {
     abstract fun spellingOf(key: String): Pair<String, Int>?
 
     /**
-     * The continuations of [prefix] that were seen most often — the last word of every key that
-     * begins with `"$prefix "` — at most [max] of them, commonest first; of two as common, the one that
-     * sorts first.
+     * The [max] most common words after [prefix], in descending count order with ties in key order.
+     * Match [startingWith] before taking the top words, so a common history cannot hide a rare match.
      */
-    abstract fun topContinuations(prefix: String, max: Int): List<String>
+    abstract fun topContinuations(prefix: String, max: Int, startingWith: String = ""): List<String>
 
     companion object {
         val EMPTY: NgramIndex = TextNgramIndex(ByteArray(0), IntArray(1), IntArray(0), IntArray(0), 0)
@@ -165,20 +164,22 @@ private class TextNgramIndex(
      * the whole range is walked: it is a few dozen entries for a common word and one or two for the
      * rest, against 60,000 for the scan this replaces.
      */
-    override fun topContinuations(prefix: String, max: Int): List<String> {
-        if (size == 0 || max <= 0) return emptyList()
-        val needle = "$prefix ".toByteArray(Charsets.UTF_8)
+    override fun topContinuations(prefix: String, max: Int, startingWith: String): List<String> {
+        if (size == 0 || max <= 0 || ' ' in startingWith) return emptyList()
+        val needle = "$prefix $startingWith".toByteArray(Charsets.UTF_8)
         val lo = lowerBound(needle)
         if (lo >= size || !startsWith(lo, needle)) return emptyList()
 
-        val top = Commonest(max)
+        // Return the whole word, including the letters the user has already typed.
+        val wordStart = needle.lastIndexOf(SPACE) + 1
+        val top = Commonest(minOf(max, size - lo))
         var i = lo
         while (i < size && startsWith(i, needle)) {
             top.offer(i, counts[i])
             i++
         }
         return top.entries().map { entry ->
-            val from = lineStart[entry] + needle.size
+            val from = lineStart[entry] + wordStart
             String(blob, from, keyEnd[entry] - from, Charsets.UTF_8)
         }
     }

@@ -48,6 +48,30 @@ class NgramIndexTest {
         assertEquals(emptyList<String>(), index.topContinuations("in the", 0))
     }
 
+    @Test
+    fun `match the letters already typed before choosing the most common words`() {
+        val index = NgramIndex.parse(
+            table(
+                "in the end\t300", "in the morning\t20", "in the month\t10", "in the moonlight\t10",
+                "in the middle\t100", "in theory more\t200", "in the world\t60",
+            ),
+        )
+        assertEquals(listOf("morning", "month"), index.topContinuations("in the", 2, "mo"))
+        assertEquals(listOf("moonlight"), index.topContinuations("in the", 2, "moonlight"))
+        assertEquals(emptyList(), index.topContinuations("in the", 2, "moonlights"))
+        assertEquals(emptyList(), index.topContinuations("in the", 0, "mo"))
+        assertEquals(emptyList(), index.topContinuations("in th", 2, "mo"))
+        assertEquals(emptyList(), index.topContinuations("in", 2, "the mo"))
+    }
+
+    @Test
+    fun `return the whole match when the history and typed letters use several bytes`() {
+        val index = NgramIndex.parse(table("déjà été\t10", "déjà étions\t20", "déjà ailleurs\t50"))
+        assertEquals(listOf("étions", "été"), index.topContinuations("déjà", 3, "ét"))
+        assertEquals(listOf("été"), index.topContinuations("déjà", 1, "été"))
+        assertEquals(emptyList(), index.topContinuations("déjà", 1, "ô"))
+    }
+
     /** The strip would otherwise offer other words than before wherever a table is stored in another form. */
     @Test
     fun `of continuations as common as each other, those that sort first are offered`() {

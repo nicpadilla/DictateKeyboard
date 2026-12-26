@@ -26,7 +26,10 @@ class PersonalCorrectionsTest {
     @Test
     fun keepTheShorterCompletionAndStrongPhrases() {
         val pairs = object : NgramCounts {
-            private val counts = mapOf("movie theater" to 38L, "it seriously" to 19L, "is green" to 11L, "a cone" to 17L)
+            private val counts = mapOf(
+                "movie theater" to 38L, "it seriously" to 19L, "is green" to 11L, "a cone" to 17L, "a consumer" to 103L,
+                "their contributions" to 42L, "is driven" to 68L,
+            )
             override val size = counts.size
             override fun countOf(key: String) = counts[key] ?: 0L
         }
@@ -36,6 +39,11 @@ class PersonalCorrectionsTest {
         assertTrue(RecentSpelling.keep("ser", "seriously", "serious", emptyMap(), "it", pairs))
         assertTrue(RecentSpelling.keep("gr", "green", "grass", emptyMap(), "is", pairs))
         assertFalse(RecentSpelling.keep("cons", "cone", "conservatory", emptyMap(), "a", pairs))
+        assertFalse(RecentSpelling.keep("cons", "consumer", "conservatory", emptyMap(), "a", pairs))
+        assertTrue(RecentSpelling.keep("contr", "contributions", "contributing", emptyMap(), "their", pairs))
+        assertTrue(RecentSpelling.keep("driv", "driving", "driver", emptyMap(), "is", pairs))
+        assertFalse(RecentSpelling.keep("driv", "driving", "driven", emptyMap(), "is", pairs))
+        assertFalse(RecentSpelling.keep("chea", "cheating", "cheated", emptyMap(), "being", pairs))
     }
 
     @Test

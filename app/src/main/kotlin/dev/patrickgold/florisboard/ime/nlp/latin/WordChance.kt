@@ -41,6 +41,18 @@ internal class WordChance(
     }
 
     /**
+     * Order tap suggestions only. A few sightings can put a rare word ahead of a common one.
+     * Give common words more weight at a sentence start, where there is no preceding word.
+     */
+    fun rankCompletions(before: List<String>, matches: Collection<String>): List<String> {
+        val inContext = after(before)
+        val weight = if (before == SENTENCE_START) 1.2 else 0.42
+        return matches.map { it to (inContext(it) + weight * alone(it)) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
+
+    /**
      * ln P of a word as the first of a sentence, or of what people begin as they begin one. They do so with a few
      * words, and "hi", "sorry" or "thanks" is there some ten times as common as elsewhere. Mixed with the word's own
      * frequency, since the conversations that were counted lack most names.

@@ -2,6 +2,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 /** A tap-only suggestion from the current paragraph. Never copy an unknown string out of the editor. */
 internal object RecentSpelling {
+    private val BEFORE_ING = setOf("am", "is", "are", "was", "were", "been", "be")
     private const val WINDOW = 160
 
     /** Look for a completion first, then a word one edit away. Use only the text already in hand. */
@@ -61,8 +62,18 @@ internal object RecentSpelling {
         // Keep "mission" available after "missions". A longer completion would hide its stem.
         if (current.startsWith(typed) && recent.startsWith(current)) return true
         if (recent.startsWith(typed)) {
-            // A phrase such as "a cone" does not complete the letters in "a cons".
             if (!current.startsWith(typed)) return false
+            if (typed.length >= 4) {
+                // A repeated noun should not crowd out "driving" after "he is driv".
+                if (previous in BEFORE_ING && current.endsWith("ing") && !recent.endsWith("ing") &&
+                    pairs.countOf("$previous $recent") == 0L
+                ) return true
+                // Favor a long repeat over a shorter, distinct word (conservatory vs consumer).
+                // Keep weighing the phrase when the two share most of a stem (driver vs driving).
+                if (recent.length >= current.length && typed.length * 2 <= current.length &&
+                    current.commonPrefixWith(recent).length * 2 <= current.length
+                ) return false
+            }
         } else {
             // A word in progress ("watche" in "watches") can look like a slip of its stem ("watch").
             if (current.startsWith(typed) && typed.startsWith(recent)) return true

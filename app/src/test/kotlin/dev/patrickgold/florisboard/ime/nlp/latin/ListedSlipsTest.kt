@@ -1312,7 +1312,7 @@ class ListedSlipsTest {
             provider.suggest(Subtype.DEFAULT, composing(text, word), 8, true, private)
         }
         for ((text, expected) in listOf(
-            "I watched the plane land and made a plan" to "plane",
+            "I watched the plane land and made my plan" to "plane",
             "The conservatory has a cons" to "conservatory",
             "When cats slowly blink at you, it means they trust you. Slowly blnk" to "blink",
         )) {
@@ -1325,6 +1325,12 @@ class ListedSlipsTest {
                 ordinary.filter { it.isEligibleForAutoCommit }.map { it.text }, text)
             assertEquals(1, ordinary.count { it.text == expected }, text)
         }
+        // The public pair table alone now offers "plane" after "a plan". Earlier mentions
+        // must have no effect on these suggestions in private mode.
+        assertEquals(
+            options("I watched the boats land and made a plan", true).map { it.text },
+            options("I watched the plane land and made a plan", true).map { it.text },
+        )
         assertTrue(options("That bag is mine. Meet me in ten minu", false).take(3).any { it.text == "minutes" })
         assertTrue(options("Your father went through all th", false).take(3).any { it.text == "that" })
     }
@@ -1392,6 +1398,43 @@ class ListedSlipsTest {
             assertTrue(offers.take(3).any { it.text == wanted }, offers.toString())
             assertTrue(offers.none { it.isEligibleForAutoCommit })
         }
+    }
+
+    @Test
+    fun typedLettersFindLikelyCompletionsEvenAfterCommonWords() {
+        for ((text, target) in listOf(
+            "I am pla" to "planning", "Sweden is in nor" to "northern", "Do not ca" to "call",
+            "De" to "Dear", "Th" to "This", "The" to "There", "Whe" to "When",
+        )) {
+            val choices = strip(text)
+            assertTrue(choices.take(3).any { it.text == target && !it.isEligibleForAutoCommit }, "$text $choices")
+        }
+        assertEquals("planning", strip("I am pla").first().text)
+        assertNull(atSpace("I am pla"))
+        assertNull(atSpace("Sweden is in nor"))
+    }
+
+    @Test
+    fun aNewLineDropsBothWordsOfContext() {
+        fun choices(text: String) = strip(text).map { it.text }
+        assertEquals(choices("pla"), choices("I am\n  pla"))
+        assertEquals(choices("am pla"), choices("I\r\nam pla"))
+        assertEquals(choices("the "), choices("in\nthe "))
+        assertTrue(choices("thank\r\n\t ").isEmpty())
+    }
+
+    @Test
+    fun contextualCompletionsKeepSavedCaseOutsidePrivateTyping() {
+        val own = ShippedHost(prefs)
+        own.learned.promote("IPhone", -1L, "en-US")
+        val on = LatinLanguageProvider(own)
+        fun offer(private: Boolean) = runBlocking {
+            on.suggest(Subtype.DEFAULT, composing("I use iph", "iph"), 8, true, private)
+                .single { it.text.toString().equals("iphone", ignoreCase = true) }
+        }
+        assertEquals("IPhone", offer(false).text)
+        assertFalse(offer(false).isEligibleForAutoCommit)
+        assertEquals("iPhone", offer(true).text)
     }
 
     @Test

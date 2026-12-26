@@ -498,7 +498,7 @@ class LatinLanguageProvider internal constructor(
         // Next-word prediction (issue #245) stops at these: past one of them the previous word belongs to a
         // sentence that is over. Only the hard enders — a comma separates clauses that still read as one
         // sentence, and the bigram across them would be worth having.
-        private val SENTENCE_ENDINGS = setOf('.', '!', '?', '…')
+        private val SENTENCE_ENDINGS = setOf('.', '!', '?', '…', '\n', '\r')
 
         /**
          * Whether the cursor stands somewhere a next-word prediction is worth offering. Split out of
@@ -547,15 +547,8 @@ class LatinLanguageProvider internal constructor(
             return seen.entries.take(max).map { it.key to it.value }
         }
 
-        /**
-         * How many continuations are scanned for one that extends the prefix being typed (issue #334).
-         *
-         * Deliberately much larger than [CONTEXT_COMPLETION_MAX]: the reporter's sketch took the top three
-         * continuations and *then* filtered them by the prefix, which promotes nothing whenever the three
-         * most common continuations happen to start with other letters — that is most of the time, and it
-         * would have made the whole item look inert. Take many, keep few.
-         */
-        internal const val CONTEXT_COMPLETION_SCAN = 32
+        /** Matching words to consider, including words absent from the keyboard's dictionary. */
+        internal const val CONTEXT_COMPLETION_SCAN = 8
 
         /** How many context-blessed completions may lead the strip. Small: they are claims. */
         internal const val CONTEXT_COMPLETION_MAX = 3
@@ -584,8 +577,8 @@ class LatinLanguageProvider internal constructor(
 
         internal fun isAtPredictionPoint(textBeforeCursor: String, phantomSpacePending: Boolean): Boolean {
             if (!textBeforeCursor.endsWith(" ") && !phantomSpacePending) return false
-            val settled = textBeforeCursor.trimEnd()
-            return settled.isNotEmpty() && settled.last() !in SENTENCE_ENDINGS
+            val last = textBeforeCursor.lastOrNull { !it.isWhitespace() || it == '\n' || it == '\r' }
+            return last != null && last !in SENTENCE_ENDINGS
         }
 
         /**
@@ -2489,7 +2482,7 @@ class LatinLanguageProvider internal constructor(
         if (!isAtPredictionPoint(content.textBeforeSelection, content.phantomSpacePending)) return emptyList()
         val index = lowerIndexFor(subtype)
         val isEnglish = index.lang == "en"
-        val context = previousWordsOf(content, index, 2)
+        val context = previousWordsOf(content, index, 2, stopAtLineBreak = true)
         val prevWord = context.lastOrNull()
             ?: return if (isEnglish) {
                 WordsAfterMark.after(content.textBeforeSelection).take(maxCandidateCount)
@@ -3931,29 +3924,15 @@ class LatinLanguageProvider internal constructor(
             )
         }
 
-        // The completions the sentence expects, ahead of the ones the language merely makes common
-        // (issue #334, his §3.5 and §3.9). "brand ne" offers `new` before `near`, because `new` is what
-        // follows `brand`; without a previous word this block is skipped and the strip is what it was.
-        //
-        // Promotion rather than re-sorting, and that distinction is the whole design: the walk below
-        // interleaves the personal and learned words at rank boundaries *while it runs*, and the typed
-        // word has to stay tappable (issue #150). Re-sorting the result would quietly break both. These
-        // go in first and everything underneath keeps the order it has today, deduplicating through the
-        // same `putIfAbsent`.
-        //
-        // None of them may be auto-committed. The space bar takes the first *eligible* candidate, not the
-        // first one, so a claim about the sentence can lead the strip without ever rewriting a half-typed
-        // word on its own.
-        //
-        // Restricted to words the dictionary knows, and that is not cosmetic: the corrector below reads
-        // `out.isNotEmpty()` as "the prefix extends something", and that flag decides whether a silent
-        // auto-correction is allowed at all. A continuation that only the pair table knows would set the
-        // flag for a prefix the walk finds nothing for, and quietly make autocorrect more timid in a case
-        // nobody measured. Keeping the promoted set a subset of what the walk could produce leaves that
-        // decision exactly where it was.
+        // Look up the letters already typed *within* each history. A common history can have
+        // thousands of endings. The most common few often share no letters with what was typed.
+        // Only promote dictionary matches. Below, a nonempty strip also tells the corrector that
+        // the dictionary can complete this word. A prediction alone must never change that decision.
         val longerContext = phraseOffers(content, index)
-        val contextWords = previousWordsOf(content, index, 2)
-        val foldedTyped = index.fold(word)
+        val contextWords = previousWordsOf(content, index, 2, stopAtLineBreak = true)
+        val foldedTyped = foldedWord
+        val ownSpellings = if (index.lang == "en") userVocabulary else null
+        fun preferredSpelling(text: String) = if (hasCapital(text)) ownSpellings?.spellingOf(text) else null
         val ctxPrevWord = contextWords.lastOrNull()
         if (ctxPrevWord != null && foldedTyped.isNotEmpty()) {
             val ctxBigrams = bigramsFor(subtype)
@@ -3962,8 +3941,8 @@ class LatinLanguageProvider internal constructor(
             // a fact about the language rather than an accident of the corpus.
             val deepPrefix = if (contextWords.size >= 2 && !ctxTrigrams.isEmpty) contextWords.joinToString(" ") else null
             val deep = if (deepPrefix != null) {
-                ctxTrigrams.topContinuations(deepPrefix, CONTEXT_COMPLETION_SCAN)
-                    .firstOrNull { it.startsWith(foldedTyped) && index.freq.containsKey(it) }
+                ctxTrigrams.topContinuations(deepPrefix, CONTEXT_COMPLETION_SCAN, foldedTyped)
+                    .firstOrNull { index.freq.containsKey(it) }
                     ?.takeIf { ctxTrigrams.countOf("$deepPrefix $it") >= IN_WORD_PREDICTION_MIN_COUNT }
             } else {
                 null
@@ -3971,19 +3950,33 @@ class LatinLanguageProvider internal constructor(
             val blessed = if (ctxBigrams.isEmpty) {
                 emptyList()
             } else {
-                ctxBigrams.topContinuations(ctxPrevWord, CONTEXT_COMPLETION_SCAN)
-                    .filter { it.startsWith(foldedTyped) && index.freq.containsKey(it) }
+                ctxBigrams.topContinuations(ctxPrevWord, CONTEXT_COMPLETION_SCAN, foldedTyped)
+                    .filter { index.freq.containsKey(it) }
             }
             val phrase = longerContext.firstOrNull { it.startsWith(foldedTyped) }
-            val rest = if (phrase != null && deep != null) listOf(deep) + blessed else blessed
-            for (continuation in orderContextCompletions(phrase ?: deep, rest, CONTEXT_COMPLETION_MAX)) {
+            val pairs = if (blessed.size > 1 && index.lang == "en" && foldedTyped.length >= 2) {
+                wordChances(index).rankCompletions(contextWords, blessed)
+            } else {
+                blessed
+            }
+            val rest = if (phrase != null && deep != null) listOf(deep) + pairs else pairs
+            // Leave room for personal words. When a likely completion is already a whole word,
+            // reserve the third place for the usual comparison of completions and fixes (a pan → plan).
+            val limit = when {
+                personal.isNotEmpty() || learned.isNotEmpty() -> 1
+                index.lang == "en" && foldedTyped.length >= 3 &&
+                    (foldedTyped == deep || pairs.indexOf(foldedTyped) in 0..1) -> 2
+                else -> CONTEXT_COMPLETION_MAX
+            }
+            for (continuation in orderContextCompletions(phrase ?: deep, rest, limit)) {
                 if (out.size >= completionCap) break
                 if (continuation != foldedTyped && !mayBringUp(continuation, index.lang)) continue
                 // In the spelling the corpus used after these words, not the language's commonest one.
                 val written = (if (continuation == deep) deepPrefix else null)
                     ?.let { ctxTrigrams.spellingOf("$it $continuation")?.first }
                     ?: ctxBigrams.spellingOf("$ctxPrevWord $continuation")?.first
-                val text = cased(index.spell(continuation, written))
+                val spelling = index.spell(continuation, written)
+                val text = cased(preferredSpelling(spelling) ?: spelling)
                 out.putIfAbsent(
                     text.lowercase(),
                     WordSuggestionCandidate(
@@ -4008,7 +4001,10 @@ class LatinLanguageProvider internal constructor(
         val rankedKeys = rankedFoldKeysFor(subtype, ranked)
         val foldedPrefix = if (rankedKeys != null) index.fold(word) else ""
 
-        val ownSpellings = if (index.lang == "en") userVocabularyFor(subtype) else null
+        // At a fresh sentence start only reorder ordinary dictionary completions. Leave shortcuts,
+        // spelling fixes and personal words where they are.
+        val rankOpening = out.isEmpty() && index.lang == "en" && word.length >= 2 && !untouchable &&
+            personal.isEmpty() && learned.isEmpty() && contextWords.isEmpty() && startsSentence(before)
 
         /** Offers the dictionary word at [rank] if it extends the prefix; false once the strip is full. */
         fun offerCompletion(rank: Int, dictWord: String): Boolean {
@@ -4025,7 +4021,7 @@ class LatinLanguageProvider internal constructor(
             addLearnedDownTo(freq)
             if (out.size >= completionCap) return false
             // A name the user spells another way than the list goes by their spelling.
-            val own = if (hasCapital(dictWord)) ownSpellings?.spellingOf(dictWord) else null
+            val own = preferredSpelling(dictWord)
             val text = cased(own ?: apartIn(index, dictWord) ?: dictWord)
             out.putIfAbsent(
                 text.lowercase(),
@@ -4053,6 +4049,10 @@ class LatinLanguageProvider internal constructor(
         // is left to offer, so they go in rather than being dropped for want of a rank to sit at.
         addPersonalDownTo(0)
         addLearnedDownTo(0)
+        if (rankOpening && out.size > 1) {
+            val order = wordChances(index).rankCompletions(WordChance.SENTENCE_START, out.keys)
+            for (key in order) out[key] = out.remove(key)!!
+        }
 
         // Spelling fixes for an unknown word — now surfaced even when there are prefix completions of the
         // typo (issue #212), so a missing apostrophe/hyphen or other slip is offered (whats → what's)
@@ -4068,7 +4068,7 @@ class LatinLanguageProvider internal constructor(
             val english = index.lang == "en"
             // English weighs context as a share of what follows the words before, every other language, until it is
             // measured, by the raw pair count.
-            val context = if (english) previousWordsOf(content, index, 2, stopAtLineBreak = true) else emptyList()
+            val context = if (english) contextWords else emptyList()
             val ctx: (String) -> Double = if (english) {
                 contextScoreFor(subtype, context)
             } else {

@@ -34,6 +34,12 @@ class WordsAfterMarkTest {
     }
 
     @Test
+    fun `a mark on a previous line says nothing about an indented line`() {
+        assertNothing("I like it,\n  ", "at 5\r\n\t ", "only 1\r ")
+        assertOffers("but", "at 5\n  I like it, ")
+    }
+
+    @Test
     fun `after a comma the sentence turns`() =
         assertOffers("but", "I like it, ", "it's late; ", "I like it - ", "so – ")
 

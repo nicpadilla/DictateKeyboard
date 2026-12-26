@@ -46,7 +46,7 @@ internal object WordsAfterMark {
      * of a sentence.
      */
     fun after(text: CharSequence): List<String> {
-        val line = text.trimEnd().takeLastWhile { it != '\n' }
+        val line = text.takeLastWhile { it != '\n' && it != '\r' }.trimEnd()
         val last = line.lastOrNull() ?: return emptyList()
         return when {
             line.none { it.isLetterOrDigit() } || last in ".!?…" || ITEM.matches(line) -> emptyList()
