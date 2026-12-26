@@ -1506,6 +1506,7 @@ class LatinLanguageProvider internal constructor(
             prefs.correction.autoCapitalization.get() && takesCapitalsOf(word, inName) &&
                 mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
                 !isLowercaseWordInAnotherLanguage(index.fold(word), subtype)
+        val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val inName = firstOfName(typed)
         var capitalizedNext: String? = null
         val revised = if (inName != null) {
@@ -1516,7 +1517,7 @@ class LatinLanguageProvider internal constructor(
             return null
         } else if (index.fold(typed) in ApostrophePairs.PAIRS) {
             if (!apostrophesDecide) return null
-            apostropheRevisionOf(subtype, index, typed, textBefore, between, next)
+            return apostropheRevisionOf(subtype, index, typed, textBefore, start, between, next)
         } else {
             // A capital the list gave it is not the user's: `hus` stands there as `Hus`.
             val keyed = TouchTrace.finishedAsKeyed(typed) ?: typed
@@ -1540,7 +1541,6 @@ class LatinLanguageProvider internal constructor(
                 }
             }
         } ?: return null
-        val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val asHeld = content.textBeforeSelection.substring(textBefore.length, untilGap.length)
         val written = smallIfTypedSmall(revised, typed)
         return WordRevision(
@@ -1663,7 +1663,7 @@ class LatinLanguageProvider internal constructor(
                 })
             }
             apostrophesDecide && ApostrophePairs.isLeftOpen(first, second) ->
-                apostropheRevisionOf(subtype, index, typed, before, between, next) ?: return null
+                return apostropheRevisionOf(subtype, index, typed, before, start, between, next)
             else -> return null
         }
         return WordRevision(typed, revised, start, between, next)
@@ -1823,7 +1823,8 @@ class LatinLanguageProvider internal constructor(
             val contraction = if (next == null) {
                 apostropheAtSpace(subtype, index, word, before)
             } else {
-                apostropheRevisionOf(subtype, index, word, before, between = " ", next)
+                apostropheRevisionOf(subtype, index, word, before, -1, " ", next)
+                    ?.takeIf { it.allowsEnding(null) }?.revised
             }
             return contraction?.let { SlipAtSpace(it, Double.POSITIVE_INFINITY, isEnough = true) }
         }
@@ -2059,15 +2060,30 @@ class LatinLanguageProvider internal constructor(
         index: LowerIndex,
         typed: String,
         textBefore: String,
+        start: Int,
         between: String,
         next: String,
-    ): String? {
+    ): WordRevision? {
         val context = apostropheContextOf(subtype, index, typed, textBefore, between + next) ?: return null
         val windows = englishApostrophes ?: return null
         val plain = index.fold(typed)
         val pairs = if (plain == "shed" || plain == "shell") bigramsFor(subtype) else null
-        if (!ApostrophePairs.changesWithNext(plain, context, windows, pairs)) return null
-        return spelledLike(typed, ApostrophePairs.PAIRS.getValue(plain))
+        val atWordEnd = ApostrophePairs.changesWithNext(plain, context, windows, pairs)
+        val contraction = ApostrophePairs.PAIRS.getValue(plain)
+        if (!atWordEnd) {
+            if (plain != "your" && plain != "its" || !standsAlone(textBefore) ||
+                prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS
+            ) return null
+            val following = context.r1 ?: return null
+            val gap = if (context.r2 == null) " " else " $following "
+            if (between != gap || next != (context.r2 ?: following) ||
+                !PhraseContext.endsWithContraction(plain, context, bigramsFor(subtype), index) ||
+                host.tookBack("en", typed, contraction)
+            ) return null
+        }
+        return WordRevision(
+            typed, spelledLike(typed, contraction), start, between, next, onlyAtSentenceEnd = !atWordEnd,
+        )
     }
 
     /**

@@ -520,7 +520,7 @@ internal object ApostrophePairs {
             context.r1 == "both" && (second.first().isUpperCase() || word.endsWith('s') && word !in PREDICATES)
     }
 
-    private fun startsClause(context: Context) = context.l1 in STARTS ||
+    fun startsClause(context: Context) = context.l1 in STARTS ||
         context.l2 == SENTENCE_START && context.l1 in CONNECTORS
 
     private val CONNECTORS = setOf("and", "but", "so")
@@ -528,6 +528,9 @@ internal object ApostrophePairs {
         "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     )
     private val HOURS = COUNTS + "one"
+
+    fun isWeather(word: String) = word in WEATHER || word == "raining" || word == "snowing" ||
+        word == "stormy" || word == "freezing" || word == "wet" || word == "dry" || word == "icy"
 
     fun isPredicate(word: String): Boolean = word in PREDICATES
 

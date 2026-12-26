@@ -411,6 +411,35 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `a full stop can settle your and its when the next word alone cannot`() {
+        for ((text, expected) in listOf(
+            "Your beautiful" to "You're", "Your late" to "You're", "Your busy" to "You're",
+            "Your grounded" to "You're", "Your very reliable" to "You're",
+            "Its foggy" to "It's", "Its scratched" to "It's",
+        )) {
+            val edit = assertNotNull(revision(text, text.substringAfterLast(' ')), text)
+            assertEquals(expected, edit.revised, text)
+            assertTrue(edit.allowsEnding('!'), text)
+            assertFalse(edit.allowsEnding(null), text)
+            assertFalse(edit.allowsEnding(','), text)
+        }
+        for (text in listOf(
+            "I know your bloodshed", "I know your newlywed", "I know your mouthful", "I know your speed",
+            "Your late flight", "Its cold water", "Your happy ending", "Watch your back",
+            "I hate your singing", "Your very best", "Let me know your schedule",
+            "Run `your beautiful", "See @your beautiful", "Your BUSY",
+        )) assertNull(revision(text, text.substringAfterLast(' ')), text)
+        assertNull(revision("Your busy", "busy", ready { it.copy(apostrophePairs = false) }))
+        val was = prefs.correction.autoCorrectStrength.get()
+        try {
+            runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+            assertNull(revision("Your busy", "busy"))
+        } finally {
+            runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+        }
+    }
+
+    @Test
     fun `well look speaks to somebody`() {
         for (text in listOf("Well look", "well look", "Hey. Well look", "Oh yeah, well look", "\"Well look")) {
             assertNull(revision(text, "look"), text)

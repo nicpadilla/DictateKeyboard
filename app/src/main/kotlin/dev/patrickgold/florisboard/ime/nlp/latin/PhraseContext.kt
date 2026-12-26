@@ -209,23 +209,69 @@ internal object PhraseContext {
     private val tell = setOf("tell", "tells", "told")
     private val listeners = setOf("me", "us", "him", "her", "you", "them")
 
+    private val personal = setOf(
+        "funny", "kind", "nice", "mean", "clever", "lucky", "gorgeous", "awesome", "talented", "brilliant",
+        "ugly", "lying", "single", "correct", "lovely", "handsome", "sweet", "pretty", "welcome", "ill",
+        "guilty", "joking", "jealous", "poor", "honest",
+    )
+    private val descriptionsAtEnd = setOf(
+        "old", "young", "weak", "strong", "reliable", "weird", "famous", "perfect", "strange", "adorable",
+        "amazing", "beautiful", "new", "awful", "boring", "wonderful", "excellent",
+    )
+    private val moreClauses = setOf(
+        "glad", "afraid", "hopefully", "perhaps", "convinced", "assume", "hear", "heard", "claim", "suspect",
+    )
+
+    private fun followsClauseOpener(previous: String?, prior: String?) = previous in takesClause ||
+        previous == "like" && prior in likeAfter || prior in tell && previous in listeners
+
+    private fun predicate(word: String, previous: String?, be: String, pairs: NgramCounts): Boolean {
+        if (previous == "know" && (word == "planning" || word == "thinking")) return false
+        if (word in states || word in predicates || word in sentencePredicates || word in degrees) return true
+        if (word in actions && pairs.countOf("their $word") == 0L) return true
+        return pairs.countOf("very $word") > 0 && pairs.countOf("$be $word") > 0 &&
+            pairs.countOf("their $word") == 0L && pairs.countOf("your $word") == 0L
+    }
+
     /** "Their busy." has a predicate. "Their busy schedule" has an owner. */
     fun atSentenceEnd(typed: String, before: String, next: String, last: String?, pairs: NgramCounts): String? {
         if (typed != "their" && typed != "there" || last != null && next !in modifiers) return null
         val left = before.substringAfterLast('\n').trimEnd()
         val previous = left.substringAfterLast(' ').lowercase()
-        if (left.isNotEmpty() && left.last() !in ".!?" && previous !in takesClause) {
-            val prior = left.substringBeforeLast(' ', "").substringAfterLast(' ').lowercase()
-            if (!(previous == "like" && prior in likeAfter || prior in tell && previous in listeners)) return null
+        if (left.isNotEmpty() && left.last() !in ".!?" &&
+            !followsClauseOpener(previous, left.substringBeforeLast(' ', "").substringAfterLast(' ').lowercase())
+        ) return null
+        return "they're".takeIf { predicate(last ?: next, previous, "are", pairs) }
+    }
+
+    /** Only when a sentence ends. "I think your late." no longer has room for "your late flight". */
+    fun endsWithContraction(
+        plain: String, context: ApostrophePairs.Context, pairs: NgramCounts, index: LowerIndex,
+    ): Boolean {
+        val previous = context.l1
+        if (!ApostrophePairs.startsClause(context) && previous !in moreClauses &&
+            !followsClauseOpener(previous, context.l2)
+        ) return false
+        if (context.r2 != null && context.r1 !in modifiers) return false
+        val word = context.r2 ?: context.r1 ?: return false
+        if (word == "home" || word == "back" || word == "fine" || word == "right") {
+            return word != "home" && previous != "know" && previous != "knew" && previous != "knows"
         }
-        val word = last ?: next
-        if (previous == "know" && (word == "planning" || word == "thinking")) return null
-        if (word in states || word in predicates || word in sentencePredicates || word in degrees) return "they're"
-        if (word in actions && pairs.countOf("their $word") == 0L) return "they're"
-        if (pairs.countOf("very $word") > 0 && pairs.countOf("are $word") > 0 &&
-            pairs.countOf("their $word") == 0L && pairs.countOf("your $word") == 0L
-        ) return "they're"
-        return null
+        if (word in descriptionsAtEnd || plain == "your" && word in personal ||
+            plain == "its" && (ApostrophePairs.isWeather(word) || word == "true")
+        ) return true
+        val be = if (plain == "its") "is" else "are"
+        if (predicate(word, previous, be, pairs)) return true
+        // An ending alone can also belong to a name or a noun ("your speed", "your bloodshed").
+        if (word.length < 6 || index.canonical[word] != word || pairs.countOf("the $word") > 0 ||
+            pairs.countOf("$plain $word") > 0
+        ) return false
+        if (word.endsWith("ous") || word.endsWith("less")) return true
+        if (!word.endsWith("ed") || word.endsWith("eed")) return false
+        val stem = word.dropLast(2)
+        return stem in index.freq || word.dropLast(1) in index.freq ||
+            stem.endsWith('i') && stem.dropLast(1) + "y" in index.freq ||
+            stem.last() == stem[stem.lastIndex - 1] && stem.dropLast(1) in index.freq
     }
 
     /** Read "their going to" as a clause after "I think", but keep it after "I remember". */
