@@ -1041,10 +1041,41 @@ class ListedSlipsTest {
         for (before in listOf("i could", "should", "he couldn't", "must not", "would never", "i'd")) {
             assertEquals(listOf("have"), MixUps.meantBy("of", before.split(' ')), before)
         }
-        for (before in listOf("version", "or not", "not", "can", "")) {
+        for (before in listOf("version", "or not", "not", "can", "the might", "full might", "a must", "in may", "")) {
             assertEquals(emptyList(), MixUps.meantBy("of", before.split(' ').filter { it.isNotEmpty() }), before)
         }
         assertEquals(listOf("from"), MixUps.meantBy("form", emptyList()))
+    }
+
+    @Test
+    fun anAuxiliaryAndAParticipleCanSettleOf() {
+        for (text in listOf(
+            "We wouldn't of thought", "They can’t of known", "You needn't of waited", "It might already of gone",
+            "She shouldn't of guessed", "We'd of agreed", "I'd never of met", "They could easily of missed",
+            "We should not of asked", "You won't of to",
+        )) assertEquals("have", revised(text), text)
+        for (text in listOf(
+            "We would of course", "I may of course", "The might of a", "The full might of the",
+            "A must of a", "In May of last", "We would #of guessed", "Try `you would of guessed",
+            "We would OF guessed", "Our version of known", "A list of registered",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun aMissingApostropheAndOfCanShareOneEdit() {
+        for ((text, want) in listOf(
+            "If only id of known" to "I'd have", "If only Id of listened" to "I'd have",
+            "If only shed of seen" to "she'd have", "I wish id of told" to "I'd have",
+        )) {
+            val change = assertNotNull(revision(text), text)
+            assertEquals(want, change.revised, text)
+            assertEquals(" ", change.between)
+            assertEquals(text.substring(change.start), change.typed + " " + change.next)
+        }
+        for (text in listOf(
+            "Id of known", "User id of registered", "If only ID of known", "My shed of used",
+            "I wish id of course", "Try `if only id of known", "If only #id of known", "If only id  of known",
+        )) assertNull(revised(text), text)
     }
 
     @Test

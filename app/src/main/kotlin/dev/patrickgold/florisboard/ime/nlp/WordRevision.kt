@@ -20,6 +20,7 @@ import dev.patrickgold.florisboard.ime.editor.readsAs
  * Worked out by the provider with the suggestions for [next] while it is typed ([SuggestionProvider.revisionBefore]),
  * from the text before it, and written by the keyboard only once [next] ends at Space or at a mark that ends words.
  *
+ * @property typed the exact word or pair of words to replace together.
  * @property start where [typed] begins in the editor, or -1 where the editor's place in its text is not known.
  * @property between what stood between [typed] and [next]: spaces, and a word where that one did not tell yet: "were
  *   all going".
@@ -215,7 +216,9 @@ internal class RevisionTracker {
         begunAsTyped = if (goesOn && isTyped) Finished(word, start, asTyped = true) else null
         if (word.isEmpty() || goesOn) return null
         val last = lastFinished
-        val previous = if (revision == null || revision.between.isBlank()) {
+        val previous = if (revision != null && ' ' in revision.typed) {
+            if (asTyped && word == written) typedPair(revision, start) else null
+        } else if (revision == null || revision.between.isBlank()) {
             last
         } else {
             // The separate rule for the pronoun writes "I" just after this tracker records "i".
@@ -259,6 +262,17 @@ internal class RevisionTracker {
         return revision.also { pending = it }
     }
 
+    /** "If only id of known" needs both "id" and "of" to come from these taps, in these exact places. */
+    private fun typedPair(revision: WordRevision, start: Int): Finished? {
+        val first = finishedBefore ?: return null
+        val last = lastFinished ?: return null
+        if (revision.between != " " || first.start < 0 || first.start != revision.start ||
+            !first.asTyped || !last.asTyped || last.start != first.start + first.text.length + 1 ||
+            start != last.start + last.text.length + 1
+        ) return null
+        return Finished(first.text + " " + last.text, first.start, asTyped = true)
+    }
+
     private fun isMoreOf(begun: String, word: String): Boolean =
         begun.isNotEmpty() && word.startsWith(begun) && word.getOrNull(begun.length)?.let { it in WORD_GOES_ON } == true
 
@@ -270,7 +284,10 @@ internal class RevisionTracker {
         written = Written(edit, start)
         // A late edit of the first word can itself be disproved by the third ("your right shoe").
         finishedBefore?.let { previous ->
-            if (previous.start == start && previous.asTyped && previous.text.readsAs(edit.typed)) {
+            if (previous.start > start && previous.start < start + edit.typed.length && start >= 0) {
+                // The edit also replaced this word. The old taps no longer describe it.
+                finishedBefore = null
+            } else if (previous.start == start && previous.asTyped && previous.text.readsAs(edit.typed)) {
                 finishedBefore = Finished(edit.revised, start, false, correctedFrom = edit.typed)
             }
         }

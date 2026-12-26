@@ -317,6 +317,7 @@ class ApostrophePairsTest {
             "Shell be" to "She'll", "I think shell come" to "she'll", "Mary told John shell try" to "she'll",
             "We would have left if shed been" to "she'd", "They think shell check" to "she'll",
             "Shed rather" to "She'd", "She said shed go" to "she'd", "The job shed been" to "she'd",
+            "If only shed have" to "she'd",
         )) assertEquals(expected, revised(text, text.substringAfterLast(' ')), text)
         for (text in listOf(
             "Shell out", "Shell script", "Open a shell command", "The shell will", "A shell company",

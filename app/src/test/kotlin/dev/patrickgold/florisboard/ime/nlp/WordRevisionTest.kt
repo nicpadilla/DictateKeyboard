@@ -30,6 +30,21 @@ class WordRevisionTest {
     private fun write(text: String, deleteBefore: Int, insert: String) = text.dropLast(deleteBefore) + insert
 
     @Test
+    fun aPairIsWrittenAndTakenBackTogether() {
+        val revision = WordRevision("id of", "I'd have", 8, " ", "known")
+        val field = "If only id of known! "
+        val edit = assertNotNull(revisionEdit(field, revision))
+        assertEquals(" known! ", edit.tail)
+        val result = write(field, edit.deleteBefore, edit.revised + edit.tail)
+        assertEquals("If only I'd have known! ", result)
+        assertTrue(revisionStands(result, edit))
+        assertEquals(field, write(result, edit.restoreDeleteBefore, edit.typed + edit.tail))
+        assertNull(revisionEdit("If only ID of known! ", revision))
+        assertNull(revisionEdit("If only id if known! ", revision))
+        assertNull(revisionEdit("If only id of known", revision))
+    }
+
+    @Test
     fun `the revised word is written in place and the rest of the field stays as it was`() {
         val field = "I just got hone from "
         val edit = assertNotNull(revisionEdit(field, hone))

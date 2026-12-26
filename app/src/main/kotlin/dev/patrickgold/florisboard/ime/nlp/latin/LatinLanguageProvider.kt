@@ -1520,7 +1520,7 @@ class LatinLanguageProvider internal constructor(
                     return WordRevision(typed, original, start, between, next, correctedFrom = original)
                 }
                 if (between == " ") {
-                    phraseRevision(subtype, typed, textBefore, start, between, next)?.let { return it }
+                    phraseRevision(subtype, index, typed, textBefore, start, between, next)?.let { return it }
                 }
             }
         }
@@ -1611,7 +1611,8 @@ class LatinLanguageProvider internal constructor(
     }
 
     private suspend fun phraseRevision(
-        subtype: Subtype, typed: String, before: String, start: Int, between: String, next: String, last: String? = null,
+        subtype: Subtype, index: LowerIndex, typed: String, before: String, start: Int,
+        between: String, next: String, last: String? = null,
     ): WordRevision? {
         val first = typed.lowercase()
         var correctedFrom: String? = null
@@ -1619,6 +1620,10 @@ class LatinLanguageProvider internal constructor(
             "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
             "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype)) ?: return null
             "whys" -> Contractions.whyIs(before, next) ?: return null
+            "of" -> {
+                if (!MixUps.needsHave(placeAfter(before, index), next) || !TouchTrace.wasFullyTyped(next)) return null
+                "have"
+            }
             "who've", "what've", "how've" -> {
                 if (!TouchTrace.wasFullyTyped(last ?: next) ||
                     !PhraseContext.endsInEver(first, next.lowercase(), last?.lowercase(), bigramsFor(subtype))
@@ -1660,7 +1665,7 @@ class LatinLanguageProvider internal constructor(
         val first = index.fold(typed)
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
-            "to", "too", "your", "its", "it's", "wherever", "whenever", "who've", "what've", "how've" -> Unit
+            "to", "too", "your", "its", "it's", "id", "wed", "wherever", "whenever", "who've", "what've", "how've" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1670,6 +1675,16 @@ class LatinLanguageProvider internal constructor(
         fun restore(plain: String): WordRevision {
             val original = spelledLike(typed, plain)
             return WordRevision(typed, original, start, between, next, correctedFrom = original)
+        }
+        if (between == " of " && (first == "id" || first == "shed" || first == "wed")) {
+            val form = MixUps.missedWould(first, placeAfter(before, index), next) ?: return null
+            if (start < 0 || !TouchTrace.wasFullyTyped(next) || !standsAlone(before) ||
+                inCodeSpan(before) || isProtectedToken(typed, before) || (typed != first && typed != "Id") ||
+                prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
+                isUsersOwnSpelling(typed, subtype) || isUsersOwnSpelling("of", subtype) ||
+                host.tookBack("en", typed, form) || host.tookBack("en", "of", "have")
+            ) return null
+            return WordRevision("$typed of", spelledLike(typed, form) + " have", start, " ", next)
         }
         if (first == "wherever" || first == "whenever") {
             // "Whereve you been" needs "where've". Never revise a typed or picked "wherever".
@@ -1688,7 +1703,7 @@ class LatinLanguageProvider internal constructor(
             if (first == "too" && ToOrToo.restoreTo(second, next)) {
                 return restore("to")
             }
-            phraseRevision(subtype, typed, before, start, between, second, next)?.let { return it }
+            phraseRevision(subtype, index, typed, before, start, between, second, next)?.let { return it }
         }
         if (apostrophesDecide) {
             ApostrophePairs.plainAgain(first, before, second, next)?.let { plain ->

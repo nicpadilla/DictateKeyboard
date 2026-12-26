@@ -87,6 +87,19 @@ internal object Contractions {
         "known", "chosen", "done", "worn", "forgotten", "drawn",
     )
 
+    // These also work without "have". They settle "would of left" but not "whereve you left".
+    private val otherParticiples = setOf(
+        "had", "made", "said", "thought", "heard", "stood", "felt", "found", "kept", "sent", "brought", "read",
+        "told", "left", "come", "lost", "run", "won", "met", "understood", "bought", "caught", "built", "used",
+        "spent", "slept", "paid", "woken", "got", "put", "hurt", "let", "set", "cut", "become", "sat",
+        "begun", "sworn", "held", "sold", "cost", "meant", "stolen", "led", "hit",
+        "hung", "forgiven", "misunderstood", "taught", "drunk", "wound", "risen", "lent", "mistaken", "sought", "stuck",
+        "struck", "lain", "fought", "beaten", "shut", "spread", "fed", "dug",
+    )
+
+    fun isParticiple(word: String) = word in afterHave || word in otherParticiples ||
+        word.length >= 5 && word.endsWith("ed") && word.all { it in 'a'..'z' }
+
     fun questionWithHave(first: String, subject: String, verb: String): String? {
         if (subject != "you" && subject != "we" && subject != "they" && subject != "i") return null
         if (verb !in afterHave) return null

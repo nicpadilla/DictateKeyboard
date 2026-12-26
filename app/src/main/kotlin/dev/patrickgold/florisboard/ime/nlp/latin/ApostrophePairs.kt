@@ -575,6 +575,7 @@ internal object ApostrophePairs {
         val last = context.l1
         if (plain == "shed") {
             if (last == "that" && context.l2 in HAVE_FORMS) return false
+            if (last == "only" && context.l2 == "if" && next == "have") return true
             if (next == "been") return !context.followsHave && last != "this" && last !in SHED_KINDS
         }
         if (last !in STARTS && last !in BEFORE_SHE && !MixUps.mayPrecedePronoun(last) && context.l2 !in REPORTED) {

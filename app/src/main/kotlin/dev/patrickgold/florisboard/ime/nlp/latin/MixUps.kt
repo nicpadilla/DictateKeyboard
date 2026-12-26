@@ -160,15 +160,48 @@ internal object MixUps {
     fun offeredFor(typed: String, before: List<String>): List<String> =
         (OFFERED[typed].orEmpty() + meantBy(typed, before)).distinct()
 
-    private fun endsInAuxiliary(before: List<String>): Boolean {
-        val last = if (before.lastOrNull() in NEGATIONS) before.getOrNull(before.size - 2) else before.lastOrNull()
-        return last != null && (last.removeSuffix("n't") in AUXILIARIES || last.endsWith("'d"))
+    // A noun in "the might of a country", "a must of the season", or a month in "May of last year".
+    private val BEFORE_NOUN = setOf(
+        "a", "the", "his", "her", "my", "your", "our", "their", "its", "full", "military", "great", "sheer",
+    )
+    private val NEGATIONS = setOf("not", "never")
+    private val ADVERBS = setOf("just", "already", "probably", "also", "only", "really", "still", "surely", "easily")
+    private val SHORT_FORMS = setOf(
+        "can't", "needn't", "won't", "i'd", "you'd", "we'd", "he'd", "she'd", "it'd", "they'd",
+        "that'd", "there'd", "who'd", "what'd",
+    )
+
+    private fun endsInAuxiliary(before: List<String>, withVerb: Boolean = false): Boolean {
+        val last = before.lastOrNull() ?: return false
+        val previous = before.getOrNull(before.size - 2)
+        if (last == "may" && (previous == "of" || previous == "in" || previous == "last")) return false
+        if ((last == "might" || last == "must") && previous in BEFORE_NOUN) return false
+        val verb = if (last in NEGATIONS || withVerb && last in ADVERBS) previous ?: return false else last
+        if (verb.removeSuffix("n't") in AUXILIARIES) return true
+        return if (withVerb) verb in SHORT_FORMS else verb.endsWith("'d")
     }
 
-    private val NEGATIONS = setOf("not", "never")
+    /** An extra word can settle "wouldn't of known" or "they'd of asked". */
+    fun needsHave(before: List<String>, next: String): Boolean =
+        (next == "to" || Contractions.isParticiple(next)) && endsInAuxiliary(before, withVerb = true)
+
+    // "Id of known users" may be a label. Wait for a clause like "if only" and a verb.
+    fun missedWould(first: String, before: List<String>, next: String): String? {
+        if (!afterIfOnly(before) && before.lastOrNull() !in BEFORE_WOULD) return null
+        if (!Contractions.isParticiple(next)) return null
+        return when (first) {
+            "id" -> "i'd"
+            "shed" -> "she'd"
+            "wed" -> "we'd"
+            else -> null
+        }
+    }
+
+    private val BEFORE_WOULD = setOf("wish", "wished", "thought", "hoped", "knew", "bet", "guessed", "suppose")
+    private fun afterIfOnly(before: List<String>) = before.size == 2 && before[0] == "if" && before[1] == "only"
 
     private fun mayStandBeforeI(before: List<String>): Boolean =
-        before == WordChance.SENTENCE_START || mayPrecedePronoun(before.lastOrNull())
+        before == WordChance.SENTENCE_START || mayPrecedePronoun(before.lastOrNull()) || afterIfOnly(before)
 
     fun mayPrecedePronoun(last: String?): Boolean = last in BEFORE_I
 

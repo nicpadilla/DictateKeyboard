@@ -29,6 +29,28 @@ class RevisionTrackerTest {
     private val never: (WordRevision) -> Boolean = { false }
 
     @Test
+    fun aPairRequiresAllThreeWordsTypedInPlace() {
+        val change = WordRevision("id of", "I'd have", 8, " ", "known")
+        fun finish(
+            first: Int = 8, second: Int = 11, last: Int = 14, picked: Int = -1,
+            middle: String = "of", undone: Boolean = false,
+        ): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded("id", "id", first, picked != 0, null, null, never)
+            tracker.wordEnded(middle, middle, second, picked != 1, null, null, never)
+            return tracker.wordEnded("known", "known", last, picked != 2, null, change, { undone })
+        }
+        assertSame(change, finish())
+        for (i in 0..2) assertNull(finish(picked = i))
+        assertNull(finish(first = -1))
+        assertNull(finish(first = 7))
+        assertNull(finish(second = 12))
+        assertNull(finish(last = 15))
+        assertNull(finish(middle = "if"))
+        assertNull(finish(undone = true))
+    }
+
+    @Test
     fun aSecondSpaceCanFinishOnlyTheSamePhraseWithAPeriod() {
         val edit = WordRevision("Their", "They're", 0, " ", "busy", onlyAtSentenceEnd = true)
         fun typed(undone: Boolean = false) = RevisionTracker().apply {
