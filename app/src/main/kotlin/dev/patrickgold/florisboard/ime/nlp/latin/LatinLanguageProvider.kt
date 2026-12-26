@@ -4760,6 +4760,14 @@ class LatinLanguageProvider internal constructor(
             shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
         ) {
             val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
+            if (before.endsWith('-') && mayCorrect && preferred == null && !nameInSentence &&
+                !goesOnBehind(content.textAfterSelection) && !inCodeSpan(before) &&
+                strip.none { it.isEligibleForAutoCommit }
+            ) {
+                protection.compoundEnding(subtype, ownWords, strip, autoCorrectOn)?.let {
+                    strip = withSlipAtSpace(strip, word, it)
+                }
+            }
             val question = Contractions.questionOffer(foldedTyped)
             if (question != null && preferred == null && !goesOnBehind(content.textAfterSelection)) {
                 val offer = WordSuggestionCandidate(text = cased(question), confidence = 0.5, sourceProvider = this)
@@ -4898,6 +4906,49 @@ class LatinLanguageProvider internal constructor(
             if (index.lang != "en" || !before.endsWith('-') || word.equals(fix, ignoreCase = true)) return false
             val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
             return left + index.fold(word) in index.freq
+        }
+
+        /** Use the whole spelling only when one ending fits and the part has no fix of its own. */
+        suspend fun compoundEnding(
+            subtype: Subtype,
+            ownWords: OwnWords,
+            strip: List<SuggestionCandidate>,
+            autoCorrectOn: Boolean,
+        ): WordSuggestionCandidate? {
+            if (word.length < 3 || word.any { it !in 'a'..'z' } || word in index.freq ||
+                ownWords[word] != null || ownWords.anyLongerThan(word)
+            ) return null
+            val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
+            if (left.length < 2 || left.startsWith('-') || "--" in left) return null
+            val whole = left + word
+            if (whole.length > WordRun.MAX_LENGTH || whole in index.freq || ownWords[whole] != null) return null
+            val prefix = prefixIndexFor(subtype) ?: return null
+            if (!prefix.anyLongerThan(left)) return null
+            val match = CorrectionReaders.distance1(whole, index.alphabet, prefix).singleOrNull {
+                it.startsWith(left) && it.drop(left.length).all { ch -> ch in 'a'..'z' }
+            } ?: return null
+            val part = match.drop(left.length)
+            // Leave endings alone (one-armer, no-brainers) unless two letters traded places.
+            // For rare compounds, ask for support from the spelling of the part itself.
+            if (!CorrectionReaders.isSwap(word, part)) {
+                // Both parts may be sounds, as in "uh-buh". Keep short words like these as typed.
+                if (whole.length <= 6 || part.length < word.length || part.last() != word.last() ||
+                    !CorrectionReaders.isTypingSlip(word, part, keyDistances("en"))
+                ) return null
+                if ((index.freq[match] ?: 0) < AUTOCORRECT_MIN_FREQ &&
+                    strip.none { it.text.toString().equals(part, ignoreCase = true) }
+                ) return null
+            }
+            if (staysAsTyped(word, before, index) || isRareForm(word, before) ||
+                isWordInAnotherLanguage(word, subtype) || !mayBringUp(part, "en") || !mayBringUp(match, "en") ||
+                AutoCommitGate.isTaboo(part) || AutoCommitGate.isTaboo(match)
+            ) return null
+            return WordSuggestionCandidate(
+                text = part, confidence = 0.9, sourceProvider = this@LatinLanguageProvider,
+                isEligibleForAutoCommit = autoCorrectOn && TouchTrace.wasFullyTyped(word) &&
+                    prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS,
+                onlyAtWordEnd = true,
+            )
         }
 
         fun mayReplace(fix: String, isOwn: Boolean): Boolean = when {

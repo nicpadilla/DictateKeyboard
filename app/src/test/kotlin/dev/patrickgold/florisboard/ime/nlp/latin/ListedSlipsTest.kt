@@ -1526,6 +1526,54 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aCompoundCanResolveASlipInItsLastPart() {
+        for ((text, ending) in mapOf(
+            "A long-trem" to "term", "A short-trm" to "term", "A third-pary" to "party",
+            "The day-to-dya" to "day", "This is brand-bew" to "new",
+        )) {
+            assertEquals(ending, atSpace(text), text)
+            assertEquals(ending, atSpace(text, mark = '.'), text)
+            assertNull(atSpace(text, mark = '-'), text)
+        }
+        assertNull(atSpace("A long-trem", behind = "ble"))
+        assertNull(atSpace("A long-trem", mark = '\''))
+        assertNull(atSpace("This is long-Trem"))
+        for (word in listOf("one-armer", "two-legger", "look-alikes", "no-brainers", "uh-buh", "tae-wung")) {
+            assertNull(atSpace("This is $word"), word)
+        }
+        for (prefix in listOf("--", "@", "a/", "#", "`")) {
+            assertNull(atSpace("Use ${prefix}long-trem"), prefix)
+        }
+    }
+
+    @Test
+    fun aCompoundNeedsTypedLettersAndPermissionToChangeThem() {
+        val text = "A long-trem"
+        val auto = prefs.suggestion.autoCorrect.get()
+        val strength = prefs.correction.autoCorrectStrength.get()
+        fun checkOffer(suggestions: List<SuggestionCandidate>) {
+            assertTrue(suggestions.take(3).any { it.text == "term" })
+            assertTrue(suggestions.none { it.isEligibleForAutoCommit })
+        }
+        try {
+            TouchTrace.forget()
+            checkOffer(runBlocking { provider.suggest(Subtype.DEFAULT, composing(text, "trem"), 8, true, true) })
+            runBlocking { prefs.suggestion.autoCorrect.set(false) }
+            checkOffer(strip(text))
+            runBlocking {
+                prefs.suggestion.autoCorrect.set(true)
+                prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS)
+            }
+            checkOffer(strip(text))
+        } finally {
+            runBlocking {
+                prefs.suggestion.autoCorrect.set(auto)
+                prefs.correction.autoCorrectStrength.set(strength)
+            }
+        }
+    }
+
+    @Test
     fun suggestOnlyAlsoAppliesToTheBundledCorrections() {
         for ((typed, fixed) in mapOf("Becuase" to "Because", "recieve" to "receive", "definately" to "definitely")) {
             fun offers(private: Boolean) = runBlocking {
