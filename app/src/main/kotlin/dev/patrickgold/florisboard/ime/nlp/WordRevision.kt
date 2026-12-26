@@ -31,6 +31,8 @@ class WordRevision(
     val start: Int,
     val between: String,
     val next: String,
+    /** A spelling fix can reveal a name only now, when both words need their capitals. */
+    val capitalizedNext: String? = null,
 ) {
     /** Whether nothing but the case changes: `new` in front of `york`. */
     val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
@@ -80,6 +82,12 @@ internal fun revisionEdit(
     // The typed word as a whole word: what stands before it, if anything is left of the text, is no letter.
     val before = beforeNext.dropLast(typedAndBetween.length)
     if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\'' || it == '’' } == true) return null
+    revision.capitalizedNext?.let { last ->
+        // Keep the spelling and both capitals in one undo. Never rewrite a word the editor changed under us.
+        if (!body.endsAsWritten(revision.next) || !last.equals(revision.next, ignoreCase = true)) return null
+        val gap = beforeNext.takeLast(revision.between.length)
+        return RevisionEdit(body.drop(before.length), revision.revised + gap + last, boundary)
+    }
     val tailStart = before.length + revision.typed.length
     return RevisionEdit(text.substring(before.length, tailStart), revision.revised, text.substring(tailStart))
 }

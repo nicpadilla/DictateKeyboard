@@ -104,4 +104,16 @@ class WordRevisionTest {
         assertNull(revisionEdit("I just got phone from ", hone), "the typed word is part of another")
         assertNull(revisionEdit("I just got hone from now ", hone), "a word was typed after the next one")
     }
+
+    @Test
+    fun `a spelling fix that reveals a name changes and restores the whole name in one edit`() {
+        val revision = WordRevision("ner", "New", 5, " ", "jersey", capitalizedNext = "Jersey")
+        val before = "From ner jersey, "
+        val edit = assertNotNull(revisionEdit(before, revision))
+        val after = write(before, edit.deleteBefore, edit.revised + edit.tail)
+        assertEquals("From New Jersey, ", after)
+        assertEquals(before, write(after, edit.restoreDeleteBefore, edit.typed + edit.tail))
+        assertNull(revisionEdit("From ner JERSEY ", revision))
+        assertNull(revisionEdit("From ner shirt ", revision))
+    }
 }

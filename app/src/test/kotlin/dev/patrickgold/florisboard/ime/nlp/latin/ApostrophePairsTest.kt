@@ -568,4 +568,15 @@ class ApostrophePairsTest {
         // The other restorations stay as they were.
         assertEquals("don't", taken("I ", "dont"))
     }
+
+    @Test
+    fun `were before groups waits for a question subject or a predicate`() {
+        for (text in listOf("Were both dogs", "Were both parents", "Were all three", "Were all four",
+            "Hi were both dogs", "And were all the", "They were both tired", "They left and were all going")) {
+            assertNull(revision(text, text.substringAfterLast(' ')), text)
+        }
+        assertEquals("we're", revised("Hi were both tired", "tired"))
+        assertEquals("we're", revised("And were all going", "going"))
+        assertEquals("We're", revised("Were both nervous", "nervous"))
+    }
 }

@@ -39,6 +39,8 @@ internal class RecentCorrections(private val limit: Int = 20) {
         val isReopened: Boolean = false,
         val isTakenBack: Boolean = false,
         val textBehind: Int = MARK_AND_SPACE_LENGTH,
+        // Both capitals went back together. Deleting the first word will discard the last word's own entry.
+        val lastOfName: AutoCorrection? = null,
     ) {
         /** Where the word that stands there now ends. */
         val end: Int get() = correction.start + (if (isTakenBack) correction.replaced else correction.inserted).length
@@ -240,12 +242,21 @@ internal class RecentCorrections(private val limit: Int = 20) {
         val asTyped = open.firstOrNull { it.correction.replacedReads(word) }
         if (asTyped?.isReopened == false) return null
         entries = entries - open.toSet()
+        if (asTyped?.lastOfName != null) {
+            // Retyping "new" alone says nothing about "New Jersey". Keep the refusal local to "new york".
+            entries = listOf(asTyped.copy(isReopened = false)) + entries
+            return null
+        }
         return asTyped?.correction
     }
 
     /** Whether [word] at [start], were it to end now, is one the user took back or typed again: Space leaves it. */
     fun staysAsTyped(word: String, start: Int): Boolean =
-        entries.any { it.isOpenAt(start) && it.correction.replacedReads(word) }
+        entries.any { entry ->
+            val last = entry.lastOfName
+            entry.isOpenAt(start) && entry.correction.replacedReads(word) ||
+                last != null && !entry.isReopened && start == entry.end + 1 && last.replacedReads(word)
+        }
 
     private fun Entry.isOpenAt(start: Int) = !isStanding && start >= 0 && correction.start == start
 
@@ -267,10 +278,13 @@ internal class RecentCorrections(private val limit: Int = 20) {
      * The typed word of [correction] was put back by the user. It is not to be changed again where it stands, although
      * the next key may show that nothing is to be learned from it. A change of that very word before this one stands.
      */
-    fun takenBack(correction: AutoCorrection) {
+    fun takenBack(correction: AutoCorrection, lastOfName: AutoCorrection? = null) {
         if (correction.start < 0) return
         val known = entries.firstOrNull { it.isOf(correction) }
-        val entry = (known ?: Entry(correction, before = "")).copy(correction = correction, isTakenBack = true)
+        val entry = (known ?: Entry(correction, before = "")).copy(
+            correction = correction, isTakenBack = true,
+            lastOfName = lastOfName?.takeIf { it.change == SilentChange.CAPITAL },
+        )
         val others = entries.filterNot {
             it.isOf(correction) || it.correction.start == correction.start && !it.leadsTo(correction)
         }

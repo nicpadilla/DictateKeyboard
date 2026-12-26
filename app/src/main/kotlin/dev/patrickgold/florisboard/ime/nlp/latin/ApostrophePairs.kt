@@ -401,10 +401,24 @@ internal object ApostrophePairs {
      * tired". Many more messages begin with "we're all" than with "were all", so it cannot stay for good either.
      */
     private fun mayBeQuestion(plain: String, context: Context): Boolean {
-        if (context.l1 !in STARTS || context.r1 == null || !isLeftOpen(plain, context.r1)) return false
+        if (!startsClause(context) || context.r1 == null || !isLeftOpen(plain, context.r1)) return false
         val second = context.r2 ?: return true
-        return second.lowercase() in BEFORE_THEM || context.r1 == "both" && second.first().isUpperCase()
+        val word = second.lowercase()
+        return word in BEFORE_THEM || word in COUNTS || word.all { it.isDigit() } ||
+            context.r1 == "both" && (second.first().isUpperCase() || word.endsWith('s') && word !in PREDICATES)
     }
+
+    private fun startsClause(context: Context) = context.l1 in STARTS ||
+        context.l2 == SENTENCE_START && context.l1 in CONNECTORS
+
+    private val CONNECTORS = setOf("and", "but", "so")
+    private val COUNTS = setOf(
+        "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    )
+    private val PREDICATES = setOf(
+        "going", "coming", "here", "there", "ready", "fine", "tired", "busy", "late", "happy", "sorry",
+        "safe", "home", "done", "good", "ok", "okay", "serious", "nervous", "anxious", "curious",
+    )
 
     private val BEFORE_THEM = setOf(
         "the", "of", "these", "those", "this", "that", "my", "your", "his", "her", "its", "our", "their", "you", "they",
@@ -446,6 +460,10 @@ internal object ApostrophePairs {
     fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
         if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
         if (mayBeQuestion(plain, context)) return false
+        // A greeting or an opening "and" leaves no subject for "were". Wait for the predicate first.
+        if (plain == "were" && (context.r1 == "both" || context.r1 == "all") &&
+            startsClause(context) && context.r2 in PREDICATES
+        ) return true
         val limits = limitsOf(plain, context)
         val leads = leads(plain, context, windows)
         return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen

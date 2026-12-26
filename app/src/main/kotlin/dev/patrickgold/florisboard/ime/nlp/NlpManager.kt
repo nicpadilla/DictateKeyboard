@@ -713,7 +713,12 @@ class NlpManager(context: Context) {
      * restore counts as an undo, so the same revision is not made again.
      */
     fun isUndoneRevision(revision: WordRevision): Boolean =
-        isUndoneCorrection(revision.typed, revision.revised)
+        isUndoneCorrection(revision.typed, revision.revised) || revision.capitalizedNext?.let { last ->
+            isUndoneCorrection(revision.next, last) || isUndoneCorrection(
+                revision.typed + revision.between + revision.next,
+                revision.revised + revision.between + last,
+            )
+        } == true
 
     /**
      * Remembers that the user took back the silent change of [typed] into [corrected], and that the word it put

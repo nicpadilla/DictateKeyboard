@@ -1411,6 +1411,7 @@ class LatinLanguageProvider internal constructor(
                 mayTakeCapitals(inName, textBefore) && !inCodeSpan(textBefore) &&
                 !isLowercaseWordInAnotherLanguage(index.fold(word), subtype)
         val inName = firstOfName(typed)
+        var capitalizedNext: String? = null
         val revised = if (inName != null) {
             if (!takesCapital(typed, inName)) return null
             inName
@@ -1423,15 +1424,25 @@ class LatinLanguageProvider internal constructor(
         } else {
             // A capital the list gave it is not the user's: `hus` stands there as `Hus`.
             val keyed = TouchTrace.finishedAsKeyed(typed) ?: typed
+            if (keyed.equals("kn", ignoreCase = true) && next.equals("the", ignoreCase = true)) return null
             val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), keyed)
             slipOf(subtype, index, keyed, TouchTrace.finishedPointsFor(typed), textBefore, next, limit)
                 ?.takeIf { isEnough(subtype, index, keyed, it, textBefore) }
                 ?.let { spelledLike(keyed, index.canonical[it.word] ?: it.word) }
                 ?: unlistedSlipOf(subtype, index, typed, textBefore, next)
         }?.let { word ->
-            // A slip in a name's first word becomes the word as the name has it, where the last one has its capital:
-            // "to nee york", but never "New jersey".
-            firstOfName(word)?.takeIf { next.first().isUpperCase() && takesCapital(word, it) } ?: word
+            // "ner jersey" only becomes a name once the spelling of the first word is clear.
+            val first = firstOfName(word)
+            when {
+                first == null || word != first && !takesCapital(word, first) -> word
+                next.first().isUpperCase() -> first
+                inName != null || nextWritten != null || !TouchTrace.wasFullyTyped(composing) -> word
+                else -> {
+                    capitalizedNext = NamesOfTwoWords.lastWord(listOf(index.fold(word)), index.fold(next))
+                        ?.takeIf { takesCapital(next, it) }
+                    if (capitalizedNext != null) first else word
+                }
+            }
         } ?: return null
         val start = if (content.offset >= 0) content.offset + textBefore.length else -1
         val asHeld = content.textBeforeSelection.substring(textBefore.length, untilGap.length)
@@ -1442,12 +1453,13 @@ class LatinLanguageProvider internal constructor(
             start = start,
             between = between,
             next = next,
+            capitalizedNext = capitalizedNext,
         )
     }
 
     /**
      * [revisionBefore] for the word two back, the last one of [textBefore], where the one behind it, [middle] with its
-     * spaces, had left open what it is ([ApostrophePairs.isLeftOpen]) and [next] tells: "were all going".
+     * spaces, leaves two readings open. The next word can settle "were all going" or "kn the bus".
      */
     private suspend fun revisionLeftOpen(
         subtype: Subtype,
@@ -1458,12 +1470,34 @@ class LatinLanguageProvider internal constructor(
         next: String,
     ): WordRevision? {
         val untilGap = textBefore.trimEnd(' ')
-        if (!apostrophesDecide || untilGap.length == textBefore.length) return null
+        if (untilGap.length == textBefore.length) return null
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
-        if (!ApostrophePairs.isLeftOpen(index.fold(typed), index.fold(middle.trimEnd()))) return null
+        val first = index.fold(typed)
+        if (first != "were" && first != "kn") return null
+        val second = index.fold(middle.trimEnd())
         val before = untilGap.dropLast(typed.length)
         val between = textBefore.substring(untilGap.length) + middle
-        val revised = apostropheRevisionOf(subtype, index, typed, before, between, next) ?: return null
+        val revised = when {
+            // Only the noun distinguishes "on the bus" from "in the car". Compare both triples.
+            first == "kn" && second == "the" -> {
+                val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), typed)
+                val slip = slipOf(subtype, index, typed, null, before, second, limit) ?: return null
+                if (slip.word != "in" && slip.word != "on") return null
+                if (!isEnough(subtype, index, typed, slip, before)) return null
+                val chance = wordChances(index)
+                val noun = index.fold(next)
+                val on = chance.after(listOf("on", second))(noun)
+                val inside = chance.after(listOf("in", second))(noun)
+                spelledLike(typed, when {
+                    on > inside + 1.0 -> "on"
+                    inside > on + 1.0 -> "in"
+                    else -> slip.word
+                })
+            }
+            apostrophesDecide && ApostrophePairs.isLeftOpen(first, second) ->
+                apostropheRevisionOf(subtype, index, typed, before, between, next) ?: return null
+            else -> return null
+        }
         val start = if (content.offset >= 0) content.offset + before.length else -1
         return WordRevision(typed, revised, start, between, next)
     }
@@ -1546,6 +1580,7 @@ class LatinLanguageProvider internal constructor(
             val nextWord = following.takeIf { word -> word.all { it.isLetter() || it == '\'' } }
             slips.afterNextWord(folded, leads.asTyped(), before, nextWord, limit)
         } ?: return null
+        if (MixUps.keepTyped(folded, lead.word, before, next?.lowercase())) return null
         return lead.takeIf { folded in index.freq || isContraction(it.word) }
     }
 
@@ -1713,7 +1748,9 @@ class LatinLanguageProvider internal constructor(
      */
     private suspend fun mayBeSlip(subtype: Subtype, index: LowerIndex, word: String, before: String): Boolean {
         val folded = index.fold(word)
-        if (!folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded)) return false
+        if (!folded.all { it.isLetter() } || SlipOdds.isLeftAlone(folded) ||
+            ChatSpellings.isMeantAfter(before, folded)
+        ) return false
         if (word.drop(1) != folded.drop(1) || !standsAlone(before)) return false
         if (folded in index.freq) {
             // A name typed small (`dan`, `jr`) is as good as any word; with its capital, it is meant, but where that is

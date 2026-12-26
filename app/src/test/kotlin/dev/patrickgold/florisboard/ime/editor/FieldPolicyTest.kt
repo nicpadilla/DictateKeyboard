@@ -155,12 +155,16 @@ class FieldPolicyTest {
     fun `a part of an address, a path or a handle is left alone`() {
         for (before in listOf(
             "github.com/", "see r/", "@", "ask @", "#", "~/src/", "C:\\", "https://example.com/my-", "/usr/lib/x-",
+            "https://site.test/and/", "/etc/or/", "src/path/",
             "anna@web-", "www.my-", "WWW.my-", "color=", "yes/no,", "x_y-",
         )) {
             assertFalse(changes(TEXT or MULTI_LINE, before = before), before)
         }
         // A space ends it, and what else joins two words does not begin one.
-        for (before in listOf("", "github.com/ ", "@ ", "and/or ", "/\n", "well-", "(", "\"", "*", "Hi,", "3.", "awww.", "$")) {
+        for (before in listOf(
+            "", "github.com/ ", "@ ", "and/or ", "either this/", "yes/",
+            "/\n", "well-", "(", "\"", "*", "Hi,", "3.", "awww.", "$",
+        )) {
             assertTrue(changes(TEXT or MULTI_LINE, before = before), before)
         }
     }

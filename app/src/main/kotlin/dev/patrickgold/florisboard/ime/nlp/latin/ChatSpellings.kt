@@ -30,12 +30,18 @@ internal object ChatSpellings {
      * behind another one or what is said of days ("wed or thu", "see you thu").
      */
     fun isMeantAfter(before: CharSequence, folded: String): Boolean {
-        if (folded != "js" && folded != "thu") return false
+        if (folded !in CONTEXTUAL) return false
         val words = before.takeLast(WORDS_BEFORE).split(BETWEEN_WORDS).filter { it.isNotEmpty() }.map { it.lowercase() }
         val last = words.lastOrNull()
         val oneBefore = words.getOrNull(words.size - 2)
         return when {
             folded == "js" -> last in BEFORE_JS
+            folded == "noe" -> last in BEFORE_KNOW
+            folded == "hw" -> last == null || last in BEFORE_HOMEWORK
+            folded == "hr" -> last == null || last in BEFORE_HR
+            folded == "ot" -> last in BEFORE_OVERTIME
+            folded == "og" -> last == null || last in BEFORE_OG
+            folded == "ig" -> last == null || last in BEFORE_IG
             last == "and" || last == "or" -> oneBefore in DAYS
             last == "you" || last == "ya" || last == "u" -> oneBefore == "see"
             else -> last in DAYS || last in BEFORE_DAYS
@@ -44,6 +50,14 @@ internal object ChatSpellings {
 
     private const val WORDS_BEFORE = 24
     private val BETWEEN_WORDS = Regex("[^\\p{L}\\d]+")
+
+    private val CONTEXTUAL = setOf("js", "thu", "noe", "hw", "hr", "ot", "og", "ig")
+    private val BEFORE_KNOW = setOf("i", "u", "you", "we", "they", "dun", "don", "dont", "didnt", "t", "wanna")
+    private val BEFORE_HOMEWORK = setOf("my", "your", "the", "our", "math", "do", "finish", "doing", "finished")
+    private val BEFORE_HR = setOf("to", "from", "ask", "contact", "our", "the", "in")
+    private val BEFORE_OVERTIME = setOf("in", "into", "work", "working", "worked", "paid", "extra")
+    private val BEFORE_OG = setOf("the", "an", "my", "our", "that", "real")
+    private val BEFORE_IG = setOf("on", "my", "your", "his", "her", "their", "check", "do")
 
     private val BEFORE_JS = setOf(
         "react", "node", "vue", "next", "nuxt", "html", "css", "ts", "vanilla", "three", "express", "angular",
@@ -56,7 +70,7 @@ internal object ChatSpellings {
     private val SPELLINGS = setOf(
         "b", "bae", "bc", "bout", "brb", "btw", "c", "cos", "coulda", "cuz", "dat", "dis", "dunno", "em", "fr",
         "goin", "gonna", "gotta", "idk", "ie", "im", "imo", "ive", "jk", "k", "kinda", "kk", "lmao", "lol",
-        "lotta", "merica", "n", "nah", "ngl", "np", "nvm", "omg", "omw", "outta", "pls", "plz", "ppl", "r", "rn",
+        "lotta", "merica", "n", "nah", "ngl", "np", "nvm", "ofc", "omg", "omw", "outta", "pls", "plz", "ppl", "r", "rn",
         "shoulda", "sorta", "tbh", "tho", "thru", "thx", "til", "tryna", "ttyl", "ty", "u", "ur", "wan", "wanna",
         "wat", "woulda", "xo", "y", "ya", "yea", "yr",
     )

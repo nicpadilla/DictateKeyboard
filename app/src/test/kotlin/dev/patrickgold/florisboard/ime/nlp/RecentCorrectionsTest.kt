@@ -2,6 +2,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -772,5 +773,25 @@ class RecentCorrectionsTest {
         assertEquals(emptyList(), recent.find("I saw ", "the", " cat", start = 6)?.others, "selected")
         noted("t he")
         assertEquals(emptyList(), recent.find("I saw t he", "", " cat", start = 10)?.others, "two words")
+    }
+
+    @Test
+    fun `deleting and retyping an undone name keeps both capitals off only for that name`() {
+        val recent = RecentCorrections()
+        val first = AutoCorrection("New", "new", SilentChange.CAPITAL, start = 3)
+        val last = AutoCorrection("York", "york", SilentChange.CAPITAL, start = 7)
+        recent.noted(last, "To new ", atEndOfText = true)
+        recent.noted(first, "To ", atEndOfText = false, textBehind = 6)
+        recent.takenBack(last)
+        recent.takenBack(first, last)
+        for (i in 12 downTo 4) recent.deleted(i, i - 1, leavesEmpty = false)
+        for (i in 3..5) recent.moved(i, 1)
+        assertNull(recent.wordEnded("new", 3), "do not learn to reject New on its own")
+        assertTrue(recent.staysAsTyped("york", 7))
+        assertFalse(recent.staysAsTyped("jersey", 7))
+        assertFalse(recent.staysAsTyped("york", 17))
+        assertFalse(recent.staysAsTyped("York", 7))
+        recent.clear()
+        assertFalse(recent.staysAsTyped("york", 7))
     }
 }

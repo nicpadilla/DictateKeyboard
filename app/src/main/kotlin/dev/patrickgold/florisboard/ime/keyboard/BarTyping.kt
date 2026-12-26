@@ -524,9 +524,9 @@ internal class BarTyping(private val help: Help) {
     }
 
     /** The word [correction] replaced stands again; [byUser], it is not changed again there. */
-    private fun forget(correction: AutoCorrection, byUser: Boolean = true) {
+    private fun forget(correction: AutoCorrection, byUser: Boolean = true, lastOfName: AutoCorrection? = null) {
         if (byUser && correction.change != SilentChange.CONVERSION) {
-            recent.takenBack(correction)
+            recent.takenBack(correction, lastOfName)
         } else {
             recent.forget(correction)
         }
@@ -545,10 +545,10 @@ internal class BarTyping(private val help: Help) {
         return true
     }
 
-    private fun takeBack(written: RevisionTracker.Written) {
+    private fun takeBack(written: RevisionTracker.Written, lastOfName: AutoCorrection? = null) {
         rewrite(written.start, written.edit.revised, written.edit.typed)
         revisions.takenBack(written)
-        forget(asCorrection(written.edit, written.start))
+        forget(asCorrection(written.edit, written.start), lastOfName = lastOfName)
     }
 
     private fun undoCorrection(start: Start): Boolean {
@@ -573,7 +573,7 @@ internal class BarTyping(private val help: Help) {
         help.hold(correction, isWordOpen)
         revisions.lastTakenBack(correction)
         if (firstOfName == null) return
-        revisions.written?.takeIf { revisionStands(textBefore, it.edit) }?.let(::takeBack)
+        revisions.written?.takeIf { revisionStands(textBefore, it.edit) }?.let { takeBack(it, correction) }
     }
 
     /** The full stop or colon behind [correction]'s word ended no word but holds a name together, as [next] shows. */

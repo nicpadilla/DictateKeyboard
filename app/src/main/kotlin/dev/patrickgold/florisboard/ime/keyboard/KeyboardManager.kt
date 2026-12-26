@@ -1655,9 +1655,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * it was the user who took it back ([byUser]), it is not changed again there either, but for the letters of a
      * shape-based language, which the next Space must still turn into its characters.
      */
-    private fun forgetRecent(correction: AutoCorrection, byUser: Boolean = true) {
+    private fun forgetRecent(
+        correction: AutoCorrection,
+        byUser: Boolean = true,
+        lastOfName: AutoCorrection? = null,
+    ) {
         if (byUser && correction.change != SilentChange.CONVERSION) {
-            recentCorrections.takenBack(correction)
+            recentCorrections.takenBack(correction, lastOfName)
         } else {
             recentCorrections.forget(correction)
         }
@@ -1743,7 +1747,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val firstOfName = revisions.written?.takeIf { goesWith } ?: return true
         if (putBack(firstOfName.edit)) {
             revisions.takenBack(firstOfName)
-            forgetRecent(revisionAsCorrection(firstOfName.edit, firstOfName.start))
+            forgetRecent(revisionAsCorrection(firstOfName.edit, firstOfName.start), lastOfName = correction)
         }
         return true
     }
@@ -3436,7 +3440,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         when (key) {
             HardwareKey.SPACE -> handleHardwareKeyboardSpace()
             HardwareKey.ENTER -> handleEnter()
-            else -> return false
+            else -> {
+                // The app writes the letter. Enter only corrects if the editor later reports the exact word.
+                val letter = if (event != null && key == HardwareKey.APP &&
+                    activeState.isComposingEnabled && activeState.keyVariation != KeyVariation.PASSWORD
+                ) HardwareKey.letter(event.unicodeChar, event.metaState) else null
+                if (letter == null) TouchTrace.reset() else recordTap(letter.toString())
+                return false
+            }
         }
         return true
     }

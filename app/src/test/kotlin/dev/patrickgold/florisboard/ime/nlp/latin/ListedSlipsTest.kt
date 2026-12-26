@@ -850,9 +850,14 @@ class ListedSlipsTest {
         assertEquals("New", first("to nee york", nextWritten = "York"))
         assertEquals("New", first("in mew zealand", nextWritten = "Zealand"))
         assertEquals("Black", first("on back friday", nextWritten = "Friday"))
-        assertEquals("new", first("from nee jersey"), "the last word stays small, and so does the first")
+        val name = assertNotNull(revision("from nee jersey"))
+        assertEquals("New", name.revised)
+        assertEquals("Jersey", name.capitalizedNext)
+        assertNull(revision("my nee jersey")?.capitalizedNext, "a shirt")
         runBlocking { prefs.correction.autoCapitalization.set(false) }
         assertEquals("new", first("to nee york", nextWritten = "York"))
+        assertEquals("new", first("from nee jersey"))
+        assertNull(revision("from nee jersey")?.capitalizedNext)
     }
 
     @Test
@@ -1048,5 +1053,45 @@ class ListedSlipsTest {
     private companion object {
         /** How far a missed tap went towards the key that was meant: just short of the border. */
         const val NEARLY = 0.45f
+    }
+
+    @Test
+    fun `ordinary nouns and verbs survive taps near the edge of the key`() {
+        for ((text, i, key) in listOf(
+            Triple("the tram got", 1, 'e'), Triple("something nut free", 0, 'b'),
+            Triple("the hob is", 0, 'j'), Triple("I nearly threw my", 4, 'e'), Triple("Thus it", 2, 'i'),
+        )) {
+            assertNull(atSpace(text.substringBeforeLast(' '), i to key), text)
+            assertNull(revised(text, i to key), text)
+        }
+        assertNull(revised("Kids ate already"))
+        assertEquals("are", revised("we ate going", 1 to 'r'))
+        assertEquals("job", atSpace("good hob", 0 to 'j'))
+    }
+
+    @Test
+    fun `a singular article outweighs a frequent plural pair for a one letter slip`() {
+        for (word in listOf("infectoon", "infedtion")) {
+            assertEquals("infection", atSpace("I have an ear $word"), word)
+        }
+        assertNull(atSpace("frequent ear infections"))
+        assertEquals("infections", atSpace("I have ear infectoon"))
+    }
+
+    @Test
+    fun `a noun resolves an ambiguous preposition and a doubled e`() {
+        assertNull(revised("He is kn the"))
+        assertEquals("on", revised("He is kn the bus"))
+        assertEquals("in", revised("He is kn the house"))
+        assertEquals("The", revised("Thee mums"))
+        assertNull(revised("I love thee always"))
+    }
+
+    @Test
+    fun `short forms stay in the right context`() {
+        for (text in listOf("Hw", "my hw", "Hr", "the og", "working ot", "on ig", "ofc", "I noe")) {
+            assertNull(atSpace(text), text)
+        }
+        assertEquals("he", atSpace("I think hr", 1 to 'e'))
     }
 }

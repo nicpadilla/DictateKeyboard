@@ -114,7 +114,30 @@ internal object MixUps {
      * Whether only the next word tells what [typed] is: "o well" begins as "I think" does, "id say" as "is that", "the
      * project id is" as "the project is due", and "who ate my" as "who are my".
      */
-    fun waitsForNextWord(typed: String): Boolean = typed == "o" || typed == "id" || typed == "ate"
+    fun waitsForNextWord(typed: String): Boolean = typed in WAIT_FOR_NEXT
+
+    private val WAIT_FOR_NEXT = setOf("o", "id", "ate", "thus", "kn")
+
+    /** A tap near the edge can favour a much more common neighbour even in ordinary prose. */
+    fun keepTyped(typed: String, replacement: String, before: List<String>, next: String?): Boolean {
+        val last = before.lastOrNull()
+        return when (typed) {
+            "ate" -> replacement == "are" && next in AFTER_ATE
+            "thus" -> replacement == "this" && next in SUBJECTS
+            "threw" -> replacement == "three" && (last in SUBJECTS || last == "nearly" || last == "almost")
+            "tram" -> replacement == "team" && (last in DETERMINERS || last in TRANSIT)
+            "hob" -> replacement == "job" && (last in DETERMINERS || last in COOKING)
+            "nut" -> replacement == "but" && (last in DETERMINERS || last == "something" || next in AFTER_NUT)
+            else -> false
+        }
+    }
+
+    private val AFTER_ATE = setOf("already", "earlier", "yesterday", "breakfast", "lunch", "dinner", "together")
+    private val SUBJECTS = setOf("i", "you", "he", "she", "we", "they", "it")
+    private val DETERMINERS = setOf("a", "the", "my", "your", "this", "that", "our", "their")
+    private val TRANSIT = setOf("catch", "caught", "take", "took", "by", "ride", "rode")
+    private val COOKING = setOf("gas", "electric", "induction", "ceramic", "kitchen")
+    private val AFTER_NUT = setOf("free", "allergy", "allergies", "butter", "milk")
 
     /** The words [typed], folded, may have been written for after [before], the words before it. */
     fun meantBy(typed: String, before: List<String>): List<String> =

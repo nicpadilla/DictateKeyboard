@@ -28,6 +28,12 @@ internal enum class HardwareKey {
     companion object {
         private const val SHORTCUT_MODIFIERS = KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_META_ON
 
+        /** Only a plain letter can count towards a word typed on the physical keyboard. */
+        fun letter(unicode: Int, metaState: Int): Char? =
+            if (metaState and SHORTCUT_MODIFIERS == 0 && unicode in 1..Char.MAX_VALUE.code) {
+                unicode.toChar().takeIf { it.isLetter() }
+            } else null
+
         /**
          * The meaning of [keyCode] with the modifiers of [metaState] held, pressed for the first time or, with a
          * [repeatCount], held down.

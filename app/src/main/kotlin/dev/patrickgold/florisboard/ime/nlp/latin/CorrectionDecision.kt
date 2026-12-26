@@ -171,6 +171,8 @@ internal class Reading(
  * Pure but for the callbacks, so that the tests and the tool that fits the weights run what the keyboard runs.
  */
 internal object CorrectionDecision {
+    private val ARTICLES = setOf("a", "an", "one")
+    private val PLURAL_COUNTS = setOf("few", "dozen", "hundred", "thousand", "million", "of")
 
     /**
      * How many readings are weighed, the likeliest by a rough count. Part of the scale: the confidence compares the
@@ -258,9 +260,20 @@ internal object CorrectionDecision {
     ): Outcome {
         val folded = typed.folded
         val chanceHere = chance.after(before)
+        // A common plural in a pair ("ear infections") can drown out the article in "an ear infection".
+        // When the singular needs only one edit, don't give the extra, untyped s a frequency advantage.
+        val singular = before.size >= 2 && before[before.lastIndex - 1] in ARTICLES &&
+            before.last() !in PLURAL_COUNTS && folded.length >= 6 && !folded.endsWith('s')
+        fun chanceOfWord(word: String): Double {
+            val score = chanceHere(word)
+            if (!singular || word.length != folded.length + 1 || !word.endsWith('s')) return score
+            val stem = word.dropLast(1)
+            if (stem !in words.freq || stem.indices.count { stem[it] != folded[it] } != 1) return score
+            return minOf(score, chanceHere(stem))
+        }
         val asTyped = CorrectionOdds.asTyped(typed, words.letters)
         var readings =
-            readingsOf(typed, words, sqDistance, contextScore, chanceHere, rules, tuning, asTyped, checkCancelled)
+            readingsOf(typed, words, sqDistance, contextScore, ::chanceOfWord, rules, tuning, asTyped, checkCancelled)
         // Not while the letters begin a word, most often one cut short: `butto` is no "but to". But few words begin
         // with a capital I, and the pronoun always does: `Ican` is not the start of `ICANN`.
         val beginsWord = words.index.rangeOf(folded) >= 0

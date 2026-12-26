@@ -68,4 +68,12 @@ class HardwareKeyTest {
         }
         assertEquals(HardwareKey.SHIFT, key(KeyEvent.KEYCODE_SHIFT_RIGHT))
     }
+
+    @Test
+    fun `only plain hardware letters count towards the word at Enter`() {
+        assertEquals('a', HardwareKey.letter('a'.code, 0))
+        assertEquals('A', HardwareKey.letter('A'.code, SHIFT))
+        for (modifier in SHORTCUTS.values) assertEquals(null, HardwareKey.letter('v'.code, modifier))
+        for (value in listOf(0, -1, 0x10041, '.'.code, ' '.code)) assertEquals(null, HardwareKey.letter(value, 0))
+    }
 }

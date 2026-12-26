@@ -192,6 +192,8 @@ internal fun mayChangeUnasked(
 internal fun mayChangeUnasked(textBefore: CharSequence): Boolean =
     !isInsideAddress(textBefore) && !looksLikeCode(textBefore)
 
+private val PROSE_BEFORE_SLASH = setOf("and", "or", "either", "this", "that", "yes", "no", "he", "she", "him", "her")
+
 /** The marks that make an address, a path, a handle or a tag of the characters they stand between. */
 private const val ADDRESS_MARKS = "/@#_\\=~"
 
@@ -201,6 +203,11 @@ private const val ADDRESS_MARKS = "/@#_\\=~"
  * `anna@web-`). Of 8,600 corrections in whole messages of real people two stood there, both of them wrong.
  */
 internal fun isInsideAddress(textBefore: CharSequence): Boolean {
+    // Common alternatives in prose, but never a path with the same last component.
+    if (textBefore.endsWith('/')) {
+        val left = textBefore.takeLast(8).dropLast(1).takeLastWhile { !it.isWhitespace() }
+        if (left.toString().lowercase() in PROSE_BEFORE_SLASH) return false
+    }
     var start = textBefore.length
     while (start > 0 && !textBefore[start - 1].isWhitespace()) {
         start--

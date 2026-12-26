@@ -81,8 +81,14 @@ internal class ListedSlips(
      * at Space.
      */
     fun mixUps(typed: String, before: List<String>, next: String): List<Lead> =
-        MixUps.ownerOf(typed, before, next)?.let { listOf(Lead(it, MixUps.OWNER_LEADS)) }
-            ?: leads(typed, before, MixUps.readings(typed, before, next))
+        when {
+            // At a clause start a plural after "thee" usually follows a doubled e. Keep "I love thee".
+            typed == "thee" && before == WordChance.SENTENCE_START && next.length > 3 &&
+                next.endsWith('s') && !next.endsWith("ss") && placeOf(next.dropLast(1)) >= 0 ->
+                listOf(Lead("the", LAST_LETTER_TWICE * 2))
+            else -> MixUps.ownerOf(typed, before, next)?.let { listOf(Lead(it, MixUps.OWNER_LEADS)) }
+                ?: leads(typed, before, MixUps.readings(typed, before, next))
+        }
 
     /** The same for every word the strip offers beside [typed] for being mixed up with it ([MixUps.offeredFor]). */
     fun offeredMixUps(typed: String, before: List<String>): List<Lead> =
