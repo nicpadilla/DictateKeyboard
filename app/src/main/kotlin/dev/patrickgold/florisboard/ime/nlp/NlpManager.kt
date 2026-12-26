@@ -93,6 +93,10 @@ internal fun wantsWordSuggestions(
     providerForcesSuggestionOn: Boolean,
 ): Boolean = displaySuggestions || providerForcesSuggestionOn
 
+/** Apply the same rule when each word ends and when the keyboard saves a pair later. */
+internal fun allowsWordLearning(enabled: Boolean, incognito: Boolean, suggestionsWanted: Boolean): Boolean =
+    enabled && !incognito && suggestionsWanted
+
 /**
  * Which of the two things the strip could hold it actually holds, once a math result has been ruled out
  * (issue #360).
@@ -217,8 +221,11 @@ class NlpManager(context: Context) {
      */
     private val undoneCorrections get() = UndoneCorrectionsStore.forSession(keyboardManager.activeState.isIncognitoMode)
 
-    private fun mayLearnUndo() = prefs.wordLearningIsOn &&
-        !keyboardManager.activeState.isIncognitoMode && wordSuggestionsWanted()
+    internal fun mayLearnWords() = allowsWordLearning(
+        enabled = prefs.wordLearningIsOn,
+        incognito = keyboardManager.activeState.isIncognitoMode,
+        suggestionsWanted = wordSuggestionsWanted(),
+    )
 
     private var internalSuggestions by Delegates.observable(SystemClock.uptimeMillis() to listOf<SuggestionCandidate>()) { _, _, _ ->
         scope.launch { assembleCandidates() }
@@ -784,7 +791,7 @@ class NlpManager(context: Context) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        val learningAllowed = mayLearnUndo()
+        val learningAllowed = mayLearnWords()
         if (learningAllowed && lang == "en") {
             LearnedWordsStore.choices(appContext).setSuggestionOnly(typedWord, correctedWord, true)
         }
@@ -802,7 +809,7 @@ class NlpManager(context: Context) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        if (!undoneCorrections.forget(lang, typedWord, correctedWord, mayLearnUndo())) return
+        if (!undoneCorrections.forget(lang, typedWord, correctedWord, mayLearnWords())) return
         scope.launch {
             runCatching { UndoneCorrectionsStore.delete(appContext, typedWord, correctedWord, lang) }
         }
@@ -886,9 +893,9 @@ class NlpManager(context: Context) {
         weight: Int = 1,
         trustedByUser: Boolean = false,
     ) {
-        if (word.isBlank() || !prefs.wordLearningIsOn) return
+        // Check before starting the task. A later field can have different privacy settings.
+        if (word.isBlank() || !mayLearnWords()) return
         val subtype = subtypeManager.activeSubtype
-        val isPrivate = keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()
         scope.launch {
             val provider = getSuggestionProvider(subtype) as? LearningProvider ?: return@launch
             val outcome = provider.learnTypedWord(
@@ -896,7 +903,7 @@ class NlpManager(context: Context) {
                 word = word,
                 origin = origin,
                 tapPoints = tapPoints,
-                isPrivateSession = isPrivate,
+                isPrivateSession = false,
                 weight = weight,
                 trustedByUser = trustedByUser,
             )
@@ -910,7 +917,7 @@ class NlpManager(context: Context) {
 
     /** A strip choice or a manual spelling change in an ordinary English text field. */
     fun noteStripChoice(typed: String, selected: String, manual: Boolean = false) {
-        if (!prefs.wordLearningIsOn || keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()) return
+        if (!mayLearnWords()) return
         val content = editorInstance.activeContent
         val current = if (manual) selected else typed
         val before = content.textBeforeSelection.removeSuffix(current)
@@ -932,8 +939,7 @@ class NlpManager(context: Context) {
      * it already holds; see [LearningProvider.learnPickedWord].
      */
     fun learnPickedWord(word: String) {
-        if (word.isBlank() || !prefs.wordLearningIsOn) return
-        if (keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()) return
+        if (word.isBlank() || !mayLearnWords()) return
         val subtype = subtypeManager.activeSubtype
         scope.launch {
             val provider = getSuggestionProvider(subtype) as? LearningProvider ?: return@launch
@@ -1030,8 +1036,7 @@ class NlpManager(context: Context) {
      * is as likely part of a code or a phone number, which has no place in a store.
      */
     fun learnWordPair(previousWord: String, word: String) {
-        if (previousWord.none { it.isLetter() } || word.none { it.isLetter() } || !prefs.wordLearningIsOn) return
-        if (keyboardManager.activeState.isIncognitoMode) return
+        if (previousWord.none { it.isLetter() } || word.none { it.isLetter() } || !mayLearnWords()) return
         val subtype = subtypeManager.activeSubtype
         scope.launch {
             (getSuggestionProvider(subtype) as? LearningProvider)?.learnWordPair(subtype, previousWord, word)

@@ -232,7 +232,6 @@ class HanShapeBasedLanguageProvider(val context: Context) : SpellingProvider, Su
                 database.query(layout, arrayOf("code", "text"), "code LIKE ? || '%'",
                     arrayOf(prefix), "", "", "code ASC, weight DESC", "$maxCandidateCount")
             }
-            flogDebug { "Query was '$prefix'" }
             val suggestions = cur.use {
                 buildList {
                     var n = 0
@@ -254,24 +253,16 @@ class HanShapeBasedLanguageProvider(val context: Context) : SpellingProvider, Su
             flogError { "Invalid layout '${layout}' not found" }
             return emptyList();
         } catch (e: SQLiteException) {
-            flogError { "SQLiteException: layout=$layout, composing=${content.composingText}, error='${e}'" }
+            flogError { "Cannot query layout $layout (${e.javaClass.simpleName})" }
             return emptyList();
         }
     }
 
-    override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) {
-        // We can use flogDebug, flogInfo, flogWarning and flogError for debug logging, which is a wrapper for Logcat
-        flogDebug { candidate.toString() }
-    }
+    override suspend fun notifySuggestionAccepted(subtype: Subtype, candidate: SuggestionCandidate) = Unit
 
-    override suspend fun notifySuggestionReverted(subtype: Subtype, candidate: SuggestionCandidate) {
-        flogDebug { candidate.toString() }
-    }
+    override suspend fun notifySuggestionReverted(subtype: Subtype, candidate: SuggestionCandidate) = Unit
 
-    override suspend fun removeSuggestion(subtype: Subtype, candidate: SuggestionCandidate): Boolean {
-        flogDebug { candidate.toString() }
-        return false
-    }
+    override suspend fun removeSuggestion(subtype: Subtype, candidate: SuggestionCandidate): Boolean = false
 
     fun getLanguagePack(subtype: Subtype): Pair<LanguagePackComponent, LanguagePackExtension>? {
         val languagePackItem = languagePackItems[subtype.primaryLocale.localeTag()]
@@ -346,7 +337,7 @@ class HanShapeBasedLanguageProvider(val context: Context) : SpellingProvider, Su
                 next = it.previous()
             }
             if (start != end) {
-                flogDebug { "Determined $start - $end as composing: ${textBeforeSelection.substring(start, end)}" }
+                flogDebug { "Determined $start - $end as composing" }
                 EditorRange(start, end)
             } else {
                 flogDebug { "Determined Unspecified as composing" }

@@ -928,12 +928,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private val learning = LearningTracker()
     private val manualEdit = ManualEdit()
 
-    /**
-     * Whether what is typed here may be learned: word learning on and no incognito field. Each word is judged by it
-     * where it ends ([LearningTracker]), so a word typed in incognito teaches nothing once incognito is switched off.
-     */
-    private fun mayLearnHere(): Boolean = prefs.wordLearningIsOn && !activeState.isIncognitoMode
-
     /** What a word that stood teaches once the next one ended (keyboards phase 8): its pair. */
     private fun learnKept(kept: LearningTracker.Kept) = nlpManager.learnWordPair(kept.pairBefore, kept.word)
 
@@ -974,7 +968,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeUnless { stays }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         val joining = revisions.pending?.joinsNext == true
-        if (candidate == null && fullyTyped && !joining && mayLearnHere()) {
+        if (candidate == null && fullyTyped && !joining && nlpManager.mayLearnWords()) {
             manualEdit.finished(word, wordStart)?.let { nlpManager.noteStripChoice(it, word, manual = true) }
             if (atSpace && revisions.pending == null && !stays && typedAgain == null) manualEdit.spaced(word, wordStart)
         } else {
@@ -1122,7 +1116,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             word = word,
             textBefore = content.textBeforeSelection.removeSuffix(word),
             wasTyped = TouchTrace.wasFullyTyped(word),
-            mayLearn = mayLearnHere(),
+            mayLearn = nlpManager.mayLearnWords(),
         ) ?: return
         nlpManager.learnFinishedWord(
             word = stood.word,
@@ -1202,7 +1196,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // [offerFinishedWordForLearning] then failed against text that no longer ends in it, and the pair was
             // silently dropped rather than recorded wrongly. And it ends the word before it, whose taps and pair are
             // learned if that one still stands as typed.
-            learning.picked(picked, wordStartOf(content), textBefore, previous, mayLearnHere())?.let(::learnKept)
+            learning.picked(picked, wordStartOf(content), textBefore, previous, nlpManager.mayLearnWords())?.let(::learnKept)
         }
         // A word written in front of another is not half of it, and a pick leaves the other one standing.
         val replacesWholeWord = byUser && !editorInstance.activeContent.isInFrontOfAnotherWord()
@@ -2126,7 +2120,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Keep the tap evidence aligned with the word: a single-character backspace drops the last tap,
         // anything coarser (a whole word) invalidates the trace entirely (issue #242).
         val content = editorInstance.activeContent
-        val mayResume = unit == OperationUnit.CHARACTERS && mayLearnHere() &&
+        val mayResume = unit == OperationUnit.CHARACTERS && nlpManager.mayLearnWords() &&
             !content.selection.isSelectionMode && activeState.keyVariation != KeyVariation.PASSWORD
         val resumed = if (mayResume && content.composingText.isEmpty()) {
             manualEdit.removeSpace(content.textBeforeSelection, content.selection.start)

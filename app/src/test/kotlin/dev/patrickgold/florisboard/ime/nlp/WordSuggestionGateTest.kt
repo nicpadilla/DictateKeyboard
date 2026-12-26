@@ -27,6 +27,15 @@ import kotlin.test.assertTrue
  * *is* the way that language is typed.
  */
 class WordSuggestionGateTest {
+    @Test
+    fun wordsAndPairsRequireLearningAndSuggestionsOutsideIncognito() {
+        for (enabled in listOf(true, false)) for (incognito in listOf(true, false)) {
+            assertFalse(allowsWordLearning(enabled, incognito, suggestionsWanted = false))
+        }
+        assertFalse(allowsWordLearning(enabled = true, incognito = true, suggestionsWanted = true))
+        assertFalse(allowsWordLearning(enabled = false, incognito = false, suggestionsWanted = true))
+        assertTrue(allowsWordLearning(enabled = true, incognito = false, suggestionsWanted = true))
+    }
 
     @Test
     fun `the switch decides for an ordinary provider`() {
