@@ -3295,6 +3295,7 @@ class LatinLanguageProvider internal constructor(
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
         // What the English corrector puts in the word's place, once it has.
         var decided: String? = null
+        var distantGuess: SuggestionCandidate? = null
         // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
         var swearWord: SuggestionCandidate? = null
         var likelierThanIt: String? = null
@@ -4222,6 +4223,7 @@ class LatinLanguageProvider internal constructor(
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion, and becomes the word Space takes.
                 if (english && eligible) {
+                    if (own == null && decision?.path == AutoCommitGate.Path.TWO_EDITS) distantGuess = candidate
                     out[text.lowercase()] = candidate
                     decided = text
                 } else {
@@ -4365,17 +4367,28 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
+        // Prefer a common three-word phrase with every letter intact over a spelling that needs several
+        // changes ("I'm onmyway", not "I'm anyway"). Keep personal choices and single slips ahead of it.
+        val competing = strip.firstOrNull { it.isEligibleForAutoCommit }
+        val maySplit = competing == null || (
+            competing === distantGuess && mayYield && prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS
+        )
         // Keep all the usual protections for a split, including the user's own words and repeated text.
-        if (index.lang == "en" && mayCorrect && !untouchable && !nameInSentence && word.length in 8..30 &&
+        if (index.lang == "en" && mayCorrect && !untouchable && !nameInSentence && word.length in 6..30 &&
             mayChangeUnasked(before) &&
             foldedTyped !in index.freq && ownWords[foldedTyped] == null && !ownWords.anyLongerThan(foldedTyped) &&
-            shortcutExpansions.isEmpty() && strip.none { it.isEligibleForAutoCommit } && swearWord == null &&
+            shortcutExpansions.isEmpty() && maySplit && swearWord == null &&
             !goesOnBehind(content.textAfterSelection) &&
-            splitContextFor(subtype, index, word, before, contextWords) != null
+            // Short runs can also be ordinary words in another language. Require some English nearby
+            // when there are two words of context and no tap can confirm a missing space.
+            (word.length >= 8 || contextWords.size < 2 || contextWords.any {
+                (index.freq[it] ?: 0) >= 190 && !isListedName(it, index)
+            }) && splitContextFor(subtype, index, word, before, contextWords) != null
         ) {
             val split = MissedSpaces.read(
                 foldedTyped, index.freq, bigramsFor(subtype), trigramsFor(subtype),
                 KeyProximityInfo.snapshot(), TouchTrace.pointsFor(word),
+                before, englishApostrophes.takeIf { tuning.apostrophePairs }, competing != null,
             )
             if (split != null) {
                 val fix = WordSuggestionCandidate(
@@ -4384,7 +4397,9 @@ class LatinLanguageProvider internal constructor(
                         prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS,
                     onlyAtWordEnd = true,
                 )
-                strip = withSlipAtSpace(strip, word, fix)
+                if (competing == null || fix.isEligibleForAutoCommit) {
+                    strip = withSlipAtSpace(if (competing == null) strip else strip.map(::notTaken), word, fix)
+                }
             }
         }
 

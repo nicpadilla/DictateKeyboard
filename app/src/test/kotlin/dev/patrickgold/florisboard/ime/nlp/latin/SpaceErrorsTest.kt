@@ -464,6 +464,38 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `lost spaces can surround a contraction or a common short phrase`() {
+        runBlocking { provider.readApostropheTables().join() }
+        for ((typed, expected) in listOf(
+            "onmyway" to "on my way", "iwantto" to "I want to", "idontknow" to "I don't know",
+            "icantwait" to "I can't wait", "itstimetogo" to "it's time to go", "illbethere" to "I'll be there",
+            "weregoingto" to "we're going to", "youcanswim" to "you can swim", "hecanswim" to "he can swim",
+        )) {
+            assertEquals(expected, taken("", typed), typed)
+        }
+        assertEquals("were going to", taken("They ", "weregoingto"))
+        assertNull(taken("src/", "icantwait"))
+        assertNull(taken("I wrote onmyway and ", "onmyway"))
+        assertNull(taken("", "OnMyWay"))
+        assertNull(taken("msichana ana ", "farasi"))
+        assertEquals("on my way", taken("I'm already ", "onmyway"))
+        val choices = suggestions("I'm ", "onmyway")
+        assertEquals("on my way", choices.single { it.isEligibleForAutoCommit }.text)
+        assertTrue(choices.any { it.text == "anyway" }, "the previous guess stays within reach")
+        assertNull(taken("", "onmyway", german))
+        runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+        assertNull(taken("", "idontknow"))
+        assertTrue(suggestions("", "idontknow").take(3).any { it.text == "I don't know" })
+    }
+
+    @Test
+    fun `parts of a word need more than a few common pairs`() {
+        for (word in listOf("metaprogramming", "designator", "isatin", "acariasis", "amoralist", "caracara")) {
+            assertNull(taken("", word), word)
+        }
+    }
+
+    @Test
     fun aMissingApostropheCanGoWithSeveralMissingSpaces() {
         assertEquals("I'm going to the", taken("", "imgoingtothe"))
         assertEquals("don't want to", taken("", "dontwantto"))
