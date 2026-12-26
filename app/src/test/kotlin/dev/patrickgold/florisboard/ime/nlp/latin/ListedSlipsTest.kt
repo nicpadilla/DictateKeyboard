@@ -1257,6 +1257,52 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun distinguishPeoplePlacesAndPossessions() {
+        for ((text, word) in listOf(
+            "Their not" to "They're", "I think their too small" to "they're",
+            "She said that there planning to" to "they're", "I know there waiting for" to "they're",
+            "Their both ready" to "They're", "I think their in a" to "they're",
+            "Their might be" to "There", "They're will be" to "There", "Their has been" to "There",
+            "Is they're anything" to "there", "Are their any" to "there",
+            "We went their with" to "there", "We went their last night" to "there",
+            "They're car is" to "Their", "There voices are" to "Their",
+            "We lost there keys" to "their", "I went to they're house" to "their",
+        )) {
+            assertEquals(word, revised(text), text)
+        }
+        for (text in listOf(
+            "Their will", "Their will to", "Their will and", "against their will", "their very first",
+            "their very old", "their happy ending", "their busy lives", "That is their late",
+            "what they're used to", "they're friends now", "I know they're working", "looks like they're friends",
+            "there it was", "there in the", "there on the", "I went by there last", "we got there in a",
+            "I remember their working on", "see src/there voices are", "use `their planning to",
+        )) {
+            assertNull(revised(text), text)
+        }
+    }
+
+    @Test
+    fun aThirdWordStillRespectsTheFieldAndTheUsersSpelling() {
+        val own = ShippedHost(prefs)
+        val on = LatinLanguageProvider(own)
+        val text = "I know their planning to"
+        assertEquals("they're", revised(text, on = on))
+        own.addressField = true
+        assertNull(revised(text, on = on))
+        own.addressField = false
+        val was = prefs.correction.autoCorrectStrength.get()
+        try {
+            runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+            assertNull(revised(text, on = on))
+        } finally {
+            runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+        }
+        own.learned.promote("their", -1L, "en-US")
+        runBlocking { on.onPersonalVocabularyChanged() }
+        assertNull(revised(text, on = on))
+    }
+
+    @Test
     fun privateSuggestionsExcludeLearnedAndPromotedWordsEvenWithAWarmCache() {
         val target = "zorbaxxon"
         val entry = host.learned.noteWord(target, target, "en", 2)

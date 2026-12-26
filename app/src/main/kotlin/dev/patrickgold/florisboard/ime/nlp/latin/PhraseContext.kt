@@ -34,28 +34,107 @@ internal object PhraseContext {
         "saw", "see", "visit", "visited", "met", "like", "love", "lost", "sold", "bought", "found", "forgot",
         "borrowed", "called", "know", "remember", "took", "left", "read", "checked", "stole",
     )
-    private val takesClause = setOf("think", "said", "says", "sure", "hope", "guess", "because", "if", "maybe")
+    private val takesClause = setOf(
+        "think", "thinks", "thought", "said", "say", "says", "sure", "hope", "guess", "because", "if", "maybe",
+        "that", "know", "knew", "knows", "when", "while", "though", "whether", "believe", "believes", "why",
+        "what", "where", "how", "unless", "wish", "suppose", "wonder", "seems", "but", "until", "since",
+        "mean", "means", "admit", "admitted",
+    )
     private val predicates = setOf("ready", "late", "busy", "happy", "tired", "sorry", "wrong", "hungry", "asleep")
-    private val formsOfBe = setOf("is", "are", "was", "were")
-    private val singular = setOf("is", "was", "has", "looks", "seems")
-    private val plural = setOf("are", "were", "have", "look", "seem")
+    private val formsOfBe = setOf("is", "are", "was", "were", "isn't", "aren't", "wasn't", "weren't")
+    private val amounts = setOf(
+        "a", "an", "any", "anything", "anyone", "anybody", "anywhere", "something", "someone", "somebody",
+        "nothing", "nobody", "no", "enough", "many", "much",
+    )
+    private val modals = setOf("will", "would", "may", "must", "could", "might", "should", "can", "won't", "can't")
+    private val perfect = setOf("has", "have", "had", "hasn't", "haven't", "hadn't")
+    private val singular = setOf("is", "was", "has", "looks", "seems", "isn't", "wasn't", "does", "doesn't")
+    private val plural = setOf("are", "were", "have", "look", "seem", "aren't", "weren't", "do", "don't")
+    private val actions = setOf(
+        "going", "trying", "planning", "starting", "looking", "waiting", "working", "talking", "coming",
+        "doing", "having", "getting", "making", "taking", "leaving", "living", "thinking", "playing", "running",
+        "saying", "asking", "supposed", "allowed", "expected", "able", "likely", "about", "willing", "afraid",
+        "glad", "sure", "interested", "excited", "hoping", "traveling", "moving", "staying",
+    )
+    private val complements = setOf(
+        "to", "for", "with", "of", "on", "in", "at", "about", "from", "a", "an", "the", "their", "this", "that",
+        "my", "your", "me", "you", "him", "her", "us", "them", "it", "now", "again", "together", "here", "there",
+        "well", "fine",
+    )
 
-    /** Wait for the second word where the first alone is ambiguous, as in "their going away party". */
-    fun theirForm(typed: String, before: String, next: String, last: String? = null): String? {
-        if (typed != "there" && typed != "their" && typed != "they're") return null
+    private val times = setOf(
+        "last", "next", "every", "first", "long", "many", "only", "very", "most", "two", "three", "time", "days",
+    )
+
+    // A change to "there" after the middle word would prevent "they're too short" or "their will to live".
+    fun waitForThird(before: List<String>, next: String?): Boolean = next in modals ||
+        (before == WordChance.SENTENCE_START || before.lastOrNull() in takesClause) && when (next) {
+            "too", "in", "on", "at", "with", "a", "an", "from" -> true
+            else -> false
+        }
+
+    private val beforePlace = setOf(
+        "be", "been", "being", "live", "lives", "lived", "stay", "stayed", "stand", "stood", "sit", "sat",
+        "go", "goes", "going", "went", "gone", "get", "gets", "got", "getting", "come", "came", "back", "over",
+    )
+    private val directions = setOf(
+        "by", "for", "in", "at", "on", "with", "to", "before", "after", "until", "from", "since",
+    )
+    private val whenOrHow = setOf(
+        "again", "now", "then", "early", "late", "soon", "alone", "anyway", "anymore", "today", "tomorrow", "yesterday",
+    )
+    private val timeUnits = setOf("night", "morning", "evening", "week", "weekend", "month", "year", "summer", "winter")
+
+    // Require evidence on both sides. A noun absent after "their" can still follow "the" and "your",
+    // as "keys" does. Skip times and actions: "by there last night", "the book they're reading".
+    private fun takesPossessive(previous: String, noun: String, pairs: NgramCounts): Boolean {
+        if (previous.isEmpty() || noun in times || noun in whenOrHow || noun == "need" || noun.endsWith("ing")) {
+            return false
+        }
+        val owned = pairs.countOf("$previous their")
+        if (owned == 0L || owned < 4 * maxOf(pairs.countOf("$previous there"), pairs.countOf("$previous they"))) {
+            return false
+        }
+        if (pairs.countOf("there $noun") > 0 || pairs.countOf("they're $noun") > 0) return false
+        return pairs.countOf("their $noun") > 0 || pairs.countOf("the $noun") > 0 &&
+            (pairs.countOf("your $noun") > 0 || pairs.countOf("my $noun") > 0 || pairs.countOf("our $noun") > 0)
+    }
+
+    private fun describingPeople(typed: String, middle: String, last: String, pairs: NgramCounts): Boolean = when (middle) {
+        "very", "too", "so", "really", "still", "both", "all", "just", "already" ->
+            (typed != "their" || middle != "very") && last != "own" && last != "best" && last !in times &&
+                (last in actions || last in predicates || last in degrees || pairs.countOf("very $last") > 0)
+        "in", "on", "at", "with", "from" -> typed == "their" && (last == "a" || last == "the" || last == "their")
+        "a" -> typed == "their" && (last == "team" || last == "couple" || last == "family" || last == "group")
+        else -> (middle in actions || middle in predicates) && last in complements
+    }
+
+    /** Read "their going to" as a clause after "I think", but keep it after "I remember". */
+    fun theirForm(typed: String, before: String, next: String, last: String?, pairs: NgramCounts): String? {
         val left = before.substringAfterLast('\n').trimEnd()
         val previous = left.substringAfterLast(' ').lowercase()
         val clause = left.isEmpty() || left.last() in ".!?" || previous in takesClause
+        val strongNoun = next in owners || next in pluralOwners
         val wanted = when {
-            last == null && typed == "there" && (next in owners || next in pluralOwners) &&
-                previous in takesObject -> "their"
-            !clause -> return null
+            // "Are there any", but "are their parents". Wait for "be" in "there will be".
+            last == null && previous in formsOfBe && (next in amounts || next == "not") -> "there"
             last == null && next in formsOfBe -> "there"
-            last == null && next in predicates && typed == "there" -> "they're"
-            last == "to" && next == "going" -> "they're"
-            last == "on" && next == "working" -> "they're"
-            last == "for" && next == "waiting" -> "they're"
-            next in owners && last in singular || next in pluralOwners && last in plural -> "their"
+            (last == "be" || last == "come") && next in modals || last == "been" && next in perfect -> "there"
+            last == "to" && (next == "seems" || next == "appears") -> "there"
+            last == null && (previous in beforePlace || previous in formsOfBe) && next in directions -> "there"
+            last == null && previous in beforePlace && next in whenOrHow -> "there"
+            previous in beforePlace && (next == "last" || next == "next") && last in timeUnits -> "there"
+            clause && last == null && (next == "not" || next == "asleep" || typed == "there" && next in predicates) ->
+                "they're"
+            clause && last != null && describingPeople(typed, next, last, pairs) -> "they're"
+            // A noun may also describe people ("they're friends"). Require an object or its own verb.
+            typed == "their" -> return null
+            last == null && next == "own" -> "their"
+            last == null && typed == "there" && previous in takesObject && strongNoun -> "their"
+            last == null && takesPossessive(previous, next, pairs) -> "their"
+            clause && (next in owners && last in singular || next in pluralOwners && last in plural) -> "their"
+            clause && (last in singular || last in plural) && pairs.countOf("their $next") > 0 &&
+                pairs.countOf("there $next") == 0L -> "their"
             else -> return null
         }
         return wanted.takeUnless { it == typed }

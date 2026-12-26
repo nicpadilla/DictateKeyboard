@@ -154,6 +154,8 @@ class LatinLanguageProvider internal constructor(
          */
         suspend fun tookBack(lang: String, typed: String): Boolean = false
 
+        suspend fun tookBack(lang: String, typed: String, proposed: String): Boolean = tookBack(lang, typed)
+
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
 
@@ -244,6 +246,10 @@ class LatinLanguageProvider internal constructor(
         override suspend fun tookBack(lang: String, typed: String): Boolean =
             UndoneCorrectionsStore.forSession(coroutineContext[PrivateTyping] != null)
                 .tookBack(lang, typed, withStored = prefs.wordLearningIsOn)
+
+        override suspend fun tookBack(lang: String, typed: String, proposed: String): Boolean =
+            UndoneCorrectionsStore.forSession(coroutineContext[PrivateTyping] != null)
+                .tookBack(lang, typed, withStored = prefs.wordLearningIsOn, proposed = proposed)
 
         override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry? =
             LearnedWordsStore.note(appContext, word, key, lang, weight)
@@ -1577,10 +1583,12 @@ class LatinLanguageProvider internal constructor(
     private suspend fun theirForm(
         subtype: Subtype, typed: String, before: String, next: String, last: String? = null,
     ): String? {
-        val choice = PhraseContext.theirForm(typed.lowercase(), before, next, last) ?: return null
+        val first = typed.lowercase()
+        if (first != "there" && first != "their" && first != "they're") return null
+        val choice = PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype)) ?: return null
         if (prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
             !standsAlone(before) || isProtectedToken(typed, before) || inCodeSpan(before) ||
-            hasCapitalInSentence(typed, before) || host.tookBack("en", typed) || isUsersOwnSpelling(typed, subtype)
+            hasCapitalInSentence(typed, before) || host.tookBack("en", typed, choice) || isUsersOwnSpelling(typed, subtype)
         ) return null
         return spelledLike(typed, choice)
     }
@@ -1746,7 +1754,7 @@ class LatinLanguageProvider internal constructor(
         if (Contractions.isUnclear(folded) || ListedSlips.isAfterItsNumber(folded, textBefore)) return false
         if (areSpellingsOfOneWord(folded, slip.word)) return false
         if (slip.nats <= limit + ENDING_LEAD && areEndingsOfOneWord(folded, slip.word)) return false
-        if (host.tookBack(index.lang, folded)) return false
+        if (host.tookBack(index.lang, folded, slip.word)) return false
         return slip.nats > limit + ListedSlips.UNKNOWN_BEFORE * unknownBefore(subtype, index, textBefore) &&
             !isMeantHere(listedSlipsOver(subtype, index), index, folded, slip.word, textBefore)
     }

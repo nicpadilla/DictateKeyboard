@@ -236,6 +236,27 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun keepTheTwoAlternativesToTheirSeparate() {
+        for (learning in listOf(true, false)) {
+            val undone = UndoneCorrections()
+            assertFalse(undone.note("en", "Their", "They’re", learning))
+            assertTrue(undone.tookBack("en", "their", withStored = true))
+            assertTrue(undone.tookBack("en", "their", withStored = true, proposed = "they're"))
+            assertFalse(undone.tookBack("en", "their", withStored = true, proposed = "There"))
+            assertTrue(undone.tookBack("en", "their", withStored = true, proposed = "theirs"))
+            assertFalse(undone.note("en", "they’re", "their", learning))
+            assertFalse(undone.tookBack("en", "They're", withStored = true, proposed = "there"))
+            assertFalse(undone.note("en", "their", "there", learning))
+            assertTrue(undone.tookBack("en", "their", withStored = true, proposed = "there"))
+            undone.endField()
+            assertEquals(learning, undone.tookBack("en", "their", withStored = true, proposed = "there"))
+        }
+        val undone = UndoneCorrections()
+        undone.note("en", "thr", "the", learningAllowed = true)
+        assertTrue(undone.tookBack("en", "thr", withStored = true, proposed = "three"))
+    }
+
+    @Test
     fun `a word is known to be meant once any change of it was taken back`() {
         val undone = UndoneCorrections()
         undone.note("en", "thr", "the", learningAllowed = true)

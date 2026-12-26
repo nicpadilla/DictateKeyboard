@@ -125,6 +125,8 @@ internal object MixUps {
             // Keep "account id required". Bare "this" and "that" also precede "is" and "I'd".
             "id" -> last in LatinLanguageProvider.ARTICLES_AND_POSSESSIVES || last in ID_KINDS ||
                 next in ID_LABELS && (before == WordChance.SENTENCE_START || !mayStandBeforeI(before))
+            "their" -> replacement == "there" && PhraseContext.waitForThird(before, next)
+            "there" -> replacement == "their" && last == "by" && (next == "last" || next == "next")
             "ate" -> replacement == "are" && next in AFTER_ATE
             "thus" -> replacement == "this" && next in SUBJECTS
             "tight" -> replacement == "right" && next in AFTER_TIGHT

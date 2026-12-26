@@ -83,12 +83,22 @@ internal class UndoneCorrections {
      * Whether any change of [typed] into another word was taken back in [lang], wherever [contains] looks. A change is
      * only noted where the word put back then stood, so the word was meant, and becomes no third one either, at Space
      * or once the next word is typed: `thr`, kept from `the`, is not to be `three` because its taps landed elsewhere
-     * the next time. Asked for English, where the taps have that much to say.
+     * the next time.
      */
-    fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean {
+    fun tookBack(lang: String, typed: String, withStored: Boolean): Boolean =
+        tookBack(lang, typed, withStored, proposed = null)
+
+    /** Rejecting "they're" for "their" does not reject "there" for it in "are their any". */
+    fun tookBack(lang: String, typed: String, withStored: Boolean, proposed: String?): Boolean {
         val word = straight(typed).lowercase()
         val prefix = "$lang\u0000$word\u0000"
-        fun Set<String>.hold() = any { it.startsWith(prefix) && !it.endsWith("\u0000$word", ignoreCase = true) }
+        fun Set<String>.hold() = any { key ->
+            if (!key.startsWith(prefix) || key.endsWith("\u0000$word", ignoreCase = true)) return@any false
+            if (lang != "en" || proposed == null) return@any true
+            val previous = key.substring(prefix.length)
+            val next = straight(proposed).lowercase()
+            previous == next || !MixUps.isMixUp(word, previous) || !MixUps.isMixUp(word, next)
+        }
         return session.hold() || field.hold() || (withStored && stored.hold())
     }
 
@@ -158,7 +168,7 @@ internal class UndoneCorrections {
          * `can't` from the strip lifts it ([forget]).
          */
         internal fun turnsOnSentence(lang: String, typed: String, corrected: String): Boolean {
-            val word = typed.lowercase()
+            val word = straight(typed).lowercase()
             val change = corrected.lowercase().replace('’', '\'')
             return lang == "en" && (MixUps.isMixUp(word, change) ||
                 word !in WRITTEN_WITHOUT_APOSTROPHE && ApostrophePairs.PAIRS[word] == change)
