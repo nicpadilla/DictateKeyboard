@@ -1523,7 +1523,8 @@ class LatinLanguageProvider internal constructor(
                 if (typedTogether && replaced != null && typed.all { it.isLetter() } && next.all { it.isLetter() } &&
                     !isProtectedToken(replaced.first, textBefore) && index.fold(next) in index.freq
                 ) {
-                    val alternative = unlistedSlipOf(subtype, index, replaced.first, textBefore, next, written = typed)
+                    val alternative = veryOrEvery(subtype, replaced.first, textBefore, typed, next, index)
+                        ?: unlistedSlipOf(subtype, index, replaced.first, textBefore, next, written = typed)
                     if (alternative != null) {
                         return WordRevision(typed, alternative, start, between, next, correctedFrom = replaced.first)
                     }
@@ -1633,6 +1634,25 @@ class LatinLanguageProvider internal constructor(
             host.tookBack("en", typed, choice)
         ) return null
         return WordRevision(typed, choice, start, " ", next)
+    }
+
+    /** A table fix such as "evry" to "every" has no saved decision to weigh again. */
+    private suspend fun veryOrEvery(
+        subtype: Subtype, original: String, before: String, written: String, next: String, index: LowerIndex,
+    ): String? {
+        if (!original.equals("evry", ignoreCase = true) && !original.equals("veery", ignoreCase = true)) return null
+        if (prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
+            hasCapitalInSentence(original, before)
+        ) return null
+        val previous = if (startsSentence(before)) null else {
+            wordsBefore(before, index, 1, stopAtLineBreak = true).lastOrNull()
+        }
+        val choice = PhraseContext.veryOrEvery(previous, index.fold(written), index.fold(next), bigramsFor(subtype))
+            ?: return null
+        if (host.tookBack("en", written, choice) || host.tookBack("en", original) ||
+            isUsersOwnSpelling(original, subtype) || isUsersOwnSpelling(written, subtype)
+        ) return null
+        return spelledLike(written, choice)
     }
 
     /**

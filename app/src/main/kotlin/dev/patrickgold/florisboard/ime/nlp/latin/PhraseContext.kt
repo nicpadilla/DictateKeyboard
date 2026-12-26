@@ -80,6 +80,55 @@ internal object PhraseContext {
         return previous == null || pairs.countOf("$previous $written") == 0L || pairs.countOf("$previous $other") > 0L
     }
 
+    private val beforeDescription = setOf(
+        "am", "be", "been", "being", "i'm", "it's", "you're", "they're", "we're", "he's", "she's",
+        "feel", "felt", "feels", "look", "looks", "looked", "seem", "seemed", "seems",
+    )
+    private val beforeWell = setOf("it", "them", "him", "her", "me", "us", "you", "did", "doing", "does", "not")
+    private val adjectiveEndings = listOf("ous", "able", "ible", "ful", "less", "ive", "ish", "ent", "ant", "ic")
+
+    /** Both "evry" and "veery" are one slip away from either word. */
+    fun veryOrEvery(previous: String?, written: String, next: String, pairs: NgramCounts): String? {
+        val very = pairs.countOf("very $next")
+        val every = pairs.countOf("every $next")
+        val beforeVery = previous?.let { pairs.countOf("$it very") } ?: 0
+        val beforeEvery = previous?.let { pairs.countOf("$it every") } ?: 0
+        if (written == "very") {
+            // Keep "the very first" and "is very user-friendly".
+            if (previous in determiners || beforeVery > beforeEvery) return null
+            if (every >= 20 && every >= 16 * very) return "every"
+            // "Every dog" can begin a sentence even if the exact pair has no count.
+            if (previous == null && very == 0L && likelyNoun(next, pairs) &&
+                pairs.countOf("a $next") + pairs.countOf("an $next") >= 20 &&
+                pairs.countOf("your $next") + pairs.countOf("their $next") + pairs.countOf("this $next") > 0
+            ) return "every"
+            return null
+        }
+        if (written != "every" || previous == null) return null
+        // "Very quickly" has "very quick" too. Leave "every early spring" alone.
+        if (next == "often" || next == "much" ||
+            next.endsWith("ly") && very >= 10 && every == 0L && pairs.countOf("very ${next.dropLast(2)}") > 0
+        ) return "very"
+        if (next == "well" && (previous in beforeWell || pairs.countOf("$previous well") > 0L)) return "very"
+        if ((previous == "the" || previous == "a") && every == 0L) return "very"
+        // "Every good deed" is fine. "I am very good" has support on both sides.
+        if (previous in formsOfBe || previous in beforeDescription) {
+            if (very > 16 * every || every == 0L && describes(previous, next, pairs)) return "very"
+            return null
+        }
+        if (beforeVery <= beforeEvery) return null
+        if (every == 0L && very >= 12 && !likelyNoun(next, pairs)) return "very"
+        if (beforeEvery == 0L && very >= 20 && very >= 16 * every) return "very"
+        return null
+    }
+
+    private fun describes(previous: String, word: String, pairs: NgramCounts): Boolean {
+        if (word in predicates || word in descriptions || word in degrees) return true
+        if (likelyNoun(word, pairs)) return false
+        return pairs.countOf("$previous $word") > 0L || pairs.countOf("is $word") + pairs.countOf("are $word") > 0L ||
+            word.length > 4 && adjectiveEndings.any { word.endsWith(it) }
+    }
+
     private fun likelyNoun(word: String, pairs: NgramCounts): Boolean {
         val count = pairs.countOf("the $word")
         if (count < 7 * (pairs.countOf("is $word") + pairs.countOf("are $word") + pairs.countOf("very $word"))) {

@@ -1329,6 +1329,32 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun `evry and veery can go either way`() {
+        val edit = assertNotNull(followingCorrection("evry", "tired", "I am "))
+        assertEquals("evry", edit.correctedFrom)
+        assertEquals("every", edit.typed)
+        assertEquals("very", edit.revised)
+        assertEquals("very", followingCorrection("evry", "much", "thank you ")?.revised)
+        assertEquals("very", followingCorrection("evry", "well", "he did ")?.revised)
+        assertEquals("very", followingCorrection("evry", "good", "they are ")?.revised)
+        assertEquals("very", followingCorrection("evry", "quickly", "she ran ")?.revised)
+        assertEquals("Every", followingCorrection("Veery", "man")?.revised)
+        assertEquals("every", followingCorrection("veery", "dog")?.revised)
+    }
+
+    @Test
+    fun `keep every good deed and words the user chose`() {
+        assertNull(followingCorrection("evry", "good"))
+        assertNull(followingCorrection("evry", "light", "he turned on "))
+        assertNull(followingCorrection("evry", "early", "they harvest "))
+        assertNull(followingCorrection("evry", "reason", "she has "))
+        assertNull(followingCorrection("veery", "first", "the "))
+        assertNull(followingCorrection("evry", "tired", "I am ", pickedNext = true))
+        assertNull(revised("I am every tired"))
+        assertNull(revised("very dog"))
+    }
+
+    @Test
     fun `a strong next word can overturn the tap reading that actually won`() {
         fun after(next: String): WordRevision? {
             type("tight", 0 to 'r')
