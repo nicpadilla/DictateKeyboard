@@ -224,6 +224,14 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun keepTheShortInstallCommandLowercase() {
+        assertNull(provider.standaloneCapitalization("i", "Try npm ", Subtype.DEFAULT))
+        assertNull(provider.standaloneCapitalization("i", "pnpm ", Subtype.DEFAULT))
+        assertEquals("I", provider.standaloneCapitalization("i", "After npm, ", Subtype.DEFAULT))
+        assertEquals("I", provider.standaloneCapitalization("i", "npm\n", Subtype.DEFAULT))
+    }
+
+    @Test
     fun keepFirstNamesAfterAGreetingAndOfferTheAlternative() {
         for ((before, word, alternative) in listOf(
             Triple("Hi, ", "carlie", "Charlie"),

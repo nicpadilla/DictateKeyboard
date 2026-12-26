@@ -1,7 +1,9 @@
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.PackageCommand
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SpellingContextTest {
@@ -60,6 +62,20 @@ class SpellingContextTest {
         assertEquals(listOf("Please"), contexts("Please, teh").last())
         assertEquals(listOf("wait"), contexts("wait--teh").last())
         assertEquals(listOf("well"), contexts("well-knwon").last())
+    }
+
+    @Test
+    fun aPackageCanSpanSeveralWordBoundaries() {
+        val words = contexts("apt install xserver-common then teh")
+        assertEquals(listOf(null, null, emptyList(), listOf("then")), words.drop(2))
+        assertEquals(emptyList(), contexts("pip install --user pexpect then").last())
+        assertEquals(listOf("pip", "install"), contexts("pip install, teh").last())
+        assertEquals(emptyList(), contexts("pip install\nteh").last())
+
+        val batch = listOf("Try", "pip", "install", "--user", "pexpect", "then")
+        assertTrue(PackageCommand.takesName(batch, 4))
+        assertFalse(PackageCommand.takesName(batch, 5))
+        assertFalse(PackageCommand.takesName(batch, 0))
     }
 
     @Test

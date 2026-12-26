@@ -24,6 +24,7 @@ import android.view.textservice.TextInfo
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
+import dev.patrickgold.florisboard.ime.editor.PackageCommand
 import dev.patrickgold.florisboard.ime.nlp.SpellingLanguageMode
 import dev.patrickgold.florisboard.ime.nlp.SpellingResult
 import dev.patrickgold.florisboard.ime.nlp.SpellingSentence
@@ -98,8 +99,14 @@ class FlorisSpellCheckerService : SpellCheckerService() {
             val session = nlpManager.privacyChanges.value
             val words = List(textInfos.size) { textInfos[it].text.orEmpty() }
             val retInfos = Array(textInfos.size) { n ->
-                val before = precedingSpellingWords(words, n, sequentialWords)
-                async { nlpManager.spell(spellingSubtype, words[n], before, emptyList(), suggestionsLimit, session) }
+                async {
+                    if (sequentialWords && PackageCommand.takesName(words, n)) {
+                        SpellingResult.validWord()
+                    } else {
+                        val before = precedingSpellingWords(words, n, sequentialWords)
+                        nlpManager.spell(spellingSubtype, words[n], before, emptyList(), suggestionsLimit, session)
+                    }
+                }
             }
             Array(textInfos.size) { n ->
                 retInfos[n].await().apply {

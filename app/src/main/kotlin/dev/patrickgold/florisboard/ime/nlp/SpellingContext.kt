@@ -1,5 +1,6 @@
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.PackageCommand
 import dev.patrickgold.florisboard.ime.editor.isLongOption
 import dev.patrickgold.florisboard.ime.nlp.latin.WordRun
 
@@ -48,7 +49,7 @@ internal class SpellingSentence(private val text: String) {
             while (tokenEnd < text.length && !text[tokenEnd].isWhitespace()) tokenEnd++
             val token = text.substring(from, tokenEnd).trim { it in "\"'()[]{}<>“”‘’,.!?…" }
             address = token.any { it in "@#_/\\=" } || isLongOption(token) ||
-                WordRun.isWebPrefixed(token) || WordRun.isDottedName(token)
+                WordRun.isWebPrefixed(token) || WordRun.isDottedName(token) || PackageCommand.takesName(text, from)
         }
         if (inCode || address || end - start > WordRun.MAX_LENGTH) {
             history.clear()

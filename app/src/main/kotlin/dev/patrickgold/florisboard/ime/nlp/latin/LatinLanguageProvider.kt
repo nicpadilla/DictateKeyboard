@@ -27,6 +27,7 @@ import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.PackageCommand
 import dev.patrickgold.florisboard.ime.editor.isLongOption
 import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.dictionary.LearnedPairs
@@ -3445,6 +3446,7 @@ class LatinLanguageProvider internal constructor(
      */
     override fun standaloneCapitalization(word: String, before: String, subtype: Subtype): String? =
         standaloneCapitalizationIn(word, subtype.primaryLocale.language)
+            ?.takeUnless { word == "i" && PackageCommand.isShortInstall(before) }
             ?.takeUnless { packs.otherLanguagesIfRead?.isOneOfThem(word, before) == true }
 
     /**

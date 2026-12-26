@@ -213,7 +213,8 @@ internal fun isInsideAddress(textBefore: CharSequence): Boolean {
         start--
         if (textBefore[start] in ADDRESS_MARKS) return true
     }
-    return textBefore.startsWith("www.", start, ignoreCase = true) || isLongOption(textBefore, start)
+    return textBefore.startsWith("www.", start, ignoreCase = true) || isLongOption(textBefore, start) ||
+        PackageCommand.takesName(textBefore, start)
 }
 
 /** A command option such as `--oneline` or `"--no-ff"`, including the part before the word being typed. */

@@ -184,6 +184,23 @@ class FieldPolicyTest {
     }
 
     @Test
+    fun keepOnlyTheFirstPackageAfterAnInstallCommand() {
+        for (before in listOf(
+            "Try apt install ", "npm i ", "Try pip install --user ", "pnpm add --save-dev ",
+            "apt-get install -y xserver-", "pip3\tinstall\t", "brew reinstall ", "npm uninstall ",
+        )) {
+            assertFalse(changes(TEXT or MULTI_LINE or AUTO_CORRECT, before = before), before)
+        }
+        for (before in listOf(
+            "Try to install ", "I will add ", "We need to remove ", "install ",
+            "apt install xserver-common ", "Try npm install, ", "pip\ninstall ", "pip install\n",
+            "pip install -y\n", "pip install\n --user ", "pip install pexpect and ", "my-pip install ",
+        )) {
+            assertTrue(changes(TEXT or MULTI_LINE or AUTO_CORRECT, before = before), before)
+        }
+    }
+
+    @Test
     fun `two spaces do what the user has set, except where text is spelled exactly`() {
         fun acts(type: Int, app: String = "org.example", before: String = "I saw it ") =
             mayActOnDoubleSpace(InputAttributes.wrap(type), app, before)
