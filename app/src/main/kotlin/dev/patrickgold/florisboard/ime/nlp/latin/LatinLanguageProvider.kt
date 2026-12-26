@@ -1093,7 +1093,7 @@ class LatinLanguageProvider internal constructor(
      * v3 (apostrophe pairs): the window table [ApostrophePairs] weighs a plain word's two forms by, or null until it is
      * read. Read in a job of its own ([readApostropheTables]), which [warm] starts last and never waits for. Until the
      * table is in — and where it cannot be read, until a later [warm] reads it — the pairs are skipped, never waited
-     * for: the ten words are left as typed, but for Space's restoration of `can't` and `won't`.
+     * for: the plain words are left as typed, but for Space's restoration of `can't` and `won't`.
      */
     @Volatile
     private var englishApostrophes: NgramCounts? = null
@@ -1119,7 +1119,7 @@ class LatinLanguageProvider internal constructor(
     /** Whether the reading of the apostrophe pairs' table has been started ([readApostropheTables]), for a test. */
     internal val apostropheTablesStarted: Boolean get() = apostropheTablesRead != null
 
-    /** Whether the apostrophe pairs decide the ten words: switched on, and their table read. */
+    /** Whether the apostrophe pairs decide these words: switched on, and their table read. */
     private val apostrophesDecide: Boolean get() = tuning.apostrophePairs && englishApostrophes != null
 
     // Context model. Per-language "w1 w2" -> count and "w1 w2 w3" -> count tables, read from a
@@ -1433,7 +1433,7 @@ class LatinLanguageProvider internal constructor(
      * followed by nothing but spaces and the composing word. Whether both words were typed here and still stand as
      * typed, the keyboard knows and asks (`RevisionTracker`).
      *
-     * v3 (apostrophe pairs): the ten plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
+     * v3 (apostrophe pairs): the plain words of the pairs, `were` in "Hello, were going", are revised by the pairs
      * alone ([apostropheRevisionOf]), into their contraction or not at all, and left as typed until their tables are
      * read: the sum above knows neither a clause start nor a greeting, which is what speaks for `We're`.
      *
@@ -1601,15 +1601,21 @@ class LatinLanguageProvider internal constructor(
         if (untilGap.length == textBefore.length) return null
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         val first = index.fold(typed)
-        if (first != "were" && first != "kn" && first != "you're" &&
-            first != "their" && first != "there" && first != "they're"
-        ) return null
+        when (first) {
+            "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're" -> Unit
+            else -> return null
+        }
         val second = index.fold(middle.trimEnd())
         val before = untilGap.dropLast(typed.length)
         val between = textBefore.substring(untilGap.length) + middle
         val start = if (content.offset >= 0) content.offset + before.length else -1
         if (between == " $second " && TouchTrace.wasFullyTyped(next)) {
             theirForm(subtype, typed, before, second, next)?.let { return WordRevision(typed, it, start, between, next) }
+        }
+        if (apostrophesDecide) {
+            ApostrophePairs.plainAgain(first, before, second, next)?.let { plain ->
+                return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)
+            }
         }
         if (first == "you're" && PhraseContext.possessive(second, index.fold(next))) {
             return WordRevision(typed, spelledLike(typed, "your"), start, between, next, restoresTyped = true)
@@ -2034,7 +2040,8 @@ class LatinLanguageProvider internal constructor(
         val context = apostropheContextOf(subtype, index, typed, textBefore, between + next) ?: return null
         val windows = englishApostrophes ?: return null
         val plain = index.fold(typed)
-        if (!ApostrophePairs.changesWithNext(plain, context, windows)) return null
+        val pairs = if (plain == "shed" || plain == "shell") bigramsFor(subtype) else null
+        if (!ApostrophePairs.changesWithNext(plain, context, windows, pairs)) return null
         return spelledLike(typed, ApostrophePairs.PAIRS.getValue(plain))
     }
 

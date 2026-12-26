@@ -908,6 +908,13 @@ class ListedSlipsTest {
         assertNull(revised("Show me your id before"))
         assertNull(revised("will my id be"))
         assertNull(revised("the user id is"))
+        assertNull(revised("account id required"))
+        assertNull(revised("my id already"))
+        assertNull(revised("member id required"))
+        assertEquals("is", revised("This id a"))
+        assertEquals("is", revised("Doing this id wrong", 1 to 's'))
+        assertEquals("I'd", revised("I thought that id be"))
+        assertEquals("I'd", revised("Id better"))
         assertNull(revised("I need your id card"))
     }
 

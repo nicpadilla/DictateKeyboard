@@ -351,6 +351,17 @@ class RevisionTrackerTest {
     }
 
     @Test
+    fun `the third word never removes an apostrophe the user typed or picked`() {
+        for (asTyped in listOf(true, false)) {
+            val tracker = RevisionTracker()
+            val undo = WordRevision("We'll", "Well", 0, " have ", "you", restoresTyped = true)
+            tracker.wordEnded("We'll", "We'll", 0, asTyped, null, null, never)
+            tracker.wordEnded("have", "have", 6, true, null, null, never)
+            assertNull(tracker.wordEnded("you", "you", 11, true, null, undo, never))
+        }
+    }
+
+    @Test
     fun `a third word can disprove an apostrophe the keyboard added`() {
         val tracker = RevisionTracker()
         val first = WordRevision("Your", "You're", 0, " ", "right")

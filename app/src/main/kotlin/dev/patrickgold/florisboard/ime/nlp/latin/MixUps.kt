@@ -122,6 +122,9 @@ internal object MixUps {
     fun keepTyped(typed: String, replacement: String, before: List<String>, next: String?): Boolean {
         val last = before.lastOrNull()
         return when (typed) {
+            // Keep "account id required". Bare "this" and "that" also precede "is" and "I'd".
+            "id" -> last in LatinLanguageProvider.ARTICLES_AND_POSSESSIVES || last in ID_KINDS ||
+                next in ID_LABELS && (before == WordChance.SENTENCE_START || !mayStandBeforeI(before))
             "ate" -> replacement == "are" && next in AFTER_ATE
             "thus" -> replacement == "this" && next in SUBJECTS
             "tight" -> replacement == "right" && next in AFTER_TIGHT
@@ -132,6 +135,12 @@ internal object MixUps {
             else -> false
         }
     }
+
+    private val ID_KINDS = setOf(
+        "user", "account", "type", "login", "member", "student", "employee", "device", "client", "customer", "project",
+        "transaction", "order", "product", "photo", "ticket", "message", "session", "request", "group",
+    )
+    private val ID_LABELS = setOf("card", "number", "code", "required", "key", "name", "field", "format")
 
     private val AFTER_ATE = setOf("already", "earlier", "yesterday", "breakfast", "lunch", "dinner", "together")
     private val SUBJECTS = setOf("i", "you", "he", "she", "we", "they", "it")
@@ -157,17 +166,20 @@ internal object MixUps {
     private val NEGATIONS = setOf("not", "never")
 
     private fun mayStandBeforeI(before: List<String>): Boolean =
-        before == WordChance.SENTENCE_START || before.lastOrNull() in BEFORE_I
+        before == WordChance.SENTENCE_START || mayPrecedePronoun(before.lastOrNull())
+
+    fun mayPrecedePronoun(last: String?): Boolean = last in BEFORE_I
 
     private val BEFORE_I = setOf(
         "and", "but", "so", "if", "think", "because", "cause", "cuz", "bc", "yeah", "yes", "no", "well", "honestly",
         "that", "when", "then", "or", "guess", "hope", "maybe", "personally", "tbh", "lol", "ok", "okay", "sure",
         "though", "wish", "said", "oh", "actually", "where", "what", "which", "thought", "knew", "say", "sorry",
-        "man", "otherwise",
+        "man", "otherwise", "know", "believe", "promised", "afraid", "suppose", "told", "bet", "perhaps",
     )
 
     /** Verbs and what stands before them after `I'd`, none of which follows an `id`. */
     private val AFTER_I_WOULD = setOf(
+        "better", "really", "done", "had", "heard", "seen", "help", "buy", "told", "thought", "only",
         "love", "like", "say", "rather", "be", "been", "prefer", "have", "go", "never", "still", "probably",
         "definitely", "hate", "want", "appreciate", "recommend", "suggest", "guess", "bet", "argue", "known", "assume",
         "imagine", "kill", "die", "get", "take", "give", "try", "do", "make", "gladly", "happily",

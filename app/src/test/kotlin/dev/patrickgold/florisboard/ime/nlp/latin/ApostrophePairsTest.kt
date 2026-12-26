@@ -312,6 +312,58 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `forms of she need a subject position and a verb`() {
+        for ((text, expected) in listOf(
+            "Shell be" to "She'll", "I think shell come" to "she'll", "Mary told John shell try" to "she'll",
+            "We would have left if shed been" to "she'd", "They think shell check" to "she'll",
+            "Shed rather" to "She'd", "She said shed go" to "she'd", "The job shed been" to "she'd",
+        )) assertEquals(expected, revised(text, text.substringAfterLast(' ')), text)
+        for (text in listOf(
+            "Shell out", "Shell script", "Open a shell command", "The shell will", "A shell company",
+            "Shed light", "Shed tears", "The shed door", "Has that shed got", "Has your old shed been",
+            "She shed some", "We saw the shed in", "Try `shell be", "Visit https://example.com/shell be",
+        )) assertNull(revision(text, text.substringAfterLast(' ')), text)
+        val off = ready { it.copy(apostrophePairs = false) }
+        assertNull(revision("Shell be", "be", on = off))
+        assertNull(revision("Shed rather", "rather", on = off))
+    }
+
+    @Test
+    fun `ill can describe a noun even at a sentence start`() {
+        for (next in listOf("health", "luck", "will", "treatment", "intent", "effects", "feeling", "at", "advised")) {
+            assertNull(revision("Ill $next", next), next)
+        }
+        for (next in listOf("always", "miss", "discuss", "focus", "call", "be", "see", "go")) {
+            assertEquals("I'll", revised("Ill $next", next), next)
+        }
+    }
+
+    @Test
+    fun `the next word can complete a phrase or restore a literal reading`() {
+        for ((text, expected) in listOf(
+            "Well do it" to "We'll", "Well have to" to "We'll", "Shell help you" to "She'll",
+            "Shed better leave" to "She'd",
+        )) {
+            val edit = revision(text, text.substringAfterLast(' '))
+            assertEquals(expected, edit?.revised, text)
+            assertEquals(" " + text.split(' ')[1] + " ", edit?.between)
+        }
+        for ((text, expected) in listOf(
+            "We'll do you" to "Well", "We'll have you" to "Well", "We'll tell me" to "Well",
+            "She'll help page" to "Shell", "She'll return code" to "Shell", "She'd better light" to "Shed",
+        )) {
+            val edit = revision(text, text.substringAfterLast(' '))
+            assertEquals(expected, edit?.revised, text)
+            assertTrue(edit!!.restoresTyped, text)
+        }
+        assertNull(revision("Well do you", "you"))
+        assertNull(revision("Well have you", "you"))
+        assertNull(revision("Shed better light", "light"))
+        assertNull(revision("Shell help page", "page"))
+        assertNull(revision("She'll return home", "home"))
+    }
+
+    @Test
     fun `well look speaks to somebody`() {
         for (text in listOf("Well look", "well look", "Hey. Well look", "Oh yeah, well look", "\"Well look")) {
             assertNull(revision(text, "look"), text)

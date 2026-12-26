@@ -13,7 +13,7 @@ internal object MissedSpaces {
     private val unlikelyAfterA = setOf("a", "i", "in", "of", "on", "or", "and", "the", "to", "for", "it", "is")
 
     // Only expand forms without a common competing meaning. "its", "were" and "ill" need the
-    // same evidence as if the user had typed the spaces. "shell" and "shed" stay whole.
+    // same evidence as if the user had typed the spaces, as do "shell" and "shed".
     private val plain = setOf("id", "hed", "shed", "shell", "hell", "wed", "its", "were", "well", "ill", "lets")
     private val subjects = setOf("i", "we", "they", "he", "she", "you", "it")
     private val prefixes = setOf("meta", "proto")
@@ -22,13 +22,15 @@ internal object MissedSpaces {
     private val articles = setOf("a", "an")
     private val titles = setOf("mr", "mrs", "ms", "dr", "prof", "sr", "jr")
 
-    private fun withNextWord(words: List<String>, next: String, before: String, windows: NgramCounts?): String? {
+    private fun withNextWord(
+        words: List<String>, next: String, before: String, windows: NgramCounts?, pairs: NgramCounts,
+    ): String? {
         val word = words.lastOrNull() ?: return null
         val pair = ApostrophePairs.PAIRS[word] ?: return word
         if (windows == null || word == "your") return word
         val left = before.takeLast(64) + words.dropLast(1).joinToString("") { "$it " }
         val context = ApostrophePairs.contextOf(left, word, " $next") ?: return word
-        return if (ApostrophePairs.changesWithNext(word, context, windows)) pair else word
+        return if (ApostrophePairs.changesWithNext(word, context, windows, pairs)) pair else word
     }
 
     // Prefer keeping every letter. Otherwise prefer one repeated miss at every gap.
@@ -99,7 +101,7 @@ internal object MissedSpaces {
                         }
                         (freq[whole] ?: 0) >= minimum
                     }) continue
-                val prev = withNextWord(words, part, before, apostrophes)
+                val prev = withNextWord(words, part, before, apostrophes, pairs)
                 // "how she" and "how's he" have the same letters. Never move the S across that boundary.
                 if (part == "he" && prev?.endsWith("'s") == true) continue
                 val count = if (prev == null) Long.MAX_VALUE else pairs.countOf("$prev $part")

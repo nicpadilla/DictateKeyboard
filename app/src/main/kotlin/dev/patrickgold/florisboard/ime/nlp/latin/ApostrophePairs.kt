@@ -16,8 +16,8 @@ import kotlin.math.ln1p
 /**
  * Missing apostrophes that leave a real word (keyboards project, apostrophe pairs): `were` in "Hello, were going to the
  * store", where `we're` was meant. The word is right as a word, so neither the corrector nor the slips that spell
- * another word ([ListedSlips]) look at it, and the word list cannot settle it: `were` is far commoner than `we're`. Ten
- * pairs, a plain word and its contraction ([PAIRS]), and only ever an apostrophe added.
+ * another word ([ListedSlips]) look at it, and the word list cannot settle it: `were` is far commoner than `we're`. Each
+ * pair matches a plain word to its contraction ([PAIRS]).
  *
  * Settled as checkers with few false alarms settle confusable words (Word 2007, LanguageTool): from counts of the words
  * around the word, with a threshold per pair. The counts are how often each form stands with the word before it, the
@@ -28,14 +28,15 @@ import kotlin.math.ln1p
  * the plain word's ([leads]).
  *  - **At Space**, from the word before alone, the lead settles the three pairs whose plain word hardly anybody means
  *    ([changesAtSpace]); for the others it only ranks the strip ([STRIP_LIMIT]).
- *  - **Once the next word is typed**, as the word before is revised, it settles all ten, each by its own two limits
- *    ([Limits]).
+ *  - **Once the next word is typed**, as the word before is revised, it settles the ten pairs in the table,
+ *    each by its own two limits ([Limits]). The two forms of `she` use the verb after them instead.
  *
  * Pure functions over the table, so that the replay and the tests run exactly what the keyboard runs.
  */
 internal object ApostrophePairs {
     /** Each plain word and its contraction, as the word list writes it. */
     val PAIRS: Map<String, String> = mapOf(
+        "shed" to "she'd", "shell" to "she'll",
         "were" to "we're", "its" to "it's", "your" to "you're", "well" to "we'll", "lets" to "let's",
         "cant" to "can't", "wont" to "won't", "ill" to "i'll", "hell" to "he'll", "wed" to "we'd",
     )
@@ -107,6 +108,7 @@ internal object ApostrophePairs {
         val eligible: Boolean,
         val l2: String? = null,
         val r2: String? = null,
+        val followsHave: Boolean = false,
     )
 
     /** A word of the text with what surrounds it, as [tokens] reads it. */
@@ -136,7 +138,12 @@ internal object ApostrophePairs {
         val l2 = if (start == null) clauseStart(toks, k - 1) ?: toks.getOrNull(k - 2)?.word else null
         val r1 = if (clauseEnd(toks, k)) CLAUSE_END else toks[k + 1].word
         val r2 = if (r1 == CLAUSE_END || clauseEnd(toks, k + 1)) null else toks[k + 2].core
-        return Context(start ?: prev?.word, r1, isEligible(token, sentenceStart), l2, r2)
+        // "Has the garden shed been moved?" keeps its subject even when a description
+        // separates "has" and "shed". Look only in the same clause.
+        val followsHave = token.word == "shed" && r1 == "been" && (k - 1 downTo maxOf(0, k - 6))
+            .takeWhile { !clauseEnd(toks, it) && toks[it].word !in CLAUSE_LINKS }
+            .any { toks[it].word in HAVE_FORMS }
+        return Context(start ?: prev?.word, r1, isEligible(token, sentenceStart), l2, r2, followsHave)
     }
 
     /** Titles, as written, whose full stop ends the abbreviation and not the sentence ([LatinLanguageProvider.startsSentence]). */
@@ -350,6 +357,7 @@ internal object ApostrophePairs {
      */
     private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
         "wed" -> context.r1 in NO_VERBS
+        "ill" -> context.r1 in AFTER_ILL
         "were" -> if (context.r1 == "u") true else when (context.l1) {
             in STARTS -> context.r1 == "your"
             "when" -> context.l2 == "since"
@@ -359,6 +367,15 @@ internal object ApostrophePairs {
         "well" -> context.l1 in STARTS && context.r1 == "look"
         else -> false
     }
+
+    // Some common noun phrases and descriptions of illness are too rare in the table.
+    private val AFTER_ILL = setOf(
+        "luck", "health", "will", "intent", "intention", "intentions", "effect", "effects", "feeling", "feelings",
+        "wind", "treatment", "advice", "company", "temper", "manners", "humor", "humour", "people", "patients",
+        "children", "child", "parent", "parents", "mother", "father", "sister", "brother", "today", "yesterday",
+        "advised", "prepared", "conceived", "informed", "gotten", "gained", "equipped", "timed", "fitted", "mannered",
+        "from", "at", "in", "with", "of", "to", "for", "since", "that", "and", "or", "when", "but", "during",
+    )
 
     private val NO_VERBS = setOf("in", "at", "on", "and", "or", "the", "this", "next", "last", "morning", "night")
 
@@ -393,7 +410,51 @@ internal object ApostrophePairs {
     }
 
     /** Whether [next] leaves open what [plain] is, at the start of a clause, until the word behind it is there. */
-    fun isLeftOpen(plain: String, next: String): Boolean = plain == "were" && (next == "all" || next == "both")
+    fun isLeftOpen(plain: String, next: String): Boolean = when (plain) {
+        "were" -> next == "all" || next == "both"
+        "well" -> next == "do" || next == "have" || next == "let" || next == "give" || next == "tell"
+        "shed" -> next == "better" || next == "even"
+        "shell" -> next == "help" || next == "return"
+        else -> false
+    }
+
+    // Wait for "well do you" / "we'll do it", "shed better light" / "she'd better go",
+    // and "shell help page" / "she'll help you".
+    private fun withThirdWord(plain: String, context: Context): Boolean? {
+        val middle = context.r1 ?: return null
+        if (plain == "were" || !startsClause(context) || !isLeftOpen(plain, middle)) return null
+        val last = context.r2?.lowercase() ?: return null
+        return when (middle) {
+            "do" -> when {
+                last in AFTER_WE_DO -> true
+                last in SUBJECTS || last == "your" -> false
+                else -> null
+            }
+            "have" -> last !in SUBJECTS
+            "let", "tell", "give" -> last != "me" && last != "us"
+            "better" -> last != "light" && last != "more"
+            "even" -> last != "more" && last != "less"
+            "help" -> last != "page" && last != "text" && last != "command" && last != "file"
+            "return" -> last != "code" && last != "value" && last != "status"
+            else -> null
+        }
+    }
+
+    /**
+     * A third word can refute a previous revision ("we'll have you" as "well have you").
+     * RevisionTracker only restores a word if it actually changed the user's original spelling.
+     */
+    fun plainAgain(contraction: String, before: String, middle: String, last: String): String? {
+        val plain = when (contraction) {
+            "we'll" -> "well"
+            "she'd" -> "shed"
+            "she'll" -> "shell"
+            else -> return null
+        }
+        if (!isLeftOpen(plain, middle)) return null
+        val context = contextOf(before, plain, " $middle $last") ?: return null
+        return plain.takeIf { withThirdWord(it, context) == false }
+    }
 
     /**
      * Whether "were all" or "were both" at the start of a clause is a question, or may still become one: "were all the
@@ -401,7 +462,7 @@ internal object ApostrophePairs {
      * tired". Many more messages begin with "we're all" than with "were all", so it cannot stay for good either.
      */
     private fun mayBeQuestion(plain: String, context: Context): Boolean {
-        if (!startsClause(context) || context.r1 == null || !isLeftOpen(plain, context.r1)) return false
+        if (plain != "were" || !startsClause(context) || context.r1 == null || !isLeftOpen(plain, context.r1)) return false
         val second = context.r2 ?: return true
         val word = second.lowercase()
         return word in BEFORE_THEM || word in COUNTS || word.all { it.isDigit() } ||
@@ -426,6 +487,59 @@ internal object ApostrophePairs {
         "the", "of", "these", "those", "this", "that", "my", "your", "his", "her", "its", "our", "their", "you", "they",
         "it",
     )
+
+    private val SHED_KINDS = setOf("garden", "storage", "bike", "tool", "potting", "old", "wooden")
+    private val CLAUSE_LINKS = setOf("if", "when", "while", "because", "since", "unless", "and", "but", "or", "then")
+    private val HAVE_FORMS = setOf("has", "had", "have", "hasn't", "hadn't", "haven't")
+    private val REPORTED = setOf("told", "tell", "tells", "assured", "promised", "asked", "informed")
+    private val AFTER_WE_DO = setOf(
+        "it", "that", "this", "our", "better", "more", "less", "something", "anything", "everything", "fine", "what",
+    )
+
+    private val FUTURE_VERBS = setOf(
+        "be", "become", "never", "probably", "soon", "definitely", "meet", "miss", "arrive", "need", "find",
+        "eat", "agree", "forgive", "bring", "leave", "understand", "deal", "succeed", "send", "call", "talk",
+    )
+    private val BEFORE_SHE = setOf(
+        "says", "knows", "thinks", "hopes", "asks", "figured", "whether", "me", "us", "him", "assuming",
+        "why", "how", "before", "after", "wonder", "like", "admitted", "convinced", "decided", "wrote", "explained",
+        "realized", "realised", "guessed", "worried",
+    )
+    private val SUBJECTS = setOf("i", "you", "he", "she", "we", "they", "it", "there", "this", "that", "who")
+    private val SHELL_TERMS = setOf(
+        "check", "script", "command", "open", "run", "test", "read", "write", "sort", "set", "type", "game", "support",
+    )
+
+    // The table has no counts for "she'll" or "she'd". Check for a place where a subject can stand
+    // and a word seen after the same auxiliary. Keep "shed light", "shed tears" and "shell script".
+    private fun sheBefore(
+        plain: String, context: Context, windows: NgramCounts, pairs: NgramCounts?,
+    ): Boolean {
+        val next = context.r1 ?: return false
+        val last = context.l1
+        if (plain == "shed") {
+            if (last == "that" && context.l2 in HAVE_FORMS) return false
+            if (next == "been") return !context.followsHave && last != "this" && last !in SHED_KINDS
+        }
+        if (last !in STARTS && last !in BEFORE_SHE && !MixUps.mayPrecedePronoun(last) && context.l2 !in REPORTED) {
+            return false
+        }
+        if (next == "all" || next in SUBJECTS || next in LatinLanguageProvider.ARTICLES_AND_POSSESSIVES) return false
+        if (plain == "shed") {
+            if (next == "light" || next == "blood" || next == "tears") return false
+            if (windows.countOf("R we'd $next") >= 2L) return true
+            if (pairs == null) return false
+            if (next.endsWith("ed") && pairs.countOf("had $next") > 0) return true
+        } else {
+            if (next == "out" || (last in STARTS && next in SHELL_TERMS)) return false
+            if (windows.countOf("R he'll $next") >= 2L ||
+                windows.countOf("R i'll $next") + windows.countOf("R we'll $next") >= 8L
+            ) return true
+        }
+        if (pairs == null) return false
+        val verbs = pairs.countOf("will $next") + pairs.countOf("would $next")
+        return verbs >= 3 && verbs > pairs.countOf("the $next")
+    }
 
     // ── The scores ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -459,8 +573,12 @@ internal object ApostrophePairs {
     // ── What follows from them ───────────────────────────────────────────────────────────────────────────────────
 
     /** Whether the contraction of [plain] takes its place now that the next word is typed, by its pair's [Limits]. */
-    fun changesWithNext(plain: String, context: Context, windows: NgramCounts): Boolean {
+    fun changesWithNext(
+        plain: String, context: Context, windows: NgramCounts, pairs: NgramCounts? = null,
+    ): Boolean {
         if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
+        withThirdWord(plain, context)?.let { return it }
+        if (plain == "shell" || plain == "shed") return sheBefore(plain, context, windows, pairs)
         if (mayBeQuestion(plain, context)) return false
         // A greeting or an opening "and" leaves no subject for "were". Wait for the predicate first.
         if (plain == "were" && (context.r1 == "both" || context.r1 == "all") &&
@@ -468,7 +586,14 @@ internal object ApostrophePairs {
         ) return true
         val limits = limitsOf(plain, context)
         val leads = leads(plain, context, windows)
-        return leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen
+        // A plural can follow the adjective ("ill patients"). Leave familiar continuations
+        // like "I'll always" to the counts, and verbs such as "guess" and "focus" alone.
+        val next = context.r1
+        if (plain == "ill" && !leads.nextSeen && next != null && next.length >= 4 &&
+            next.endsWith('s') && !next.endsWith("ss") && !next.endsWith("us")
+        ) return false
+        if (leads.withNext > if (leads.nextSeen) limits.seen else limits.unseen) return true
+        return (plain == "well" || plain == "hell") && startsClause(context) && next in FUTURE_VERBS
     }
 
     /**
