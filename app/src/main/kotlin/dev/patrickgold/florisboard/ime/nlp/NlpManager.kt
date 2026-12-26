@@ -714,7 +714,9 @@ class NlpManager(context: Context) {
      * restore counts as an undo, so the same revision is not made again.
      */
     fun isUndoneRevision(revision: WordRevision): Boolean =
-        isUndoneCorrection(revision.typed, revision.revised) || revision.capitalizedNext?.let { last ->
+        if (revision.joinsNext) {
+            isUndoneCorrection(revision.typed + revision.between + revision.next, revision.revised)
+        } else isUndoneCorrection(revision.typed, revision.revised) || revision.capitalizedNext?.let { last ->
             isUndoneCorrection(revision.next, last) || isUndoneCorrection(
                 revision.typed + revision.between + revision.next,
                 revision.revised + revision.between + last,
@@ -857,12 +859,15 @@ class NlpManager(context: Context) {
         }
     }
 
-    /** A word explicitly picked over letters just typed in an ordinary text field. */
-    fun noteStripChoice(typed: String, selected: String) {
+    /** A strip choice or a manual spelling change in an ordinary English text field. */
+    fun noteStripChoice(typed: String, selected: String, manual: Boolean = false) {
         if (!prefs.wordLearningIsOn || keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()) return
         val content = editorInstance.activeContent
-        if (typed != content.composingText || !TouchTrace.wasFullyTyped(typed) ||
-            !mayChangeUnasked(editorInstance.activeInfo, content.textBeforeSelection.removeSuffix(typed))
+        val current = if (manual) selected else typed
+        val before = content.textBeforeSelection.removeSuffix(current)
+        if (current != content.composingText || !TouchTrace.wasFullyTyped(current) ||
+            !mayChangeUnasked(editorInstance.activeInfo, before) || LatinLanguageProvider.isProtectedToken(current, before) ||
+            before.substringAfterLast('\n').count { it == '`' } % 2 == 1
         ) return
         val subtype = subtypeManager.activeSubtype
         if (subtype.primaryLocale.language != "en") return

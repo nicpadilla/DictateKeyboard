@@ -273,3 +273,14 @@ package `hunspell-en_us` 2026.02.25, LGPL/BSD; wordlist.aspell.net), plus the mi
 English web corpus `eng-com_web-public_2018_1M` (CC BY) for the names the dictionaries also know as words. That
 list, `en-before.json` above, is `git show 3a2dd37b:app/src/main/assets/ime/dict/en.json`; only its casing and the
 kept words are read. The same count wrote the first 602 words of `en_case_mixed.txt`.
+
+## English phrase counts
+
+The four- and five-word counts in `en_phrases.tsv` come from the [Tatoeba English
+CC0 export](https://downloads.tatoeba.org/exports/per_language/eng/eng_cc0.tsv.bz2).
+The source archive has SHA-256 `5f618742ccf2485934b2f56573d6b4f61bc7a6ccc6e87e0c12ddb6a47f554cfa`.
+The generator reserves sentence IDs ending in zero for testing, drops phrases
+with the two most frequent example names and keeps counts of three or more.
+Run this from the repository root to rebuild the table.
+
+    python3 tools/glide-dict/generate_phrase_context.py eng_cc0.tsv.bz2 app/src/main/assets/ime/dict/en_phrases.tsv

@@ -335,7 +335,7 @@ class ReadAheadTest {
         assertEquals(
             listOf(
                 "en_words.bin", "en_fixes.bin", "en_left_as_typed.txt", "en_other_languages.txt", "en_context.bin",
-                "en_apostrophes.bin",
+                "en_phrases.tsv", "en_apostrophes.bin",
             ),
             tables,
         )

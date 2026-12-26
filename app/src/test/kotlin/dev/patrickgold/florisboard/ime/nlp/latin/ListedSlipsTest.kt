@@ -1171,4 +1171,52 @@ class ListedSlipsTest {
         assertSame(words[1], ranked.single { it.isEligibleForAutoCommit })
         assertEquals(words, rankAlternatives(words, "go", null, { 0 }, { 5L }))
     }
+
+    @Test
+    fun straySpaceNeedsTwoFreshFragmentsAndOneCommonWord() {
+        assertEquals("Because", revised("Bec ause"))
+        assertEquals("tomorrow", revised("see you tom orrow"))
+        assertTrue(revision("remem ber")?.joinsNext == true)
+        for (text in listOf("every day", "some thing", "a part", "ice cream", "see Tom orrow",
+            "bec  ause", "run src/bec ause", "run `bec ause", "bec Ause", "TOM orrow")) {
+            assertTrue(revision(text)?.joinsNext != true, text)
+        }
+        assertTrue(revision("bec ause", nextWritten = "cause")?.joinsNext != true)
+    }
+
+    @Test
+    fun confirmedSpellingAddsATapOnlyChoiceOutsideTheUsualMatches() {
+        fun offers(private: Boolean) = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("calndrr", "calndrr"), 8, true, private)
+        }
+        val original = offers(false)
+        val target = "calendars"
+        val privateBefore = offers(true).map { it.text }
+        repeat(2) { provider.stripChoices.picked("calndrr", target) }
+        val after = offers(false)
+        assertTrue(after.take(3).any { it.text == target && !it.isEligibleForAutoCommit })
+        assertEquals(original.filter { it.isEligibleForAutoCommit }.map { it.text },
+            after.filter { it.isEligibleForAutoCommit }.map { it.text })
+        assertEquals(privateBefore, offers(true).map { it.text })
+        provider.stripChoices.forget("calndrr")
+        assertEquals(original.map { it.text }, offers(false).map { it.text })
+    }
+
+    @Test
+    fun widerSpellingSearchOnlyOffersAlternatives() {
+        for ((typed, wanted) in mapOf("accommadashun" to "accommodation", "dissapiontmeant" to "disappointment")) {
+            val offers = strip(typed)
+            assertTrue(offers.take(3).any { it.text == wanted }, offers.toString())
+            assertTrue(offers.none { it.isEligibleForAutoCommit })
+        }
+    }
+
+    @Test
+    fun longerHistoryHelpsPredictWithoutCrossingLineBreaks() {
+        val offers = strip("my dream is to ")
+        assertEquals("study", offers.first().text)
+        assertFalse(offers.first().isEligibleForAutoCommit)
+        assertEquals(strip("is to ").map { it.text }, strip("my dream\nis to ").map { it.text })
+        assertTrue(strip("my dream is to st").take(3).any { it.text == "study" })
+    }
 }

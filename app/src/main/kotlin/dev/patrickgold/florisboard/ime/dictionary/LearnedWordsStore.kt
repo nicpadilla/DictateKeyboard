@@ -13,6 +13,8 @@ package dev.patrickgold.florisboard.ime.dictionary
 import android.content.Context
 import android.util.AtomicFile
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.EnglishTypingCorrections
+import dev.patrickgold.florisboard.ime.nlp.latin.PackedTables
 import dev.patrickgold.florisboard.ime.nlp.latin.StripChoices
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
@@ -46,8 +48,26 @@ import org.florisboard.lib.kotlin.guardedByLock
  * third edge case.
  */
 object LearnedWordsStore {
-    internal val stripChoices = StripChoices()
+    private var tables: PackedTables? = null
 
+    @Synchronized
+    internal fun englishTables(context: Context): PackedTables =
+        tables ?: PackedTables(context.applicationContext.assets::open).also { tables = it }
+
+    private var savedChoices: StripChoices? = null
+
+    @Synchronized
+    internal fun choices(context: Context): StripChoices {
+        savedChoices?.let { return it }
+        val prefs = context.applicationContext.getSharedPreferences("english_choices", Context.MODE_PRIVATE)
+        val saved = prefs.getString("pairs", null).orEmpty().lineSequence().mapNotNull { row ->
+            val parts = row.split(' ')
+            if (parts.size == 2) parts[0] to parts[1] else null
+        }.toMap()
+        return StripChoices(saved) { pairs ->
+            prefs.edit().putString("pairs", pairs.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
+        }.also { savedChoices = it }
+    }
 
     /**
      * Words kept per language before the least-valuable are dropped.
@@ -83,7 +103,8 @@ object LearnedWordsStore {
     @Volatile
     private var instance: LearnedWordsDatabase? = null
 
-    private val snapshots = guardedByLock { mutableMapOf<String, LearnedSnapshot>() }
+    private class Vocabulary(val visible: LearnedSnapshot, val hidden: Set<String>)
+    private val snapshots = guardedByLock { mutableMapOf<String, Vocabulary>() }
     private val bigramCache = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
 
     private fun db(context: Context): LearnedWordsDatabase =
@@ -161,14 +182,39 @@ object LearnedWordsStore {
 
     // ── Reading (the typing path) ────────────────────────────────────────────────────────────────
 
-    /** The decayed, sorted view of [lang]'s learned words. Cached; cheap to call per keystroke. */
-    suspend fun snapshot(context: Context, lang: String): LearnedSnapshot {
-        ensureFolded(context)
+    /** Hide probable slips from both suggestions and predictions. Keep the rows available for review. */
+    internal suspend fun suspects(context: Context, entries: List<LearnedWordEntry>): Map<String, String> {
+        if (entries.none { it.lang == "en" && !it.promoted }) return emptyMap()
+        val table = englishTables(context).fixes?.corrections ?: EnglishTypingCorrections.HAND_PICKED
+        val possible = entries.mapNotNull { entry ->
+            likelySlip(entry, table)?.let { entry.word to it }
+        }.toMap()
+        if (possible.isEmpty()) return emptyMap()
+        val kept = UndoneCorrectionsStore.keptEnglish(context)
+        return possible.filterKeys { it !in kept && !UndoneCorrectionsStore.memory.tookBack("en", it, withStored = true) }
+    }
+
+    internal fun likelySlip(entry: LearnedWordEntry, table: EnglishTypingCorrections.Table): String? {
+        val word = entry.word
+        if (entry.lang != "en" || entry.promoted || word.length < 4 || word.any { it !in 'a'..'z' } ||
+            word in table.lowerCaseOnly
+        ) return null
+        return table.fixes[word]?.takeIf { it != word && it.isNotEmpty() && it.all { c -> c in 'a'..'z' } }
+    }
+
+    private suspend fun vocabulary(context: Context, lang: String): Vocabulary {
         return snapshots.withLock { cache ->
             cache.getOrPut(lang) {
-                LearnedSnapshot.of(lang, db(context).dao().wordsFor(lang), nowSeconds())
+                val rows = db(context).dao().wordsFor(lang)
+                val hidden = suspects(context, rows).keys
+                Vocabulary(LearnedSnapshot.of(lang, rows.filterNot { it.word in hidden }, nowSeconds()), hidden)
             }
         }
+    }
+
+    suspend fun snapshot(context: Context, lang: String): LearnedSnapshot {
+        ensureFolded(context)
+        return vocabulary(context, lang).visible
     }
 
     /**
@@ -179,7 +225,9 @@ object LearnedWordsStore {
         ensureFolded(context)
         return bigramCache.withLock { cache ->
             cache.getOrPut(lang) {
-                db(context).dao().bigramsFor(lang).associate { "${it.prev} ${it.word}" to it.count }
+                val hidden = if (lang == "en") vocabulary(context, lang).hidden else emptySet()
+                db(context).dao().bigramsFor(lang).filterNot { it.word in hidden || it.prev in hidden }
+                    .associate { "${it.prev} ${it.word}" to it.count }
             }
         }
     }
@@ -234,7 +282,7 @@ object LearnedWordsStore {
         lang: String,
         key: String = DictFold.foldKey(lang, word),
     ): ForgetOutcome {
-        stripChoices.clear()
+        if (lang == "en") choices(context).forgetWord(word)
         val outcome = db(context).dao().forgetWord(lang, key)
         if (outcome != ForgetOutcome.NOTHING) {
             invalidate(lang)
@@ -248,6 +296,7 @@ object LearnedWordsStore {
 
     /** The same in every language it was learned in. */
     suspend fun forgetWordEverywhere(context: Context, word: String) {
+        choices(context).forgetWord(word)
         for (lang in db(context).dao().languages()) forgetWord(context, word, lang)
     }
 
@@ -265,7 +314,7 @@ object LearnedWordsStore {
      */
     suspend fun forgetAll(context: Context) {
         db(context).dao().deleteUnpromotedWords()
-        stripChoices.clear()
+        choices(context).clear()
         db(context).dao().deleteAllBigrams()
         invalidate()
         deleteOldTapOffsets(context)
@@ -276,7 +325,7 @@ object LearnedWordsStore {
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
     suspend fun forgetAll(context: Context, lang: String, entries: List<LearnedWordEntry>) {
         if (entries.isEmpty()) return
-        stripChoices.clear()
+        if (lang == "en") entries.forEach { choices(context).forgetWord(it.word) }
         db(context).dao().deleteWords(lang, entries.map { it.id })
         invalidate(lang)
     }
@@ -292,7 +341,7 @@ object LearnedWordsStore {
      */
     suspend fun wipeAll(context: Context) {
         db(context).dao().deleteAllWords()
-        stripChoices.clear()
+        choices(context).clear()
         db(context).dao().deleteAllBigrams()
         invalidate()
         deleteOldTapOffsets(context)

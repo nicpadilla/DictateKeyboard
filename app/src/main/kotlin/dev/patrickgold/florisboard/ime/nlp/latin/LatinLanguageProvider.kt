@@ -202,7 +202,7 @@ class LatinLanguageProvider internal constructor(
 
     private class AppHost(context: Context) : Host {
         override val prefs by FlorisPreferenceStore
-        override val stripChoices get() = LearnedWordsStore.stripChoices
+        override val stripChoices get() = LearnedWordsStore.choices(appContext)
         override val appContext by context.appContext()
 
         override fun assetText(path: String): String = appContext.assets.readText(path)
@@ -873,7 +873,7 @@ class LatinLanguageProvider internal constructor(
 
     /** What word learning asks about a word that has just ended ([learnTypedWord]). */
     internal val slipOddsSeen = RecentSlipOdds()
-    internal val stripChoices = host.stripChoices ?: StripChoices()
+    internal val stripChoices by lazy { host.stripChoices ?: StripChoices() }
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -887,8 +887,53 @@ class LatinLanguageProvider internal constructor(
     @Volatile
     private var glideUserWords: Pair<String, Map<String, Int>>? = null
 
+    /** Require a common whole word and at least one unknown fragment. Respect words deliberately typed apart. */
+    private fun joinedSpelling(left: String, right: String, before: String, index: LowerIndex): String? {
+        if (left.length < 3 || right.length < 3 || left.length + right.length !in 7..20 ||
+            right.any { it !in 'a'..'z' } || left.lowercase().any { it !in 'a'..'z' } ||
+            !standsAlone(before) || isProtectedToken(left, before) || hasCapitalInSentence(left, before) || inCodeSpan(before)
+        ) return null
+        val first = left.lowercase()
+        val key = first + right
+        if (index.placeOf(key) !in 0..19_999 || !mayBringUp(key, "en") || AutoCommitGate.isTaboo(key)) return null
+        if (first in index.freq && right in index.freq) return null
+        if (index.canonical[key] != key || EnglishTypingCorrections.apart(key) != null ||
+            standsBefore("$left $right", before)
+        ) return null
+        return left + right
+    }
+
+    private val phrases by lazy {
+        runCatching { NgramIndex.parse(host.assetText("ime/dict/en_phrases.tsv")) }.getOrDefault(NgramIndex.EMPTY)
+    }
+
+    private val longWords = guardedByLock { mutableMapOf<LowerIndex, LongSpellings>() }
+
+    private suspend fun longSpellings(subtype: Subtype, index: LowerIndex): LongSpellings =
+        longWords.withLock { cache ->
+            cache[index] ?: LongSpellings(rankedWordsFor(subtype)).also {
+                cache.clear()
+                cache[index] = it
+            }
+        }
+
+    /** Keep the longest unbroken history first. These counts never authorize an automatic edit. */
+    private fun phraseOffers(content: EditorContent, index: LowerIndex): List<String> {
+        if (index.lang != "en" || host.isAddressField()) return emptyList()
+        val previous = previousWordsOf(content, index, 4, stopAtLineBreak = true)
+        if (previous.size < 3) return emptyList()
+        return (previous.size downTo 3).flatMap { n ->
+            val prefix = (n + 1).toString() + " " + previous.takeLast(n).joinToString(" ")
+            phrases.topContinuations(prefix, 5)
+        }.distinct().filter { it in index.freq && mayBringUp(it, "en") && !AutoCommitGate.isTaboo(it) }
+    }
+
     /** What ships in the APK: the word lists of the languages in [bundledDictLangs], and the tables for English. */
-    private val packs = PackedTables(host::openAsset)
+    private val packs = if (host is AppHost) {
+        LearnedWordsStore.englishTables(host.appContext)
+    } else {
+        PackedTables(host::openAsset)
+    }
 
     // Word→frequency dictionaries cached per language (issue #127, glide typing phase 2). Each downloaded
     // <lang>.json maps a word to a frequency in [128,255]. What is kept by language here and below is for these lists
@@ -1402,6 +1447,18 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
         val textBefore = untilGap.dropLast(typed.length)
+        if (nextWritten == null && between == " " && content.offset >= 0 && TouchTrace.wasFullyTyped(composing) &&
+            prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS &&
+            !goesOnBehind(content.textAfterSelection)
+        ) {
+            val keyed = TouchTrace.finishedAsKeyed(typed)
+            val joined = keyed?.let { joinedSpelling(it, composing, textBefore, index) }
+            if (joined != null && !host.tookBack("en", typed) && !host.tookBack("en", composing) &&
+                !isUsersOwnSpelling(typed, subtype) && !isUsersOwnSpelling(composing, subtype)
+            ) {
+                return WordRevision(typed, joined, content.offset + textBefore.length, between, composing, joinsNext = true)
+            }
+        }
         if (nextWritten == null || TouchTrace.wasFullyTyped(composing)) {
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
             if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
@@ -2346,6 +2403,7 @@ class LatinLanguageProvider internal constructor(
         subtype: Subtype,
         content: EditorContent,
         maxCandidateCount: Int,
+        isPrivateSession: Boolean,
     ): List<SuggestionCandidate> {
         if (!prefs.suggestion.nextWordPrediction.get()) return emptyList()
         if (!isAtPredictionPoint(content.textBeforeSelection, content.phantomSpacePending)) return emptyList()
@@ -2370,7 +2428,7 @@ class LatinLanguageProvider internal constructor(
         // mangle 2.4–9.2 % of correctly typed words even with the large corpus tables, and a handful of personal
         // pairs is far thinner evidence. English's corrector was measured with them three times, and fixed no more.
         // Offering a prediction still risks nothing — it sits in the strip until it is chosen.
-        val learnedPairs = if (prefs.wordLearningIsOn) {
+        val learnedPairs = if (!isPrivateSession && prefs.wordLearningIsOn) {
             dictLangFor(subtype)
                 ?.let { lang -> runCatching { host.learnedPairs(lang) }.getOrNull() }
                 .orEmpty()
@@ -2428,7 +2486,8 @@ class LatinLanguageProvider internal constructor(
         fun List<String>.straight() = if (isEnglish) map { it.replace('’', '\'') } else this
 
         return mergePredictions(
-            learnedPairs.straight(), deepPairs.straight(), corpusPairs.straight() + fallback, maxCandidateCount,
+            learnedPairs.straight(), phraseOffers(content, index) + deepPairs.straight(),
+            corpusPairs.straight() + fallback, maxCandidateCount,
         ).map { (candidate, isLearned) ->
             // A learned pair is stored as the user typed it, so it needs no spelling looked up.
             val text = if (isLearned) index.canonical[candidate] ?: candidate else index.spell(candidate, written(candidate))
@@ -2881,6 +2940,8 @@ class LatinLanguageProvider internal constructor(
             { prefixIndexFor(subtype)?.letters },
             { lowerIndexFor(subtype).placeOf("") },
             { packs.context },
+            { phrases },
+            { longSpellings(subtype, lowerIndexFor(subtype)) },
             // In a job of its own, not waited for: the pairs are skipped until this one is in ([englishApostrophes]).
             { if (tuning.apostrophePairs) readApostropheTables() },
         )
@@ -2905,7 +2966,10 @@ class LatinLanguageProvider internal constructor(
         userVocabularyFor(subtype)
         learnedSnapshotFor(subtype)
         // The two of them as English's corrector weighs them.
-        if (lang == "en") ownWordsFor(subtype, lowerIndexFor(subtype))
+        if (lang == "en") {
+            ownWordsFor(subtype, lowerIndexFor(subtype))
+            if (prefs.wordLearningIsOn) stripChoices
+        }
         if (!prefs.wordLearningIsOn) return
         if (prefs.suggestion.nextWordPrediction.get()) runCatching { host.learnedPairs(lang) }
     }
@@ -3146,7 +3210,7 @@ class LatinLanguageProvider internal constructor(
             return if ('’' in word) offered.map(::withCurlyApostrophe) else offered
         }
         // Nothing being composed: offer likely continuations of the previous word instead (issue #245).
-        if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount)
+        if (word.isEmpty()) return nextWordPredictions(subtype, content, maxCandidateCount, isPrivateSession)
         // What [warmOnceTyped] waits for.
         typedIn.value = normalizeLang(subtype.primaryLocale.language)
         inSmallLettersIfShouted(word, subtype, content)?.let { quiet ->
@@ -3778,6 +3842,7 @@ class LatinLanguageProvider internal constructor(
         // flag for a prefix the walk finds nothing for, and quietly make autocorrect more timid in a case
         // nobody measured. Keeping the promoted set a subset of what the walk could produce leaves that
         // decision exactly where it was.
+        val longerContext = phraseOffers(content, index)
         val contextWords = previousWordsOf(content, index, 2)
         val foldedTyped = index.fold(word)
         val ctxPrevWord = contextWords.lastOrNull()
@@ -3800,7 +3865,9 @@ class LatinLanguageProvider internal constructor(
                 ctxBigrams.topContinuations(ctxPrevWord, CONTEXT_COMPLETION_SCAN)
                     .filter { it.startsWith(foldedTyped) && index.freq.containsKey(it) }
             }
-            for (continuation in orderContextCompletions(deep, blessed, CONTEXT_COMPLETION_MAX)) {
+            val phrase = longerContext.firstOrNull { it.startsWith(foldedTyped) }
+            val rest = if (phrase != null && deep != null) listOf(deep) + blessed else blessed
+            for (continuation in orderContextCompletions(phrase ?: deep, rest, CONTEXT_COMPLETION_MAX)) {
                 if (out.size >= completionCap) break
                 if (continuation != foldedTyped && !mayBringUp(continuation, index.lang)) continue
                 // In the spelling the corpus used after these words, not the language's commonest one.
@@ -4282,10 +4349,30 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        if (index.lang == "en" && word.length >= 2 && !untouchable && strip.size >= 2 &&
+        if (index.lang == "en" && word.length >= 2 && !untouchable &&
             shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
         ) {
             val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
+            if (foldedTyped !in index.freq && ownWords[foldedTyped] == null && word.length >= 4 &&
+                !goesOnBehind(content.textAfterSelection) && !inCodeSpan(before) && !host.tookBack("en", foldedTyped)
+            ) {
+                val chosen = preferred?.let { ownWords[it]?.spelled ?: index.canonical[it] }
+                val extra = chosen ?: if (
+                    mayCorrect && !nameInSentence && word.length in 10..24 && strip.none { it.isEligibleForAutoCommit } &&
+                    !ownWords.anyLongerThan(foldedTyped) && !isKnownSpelling(word, before, index)
+                ) {
+                    longSpellings(subtype, index).suggest(foldedTyped, longerContext)?.let { index.canonical[it] }
+                } else null
+                if (extra != null && mayBringUp(extra.lowercase(), "en") && !AutoCommitGate.isTaboo(extra.lowercase()) &&
+                    strip.none { it.text.toString().equals(extra, true) }
+                ) {
+                    val offer = WordSuggestionCandidate(
+                        text = cased(extra), confidence = 0.5, sourceProvider = this,
+                        isEligibleForAutoCommit = false,
+                    )
+                    strip = if (strip.isEmpty()) withSlipAtSpace(strip, word, offer) else withOffers(strip, word, listOf(offer))
+                }
+            }
             val previous = ctxPrevWord?.takeIf { mayBeLearned && before.endsWith(' ') }
             val next = if (content.textAfterSelection.startsWith(' ')) {
                 wordBehind(content.textAfterSelection)?.lowercase()

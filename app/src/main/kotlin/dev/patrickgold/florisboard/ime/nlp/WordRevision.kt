@@ -35,6 +35,8 @@ class WordRevision(
     val capitalizedNext: String? = null,
     /** Only undo an automatic edit of this exact word. Never apply this as a new spelling correction. */
     val restoresTyped: Boolean = false,
+    /** Replace both fragments and their single intervening space in one reversible edit. */
+    val joinsNext: Boolean = false,
 ) {
     /** Whether nothing but the case changes: `new` in front of `york`. */
     val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
@@ -84,6 +86,10 @@ internal fun revisionEdit(
     // The typed word as a whole word: what stands before it, if anything is left of the text, is no letter.
     val before = beforeNext.dropLast(typedAndBetween.length)
     if (before.lastOrNull()?.let { it.isLetterOrDigit() || it == '\'' || it == '’' } == true) return null
+    if (revision.joinsNext) {
+        if (isNextPicked || revision.between != " " || !body.endsAsWritten(revision.next)) return null
+        return RevisionEdit(body.drop(before.length), revision.revised, boundary)
+    }
     revision.capitalizedNext?.let { last ->
         // Keep the spelling and both capitals in one undo. Never rewrite a word the editor changed under us.
         if (!body.endsAsWritten(revision.next) || !last.equals(revision.next, ignoreCase = true)) return null
@@ -205,7 +211,10 @@ internal class RevisionTracker {
         if (refused || revision == null || previous == null) return null
         // Judged by another word than the one that stands there: by the slip in it, or by what Space did not write.
         if (!written.lowercase().readsAs(revision.next.lowercase())) return null
-        val isAllowed = if (revision.restoresTyped) {
+        val isAllowed = if (revision.joinsNext) {
+            previous.asTyped && asTyped && previous.start >= 0 && previous.start == revision.start &&
+                start == previous.start + previous.text.length + 1 && written == word
+        } else if (revision.restoresTyped) {
             isTyped && previous.start >= 0 && previous.start == revision.start &&
                 previous.correctedFrom == revision.revised && (revision.between.isBlank() || last?.asTyped == true)
         } else if (revision.isCapitalAlone) {

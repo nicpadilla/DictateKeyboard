@@ -61,9 +61,11 @@ class LearnedStateTest {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)
         val alone = strip(provider, "He wore a blue ", "shrt")
+        val privateBefore = strip(provider, "He wore a blue ", "")
         repeat(2) { host.learned.notePair("blue", "shirt", "en") }
+        assertEquals(privateBefore, strip(provider, "He wore a blue ", ""), "incognito ignores personal predictions")
         val predicted = runBlocking {
-            provider.suggest(Subtype.DEFAULT, content("He wore a blue ", ""), provider.maxCandidates, true, true)
+            provider.suggest(Subtype.DEFAULT, content("He wore a blue ", ""), provider.maxCandidates, true, isPrivateSession = false)
         }
         val offered = predicted.map { it.text.toString() }
         assertTrue("shirt" in offered, "offered after `blue`: $offered")

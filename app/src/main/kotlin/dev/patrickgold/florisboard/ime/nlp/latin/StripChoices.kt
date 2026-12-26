@@ -1,12 +1,25 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
 import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-/** Recent explicit choices only. No sentence text, no disk storage and no new candidates. */
-internal class StripChoices {
-    private class Choice(val word: String, val repeated: Boolean)
-    private val picks = object : LinkedHashMap<String, Choice>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Choice>) = size > 128
+/** Only confirmed pairs survive a restart. One-off edits stay in memory. */
+internal class StripChoices(
+    saved: Map<String, String> = emptyMap(),
+    private val save: (Map<String, String>) -> Unit = {},
+) {
+    private val pending = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > LIMIT
+    }
+    private val confirmed = MutableStateFlow(saved.filter { (k, v) -> canLearn(k) && canLearn(v) && k != v }
+        .entries.toList().takeLast(LIMIT).associate { it.key to it.value })
+    val entries = confirmed.asStateFlow()
+
+    private fun publish(words: Map<String, String>) {
+        if (words == confirmed.value) return
+        save(words)
+        confirmed.value = words
     }
 
     @Synchronized
@@ -14,19 +27,46 @@ internal class StripChoices {
         val key = typed.lowercase()
         val word = selected.lowercase()
         if (!canLearn(key) || !canLearn(word)) return
-        val old = picks.remove(key)
-        if (key == word) return
-        picks[key] = Choice(word, repeated = old?.word == word)
+        val old = pending.remove(key)
+        if (key == word) {
+            forget(key)
+        } else if (old == word || confirmed.value[key] == word) {
+            val updated = LinkedHashMap(confirmed.value)
+            updated[key] = word
+            if (updated.size > LIMIT) updated.remove(updated.keys.first())
+            publish(updated)
+        } else {
+            pending[key] = word
+        }
     }
 
     private fun canLearn(word: String) = word.length in 2..24 && word.all { it in 'a'..'z' } &&
         !AutoCommitGate.isTaboo(word) && !OffensiveWords.neverOffered(word)
 
-    @Synchronized
-    fun preferred(typed: String): String? = picks[typed.lowercase()]?.takeIf { it.repeated }?.word
+    fun preferred(typed: String): String? = confirmed.value[typed.lowercase()]
 
     @Synchronized
-    fun clear() = picks.clear()
+    fun forget(key: String) {
+        pending.remove(key)
+        publish(confirmed.value - key)
+    }
+
+    @Synchronized
+    fun forgetWord(word: String) {
+        val key = word.lowercase()
+        pending.entries.removeAll { it.key == key || it.value == key }
+        publish(confirmed.value.filter { it.key != key && it.value != key })
+    }
+
+    @Synchronized
+    fun clear() {
+        pending.clear()
+        publish(emptyMap())
+    }
+
+    private companion object {
+        const val LIMIT = 128
+    }
 }
 
 /**

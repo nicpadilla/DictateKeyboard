@@ -35,6 +35,7 @@ import dev.patrickgold.jetpref.datastore.model.collectAsState as collectPrefAsSt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -186,8 +187,53 @@ fun LearnedWordsScreen() = FlorisScreen {
             )
         }
 
+        val choices = remember(context) { LearnedWordsStore.choices(context) }
+        val saved by choices.entries.collectAsState()
+        val suspects by produceState(emptyMap<String, String>(), entries) {
+            value = withContext(Dispatchers.IO) { LearnedWordsStore.suspects(context, entries) }
+        }
+        if (stage == null && pickedLang == null) {
+            var showPairs by remember { mutableStateOf(false) }
+            var showSlips by remember { mutableStateOf(false) }
+            if (saved.isNotEmpty()) {
+                NavigationCard(
+                    title = stringRes(R.string.settings__learned__choices),
+                    subtitle = stringRes(R.string.settings__learned__choices_hint),
+                    onClick = { showPairs = !showPairs },
+                )
+                if (showPairs) for ((typed, result) in saved) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$typed → $result", Modifier.weight(1f))
+                        TextButton(onClick = { choices.forget(typed) }) { Text(stringRes(R.string.settings__learned__forget)) }
+                    }
+                }
+            }
+            if (suspects.isNotEmpty()) {
+                NavigationCard(
+                    title = stringRes(R.string.settings__learned__slips),
+                    subtitle = stringRes(R.string.settings__learned__slips_hint),
+                    onClick = { showSlips = !showSlips },
+                )
+                if (showSlips) for (entry in entries) {
+                    if (entry.lang != "en" || entry.promoted) continue
+                    val fix = suspects[entry.word] ?: continue
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text(entry.word + " → " + fix)
+                        Row {
+                            TextButton(onClick = { scope.launch { promoteByHand(context, entry) } }) {
+                                Text(stringRes(R.string.settings__learned__add_now))
+                            }
+                            TextButton(onClick = { scope.launch { forgetEverywhere(context, listOf(entry)) } }) {
+                                Text(stringRes(R.string.settings__learned__forget))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (entries.isEmpty()) {
-            Text(
+            if (saved.isEmpty()) Text(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
                 text = stringRes(R.string.settings__learned__empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -211,7 +257,7 @@ fun LearnedWordsScreen() = FlorisScreen {
             return@content
         }
 
-        val forLang = byLang[lang].orEmpty()
+        val forLang = byLang[lang].orEmpty().filterNot { it.lang == "en" && !it.promoted && it.word in suspects }
         val byStage = remember(forLang) { forLang.groupBy { stageOf(it) } }
 
         // ── Level 2: the stages ──────────────────────────────────────────────────────────────────

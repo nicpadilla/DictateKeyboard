@@ -151,6 +151,9 @@ object UndoneCorrectionsStore {
         db(context).dao().note(typed, corrected, lang, nowSeconds(), MAX_PER_LANG)
     }
 
+    internal suspend fun keptEnglish(context: Context): Set<String> =
+        db(context).dao().allFor("en").mapTo(mutableSetOf()) { it.typed.lowercase() }
+
     /** Every stored pair, in every language, and again after any change to them. */
     fun all(context: Context): Flow<List<UndoneCorrectionEntry>> = db(context).dao().allAsFlow()
 

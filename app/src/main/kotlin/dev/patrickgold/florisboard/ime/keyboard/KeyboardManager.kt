@@ -90,6 +90,7 @@ import dev.patrickgold.florisboard.ime.nlp.silentChangeOf
 import dev.patrickgold.florisboard.ime.nlp.takenOutOf
 import dev.patrickgold.florisboard.ime.nlp.turnedDown
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.ManualEdit
 import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import dev.patrickgold.florisboard.ime.nlp.latin.hasItsOwnCapital
@@ -923,6 +924,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * rules.
      */
     private val learning = LearningTracker()
+    private val manualEdit = ManualEdit()
 
     /**
      * Whether what is typed here may be learned: word learning on and no incognito field. Each word is judged by it
@@ -969,6 +971,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeUnless { stays }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
+        val joining = revisions.pending?.joinsNext == true
+        if (candidate == null && fullyTyped && !joining && mayLearnHere()) {
+            manualEdit.finished(word, wordStart)?.let { nlpManager.noteStripChoice(it, word, manual = true) }
+        } else {
+            manualEdit.reset()
+        }
         noteWordEndForLearning(content, wordStart)
         val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
         if (candidate != null) {
@@ -982,7 +990,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             confirmUndo(typedAgain)
         } else {
             lastWordCorrection = null
-            offerFinishedWordForLearning()
+            // The second fragment disappears with the space. It cannot teach a spelling or a word pair.
+            if (joining) learning.letGo() else offerFinishedWordForLearning()
         }
         // Word boundary (issue #242). Its taps are kept until the next word ends, which may still show it to be a slip.
         // At an apostrophe or a hyphen the word goes on, and the finished one is still the word before it.
@@ -1152,6 +1161,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         lastWordCorrection = null
         // Nor a revision (keyboards phase 6). A word is noted once it stands ([notePickedWord]). The silent correction
         // at a word's end comes through here too, after [noteFinishedWord] has judged that word.
+        if (byUser) manualEdit.reset()
         if (byUser) isRevisionAtLastKey = false
         if (byUser && candidate !is WordSuggestionCandidate) revisions.letGo()
         noteWriting()
@@ -1889,6 +1899,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         lastWordCorrection = null
         // And of the words kept for a revision, the field's refusal of one included (keyboards phase 6), and of the
         // taps waiting to be judged (keyboards phase 8).
+        manualEdit.reset()
         revisions.fieldChanged()
         TouchTrace.forget()
         learning.letGo()
@@ -2046,6 +2057,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (leftBehind(pendingAutoCorrection?.start)) pendingAutoCorrection = null
         if (leftBehind(lastWordCorrection?.start)) lastWordCorrection = null
         // The same for a revision and for the word that may be revised next (keyboards phase 6).
+        if (newStart != newEnd || newStart < oldStart - 1) manualEdit.reset()
         revisions.leftBehind(oldStart, newStart, newEnd)
     }
 
@@ -2110,6 +2122,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (takeBackLastChange()) return
         // Keep the tap evidence aligned with the word: a single-character backspace drops the last tap,
         // anything coarser (a whole word) invalidates the trace entirely (issue #242).
+        val content = editorInstance.activeContent
+        if (unit == OperationUnit.CHARACTERS && mayLearnHere() && !content.selection.isSelectionMode &&
+            activeState.keyVariation != KeyVariation.PASSWORD && TouchTrace.wasFullyTyped(content.composingText)
+        ) {
+            manualEdit.deleting(content.composingText, wordStartOf(content))
+        } else {
+            manualEdit.reset()
+        }
         if (unit == OperationUnit.CHARACTERS) {
             TouchTrace.pop()
         } else {

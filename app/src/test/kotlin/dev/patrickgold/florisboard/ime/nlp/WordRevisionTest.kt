@@ -116,4 +116,26 @@ class WordRevisionTest {
         assertNull(revisionEdit("From ner JERSEY ", revision))
         assertNull(revisionEdit("From ner shirt ", revision))
     }
+
+    @Test
+    fun joinAndUndoKeepPunctuationAndRequireBothOriginalFragments() {
+        val join = WordRevision("bec", "because", 2, " ", "ause", joinsNext = true)
+        val field = "a bec ause, "
+        val edit = assertNotNull(revisionEdit(field, join))
+        val revised = write(field, edit.deleteBefore, edit.revised + edit.tail)
+        assertEquals("a because, ", revised)
+        assertEquals(field, write(revised, edit.restoreDeleteBefore, edit.typed + edit.tail))
+        assertNull(revisionEdit("a bec Ause, ", join))
+        assertNull(revisionEdit("a bec  ause, ", join))
+        assertNull(revisionEdit(field, join, isNextPicked = true))
+        fun allowed(first: Boolean, second: Boolean, undone: Boolean = false): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded("bec", "bec", 2, first, null, null, { false })
+            return tracker.wordEnded("ause", "ause", 6, second, null, join, { undone })
+        }
+        assertEquals(join, allowed(true, true))
+        assertNull(allowed(false, true))
+        assertNull(allowed(true, false))
+        assertNull(allowed(true, true, undone = true))
+    }
 }

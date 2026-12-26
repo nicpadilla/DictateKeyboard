@@ -796,6 +796,10 @@
     <string name="pref__dictionary__manage_learned_words__summary" comment="Preference summary">See what the keyboard has picked up, and remove anything it should forget</string>
 
     <string name="settings__learned__title" comment="Title of the learned words screen">Learned words</string>
+    <string name="settings__learned__choices">Saved corrections</string>
+    <string name="settings__learned__choices_hint">View or forget English suggestions you chose or typed twice.</string>
+    <string name="settings__learned__slips">Possible typos</string>
+    <string name="settings__learned__slips_hint">The keyboard skips these spellings in learned suggestions. Add a spelling to your dictionary to keep it, or forget it.</string>
     <string name="settings__learned__empty" comment="Shown when nothing has been learned yet">Nothing learned yet. Words you type that no dictionary knows will appear here.</string>
     <string name="settings__learned__empty_stage" comment="Shown when one learning stage holds no words, while others do">Nothing at this stage.</string>
     <string name="settings__learned__disabled" comment="Shown when the learning feature is switched off">Learning words as you type is switched off, so nothing new is being remembered.</string>
@@ -806,7 +810,7 @@
     <string name="settings__learned__sightings" comment="How often a word has been seen. The placeholder inserts a count.">Seen {count}×</string>
     <string name="settings__learned__forget" comment="Button that removes one learned word">Forget</string>
     <string name="settings__learned__forget_all" comment="Button that removes every learned word">Forget everything</string>
-    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words and the autocorrections the user took back">Forget every learned word and every correction you took back? Words already added to your dictionary stay there.</string>
+    <string name="settings__learned__forget_all_confirm" comment="Confirmation question before deleting all learned words and the autocorrections the user took back">Forget every learned word, saved correction and correction you took back? Words already added to your dictionary stay there.</string>
     <string name="settings__learned__tier_remembered" comment="Short name of the first learning stage, used as a folder title">Noticed</string>
     <string name="settings__learned__tier_suggested" comment="Short name of the second learning stage, used as a folder title">Suggested</string>
     <string name="settings__learned__tier_promoted" comment="Short name of the third learning stage, used as a folder title">In your dictionary</string>

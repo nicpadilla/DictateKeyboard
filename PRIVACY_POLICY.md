@@ -177,6 +177,13 @@ default**, and you can switch it off under Settings → Typing → User dictiona
   language. Nothing longer than two words is kept, and no numbers.
 - **Corrections you took back**, or turned down by picking the word as you had typed
   it: that word, and the word autocorrect had put, or would have put, in its place.
+- **Up to 128 English spelling choices.** If you pick the same suggestion or
+  retype the same correction twice, the keyboard saves the two spellings on
+  this device. It keeps one-off choices in memory only. You can review and
+  forget saved corrections under Learned words. Backups omit these choices.
+
+The keyboard skips likely typos in learned suggestions. You can review them
+under Possible typos and add a spelling to your dictionary or forget it.
 
 Nothing is learned in password fields, in incognito mode or from dictation, and
 your sentences and messages are never stored. None of this is sent to us, to your AI
