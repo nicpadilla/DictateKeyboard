@@ -46,13 +46,21 @@ internal class StripChoices(
     }
 
     @Synchronized
+    fun isSuggestionOnly(typed: String, selected: String): Boolean {
+        if (restricted.value.isEmpty()) return false
+        val key = typed.lowercase()
+        return key in restricted.value && confirmed.value[key].equals(selected, ignoreCase = true)
+    }
+
+    @Synchronized
     fun picked(typed: String, selected: String) {
         val key = typed.lowercase()
         val word = selected.lowercase()
         if (!canLearn(key) || !canLearn(word)) return
         val old = pending.remove(key)
         if (key == word) {
-            forget(key)
+            // Keeping the original rejects the automatic change but leaves the saved spelling available.
+            if (key in confirmed.value) publish(confirmed.value, manual = restricted.value + key)
         } else if (old == word || confirmed.value[key] == word) {
             val updated = LinkedHashMap(confirmed.value)
             updated[key] = word

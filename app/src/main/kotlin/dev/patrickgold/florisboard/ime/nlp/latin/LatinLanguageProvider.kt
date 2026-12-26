@@ -1450,6 +1450,20 @@ class LatinLanguageProvider internal constructor(
         content: EditorContent,
         nextWritten: String?,
     ): WordRevision? {
+        val edit = proposedRevision(subtype, content, nextWritten) ?: return null
+        // A later word can settle a spelling that Space left open. Respect the same choice here, but
+        // never prevent the keyboard from putting back what the user actually typed.
+        if (!edit.restoresTyped && !edit.joinsNext && prefs.wordLearningIsOn &&
+            coroutineContext[PrivateTyping] == null && stripChoices.isSuggestionOnly(edit.typed, edit.revised)
+        ) return null
+        return edit
+    }
+
+    private suspend fun proposedRevision(
+        subtype: Subtype,
+        content: EditorContent,
+        nextWritten: String?,
+    ): WordRevision? {
         // With straight apostrophes, as [suggest] reads English.
         val composing = content.composingText.replace('’', '\'')
         if (composing.isEmpty()) return null
@@ -3348,7 +3362,10 @@ class LatinLanguageProvider internal constructor(
             // v3: a misspelling no word of the list begins with is answered at once, as before — the fix has
             // to be ready when a quick Space arrives, not after the whole pass below.
             val folded = index.fold(word)
-            if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded)) {
+            // A saved choice may have disabled this fix or supplied a different one.
+            if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded) &&
+                (!mayBeLearned || stripChoices.preferred(folded) == null)
+            ) {
                 if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
@@ -4430,13 +4447,15 @@ class LatinLanguageProvider internal constructor(
             shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
         ) {
             val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
-            if (foldedTyped !in index.freq && ownWords[foldedTyped] == null && word.length >= 4 &&
-                !goesOnBehind(content.textAfterSelection) && !inCodeSpan(before) && !host.tookBack("en", foldedTyped)
+            if ((preferred != null || word.length >= 10) &&
+                !goesOnBehind(content.textAfterSelection) && !inCodeSpan(before)
             ) {
+                // An undo still allows a tap, including when no ordinary suggestion matches the saved spelling.
                 val chosen = preferred?.let { ownWords[it]?.spelled ?: index.canonical[it] }
                 val extra = chosen ?: if (
                     mayCorrect && !nameInSentence && word.length in 10..24 && strip.none { it.isEligibleForAutoCommit } &&
-                    !ownWords.anyLongerThan(foldedTyped) && !isKnownSpelling(word, before, index)
+                    foldedTyped !in index.freq && ownWords[foldedTyped] == null && !ownWords.anyLongerThan(foldedTyped) &&
+                    !isKnownSpelling(word, before, index) && !host.tookBack("en", foldedTyped)
                 ) {
                     longSpellings(subtype, index).suggest(foldedTyped, longerContext)?.let { index.canonical[it] }
                 } else null

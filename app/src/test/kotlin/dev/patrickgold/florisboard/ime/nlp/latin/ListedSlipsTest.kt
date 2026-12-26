@@ -1250,6 +1250,64 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun suggestOnlyAlsoAppliesToTheBundledCorrections() {
+        for ((typed, fixed) in mapOf("Becuase" to "Because", "recieve" to "receive", "definately" to "definitely")) {
+            fun offers(private: Boolean) = runBlocking {
+                type(typed)
+                provider.suggest(Subtype.DEFAULT, composing(typed, typed), 8, true, private)
+            }
+            val choices = provider.stripChoices
+            repeat(3) { choices.picked(typed, fixed) }
+            choices.setSuggestionOnly(typed, fixed, true)
+            val shown = offers(false)
+            assertTrue(shown.take(3).any { it.text == fixed }, typed)
+            assertTrue(shown.none { it.isEligibleForAutoCommit }, typed)
+            assertTrue(offers(true).any { it.text == fixed && it.isEligibleForAutoCommit }, typed)
+            choices.setSuggestionOnly(typed, fixed, false)
+            choices.picked(typed, fixed)
+            assertTrue(offers(false).any { it.text == fixed && it.isEligibleForAutoCommit }, typed)
+        }
+    }
+
+    @Test
+    fun aLaterWordCannotOverrideSuggestOnly() {
+        for ((typed, fixed, text) in listOf(
+            Triple("there", "their", "I like there dog"),
+            Triple("their", "there", "I think their are"),
+            Triple("to", "too", "I am to tired"),
+            Triple("too", "to", "he walked too and fro"),
+        )) {
+            val choices = provider.stripChoices
+            repeat(3) { choices.picked(typed, fixed) }
+            assertEquals(fixed, revised(text), text)
+            choices.setSuggestionOnly(typed, fixed, true)
+            assertNull(revised(text), text)
+            if (typed == "their") assertEquals("they're", revised("I think their too small"))
+            choices.setSuggestionOnly(typed, fixed, false)
+            assertEquals(fixed, revised(text), text)
+        }
+    }
+
+    @Test
+    fun anUndoneSavedCorrectionStaysWithinReachEvenIfTheUsualSuggestionsMissIt() {
+        val undone = UndoneCorrections()
+        val on = LatinLanguageProvider(object : LatinLanguageProvider.Host by ShippedHost(prefs) {
+            override suspend fun tookBack(lang: String, typed: String) = undone.tookBack(lang, typed, withStored = true)
+        })
+        fun offers(private: Boolean) = runBlocking {
+            on.suggest(Subtype.DEFAULT, composing("calndrr", "calndrr"), 8, true, private)
+        }
+        val baseline = offers(true).map { it.text }
+        repeat(3) { on.stripChoices.picked("calndrr", "calendars") }
+        on.stripChoices.setSuggestionOnly("calndrr", "calendars", true)
+        undone.note("en", "calndrr", "calendars", learningAllowed = true)
+        val shown = offers(false)
+        assertTrue(shown.take(3).any { it.text == "calendars" })
+        assertTrue(shown.none { it.isEligibleForAutoCommit })
+        assertEquals(baseline, offers(true).map { it.text })
+    }
+
+    @Test
     fun confirmedSpellingAddsATapOnlyChoiceOutsideTheUsualMatches() {
         fun offers(private: Boolean) = runBlocking {
             provider.suggest(Subtype.DEFAULT, composing("calndrr", "calndrr"), 8, true, private)

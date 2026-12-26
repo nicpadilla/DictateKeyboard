@@ -135,6 +135,25 @@ class PersonalCorrectionsTest {
     }
 
     @Test
+    fun keepingTheOriginalClearsOneOffPicksAndRestrictsSavedChanges() {
+        val choices = StripChoices()
+        choices.picked("florbid", "Florida")
+        choices.picked("Florbid", "florbid")
+        choices.picked("florbid", "Florida")
+        assertNull(choices.preferred("florbid"))
+        repeat(2) { choices.picked("florbid", "Florida") }
+        assertEquals("florida", choices.automatic("florbid"))
+        choices.picked("Florbid", "Florbid")
+        assertTrue("florbid" in choices.suggestionOnly.value)
+        assertEquals("florida", choices.preferred("florbid"))
+        repeat(3) { choices.picked("florbid", "Florida") }
+        assertNull(choices.automatic("florbid"))
+        choices.forget("florbid")
+        assertNull(choices.preferred("florbid"))
+        assertTrue(choices.suggestionOnly.value.isEmpty())
+    }
+
+    @Test
     fun prefixesShortWordsAndUnrelatedChoicesNeverBecomeAutomatic() {
         val choices = StripChoices()
         for ((typed, selected) in mapOf("bri" to "bright", "read" to "reading", "form" to "calendar")) {
