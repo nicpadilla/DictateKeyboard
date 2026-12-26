@@ -127,13 +127,49 @@ internal object PhraseContext {
             (pairs.countOf("your $noun") > 0 || pairs.countOf("my $noun") > 0 || pairs.countOf("our $noun") > 0)
     }
 
-    private fun describingPeople(typed: String, middle: String, last: String, pairs: NgramCounts): Boolean = when (middle) {
-        "very", "too", "so", "really", "still", "both", "all", "just", "already" ->
-            (typed != "their" || middle != "very") && last != "own" && last != "best" && last !in times &&
-                (last in actions || last in predicates || last in degrees || pairs.countOf("very $last") > 0)
-        "in", "on", "at", "with", "from" -> typed == "their" && (last == "a" || last == "the" || last == "their")
-        "a" -> typed == "their" && (last == "team" || last == "couple" || last == "family" || last == "group")
-        else -> (middle in actions || middle in predicates) && last in complements
+    private val motion = setOf(
+        "going", "coming", "heading", "leaving", "driving", "flying", "walking", "traveling", "moving", "returning",
+    )
+    private val destinations = setOf(
+        "home", "back", "out", "away", "over", "abroad", "outside", "off", "soon", "tonight", "tomorrow", "today",
+    )
+    private val toInfinitive = setOf(
+        "told", "asked", "tempted", "determined", "forced", "required", "prepared", "hesitant", "eager", "invited",
+    )
+    private val states = setOf(
+        "alive", "dead", "awake", "late", "afraid", "angry", "asleep", "bored", "hungry", "nervous", "scared",
+        "married", "sick", "tired", "upset", "happy", "sad", "sorry", "busy", "better", "worse", "lonely",
+    )
+    private val inAState = setOf("danger", "love", "trouble", "pain", "charge", "custody", "quarantine")
+    private val transitive = setOf(
+        "telling", "helping", "watching", "wearing", "using", "eating", "reading", "selling", "sending",
+        "bringing", "paying", "showing", "buying", "playing", "fixing", "holding", "giving", "calling", "doing",
+    )
+    private val objects = setOf(
+        "a", "an", "the", "my", "our", "their", "his", "your", "its", "it", "them", "us", "me", "him", "her",
+        "you", "something", "anything", "everything", "nothing", "themselves", "this", "that",
+    )
+
+    private fun describingPeople(typed: String, middle: String, last: String, pairs: NgramCounts): Boolean = when {
+        // Keep noun phrases such as "their going away party" and "their coming of age".
+        typed == "their" && middle == "going" && last == "away" -> false
+        typed == "their" && middle == "coming" && last == "out" -> false
+        last == "of" && (middle == "coming" || middle == "taking") -> false
+        middle in motion && last in destinations -> true
+        last == "to" && middle in toInfinitive -> true
+        middle in transitive && last in objects -> true
+        (middle == "getting" || middle == "feeling" || middle == "still") && last in states -> true
+        middle == "running" && last == "out" -> true
+        middle == "doing" && (last == "ok" || last == "okay") -> true
+        typed == "their" && middle == "in" && last in inAState -> true
+        else -> when (middle) {
+            "very", "too", "so", "really", "still", "both", "all", "just", "already" ->
+                (typed != "their" || middle != "very") && last != "own" && last != "best" && last !in times &&
+                    (last in actions || last in predicates || last in degrees || pairs.countOf("very $last") > 0)
+            "in", "on", "at", "with", "from" -> typed == "their" && (last == "a" || last == "the" || last == "their")
+            "a" -> typed == "their" && (last == "team" || last == "couple" || last == "family" || last == "group")
+            else -> (middle in actions || middle in predicates) && last in complements
+        }
     }
 
     /** Read "their going to" as a clause after "I think", but keep it after "I remember". */
@@ -143,6 +179,10 @@ internal object PhraseContext {
         val clause = left.isEmpty() || left.last() in ".!?" || previous in takesClause
         val strongNoun = next in owners || next in pluralOwners
         val wanted = when {
+            // "What they’re doing" is a clause. "I remember their doing it" can be a noun phrase.
+            last == null && previous == "what" && (next == "doing" || next == "saying") -> "they're"
+            last == null && previous == "how" && (next == "doing" || next == "feeling") -> "they're"
+            last == null && previous == "where" && (next == "going" || next == "staying") -> "they're"
             // "Are there any", but "are their parents". Wait for "be" in "there will be".
             last == null && previous in formsOfBe && (next in amounts || next == "not") -> "there"
             last == null && next in formsOfBe -> "there"

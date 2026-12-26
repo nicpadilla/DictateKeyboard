@@ -1417,6 +1417,21 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun distinguishActionsFromPossessivesInLongerClauses() {
+        for (text in listOf(
+            "I think their coming home", "I hope there going back", "I believe their feeling better",
+            "I know their in trouble", "Do you know what their doing", "I wonder how there feeling",
+            "I wonder where their going", "He thinks their reading the", "I know there asked to",
+        )) assertEquals("they're", revised(text), text)
+        for (text in listOf(
+            "I remember their coming home", "Do you mind their coming", "I object to their taking it",
+            "Their going away", "Their coming out", "Their coming of", "Their taking of",
+            "I like their running shoes", "I know their running back", "Their reading habits",
+            "I like their working hours", "Their busy schedule", "I like their new home",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
     fun distinguishPeoplePlacesAndPossessions() {
         for ((text, word) in listOf(
             "Their not" to "They're", "I think their too small" to "they're",
