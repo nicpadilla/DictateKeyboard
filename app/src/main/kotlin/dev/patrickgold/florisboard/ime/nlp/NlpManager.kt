@@ -403,7 +403,7 @@ class NlpManager(context: Context) {
         suggestJob = scope.launch {
             val candidates = workOut(request) ?: return@launch
             internalSuggestionsGuard.withLock {
-                if (internalSuggestions.first < reqTime) {
+                if (request === autoCommitRequest && internalSuggestions.first <= reqTime) {
                     internalSuggestions = reqTime to candidates
                 }
             }
@@ -477,7 +477,13 @@ class NlpManager(context: Context) {
             return null
         }
         val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
-        return getSuggestionProvider(subtype).revisionBefore(subtype, content, nextWritten)?.takeIf {
+        val provider = getSuggestionProvider(subtype)
+        val revision = if (provider is LatinLanguageProvider) {
+            provider.inSession(keyboardManager.activeState.isIncognitoMode) {
+                provider.revisionBefore(subtype, content, nextWritten)
+            }
+        } else provider.revisionBefore(subtype, content, nextWritten)
+        return revision?.takeIf {
             mayChange() && !isInsideAddress(textBefore.dropLast(it.typed.length + it.between.length))
         }
     }
@@ -615,8 +621,18 @@ class NlpManager(context: Context) {
         }
     }
 
+    fun privacyChanged() {
+        holdNextSuggest = false
+        barRequest = null
+        answeredRequest = null
+        fieldCandidates = fieldCandidates?.let { emptyList() }
+        activeCandidates = emptyList()
+        clearSuggestions()
+    }
+
     fun clearSuggestions() {
         autoCommitRequest = null
+        suggestJob?.cancel()
         val reqTime = SystemClock.uptimeMillis()
         runBlocking {
             internalSuggestions = reqTime to emptyList()
@@ -739,6 +755,9 @@ class NlpManager(context: Context) {
         val correctedWord = corrected.trim()
         val learningAllowed = prefs.wordLearningIsOn &&
             !keyboardManager.activeState.isIncognitoMode && wordSuggestionsWanted()
+        if (learningAllowed && lang == "en") {
+            LearnedWordsStore.choices(appContext).setSuggestionOnly(typedWord, correctedWord, true)
+        }
         if (!undoneCorrections.note(lang, typedWord, correctedWord, learningAllowed)) return
         scope.launch {
             runCatching { UndoneCorrectionsStore.note(appContext, typedWord, correctedWord, lang) }
@@ -1002,6 +1021,11 @@ class NlpManager(context: Context) {
                 }
             }
         }
+    }
+
+    internal suspend fun privateGlideSuggestions(subtype: Subtype, words: List<String>): List<String> {
+        val provider = getSuggestionProvider(subtype) as? LatinLanguageProvider ?: return emptyList()
+        return provider.publicGlideWords(subtype, words)
     }
 
     fun getListOfWords(subtype: Subtype): List<String> {

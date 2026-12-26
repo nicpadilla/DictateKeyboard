@@ -6,7 +6,28 @@ internal class ManualEdit {
     private var position = -1
     private var remaining = 0
 
+    private var lastWord = ""
+    private var lastStart = -1
+
+    /** Only the immediately preceding word, typed in this field without an automatic edit. */
+    fun spaced(word: String, start: Int) {
+        reset()
+        if (start < 0 || word.length !in 4..24 || word.any { !it.isLetter() }) return
+        lastWord = word
+        lastStart = start
+    }
+
+    fun removeSpace(before: String, cursor: Int): String? {
+        val word = lastWord.takeIf {
+            it.isNotEmpty() && cursor == lastStart + it.length + 1 && before.endsWith("$it ")
+        }
+        reset()
+        return word
+    }
+
     fun reset() {
+        lastWord = ""
+        lastStart = -1
         original = ""
         position = -1
         remaining = 0

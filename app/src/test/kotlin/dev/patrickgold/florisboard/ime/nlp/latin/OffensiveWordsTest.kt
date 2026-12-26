@@ -41,7 +41,7 @@ class OffensiveWordsTest {
         val text = prefix + word
         val composing = if (word.isEmpty()) EditorRange.Unspecified else EditorRange(prefix.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, true) }
+        return runBlocking { provider.suggest(Subtype.DEFAULT, content, provider.maxCandidates, true, isPrivateSession = false) }
     }
 
     /** The strip after [prefix] for [word], in lower case; for an empty [word], the next words. */

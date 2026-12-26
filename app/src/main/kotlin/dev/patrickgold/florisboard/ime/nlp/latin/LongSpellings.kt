@@ -8,6 +8,40 @@ internal class LongSpellings(ranked: List<String>) {
         .filter { it.length in 8..24 && it.all { c -> c in 'a'..'z' } }
         .toList()
     private val postings: Array<IntArray?>
+    private val byLength = words.groupBy { it.length }
+    private val qwerty = "qwertyuiop asdfghjkl zxcvbnm"
+
+    // Adjacent errors spread across a word can break every run of three letters. Check equal-length
+    // words separately, stopping at the first unrelated key. Use QWERTY only without a live layout.
+    private fun nearby(typed: String, budget: Int, layout: KeyProximityInfo.Layout?): List<String> {
+        val candidates = byLength[typed.length] ?: return emptyList()
+        val neighbours = IntArray(typed.length) { i ->
+            val key = typed[i]
+            var mask = 0
+            for (other in 'a'..'z') {
+                if (key == other) continue
+                val adjacent = if (layout != null) {
+                    (layout.sqDistanceBetween(key, other) ?: Float.MAX_VALUE) <= 2.25f
+                } else {
+                    abs(qwerty.indexOf(key) - qwerty.indexOf(other)) == 1
+                }
+                if (adjacent) mask = mask or (1 shl (other - 'a'))
+            }
+            mask
+        }
+        val matches = ArrayList<String>(4)
+        outer@ for (candidate in candidates) {
+            var edits = 0
+            for (i in typed.indices) {
+                val c = candidate[i]
+                if (typed[i] == c) continue
+                if (++edits > budget || neighbours[i] and (1 shl (c - 'a')) == 0) continue@outer
+            }
+            if (edits > 0) matches.add(candidate)
+            if (matches.size == 4) break
+        }
+        return matches
+    }
 
     init {
         val buckets = arrayOfNulls<MutableList<Int>>(26 * 26 * 26)
@@ -26,7 +60,11 @@ internal class LongSpellings(ranked: List<String>) {
         }
     }
 
-    fun suggest(typed: String, context: List<String>): String? {
+    fun suggest(
+        typed: String,
+        context: List<String>,
+        layout: KeyProximityInfo.Layout? = KeyProximityInfo.snapshot(),
+    ): String? {
         if (typed.length !in 10..24 || typed.any { it !in 'a'..'z' }) return null
         val budget = minOf(5, typed.length / 3)
         val scores = ByteArray(words.size)
@@ -44,10 +82,18 @@ internal class LongSpellings(ranked: List<String>) {
             if (abs(word.length - typed.length) <= budget) byOverlap[score].add(word)
         }
         val best = byOverlap.reversed().asSequence().flatten().take(32).toList()
-        return (context + best).distinct().asSequence()
+        val near = nearby(typed, budget, layout)
+        return (context + near + best).distinct().asSequence()
             .filter { it.length in 8..24 && abs(it.length - typed.length) <= budget && !it.startsWith(typed) }
             .map { it to spellingDistance(typed, it) }
             .filter { (word, edits) -> edits in 1..minOf(budget, word.length / 3) }
-            .minByOrNull { (word, edits) -> edits * 2 - if (word in context) 1 else 0 }?.first
+            .minByOrNull { (word, edits) ->
+                val bonus = when (word) {
+                    in context -> 2
+                    in near -> 1
+                    else -> 0
+                }
+                edits * 3 - bonus
+            }?.first
     }
 }

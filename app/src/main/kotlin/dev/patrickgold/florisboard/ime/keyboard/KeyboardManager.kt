@@ -974,6 +974,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val joining = revisions.pending?.joinsNext == true
         if (candidate == null && fullyTyped && !joining && mayLearnHere()) {
             manualEdit.finished(word, wordStart)?.let { nlpManager.noteStripChoice(it, word, manual = true) }
+            if (atSpace && revisions.pending == null && !stays && typedAgain == null) manualEdit.spaced(word, wordStart)
         } else {
             manualEdit.reset()
         }
@@ -2123,9 +2124,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Keep the tap evidence aligned with the word: a single-character backspace drops the last tap,
         // anything coarser (a whole word) invalidates the trace entirely (issue #242).
         val content = editorInstance.activeContent
-        if (unit == OperationUnit.CHARACTERS && mayLearnHere() && !content.selection.isSelectionMode &&
-            activeState.keyVariation != KeyVariation.PASSWORD && TouchTrace.wasFullyTyped(content.composingText)
-        ) {
+        val mayResume = unit == OperationUnit.CHARACTERS && mayLearnHere() &&
+            !content.selection.isSelectionMode && activeState.keyVariation != KeyVariation.PASSWORD
+        val resumed = if (mayResume && content.composingText.isEmpty()) {
+            manualEdit.removeSpace(content.textBeforeSelection, content.selection.start)
+        } else null
+        if (mayResume && TouchTrace.wasFullyTyped(content.composingText)) {
             manualEdit.deleting(content.composingText, wordStartOf(content))
         } else {
             manualEdit.reset()
@@ -2145,6 +2149,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             learning.chainBroken()
         }
         editorInstance.deleteBackwards(unit)
+        if (resumed != null) TouchTrace.resumeWord(resumed)
     }
 
     /**
@@ -2588,7 +2593,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     private suspend fun handleToggleIncognitoMode() {
         prefs.suggestion.forceIncognitoModeFromDynamic.set(!prefs.suggestion.forceIncognitoModeFromDynamic.get())
         val newState = !activeState.isIncognitoMode
+        // Finish the old field's undo under its original privacy rules.
+        letGoOfCorrections()
+        recentCorrections.clear()
+        nlpManager.endFieldUndos()
         activeState.isIncognitoMode = newState
+        nlpManager.privacyChanged()
+        nlpManager.suggest(subtypeManager.activeSubtype, editorInstance.activeContent)
         lastToastReference.get()?.cancel()
         lastToastReference = WeakReference(
             if (newState) {

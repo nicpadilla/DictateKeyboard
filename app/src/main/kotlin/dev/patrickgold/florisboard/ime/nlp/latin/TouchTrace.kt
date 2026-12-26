@@ -154,6 +154,15 @@ object TouchTrace {
         coordsValid = true
     }
 
+    /** Backspacing the space after a verified word resumes typing without inventing tap coordinates. */
+    @Synchronized
+    internal fun resumeWord(word: String) {
+        reset()
+        chars.append(word)
+        coordsValid = false
+        finished = null
+    }
+
     /** A backspace removed the last character; drop its evidence so the trace stays aligned. */
     @Synchronized
     fun pop() {

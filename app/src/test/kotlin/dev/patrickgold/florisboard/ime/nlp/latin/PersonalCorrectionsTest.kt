@@ -31,7 +31,7 @@ class PersonalCorrectionsTest {
     @Test
     fun saveOnlyConfirmedChoicesAndForgetEitherSide() {
         var disk = emptyMap<String, String>()
-        fun load() = StripChoices(disk) { disk = it }
+        fun load() = StripChoices(disk) { words, _, _ -> disk = words }
         val choices = load()
         choices.picked("Becuase", "Because")
         assertTrue(disk.isEmpty())
@@ -89,5 +89,65 @@ class PersonalCorrectionsTest {
         assertEquals("disappointment", index.suggest("dissapiontmeant", emptyList()))
         assertNull(index.suggest("aaaaabbbbbb", emptyList()))
         assertNull(index.suggest("dissapiontmeant1", emptyList()))
+    }
+
+    @Test
+    fun onlyTheExactWordBeforeOneSpaceCanResume() {
+        val edit = ManualEdit()
+        edit.spaced("florbid", 3)
+        assertNull(edit.removeSpace("xx florbid ", 12))
+        edit.spaced("florbid", 3)
+        assertNull(edit.removeSpace("xx florida ", 11))
+        edit.spaced("florbid", 3)
+        assertEquals("florbid", edit.removeSpace("xx florbid ", 11))
+        assertNull(edit.removeSpace("xx florbid ", 11))
+        edit.spaced("florbid", 3)
+        edit.reset()
+        assertNull(edit.removeSpace("xx florbid ", 11))
+    }
+
+    @Test
+    fun thirdMatchingChoiceCanBeDisabledAndForgotten() {
+        var words = emptyMap<String, String>()
+        var trusted = emptySet<String>()
+        var blocked = emptySet<String>()
+        fun reload() = StripChoices(words, trusted, blocked) { w, t, b ->
+            words = w
+            trusted = t
+            blocked = b
+        }
+        val choices = reload()
+        repeat(2) { choices.picked("florbid", "Florida") }
+        assertNull(choices.automatic("florbid"))
+        reload().picked("florbid", "Florida")
+        assertEquals("florida", reload().automatic("Florbid"))
+        reload().setSuggestionOnly("Florbid", "Florida", true)
+        repeat(3) { reload().picked("florbid", "Florida") }
+        assertNull(reload().automatic("florbid"))
+        assertEquals("florida", reload().preferred("florbid"))
+        reload().setSuggestionOnly("florbid", "florida", false)
+        reload().picked("florbid", "Florida")
+        assertEquals("florida", reload().automatic("Florbid"))
+        reload().picked("florbid", "florid")
+        assertNull(reload().automatic("florbid"))
+        reload().clear()
+        assertTrue(words.isEmpty() && trusted.isEmpty() && blocked.isEmpty())
+    }
+
+    @Test
+    fun prefixesShortWordsAndUnrelatedChoicesNeverBecomeAutomatic() {
+        val choices = StripChoices()
+        for ((typed, selected) in mapOf("bri" to "bright", "read" to "reading", "form" to "calendar")) {
+            repeat(4) { choices.picked(typed, selected) }
+            assertNull(choices.automatic(typed), typed)
+        }
+    }
+
+    @Test
+    fun neighbouringKeysRecoverWordsWithFewSharedTriples() {
+        val index = LongSpellings(listOf("announcement", "particularly"))
+        assertEquals("announcement", index.suggest("annpunxwnent", emptyList(), null))
+        assertEquals("particularly", index.suggest("psrricukarky", emptyList(), null))
+        assertNull(index.suggest("aznpunxwnent", emptyList(), null))
     }
 }

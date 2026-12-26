@@ -64,8 +64,14 @@ object LearnedWordsStore {
             val parts = row.split(' ')
             if (parts.size == 2) parts[0] to parts[1] else null
         }.toMap()
-        return StripChoices(saved) { pairs ->
-            prefs.edit().putString("pairs", pairs.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
+        val automatic = prefs.getStringSet("automatic", emptySet()).orEmpty()
+        val manual = prefs.getStringSet("suggestion_only", emptySet()).orEmpty()
+        return StripChoices(saved, automatic, manual) { pairs, keys, blocked ->
+            prefs.edit()
+                .putStringSet("automatic", keys)
+                .putStringSet("suggestion_only", blocked)
+                .putString("pairs", pairs.entries.joinToString("\n") { it.key + " " + it.value })
+                .apply()
         }.also { savedChoices = it }
     }
 

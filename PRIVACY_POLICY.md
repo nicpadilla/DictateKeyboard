@@ -180,7 +180,15 @@ default**, and you can switch it off under Settings → Typing → User dictiona
 - **Up to 128 English spelling choices.** If you pick the same suggestion or
   retype the same correction twice, the keyboard saves the two spellings on
   this device. It keeps one-off choices in memory only. You can review and
-  forget saved corrections under Learned words. Backups omit these choices.
+  forget saved corrections under Learned words. After a third matching choice,
+  the keyboard can apply a close spelling correction when you finish a word.
+  Choose “Suggest only” or undo that change to require a tap again. Backups
+  omit these choices.
+
+When you delete the space after a word you just typed, the keyboard can
+learn from how you retype it. In incognito mode it skips personal spelling
+suggestions and predictions. An exact dictionary match can still protect
+a word you have already typed from a change.
 
 The keyboard skips likely typos in learned suggestions. You can review them
 under Possible typos and add a spelling to your dictionary or forget it.

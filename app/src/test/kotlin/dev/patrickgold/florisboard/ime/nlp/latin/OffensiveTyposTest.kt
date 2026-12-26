@@ -75,7 +75,7 @@ class OffensiveTyposTest {
         tap(text.substring(start), slip)
         val composing = EditorRange(start, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { on.suggest(Subtype.DEFAULT, content, on.maxCandidates, true, true) }
+        return runBlocking { on.suggest(Subtype.DEFAULT, content, on.maxCandidates, true, isPrivateSession = false) }
     }
 
     private fun words(strip: List<SuggestionCandidate>): List<String> = strip.map { it.text.toString() }

@@ -53,7 +53,7 @@ class HalfTypedWordTest {
         val text = before + typed
         val composing = EditorRange(before.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { suggest(subtype, content, maxCandidates, true, true) }
+        return runBlocking { suggest(subtype, content, maxCandidates, true, isPrivateSession = false) }
     }
 
     private fun LatinLanguageProvider.taken(before: String, typed: String): SuggestionCandidate =

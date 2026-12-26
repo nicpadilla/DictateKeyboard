@@ -1135,6 +1135,21 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun incognitoIgnoresLearnedPairsWhenCheckingForRealWordMistakes() {
+        fun correction(private: Boolean): String? {
+            type("hob", 0 to 'j')
+            return runBlocking {
+                provider.suggest(Subtype.DEFAULT, composing("It is a good hob", "hob"), 8, true, private)
+            }.firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+        }
+        assertEquals("job", correction(false))
+        repeat(3) { host.learned.notePair("gas", "hob", "en") }
+        assertNull(correction(false))
+        assertEquals("job", correction(true))
+        assertNull(correction(false))
+    }
+
+    @Test
     fun `explicit choices and learned pairs rank alternatives only when learning is on`() {
         fun offered(text: String, private: Boolean = false): List<String> {
             val word = text.substringAfterLast(' ')
@@ -1218,5 +1233,62 @@ class ListedSlipsTest {
         assertFalse(offers.first().isEligibleForAutoCommit)
         assertEquals(strip("is to ").map { it.text }, strip("my dream\nis to ").map { it.text })
         assertTrue(strip("my dream is to st").take(3).any { it.text == "study" })
+    }
+
+    @Test
+    fun theirThereAndTheyAreWaitForClearContext() {
+        assertEquals("They're", revised("Their going to"))
+        assertEquals("they're", revised("I think there going to"))
+        assertEquals("their", revised("I like there dog"))
+        assertEquals("Their", revised("There house is"))
+        assertEquals("there", revised("I think their are"))
+        for (text in listOf("Their going away", "we got there early", "they were there", "their parents are",
+            "their house is", "is there any", "I remember their going to", "see src/there house is")) {
+            assertNull(revised(text), text)
+        }
+        assertTrue(UndoneCorrections.turnsOnSentence("en", "Their", "They're"))
+    }
+
+    @Test
+    fun privateSuggestionsExcludeLearnedAndPromotedWordsEvenWithAWarmCache() {
+        val target = "zorbaxxon"
+        val entry = host.learned.noteWord(target, target, "en", 2)
+        fun shows(private: Boolean) = runBlocking {
+            provider.suggest(Subtype.DEFAULT, composing("zorbax", "zorbax"), 8, true, private)
+                .any { it.text.toString() == target }
+        }
+        assertTrue(shows(false))
+        assertFalse(shows(true))
+        host.learned.promote(target, entry.id, "en")
+        runBlocking { provider.onPersonalVocabularyChanged() }
+        assertTrue(shows(false))
+        assertFalse(shows(true))
+        assertTrue(shows(false))
+        assertEquals(listOf("keyboard"), runBlocking {
+            provider.publicGlideWords(Subtype.DEFAULT, listOf(target, "KeYBoArD", "keyboard"))
+        })
+    }
+
+    @Test
+    fun personalCorrectionsRequireThreeChoicesAndRespectFieldProtections() {
+        fun auto(typed: String, private: Boolean = false, behind: String = ""): String? {
+            val word = typed.takeLastWhile { it.isLetter() }
+            type(word)
+            return runBlocking {
+                provider.suggest(Subtype.DEFAULT, composing(typed, word, behind), 8, true, private)
+            }.singleOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+        }
+        repeat(2) { provider.stripChoices.picked("florbid", "florida") }
+        assertNull(auto("Florbid"))
+        provider.stripChoices.picked("florbid", "florida")
+        assertEquals("Florida", auto("Florbid"))
+        assertNull(auto("Florbid", private = true))
+        assertNull(auto("Florbid", behind = "x"))
+        assertNull(auto("visit https://example.org/florbid"))
+        assertNull(auto("code `florbid"))
+        provider.stripChoices.setSuggestionOnly("florbid", "Florida", true)
+        assertNull(auto("Florbid"))
+        repeat(3) { provider.stripChoices.picked("form", "from") }
+        assertNull(auto("form"))
     }
 }

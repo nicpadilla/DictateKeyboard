@@ -203,7 +203,7 @@ internal class RevisionTracker {
         // A capital Space put on it (`Hus`) makes it no other word.
         val isOnlyCapitalised = written != word && written.equals(word, ignoreCase = true)
         lastFinished = Finished(
-            written, start, asTyped || isOnlyCapitalised,
+            written, start, isTyped && written == word || isOnlyCapitalised,
             correctedFrom = word.takeIf { correctedFromKeys && written != word },
         )
         // A new word has ended: the revision before it is no longer the last thing written.

@@ -57,7 +57,7 @@ class CapitalsTest {
         val text = prefix + word
         val composing = EditorRange(prefix.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { on.suggest(subtype, content, on.maxCandidates, true, true) }
+        return runBlocking { on.suggest(subtype, content, on.maxCandidates, true, isPrivateSession = false) }
     }
 
     /** What Space leaves in the text for [word] after [prefix]. */

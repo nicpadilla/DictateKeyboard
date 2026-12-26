@@ -5,7 +5,16 @@ internal object MissedSpaces {
     private val functionWords = setOf(
         "a", "an", "the", "i", "you", "we", "he", "she", "it", "they", "my", "me", "your", "our",
         "this", "that", "is", "are", "was", "were", "have", "has", "had", "will", "can", "do", "did",
+        "they're", "i'm", "we're", "you're", "i've", "i'll", "don't", "it's", "if", "as", "or", "so", "up",
+        "out", "by", "about", "be", "get", "but", "who", "why", "when", "which", "would", "could", "should",
         "and", "to", "of", "in", "on", "for", "at", "with", "from", "not", "how", "what", "where",
+    )
+
+    private val unlikelyAfterA = setOf("a", "i", "in", "of", "on", "or", "and", "the", "to", "for", "it", "is")
+
+    // An omitted apostrophe is common in the first word of a run. Never reinterpret "its", "were" or "ill".
+    private val contractions = mapOf(
+        "im" to "i'm", "ive" to "i've", "youre" to "you're", "theyre" to "they're", "dont" to "don't",
     )
 
     /** Require common neighbours and a unique reading. A tap on a popup cannot stand for a space. */
@@ -23,21 +32,31 @@ internal object MissedSpaces {
         var answer: String? = null
         var ambiguous = false
         var remaining = 96
-        fun walk(start: Int, lost: Int, near: Int, strong: Boolean, common: Boolean) {
+        fun walk(start: Int, lost: Int, near: Int, strong: Boolean, common: Boolean, droppedBefore: Boolean = false) {
             if (ambiguous || --remaining < 0 || words.size == 5) return
             starts[words.size] = start
             val prev = words.lastOrNull()
             for (end in minOf(start + 12, text.length) downTo start + 1) {
-                val part = text.substring(start, end)
+                val raw = text.substring(start, end)
+                val part = if (start == 0) contractions[raw] ?: raw else raw
+                if (prev == "a" && part in unlikelyAfterA) continue
                 if (part.length == 1 && part != "a" && part != "i") continue
-                if ((freq[part] ?: 0) < 165 || AutoCommitGate.isTaboo(part) || OffensiveWords.neverOffered(part)) continue
+                if ((freq[part] ?: 0) < 155 || AutoCommitGate.isTaboo(part) || OffensiveWords.neverOffered(part)) continue
                 // "Within the hour" should never turn into "with in the hour".
-                if (words.indices.any { (freq[text.substring(starts[it], end)] ?: 0) >= 200 }) continue
+                if (words.indices.any {
+                        val whole = text.substring(starts[it], end)
+                        val minimum = when {
+                            whole.length >= 7 -> 1
+                            whole.length >= 6 -> 165
+                            else -> 200
+                        }
+                        (freq[whole] ?: 0) >= minimum
+                    }) continue
                 val count = if (prev == null) Long.MAX_VALUE else pairs.countOf("$prev $part")
-                if (count < 3L) continue
-                val allCommon = common && count >= 25L
+                if (count < 1L) continue
+                val allCommon = common && count >= 8L
                 val phrase = strong || words.size >= 2 &&
-                    triples.countOf("${words[words.size - 2]} $prev $part") >= 3L
+                    triples.countOf("${words[words.size - 2]} $prev $part") >= 2L
                 words.add(part)
                 if (end == text.length) {
                     // Two low taps are evidence on their own. Otherwise insist on a known triple
@@ -55,7 +74,12 @@ internal object MissedSpaces {
                         // A run of misses on the bottom row can cross the centres of the keys.
                         if (y?.isNaN() != true) {
                             val close = y != null && (layout.heightAboveSpaceBar(text[end], y) ?: 1f) < 0.6f
-                            walk(end + 1, lost + 1, if (close) near + 1 else near, phrase, allCommon)
+                            // Two ordinary letter taps can be the ends of an intact word, e.g. b + or + n.
+                            val intact = droppedBefore && !close && part.length > 1 &&
+                                text[start - 1] != text[end] && text.substring(start - 1, end + 1) in freq
+                            if (!intact) {
+                                walk(end + 1, lost + 1, if (close) near + 1 else near, phrase, allCommon, !close)
+                            }
                         }
                     }
                 }

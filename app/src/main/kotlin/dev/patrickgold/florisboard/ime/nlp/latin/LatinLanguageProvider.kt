@@ -63,6 +63,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import org.florisboard.lib.android.readText
 import org.florisboard.lib.kotlin.guardedByLock
 import java.io.InputStream
@@ -855,6 +858,14 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    // A normal request and a private one can run concurrently on the same provider.
+    private class PrivateTyping : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<PrivateTyping>
+    }
+
+    internal suspend fun <T> inSession(private: Boolean, action: suspend () -> T): T =
+        if (!private || coroutineContext[PrivateTyping] != null) action() else withContext(PrivateTyping()) { action() }
+
     private val prefs get() = host.prefs
 
     /**
@@ -1463,6 +1474,8 @@ class LatinLanguageProvider internal constructor(
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
             if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
                 val start = if (content.offset >= 0) content.offset + textBefore.length else -1
+                val form = theirForm(subtype, typed, textBefore, next)
+                if (form != null && between == " ") return WordRevision(typed, form, start, between, next)
                 val original = reconsider(subtype, index, typed, textBefore, next)
                 if (original != null) {
                     return WordRevision(typed, original, start, between, next, restoresTyped = true)
@@ -1560,6 +1573,17 @@ class LatinLanguageProvider internal constructor(
         return original.takeIf { stillFits == null }
     }
 
+    private suspend fun theirForm(
+        subtype: Subtype, typed: String, before: String, next: String, last: String? = null,
+    ): String? {
+        val choice = PhraseContext.theirForm(typed.lowercase(), before, next, last) ?: return null
+        if (prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
+            !standsAlone(before) || isProtectedToken(typed, before) || inCodeSpan(before) ||
+            hasCapitalInSentence(typed, before) || host.tookBack("en", typed) || isUsersOwnSpelling(typed, subtype)
+        ) return null
+        return spelledLike(typed, choice)
+    }
+
     /**
      * [revisionBefore] for the word two back, the last one of [textBefore], where the one behind it, [middle] with its
      * spaces, leaves two readings open. The next word can settle "were all going" or "kn the bus".
@@ -1576,11 +1600,16 @@ class LatinLanguageProvider internal constructor(
         if (untilGap.length == textBefore.length) return null
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         val first = index.fold(typed)
-        if (first != "were" && first != "kn" && first != "you're") return null
+        if (first != "were" && first != "kn" && first != "you're" &&
+            first != "their" && first != "there" && first != "they're"
+        ) return null
         val second = index.fold(middle.trimEnd())
         val before = untilGap.dropLast(typed.length)
         val between = textBefore.substring(untilGap.length) + middle
         val start = if (content.offset >= 0) content.offset + before.length else -1
+        if (between == " $second " && TouchTrace.wasFullyTyped(next)) {
+            theirForm(subtype, typed, before, second, next)?.let { return WordRevision(typed, it, start, between, next) }
+        }
         if (first == "you're" && PhraseContext.possessive(second, index.fold(next))) {
             return WordRevision(typed, spelledLike(typed, "your"), start, between, next, restoresTyped = true)
         }
@@ -1891,7 +1920,9 @@ class LatinLanguageProvider internal constructor(
     ): Boolean = slips.isMeant(
         word, change,
         earlier = earlierPlaces(word, textBefore).map { placeAfter(it, index) },
-        learned = if (prefs.wordLearningIsOn) learnedBefore(word, index) else emptyMap(),
+        learned = if (prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null) {
+            learnedBefore(word, index)
+        } else emptyMap(),
     )
 
     /** The words this user wrote [word], folded, after, and how often each: the learned pairs it ends. */
@@ -2712,7 +2743,9 @@ class LatinLanguageProvider internal constructor(
         userVocabularyByLocale.withLock { it.clear() }
     }
 
-    private suspend fun userVocabularyFor(subtype: Subtype): UserVocabulary? {
+    // An exact match may protect what the user already typed in private. Never offer a private completion.
+    private suspend fun userVocabularyFor(subtype: Subtype, exactMatch: Boolean = false): UserVocabulary? {
+        if (!exactMatch && coroutineContext[PrivateTyping] != null) return null
         val lang = dictLangFor(subtype) ?: return null
         val dm = runCatching { host.userDictionary() }.getOrNull() ?: return null
         runCatching { dm.load() }
@@ -2812,11 +2845,11 @@ class LatinLanguageProvider internal constructor(
     /** The learned-word snapshot for [subtype], or null when learning is off / there is no dictionary. */
     private suspend fun learnedSnapshotFor(subtype: Subtype): LearnedSnapshot? =
         dictLangFor(subtype)
-            ?.takeIf { prefs.wordLearningIsOn }
+            ?.takeIf { prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null }
             ?.let { lang -> runCatching { host.learnedSnapshot(lang) }.getOrNull() }
 
     private suspend fun isInUserDictionary(word: String, subtype: Subtype): Boolean =
-        userVocabularyFor(subtype)?.lowercase?.contains(word.trim().lowercase().replace('’', '\'')) == true
+        userVocabularyFor(subtype, exactMatch = true)?.lowercase?.contains(word.trim().lowercase().replace('’', '\'')) == true
 
     /**
      * The same, but for the slips of the commonest words there are, chosen by hand ([EnglishTypingCorrections]), typed
@@ -2827,7 +2860,7 @@ class LatinLanguageProvider internal constructor(
     private suspend fun isOwnAsTyped(word: String, subtype: Subtype): Boolean {
         if (!isInUserDictionary(word, subtype)) return false
         return word.any { it.isUpperCase() } || !EnglishTypingCorrections.isCommonSlip(word) ||
-            userVocabularyFor(subtype)?.spellingOf(word) == word
+            userVocabularyFor(subtype, exactMatch = true)?.spellingOf(word) == word
     }
 
     override val providerId = ProviderId
@@ -3042,7 +3075,9 @@ class LatinLanguageProvider internal constructor(
         if (trimmed.length <= 1 || !isDictionaryJudgeable(trimmed)) return SpellingResult.validWord()
         // No dictionary for this language (#265): say nothing rather than underline every word of it.
         if (lowerIndexFor(subtype).freq.isEmpty()) return SpellingResult.unspecified()
-        val fixes = spellingFixesFor(trimmed, subtype, precedingWords, maxSuggestionCount)
+        val fixes = inSession(isPrivateSession) {
+            spellingFixesFor(trimmed, subtype, precedingWords, maxSuggestionCount)
+        }
         return if (fixes == null) SpellingResult.validWord() else SpellingResult.typo(fixes.toTypedArray())
     }
 
@@ -3199,6 +3234,9 @@ class LatinLanguageProvider internal constructor(
         allowPossiblyOffensive: Boolean,
         isPrivateSession: Boolean,
     ): List<SuggestionCandidate> {
+        if (isPrivateSession && coroutineContext[PrivateTyping] == null) {
+            return inSession(true) { suggest(subtype, content, maxCandidateCount, allowPossiblyOffensive, true) }
+        }
         // Word completion: prefix-match the word being composed against the dictionary, most frequent
         // first (issue #127 follow-up).
         val word = content.composingText
@@ -4373,6 +4411,26 @@ class LatinLanguageProvider internal constructor(
                     strip = if (strip.isEmpty()) withSlipAtSpace(strip, word, offer) else withOffers(strip, word, listOf(offer))
                 }
             }
+            if (preferred != null && foldedTyped in stripChoices.suggestionOnly.value) {
+                strip = strip.map {
+                    if (it.isEligibleForAutoCommit && it.text.toString().equals(preferred, true)) notTaken(it) else it
+                }
+            } else if (preferred != null && autoCorrectOn && mayCorrect && !nameInSentence &&
+                prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS &&
+                ownWords[foldedTyped] == null && !beginsLongerWord(foldedTyped, subtype, index, ownWords) &&
+                !goesOnBehind(content.textAfterSelection) && !host.tookBack("en", word) &&
+                !isKnownSpelling(word, before, index) && !standsBefore(word, before) &&
+                index.canonical[preferred]?.equals(preferred, ignoreCase = true) == true &&
+                stripChoices.automatic(foldedTyped) == preferred &&
+                TouchTrace.wasFullyTyped(word)
+            ) {
+                val fix = WordSuggestionCandidate(
+                    text = cased(index.canonical[preferred] ?: preferred), confidence = 0.95, sourceProvider = this,
+                    isEligibleForAutoCommit = true, onlyAtWordEnd = true,
+                )
+                // A competing automatic edit must lose its mark, even if it was listed first.
+                strip = withSlipAtSpace(strip.map { if (it.isEligibleForAutoCommit) notTaken(it) else it }, word, fix)
+            }
             val previous = ctxPrevWord?.takeIf { mayBeLearned && before.endsWith(' ') }
             val next = if (content.textAfterSelection.startsWith(' ')) {
                 wordBehind(content.textAfterSelection)?.lowercase()
@@ -4875,6 +4933,14 @@ class LatinLanguageProvider internal constructor(
     override suspend fun removeSuggestion(subtype: Subtype, candidate: SuggestionCandidate): Boolean {
         flogDebug { candidate.toString() }
         return false
+    }
+
+    /** The glide index may have been built before incognito mode was enabled. */
+    internal suspend fun publicGlideWords(subtype: Subtype, words: List<String>): List<String> {
+        // Require the spelling itself. A personal variant can share a folded key with a public word.
+        val public = wordDataFor(subtype)
+        val lang = dictLangFor(subtype)
+        return words.filter { it in public && mayBringUp(it.lowercase(), lang) }
     }
 
     /**

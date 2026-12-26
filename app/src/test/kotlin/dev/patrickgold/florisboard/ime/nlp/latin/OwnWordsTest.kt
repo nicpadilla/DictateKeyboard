@@ -162,7 +162,7 @@ class OwnWordsTest {
         return runBlocking {
             suggest(
                 Subtype.DEFAULT, EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing),
-                maxCandidates, true, true,
+                maxCandidates, true, isPrivateSession = false,
             )
         }
     }

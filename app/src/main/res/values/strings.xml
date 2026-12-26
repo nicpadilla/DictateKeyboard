@@ -797,7 +797,9 @@
 
     <string name="settings__learned__title" comment="Title of the learned words screen">Learned words</string>
     <string name="settings__learned__choices">Saved corrections</string>
-    <string name="settings__learned__choices_hint">View or forget English suggestions you chose or typed twice.</string>
+    <string name="settings__learned__choices_hint">After three matching choices, Space can fix a nearby misspelling. Choose Suggest only to require a tap.</string>
+    <string name="settings__learned__suggest_only">Suggest only</string>
+    <string name="settings__learned__allow_auto">Allow autocorrect</string>
     <string name="settings__learned__slips">Possible typos</string>
     <string name="settings__learned__slips_hint">The keyboard skips these spellings in learned suggestions. Add a spelling to your dictionary to keep it, or forget it.</string>
     <string name="settings__learned__empty" comment="Shown when nothing has been learned yet">Nothing learned yet. Words you type that no dictionary knows will appear here.</string>

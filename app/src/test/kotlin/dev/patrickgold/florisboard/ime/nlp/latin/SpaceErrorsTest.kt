@@ -462,4 +462,16 @@ class SpaceErrorsTest {
             assertNotEquals(wrong, taken("", typed)?.lowercase(), typed)
         }
     }
+
+    @Test
+    fun aMissingApostropheCanGoWithSeveralMissingSpaces() {
+        assertEquals("I'm going to the", taken("", "imgoingtothe"))
+        assertEquals("don't want to", taken("", "dontwantto"))
+        assertNull(taken("see src/", "imgoingtothe"))
+        assertNull(taken("", "iloveyou"))
+        assertNotEquals("them a in therapy", taken("", "themaintherapy"))
+        assertNotEquals("is or without", taken("", "isbornwithout"))
+        assertNull(taken("", "plantainallby"))
+        assertNull(taken("", "thenighttimeby"))
+    }
 }

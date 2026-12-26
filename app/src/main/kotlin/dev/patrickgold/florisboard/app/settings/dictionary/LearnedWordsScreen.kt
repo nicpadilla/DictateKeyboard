@@ -189,6 +189,7 @@ fun LearnedWordsScreen() = FlorisScreen {
 
         val choices = remember(context) { LearnedWordsStore.choices(context) }
         val saved by choices.entries.collectAsState()
+        val suggestionOnly by choices.suggestionOnly.collectAsState()
         val suspects by produceState(emptyMap<String, String>(), entries) {
             value = withContext(Dispatchers.IO) { LearnedWordsStore.suspects(context, entries) }
         }
@@ -202,9 +203,18 @@ fun LearnedWordsScreen() = FlorisScreen {
                     onClick = { showPairs = !showPairs },
                 )
                 if (showPairs) for ((typed, result) in saved) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("$typed → $result", Modifier.weight(1f))
-                        TextButton(onClick = { choices.forget(typed) }) { Text(stringRes(R.string.settings__learned__forget)) }
+                    val restricted = typed in suggestionOnly
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text("$typed → $result")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { choices.setSuggestionOnly(typed, result, !restricted) }) {
+                                Text(stringRes(if (restricted) R.string.settings__learned__allow_auto
+                                    else R.string.settings__learned__suggest_only))
+                            }
+                            TextButton(onClick = { choices.forget(typed) }) {
+                                Text(stringRes(R.string.settings__learned__forget))
+                            }
+                        }
                     }
                 }
             }

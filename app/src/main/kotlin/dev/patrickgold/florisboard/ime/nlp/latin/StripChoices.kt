@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Only confirmed pairs survive a restart. One-off edits stay in memory. */
 internal class StripChoices(
     saved: Map<String, String> = emptyMap(),
-    private val save: (Map<String, String>) -> Unit = {},
+    automatic: Set<String> = emptySet(),
+    manualOnly: Set<String> = emptySet(),
+    private val save: (Map<String, String>, Set<String>, Set<String>) -> Unit = { _, _, _ -> },
 ) {
     private val pending = object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > LIMIT
@@ -16,10 +18,31 @@ internal class StripChoices(
         .entries.toList().takeLast(LIMIT).associate { it.key to it.value })
     val entries = confirmed.asStateFlow()
 
-    private fun publish(words: Map<String, String>) {
-        if (words == confirmed.value) return
-        save(words)
+    private val restricted = MutableStateFlow(manualOnly.intersect(confirmed.value.keys))
+    val suggestionOnly = restricted.asStateFlow()
+    private val trusted = MutableStateFlow(automatic.intersect(confirmed.value.keys) - restricted.value)
+    val automaticKeys = trusted.asStateFlow()
+
+    private fun publish(
+        words: Map<String, String>,
+        eligible: Set<String> = trusted.value,
+        manual: Set<String> = restricted.value,
+    ) {
+        val blocked = manual.intersect(words.keys)
+        val keys = eligible.intersect(words.keys) - blocked
+        if (words == confirmed.value && keys == trusted.value && blocked == restricted.value) return
+        save(words, keys, blocked)
+        restricted.value = blocked
+        trusted.value = keys
         confirmed.value = words
+    }
+
+    /** A deliberate choice beats any number of later taps. Re-enabling still requires a fresh confirmation. */
+    @Synchronized
+    fun setSuggestionOnly(typed: String, selected: String, enabled: Boolean) {
+        val key = typed.lowercase()
+        if (confirmed.value[key] != selected.lowercase()) return
+        publish(confirmed.value, manual = if (enabled) restricted.value + key else restricted.value - key)
     }
 
     @Synchronized
@@ -34,14 +57,27 @@ internal class StripChoices(
             val updated = LinkedHashMap(confirmed.value)
             updated[key] = word
             if (updated.size > LIMIT) updated.remove(updated.keys.first())
-            publish(updated)
+            // Two matching choices rank an offer. Only a third can make it automatic.
+            publish(updated, if (confirmed.value[key] == word) trusted.value + key else trusted.value - key)
         } else {
+            // A conflicting pick immediately withdraws the old permission to change the word.
+            if (key in confirmed.value) publish(confirmed.value - key)
             pending[key] = word
         }
     }
 
     private fun canLearn(word: String) = word.length in 2..24 && word.all { it in 'a'..'z' } &&
         !AutoCommitGate.isTaboo(word) && !OffensiveWords.neverOffered(word)
+
+    @Synchronized
+    fun automatic(typed: String): String? {
+        val key = typed.lowercase()
+        val word = confirmed.value[key] ?: return null
+        if (key !in trusted.value || key.length < 4 || word.length < 4 || word.startsWith(key) ||
+            key.startsWith(word) || spellingDistance(key, word) > minOf(3, key.length / 3)
+        ) return null
+        return word
+    }
 
     fun preferred(typed: String): String? = confirmed.value[typed.lowercase()]
 

@@ -230,5 +230,6 @@ internal object MixUps {
         "assuming",
     )
 
-    fun isMixUp(typed: String, meant: String): Boolean = meant in MEANT[typed].orEmpty()
+    fun isMixUp(typed: String, meant: String): Boolean =
+        meant in MEANT[typed].orEmpty() || (typed == "they're" || meant == "they're") && meant in OFFERED[typed].orEmpty()
 }
