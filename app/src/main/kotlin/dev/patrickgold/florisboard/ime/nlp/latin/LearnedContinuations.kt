@@ -62,18 +62,20 @@ internal class LearnedContinuations(
         source === pairs && previous == before && language == lang
 }
 
-/** One letter keeps the first two suggestions. After two, [rankAlternatives] can promote this offer. */
+/** Keep the first two choices after one letter or a saved pick. Otherwise let [rankAlternatives] promote the offer. */
 internal fun withLearnedCompletion(
     strip: List<SuggestionCandidate>,
     typed: String,
     offer: SuggestionCandidate,
+    preferred: String? = null,
 ): List<SuggestionCandidate> {
     if (strip.isEmpty()) return withSlipAtSpace(strip, typed, offer)
     val at = strip.indexOfFirst { it.text.toString().equals(offer.text.toString(), ignoreCase = true) }
     if (at >= 0 && strip[at].isEligibleForAutoCommit) return strip
-    if (typed.length == 1 && at !in 0..2) {
+    if ((typed.length == 1 || preferred != null) && at !in 0..2) {
         val third = strip.getOrNull(2)
         if (third?.isEligibleForAutoCommit == true || third?.isLearned == true ||
+            (preferred != null && third?.text?.toString().equals(preferred, ignoreCase = true)) ||
             third?.text?.toString().equals(typed, ignoreCase = true)
         ) return strip
         val rest = if (at < 0) strip else strip.filterIndexed { i, _ -> i != at }

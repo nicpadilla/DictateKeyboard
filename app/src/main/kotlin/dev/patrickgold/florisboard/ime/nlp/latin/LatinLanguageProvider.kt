@@ -556,23 +556,45 @@ class LatinLanguageProvider internal constructor(
         /** Corpus sightings the exact triple needs before it may lead the strip mid-word. */
         internal const val IN_WORD_PREDICTION_MIN_COUNT = 3
 
-        /**
-         * The completions the sentence expects, best first — two words of context ahead of one
-         * (issue #334, his §3.5 and §3.9).
-         *
-         * Pure so the measuring stand ranks the strip with the same rule the keyboard uses, rather than
-         * with a copy of it that can drift. [deep] is the single trigram answer, [blessed] the bigram
-         * ones; both are already filtered to the prefix being typed by the caller.
-         */
-        internal fun orderContextCompletions(deep: String?, blessed: List<String>, max: Int): List<String> {
+        /** Keep several common endings after the last two words, in order of frequency. */
+        internal fun strongCompletions(
+            table: NgramIndex,
+            history: String,
+            typed: String,
+            max: Int,
+            known: (String) -> Boolean,
+        ): List<String> {
+            val matches = table.topContinuations(history, CONTEXT_COMPLETION_SCAN, typed)
+            if (matches.isEmpty() || max <= 0) return emptyList()
+            return buildList {
+                for (word in matches) {
+                    if (!known(word)) continue
+                    if (table.countOf("$history $word") < IN_WORD_PREDICTION_MIN_COUNT) break
+                    add(word)
+                    if (size == max) break
+                }
+            }
+        }
+
+        /** A longer phrase first, then two words of context, then one. A duplicate costs no slot. */
+        internal fun orderContextCompletions(
+            deep: List<String>,
+            blessed: List<String>,
+            max: Int,
+            phrase: String? = null,
+        ): List<String> {
             if (max <= 0) return emptyList()
             val out = LinkedHashSet<String>()
-            if (deep != null) out.add(deep)
+            if (phrase != null) out.add(phrase)
+            for (candidate in deep) {
+                if (out.size >= max) break
+                out.add(candidate)
+            }
             for (candidate in blessed) {
                 if (out.size >= max) break
                 out.add(candidate)
             }
-            return out.take(max)
+            return out.toList()
         }
 
         internal fun isAtPredictionPoint(textBeforeCursor: String, phantomSpacePending: Boolean): Boolean {
@@ -2522,27 +2544,6 @@ class LatinLanguageProvider internal constructor(
         }
         val corpusPairs = bigrams.topContinuations(prevWord, maxCandidateCount).filter { mayBringUp(it, index.lang) }
 
-        // When nothing above matched, the most common words of the language rather than an empty strip
-        // (issue #334, his §3.2).
-        //
-        // This overturns a decision that used to be written here — "no unigram fallback on purpose,
-        // the strip would fill with generic filler that carries no information". That reasoning is still
-        // true about the *words*: `the` after `hi` says nothing about what is being written. What it got
-        // wrong is the alternative it was measured against. The tables cover 92.2 % of prediction points,
-        // so roughly every twelfth finished word left the strip blank — and a strip that empties itself
-        // at unpredictable moments does not read as restraint, it reads as broken, which is exactly how
-        // it was reported. Filler that is never auto-committed costs a glance; a bar that blinks out
-        // costs trust in the whole row.
-        //
-        // Deliberately the dictionary's own frequency order rather than the user's learned words: a
-        // fresh install has no learned words at all, and this exists precisely for the moments when
-        // there is nothing better to say.
-        val fallback = if (learnedPairs.isEmpty() && deepPairs.isEmpty() && corpusPairs.isEmpty()) {
-            rankedWordsFor(subtype).take(maxCandidateCount).map { index.fold(it) }.filter { it.isNotEmpty() }
-        } else {
-            emptyList()
-        }
-
         // A folded table merges `z moją` and `z moja`; it also kept how the corpus wrote the word there.
         fun written(candidate: String): String? =
             deepPrefix?.let { trigrams.spellingOf("$it $candidate")?.first }
@@ -2552,10 +2553,20 @@ class LatinLanguageProvider internal constructor(
         // of the strip beside "you're".
         fun List<String>.straight() = if (isEnglish) map { it.replace('’', '\'') } else this
 
-        return mergePredictions(
-            learnedPairs, phraseOffers(content, index) + deepPairs.straight(),
-            corpusPairs.straight() + fallback, maxCandidateCount,
-        ).map { (candidate, isLearned) ->
+        val predictions = mergePredictions(
+            learnedPairs, phraseOffers(content, index) + deepPairs.straight(), corpusPairs.straight(), maxCandidateCount,
+        )
+        // A rare word may have just one continuation. Fill empty places only after merging
+        // spellings, so two ways of writing the same word don't leave a gap.
+        val offers = if (predictions.isEmpty() || isEnglish && predictions.size < minOf(3, maxCandidateCount)) {
+            val common = rankedWordsFor(subtype).take(maxCandidateCount).map { index.fold(it) }
+            val seen = predictions.mapTo(mutableSetOf()) { it.first }
+            predictions + common.filter { it.isNotEmpty() && seen.add(it) }
+                .take(maxCandidateCount - predictions.size).map { it to false }
+        } else {
+            predictions
+        }
+        return offers.map { (candidate, isLearned) ->
             val text = if (isLearned) {
                 val spelling = history?.get(candidate)?.spelling ?: candidate
                 saved?.spellingOf(spelling) ?: index.canonical[spelling] ?: spelling
@@ -3940,11 +3951,10 @@ class LatinLanguageProvider internal constructor(
             // a fact about the language rather than an accident of the corpus.
             val deepPrefix = if (contextWords.size >= 2 && !ctxTrigrams.isEmpty) contextWords.joinToString(" ") else null
             val deep = if (deepPrefix != null) {
-                ctxTrigrams.topContinuations(deepPrefix, CONTEXT_COMPLETION_SCAN, foldedTyped)
-                    .firstOrNull { index.freq.containsKey(it) }
-                    ?.takeIf { ctxTrigrams.countOf("$deepPrefix $it") >= IN_WORD_PREDICTION_MIN_COUNT }
+                val max = if (index.lang == "en") CONTEXT_COMPLETION_MAX else 1
+                strongCompletions(ctxTrigrams, deepPrefix, foldedTyped, max, index.freq::containsKey)
             } else {
-                null
+                emptyList()
             }
             val blessed = if (ctxBigrams.isEmpty) {
                 emptyList()
@@ -3958,20 +3968,19 @@ class LatinLanguageProvider internal constructor(
             } else {
                 blessed
             }
-            val rest = if (phrase != null && deep != null) listOf(deep) + pairs else pairs
             // Leave room for personal words. When a likely completion is already a whole word,
             // reserve the third place for the usual comparison of completions and fixes (a pan → plan).
             val limit = when {
                 personal.isNotEmpty() || learned.isNotEmpty() -> 1
                 index.lang == "en" && foldedTyped.length >= 3 &&
-                    (foldedTyped == deep || pairs.indexOf(foldedTyped) in 0..1) -> 2
+                    (foldedTyped == deep.firstOrNull() || pairs.indexOf(foldedTyped) in 0..1) -> 2
                 else -> CONTEXT_COMPLETION_MAX
             }
-            for (continuation in orderContextCompletions(phrase ?: deep, rest, limit)) {
+            for (continuation in orderContextCompletions(deep, pairs, limit, phrase)) {
                 if (out.size >= completionCap) break
                 if (continuation != foldedTyped && !mayBringUp(continuation, index.lang)) continue
                 // In the spelling the corpus used after these words, not the language's commonest one.
-                val written = (if (continuation == deep) deepPrefix else null)
+                val written = (if (continuation in deep) deepPrefix else null)
                     ?.let { ctxTrigrams.spellingOf("$it $continuation")?.first }
                     ?: ctxBigrams.spellingOf("$ctxPrevWord $continuation")?.first
                 val spelling = index.spell(continuation, written)
@@ -4532,15 +4541,16 @@ class LatinLanguageProvider internal constructor(
                 val history = previous?.let { learnedAfter(it, index.lang) }
                 // Predictions are tap-only. Add one after Space has made its decision, including
                 // when eight common dictionary words already filled the strip.
-                if (canCompletePair && preferred == null && !goesOnBehind(content.textAfterSelection)) {
-                    val match = history?.completing(foldedTyped)
-                    if (match != null && mayBringUp(match.key, "en")) {
-                        val spelling = ownSpellings?.spellingOf(match.spelling)
-                            ?: index.canonical[match.spelling] ?: match.spelling
-                        val offer = nextWord(match.key, cased(spelling), index, isLearned = true)
-                        strip = withLearnedCompletion(strip, word, offer)
-                    }
-                }
+                val match = if (canCompletePair && !goesOnBehind(content.textAfterSelection)) {
+                    history?.completing(foldedTyped)
+                } else null
+                val offer = if (match != null && mayBringUp(match.key, "en")) {
+                    val spelling = ownSpellings?.spellingOf(match.spelling)
+                        ?: index.canonical[match.spelling] ?: match.spelling
+                    nextWord(match.key, cased(spelling), index, isLearned = true)
+                } else null
+                val savedFirst = preferred != null && preferred != match?.key
+                if (offer != null && !savedFirst) strip = withLearnedCompletion(strip, word, offer)
                 if (word.length >= 2) {
                     val pairs = if (next == null) null else bigramsFor(subtype)
                     strip = rankAlternatives(
@@ -4549,6 +4559,8 @@ class LatinLanguageProvider internal constructor(
                         following = { pairs?.countOf("$it $next") ?: 0L },
                     )
                 }
+                // Rank the saved spelling first. Another learned word can still take a free third place.
+                if (offer != null && savedFirst) strip = withLearnedCompletion(strip, word, offer, preferred)
             }
             // Keep the original, the first two choices and any saved correction where they are.
             val third = strip.getOrNull(2)

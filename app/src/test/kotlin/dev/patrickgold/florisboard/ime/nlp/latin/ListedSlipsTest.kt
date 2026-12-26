@@ -1267,6 +1267,18 @@ class ListedSlipsTest {
         absent("ca")
         runBlocking { prefs.suggestion.learnTypedWords.set(true) }
         assertEquals(target, choices("ca").first().text)
+        repeat(2) { provider.stripChoices.picked("ca", "call") }
+        val both = choices("ca")
+        assertEquals("call", both.first().text)
+        assertTrue(both.take(3).any { it.text == target && it.isLearned })
+        assertTrue(both.none { it.isEligibleForAutoCommit })
+        absent("ca", private = true)
+        repeat(2) { provider.stripChoices.picked("ca", target) }
+        val same = choices("ca")
+        assertEquals(target, same.first().text)
+        assertEquals(1, same.count { it.text.toString().equals(target, true) })
+        assertTrue(same.none { it.isEligibleForAutoCommit })
+        provider.stripChoices.forget("ca")
         host.learned.clear()
         absent("")
         absent("ca")
@@ -1463,6 +1475,26 @@ class ListedSlipsTest {
         assertEquals("planning", strip("I am pla").first().text)
         assertNull(atSpace("I am pla"))
         assertNull(atSpace("Sweden is in nor"))
+    }
+
+    @Test
+    fun alternativesAfterTwoWordsStayAvailableForATap() {
+        for ((text, expected) in listOf(
+            "Can I a" to "ask", "at the o" to "office", "we can s" to "start", "Thanks for re" to "reminding",
+        )) {
+            val choices = strip(text)
+            assertTrue(choices.take(3).any { it.text == expected && !it.isEligibleForAutoCommit }, "$text $choices")
+            assertNull(atSpace(text), text)
+        }
+    }
+
+    @Test
+    fun aSingleContinuationLeavesRoomForCommonWords() {
+        val choices = strip("hurry ")
+        assertEquals("up", choices.first().text)
+        assertTrue(choices.size >= 3)
+        assertEquals(choices.size, choices.map { it.text.toString().lowercase() }.distinct().size)
+        assertTrue(choices.none { it.isEligibleForAutoCommit })
     }
 
     @Test

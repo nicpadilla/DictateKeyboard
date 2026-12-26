@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -44,6 +45,24 @@ import kotlin.test.assertTrue
  * number by moving the second is not an improvement, and printing only the first is how that ships.
  */
 class ContextCompletionEvalTest {
+    @Test
+    fun severalCommonMatchesCanFollowTheSameTwoWords() {
+        val table = NgramIndex.parse(
+            "we can say\t5\nwe can see\t8\nwe can send\t3\nwe can share\t2\nwe can sing\t7\n",
+        )
+        fun matches(typed: String, limit: Int) =
+            LatinLanguageProvider.strongCompletions(table, "we can", typed, limit) { it != "sing" }
+        assertEquals(listOf("see", "say", "send"), matches("s", 8))
+        assertEquals(listOf("see", "send"), matches("se", 3))
+        assertEquals(listOf("see"), matches("s", 1))
+        assertEquals(emptyList(), matches("s", 0))
+        assertEquals(emptyList(), matches("sh", 2))
+        assertEquals(
+            listOf("say", "see", "send"),
+            LatinLanguageProvider.orderContextCompletions(matches("s", 3), listOf("still"), 3, phrase = "say"),
+        )
+    }
+
 
     private companion object {
         const val HOLDOUT_EVERY = 10
@@ -140,15 +159,11 @@ class ContextCompletionEvalTest {
 
                             val deep = if (prev2 != null && !trigrams.isEmpty) {
                                 val deepPrefix = "$prev2 $prev"
-                                trigrams
-                                    .topContinuations(deepPrefix, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN, typed)
-                                    .firstOrNull { freq.containsKey(it) }
-                                    ?.takeIf {
-                                        trigrams.countOf("$deepPrefix $it") >=
-                                            LatinLanguageProvider.IN_WORD_PREDICTION_MIN_COUNT
-                                    }
+                                LatinLanguageProvider.strongCompletions(
+                                    trigrams, deepPrefix, typed, LatinLanguageProvider.CONTEXT_COMPLETION_MAX, freq::containsKey,
+                                )
                             } else {
-                                null
+                                emptyList()
                             }
                             val blessed = bigrams
                                 .topContinuations(prev, LatinLanguageProvider.CONTEXT_COMPLETION_SCAN, typed)
@@ -226,11 +241,11 @@ class ContextCompletionEvalTest {
         // asserted tightly fails at 2 a.m. for reasons nobody wants. What must hold is the property the
         // design claims — a promoted word is never invented, it always extends what was typed.
         assertTrue(
-            LatinLanguageProvider.orderContextCompletions("aa", listOf("ab", "ac"), 3) == listOf("aa", "ab", "ac"),
+            LatinLanguageProvider.orderContextCompletions(listOf("aa"), listOf("ab", "ac"), 3) == listOf("aa", "ab", "ac"),
             "two-word evidence must lead one-word evidence",
         )
         assertTrue(
-            LatinLanguageProvider.orderContextCompletions(null, listOf("ab", "ab", "ac"), 2) == listOf("ab", "ac"),
+            LatinLanguageProvider.orderContextCompletions(emptyList(), listOf("ab", "ab", "ac"), 2) == listOf("ab", "ac"),
             "the lead must be deduplicated and capped",
         )
     }

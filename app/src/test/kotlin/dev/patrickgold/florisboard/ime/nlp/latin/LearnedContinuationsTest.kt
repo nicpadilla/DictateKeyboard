@@ -66,6 +66,7 @@ class LearnedContinuationsTest {
             assertSame(strip, withLearnedCompletion(strip, "c", offer))
         }
         val strip = listOf(first, next, WordSuggestionCandidate("come"), WordSuggestionCandidate("casper"))
+        assertSame(strip, withLearnedCompletion(strip, "ca", offer, preferred = "come"))
         val updated = withLearnedCompletion(strip, "c", offer)
         assertEquals(listOf("can", "could", "Casper", "come"), updated.map { it.text })
         assertSame(offer, updated[2])
