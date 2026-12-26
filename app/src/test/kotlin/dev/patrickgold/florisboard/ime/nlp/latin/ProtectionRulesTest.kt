@@ -285,6 +285,23 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun missingMarksInQuestionsKeepTheirEndings() {
+        for ((typed, fixed) in mapOf(
+            "Wherell" to "Where'll", "Whend" to "When'd", "Whenre" to "When're", "Whyve" to "Why've",
+            "Whyll" to "Why'll", "Whichll" to "Which'll",
+        )) {
+            assertEquals(fixed, taken("", typed))
+            assertNull(taken("See #", typed.lowercase()))
+            assertNull(taken("Try `", typed.lowercase()))
+        }
+        for ((typed, offered) in mapOf("whereve" to "where've", "whenve" to "when've", "whore" to "who're")) {
+            val strip = suggestions("So ", typed).take(3)
+            assertTrue(strip.any { it.text.toString() == offered && !it.isEligibleForAutoCommit }, typed)
+        }
+        assertNull(taken("What a ", "whore"))
+    }
+
+    @Test
     fun `questions get an apostrophe and plurals in familiar phrases keep their s`() {
         for ((before, word) in listOf(
             "The " to "hows", "The " to "whats", "The " to "whens", "The whens and " to "wheres",

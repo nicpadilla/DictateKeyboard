@@ -817,6 +817,33 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aQuestionCanResolveAnEarlierGuess() {
+        for ((text, source, result) in listOf(
+            Triple("Wherever you been", "Whereve", "Where've"),
+            Triple("So wherever they gone", "whereve", "where've"),
+            Triple("Whenever I seen", "Whenve", "When've"),
+        )) {
+            val edit = assertNotNull(revision(text), text)
+            assertEquals(result, edit.revised)
+            assertEquals(source, edit.correctedFrom)
+            assertFalse(edit.restoresTyped)
+        }
+        for (text in listOf(
+            "Wherever you go", "Wherever I live", "Wherever you put", "Wherever we met",
+            "Whenever we have", "Whenever you said", "Wherever they left", "Wherever she goes",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun aPronounCanResolveWhysUnlessThePhraseMeansThePlural() {
+        assertEquals("why's", revised("Tell me whys he"))
+        assertEquals("why's", revised("I wonder whys that"))
+        assertNull(revised("Tell me the whys he"))
+        assertNull(revised("The hows and whys that"))
+        assertNull(revised("We ask 5 whys that"))
+    }
+
+    @Test
     fun `a revision says where the word stands and what follows it`() {
         val home = assertNotNull(revision("I just got hone  from", taps = false))
         assertEquals("hone" to "home", home.typed to home.revised)

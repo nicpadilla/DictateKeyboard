@@ -33,13 +33,16 @@ class WordRevision(
     val next: String,
     /** A spelling fix can reveal a name only now, when both words need their capitals. */
     val capitalizedNext: String? = null,
-    /** Only undo an automatic edit of this exact word. Never apply this as a new spelling correction. */
-    val restoresTyped: Boolean = false,
+    /** Require an automatic edit of these exact letters at this position. */
+    val correctedFrom: String? = null,
     /** Replace both fragments and their single intervening space in one reversible edit. */
     val joinsNext: Boolean = false,
     /** "Their busy" could still become "their busy schedule" until the sentence ends. */
     val onlyAtSentenceEnd: Boolean = false,
 ) {
+    /** Whether this simply puts the originally typed letters back. */
+    val restoresTyped: Boolean get() = correctedFrom == revised
+
     internal fun allowsEnding(mark: Char?): Boolean =
         !onlyAtSentenceEnd || mark == '.' || mark == '?' || mark == '!'
 
@@ -215,7 +218,11 @@ internal class RevisionTracker {
         val previous = if (revision == null || revision.between.isBlank()) {
             last
         } else {
-            finishedBefore.takeIf { last != null && revision.between.trim().readsAs(last.text) }
+            // The separate rule for the pronoun writes "I" just after this tracker records "i".
+            val middle = revision.between.trim()
+            finishedBefore.takeIf {
+                last != null && (middle.readsAs(last.text) || last.asTyped && last.text == "i" && middle == "I")
+            }
         }
         finishedBefore = last
         // A capital Space put on it (`Hus`) makes it no other word.
@@ -232,9 +239,9 @@ internal class RevisionTracker {
         val isAllowed = if (revision.joinsNext) {
             previous.asTyped && asTyped && previous.start >= 0 && previous.start == revision.start &&
                 start == previous.start + previous.text.length + 1 && written == word
-        } else if (revision.restoresTyped) {
+        } else if (revision.correctedFrom != null) {
             isTyped && previous.start >= 0 && previous.start == revision.start &&
-                previous.correctedFrom == revision.revised && (revision.between.isBlank() || last?.asTyped == true)
+                previous.correctedFrom == revision.correctedFrom && (revision.between.isBlank() || last?.asTyped == true)
         } else if (revision.isCapitalAlone) {
             written.first().isUpperCase()
         } else {

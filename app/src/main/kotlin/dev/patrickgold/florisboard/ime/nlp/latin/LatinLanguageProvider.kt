@@ -1472,7 +1472,9 @@ class LatinLanguageProvider internal constructor(
         // A later word can settle a spelling that Space left open. Respect the same choice here, but
         // never prevent the keyboard from putting back what the user actually typed.
         if (!edit.restoresTyped && !edit.joinsNext && prefs.wordLearningIsOn &&
-            coroutineContext[PrivateTyping] == null && stripChoices.isSuggestionOnly(edit.typed, edit.revised)
+            coroutineContext[PrivateTyping] == null &&
+            (stripChoices.isSuggestionOnly(edit.typed, edit.revised) ||
+                edit.correctedFrom != null && stripChoices.isSuggestionOnly(edit.correctedFrom, edit.revised))
         ) return null
         return edit
     }
@@ -1515,7 +1517,7 @@ class LatinLanguageProvider internal constructor(
                 val start = if (content.offset >= 0) content.offset + textBefore.length else -1
                 val original = reconsider(subtype, index, typed, textBefore, next)
                 if (original != null) {
-                    return WordRevision(typed, original, start, between, next, restoresTyped = true)
+                    return WordRevision(typed, original, start, between, next, correctedFrom = original)
                 }
                 if (between == " ") {
                     phraseRevision(subtype, typed, textBefore, start, between, next)?.let { return it }
@@ -1615,6 +1617,7 @@ class LatinLanguageProvider internal constructor(
         val ordinary = when (first) {
             "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
             "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype)) ?: return null
+            "whys" -> Contractions.whyIs(before, next) ?: return null
             else -> return null
         }
         val choice = ordinary ?: PhraseContext.atSentenceEnd(first, before, next, last, bigramsFor(subtype))
@@ -1646,29 +1649,45 @@ class LatinLanguageProvider internal constructor(
         val first = index.fold(typed)
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
-            "to", "too", "your", "its", "it's" -> Unit
+            "to", "too", "your", "its", "it's", "wherever", "whenever" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
         val before = untilGap.dropLast(typed.length)
         val between = textBefore.substring(untilGap.length) + middle
         val start = if (content.offset >= 0) content.offset + before.length else -1
+        fun restore(plain: String): WordRevision {
+            val original = spelledLike(typed, plain)
+            return WordRevision(typed, original, start, between, next, correctedFrom = original)
+        }
+        if (first == "wherever" || first == "whenever") {
+            // "Whereve you been" needs "where've". Never revise a typed or picked "wherever".
+            if (between != " $second " && between != " I ") return null
+            val form = Contractions.questionWithHave(first, second, index.fold(next)) ?: return null
+            if (!TouchTrace.wasFullyTyped(next) || inCodeSpan(before) || isProtectedToken(typed, before) ||
+                prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS
+            ) return null
+            val revised = spelledLike(typed, form)
+            val original = revised.replace("'", "")
+            if (isUsersOwnSpelling(original, subtype) || host.tookBack("en", original)) return null
+            return WordRevision(typed, revised, start, between, next, correctedFrom = original)
+        }
         if (between == " $second " && TouchTrace.wasFullyTyped(next)) {
             if (first == "too" && ToOrToo.restoreTo(second, next)) {
-                return WordRevision(typed, spelledLike(typed, "to"), start, between, next, restoresTyped = true)
+                return restore("to")
             }
             phraseRevision(subtype, typed, before, start, between, second, next)?.let { return it }
         }
         if (apostrophesDecide) {
             ApostrophePairs.plainAgain(first, before, second, next)?.let { plain ->
-                return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)
+                return restore(plain)
             }
         }
         if ((first == "you're" || first == "it's") &&
             PhraseContext.possessive(first, before, second, index.fold(next), bigramsFor(subtype))
         ) {
             val plain = if (first == "you're") "your" else "its"
-            return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)
+            return restore(plain)
         }
         val revised = when {
             // Only the noun distinguishes "on the bus" from "in the car". Compare both triples.
@@ -4543,6 +4562,11 @@ class LatinLanguageProvider internal constructor(
             shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
         ) {
             val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
+            val question = Contractions.questionOffer(foldedTyped)
+            if (question != null && preferred == null && !goesOnBehind(content.textAfterSelection)) {
+                val offer = WordSuggestionCandidate(text = cased(question), confidence = 0.5, sourceProvider = this)
+                strip = withOffers(strip, word, listOf(offer))
+            }
             if ((preferred != null || word.length >= 10) &&
                 !goesOnBehind(content.textAfterSelection) && !inCodeSpan(before)
             ) {

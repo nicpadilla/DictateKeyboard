@@ -71,6 +71,39 @@ internal object Contractions {
 
     fun spellingFor(letters: String): String? = byLetters[letters] ?: moreSpellings[letters]
 
+    /** Keep the ordinary reading of these words. The contraction needs a tap or more words. */
+    fun questionOffer(letters: String): String? = when (letters) {
+        "whore", "whereve", "whenve" -> spellingFor(letters)
+        else -> null
+    }
+
+    // A participle like "been" needs "have". "Put", "sent" and "left" also work without it.
+    private val afterHave = setOf(
+        "been", "gone", "seen", "taken", "gotten", "hidden", "written", "given", "eaten",
+        "ridden", "driven", "spoken", "thrown", "fallen", "grown", "shown", "flown", "broken",
+        "known", "chosen", "done", "worn", "forgotten", "drawn",
+    )
+
+    fun questionWithHave(first: String, subject: String, verb: String): String? {
+        if (subject != "you" && subject != "we" && subject != "they" && subject != "i") return null
+        if (verb !in afterHave) return null
+        return when (first) {
+            "wherever" -> "where've"
+            "whenever" -> "when've"
+            else -> null
+        }
+    }
+
+    private val subjects = setOf(
+        "he", "she", "it", "there", "that", "this", "everyone", "someone", "anyone", "nobody", "everything", "everybody",
+    )
+
+    fun whyIs(before: String, next: String): String? {
+        // Keep "the whys he gave", "the hows and whys" and "5 whys".
+        if (next !in subjects || before.trimEnd().lastOrNull()?.isDigit() == true) return null
+        return "why's".takeUnless { ChatSpellings.isMeantAfter(before, "whys") }
+    }
+
     private val repeated = buildMap {
         for ((letters, contraction) in byLetters) {
             val suffix = contraction.substring(contraction.indexOf('\''))

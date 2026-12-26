@@ -388,7 +388,7 @@ class RevisionTrackerTest {
 
     @Test
     fun `restore only the exact original of an automatic edit at this position`() {
-        val restore = WordRevision("right", "tight", 4, " ", "corner", restoresTyped = true)
+        val restore = WordRevision("right", "tight", 4, " ", "corner", correctedFrom = "tight")
         fun run(typed: String, auto: Boolean, at: Int = 4, picked: Boolean = false): WordRevision? {
             val tracker = RevisionTracker()
             tracker.wordEnded(typed, "right", at, !auto, null, null, never, correctedFromKeys = auto)
@@ -406,7 +406,7 @@ class RevisionTrackerTest {
     fun `the third word never removes an apostrophe the user typed or picked`() {
         for (asTyped in listOf(true, false)) {
             val tracker = RevisionTracker()
-            val undo = WordRevision("We'll", "Well", 0, " have ", "you", restoresTyped = true)
+            val undo = WordRevision("We'll", "Well", 0, " have ", "you", correctedFrom = "Well")
             tracker.wordEnded("We'll", "We'll", 0, asTyped, null, null, never)
             tracker.wordEnded("have", "have", 6, true, null, null, never)
             assertNull(tracker.wordEnded("you", "you", 11, true, null, undo, never))
@@ -417,10 +417,33 @@ class RevisionTrackerTest {
     fun `a third word can disprove an apostrophe the keyboard added`() {
         val tracker = RevisionTracker()
         val first = WordRevision("Your", "You're", 0, " ", "right")
-        val restore = WordRevision("You're", "Your", 0, " right ", "shoe", restoresTyped = true)
+        val restore = WordRevision("You're", "Your", 0, " right ", "shoe", correctedFrom = "Your")
         tracker.wordEnded("Your", "Your", 0, true, null, null, never)
         assertSame(first, tracker.wordEnded("right", "right", 5, true, null, first, never))
         tracker.revisionWritten(RevisionEdit("Your", "You're", " right "), 0)
         assertSame(restore, tracker.wordEnded("shoe", "shoe", 13, true, null, restore, never))
+    }
+
+    @Test
+    fun aLaterContractionRequiresTheExactAutomaticEditAndTypedNeighbors() {
+        val question = WordRevision("Wherever", "Where've", 0, " I ", "been", correctedFrom = "Whereve")
+        fun check(
+            first: String = "Whereve", automatic: Boolean = true, middle: String = "i", picked: Boolean = false,
+            typedLast: Boolean = true, start: Int = 0,
+        ): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded(first, "Wherever", start, !automatic, null, null, never, correctedFromKeys = automatic)
+            tracker.wordEnded(middle, middle, 9, !picked, null, null, never)
+            return tracker.wordEnded("been", "been", 11, typedLast, null, question, never)
+        }
+        assertSame(question, check())
+        assertSame(question, check(middle = "I"))
+        assertNull(check(first = "Wherever", automatic = false))
+        assertNull(check(first = "Wherevr"))
+        assertNull(check(automatic = false))
+        assertNull(check(start = 2))
+        assertNull(check(middle = "you"))
+        assertNull(check(picked = true))
+        assertNull(check(typedLast = false))
     }
 }

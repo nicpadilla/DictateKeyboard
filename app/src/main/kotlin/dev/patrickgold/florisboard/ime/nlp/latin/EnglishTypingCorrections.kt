@@ -21,6 +21,8 @@ internal object EnglishTypingCorrections {
         "hasnt" to "hasn't", "havent" to "haven't", "hadnt" to "hadn't",
         "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't",
         "mustnt" to "mustn't", "neednt" to "needn't", "mightnt" to "mightn't",
+        "wherell" to "where'll", "whend" to "when'd", "whenre" to "when're",
+        "whyve" to "why've", "whyll" to "why'll", "whichll" to "which'll",
     )
 
     /**
