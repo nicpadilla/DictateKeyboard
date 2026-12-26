@@ -2617,22 +2617,21 @@ class LatinLanguageProvider internal constructor(
 
     /** Dictionary words closest to (a misspelling of) [word], ranked by frequency. */
     private fun correctionsFor(
-        word: String,
+        folded: String,
         index: LowerIndex,
         prefixIndex: TouchBeamDecoder.PrefixIndex?,
         maxCount: Int,
-        allowDistance2: Boolean,
-        contextScore: (cand: String) -> Double = { 0.0 },
-    ): List<String> = CorrectionReaders.byEditDistance(
-        folded = index.fold(word),
+        contextScore: (cand: String) -> Double,
+    ): CorrectionReaders.StringReading = CorrectionReaders.byEditDistance(
+        folded = folded,
         freq = index.freq,
         alphabet = index.alphabet,
         prefixIndex = prefixIndex,
         maxCount = maxCount,
-        allowDistance2 = allowDistance2,
+        allowDistance2 = true,
         sqDistance = keyDistances(index.lang),
         contextScore = contextScore,
-    ).words.map { index.canonical[it] ?: it }
+    )
 
     // --- Next-word prediction (issue #245) ----------------------------------------------------------
 
@@ -3323,7 +3322,8 @@ class LatinLanguageProvider internal constructor(
                 ?.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
                 ?.let { index.fold(it) }?.takeIf { it.isNotEmpty() }
             val context = bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
-            return correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
+            return correctionsFor(index.fold(word), index, prefixIndexFor(subtype), maxCount, context)
+                .words.map { index.canonical[it] ?: it }
         }
 
         val typed = word.replace('’', '\'')
@@ -3341,18 +3341,15 @@ class LatinLanguageProvider internal constructor(
         val swearing = clearTypoOf(typed, subtype, precedingWords, index)
         // A spell check can run before the keyboard opens. A word on its own needs only the word list.
         val previous = wordsBefore(text, index, 2, stopAtLineBreak = true)
+        val prefix = prefixIndexFor(subtype)
         val order = EnglishSpellingOrder(
             folded, previous, wordChances(index, withContext = previous.isNotEmpty()), keyDistances("en"),
+            index, title = initial && typed.drop(1).none { it.isUpperCase() }, capitals = capitals,
         )
-        // An initial capital can distinguish a one-key slip in a name. An acronym like RSS
-        // is a poor match for a word that starts with just one capital, such as "Prss".
-        val title = initial && typed.drop(1).none { it.isUpperCase() }
-        val fixes = correctionsFor(typed, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true) { candidate ->
-            val name = title && typed.length == candidate.length &&
-                index.canonical[candidate] == candidate.replaceFirstChar { it.uppercaseChar() }
-            order.score(candidate) + if (name) 2.0 else 0.0
-        }.filter { mayBringUp(it, "en") }
+        val reading = correctionsFor(folded, index, prefix, maxCount, order::score)
         val preferred = swearing ?: direct
+        val options = if (preferred == null) order.fill(reading, prefix, maxCount) else reading.words
+        val fixes = options.map { index.canonical[it] ?: it }.filter { mayBringUp(it, "en") }
         val better = if (swearing == null && direct != null && text.isNotEmpty()) {
             fixes.firstOrNull()?.takeIf { order.prefer(index.fold(it), index.fold(direct)) }
         } else null

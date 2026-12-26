@@ -68,6 +68,32 @@ class EnglishSpellingTest {
     }
 
     @Test
+    fun aCloseMatchDoesNotHideALikelySecondChoice() {
+        for (layout in listOf(true, false)) {
+            if (!layout) KeyProximityInfo.reset()
+            assertEquals(emptyList(), fixes("bankrupy", count = 0))
+            assertEquals(listOf("bankrupt"), fixes("bankrupy", count = 1))
+            assertEquals(listOf("bankrupt", "bankruptcy"), fixes("bankrupy", count = 2))
+            assertEquals(listOf("Bankrupt", "Bankruptcy"), fixes("Bankrupy"))
+            assertEquals(listOf("BANKRUPT", "BANKRUPTCY"), fixes("BANKRUPY"))
+            assertEquals("doesn’t", fixes("dsn’t", count = 3)?.last())
+            assertNull(fixes("bankruptcy"))
+        }
+    }
+
+    @Test
+    fun widerSearchKeepsEarlierChoicesInOrderAndHonorsTheLimit() {
+        val near = fixes("calery", count = 2).orEmpty()
+        assertEquals(setOf("celery", "Valery"), near.toSet())
+        assertEquals(near.take(1), fixes("calery", count = 1))
+        assertEquals(near + "gallery", fixes("calery", count = 3))
+        assertEquals(near + "gallery", fixes("calery")?.take(3))
+        assertTrue("basketball" in fixes("baskball").orEmpty())
+        assertEquals("definitely", fixes("definetly")?.firstOrNull())
+        assertTrue(fixes("Titsl").orEmpty().none(OffensiveWords::neverOffered))
+    }
+
+    @Test
     fun aStrongContextCanOutrankTheTableWithoutRemovingItsAnswer() {
         assertEquals("old", fixes("olt")?.firstOrNull())
         assertEquals(listOf("lot", "old"), fixes("olt", "a", count = 2))

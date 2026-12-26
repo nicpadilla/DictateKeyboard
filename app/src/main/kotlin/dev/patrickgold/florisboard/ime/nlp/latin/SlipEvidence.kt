@@ -110,7 +110,14 @@ internal class SlipEvidence(
     private var moves = ByteArray(0)
 
     /** The slips that turn [meant], folded, into the typed word, or null when a letter picked on purpose forbids it. */
-    fun of(meant: String): Slips? {
+    fun of(meant: String): Slips? = aligned(meant) { start, rows, columns, cost ->
+        if (cost.isInfinite()) null else count(meant, start, rows, columns).copy(cost = cost)
+    }
+
+    /** Spelling suggestions need only the cost. Skip the walk back through all the letters. */
+    fun costOf(meant: String): Double = aligned(meant) { _, _, _, cost -> cost }
+
+    private inline fun <T> aligned(meant: String, result: (Int, Int, Int, Double) -> T): T {
         val n = typed.length
         val m = meant.length
         var start = 0
@@ -121,10 +128,8 @@ internal class SlipEvidence(
         val columns = m - same - start
         align(meant, start, rows, columns)
         val cost = costs[(rows + 1) * (columns + 1) - 1]
-        if (cost.isInfinite()) return null
-        val slips = count(meant, start, rows, columns)
         // Only begun, and ended too early: cheaper than as many letters left out inside the word.
-        return slips.copy(cost = if (start == n) minOf(cost, CUT_SHORT * (m - n)) else cost)
+        return result(start, rows, columns, if (start == n) minOf(cost, CUT_SHORT * (m - n)) else cost)
     }
 
     /** Fills [costs] and [moves] for the letters between the common beginning, [start] long, and the common end. */

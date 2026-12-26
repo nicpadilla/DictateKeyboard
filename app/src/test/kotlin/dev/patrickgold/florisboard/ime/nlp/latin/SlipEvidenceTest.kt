@@ -115,9 +115,23 @@ class SlipEvidenceTest {
         val picked = centres(typed).apply { this[2 * 2] = Float.NaN; this[2 * 2 + 1] = Float.NaN }
         assertNull(slips(typed, "haven", picked), "read as another letter")
         assertNull(slips(typed, "haen", picked), "dropped")
+        assertEquals(Double.POSITIVE_INFINITY, SlipEvidence(typed, picked, EvalKeyboard.layout, ::keySq).costOf("haen"))
         assertEquals(Slips(leftOut = 1), slips(typed, "hangen", picked), "what stands beside it may still be a slip")
         assertEquals(1, slips(typed, "hagem", picked)?.misHit)
         assertEquals(Slips(leftOut = 1, stray = 1), slips(typed, "hgaen", picked), "no swap, which would move it too")
+    }
+
+    @Test
+    fun `asking only for the cost gives the same answer as counting slips`() {
+        for ((typed, words) in listOf(
+            "bankrupy" to listOf("bankrupt", "bankruptcy", "bank", "bankrupy"),
+            "calery" to listOf("gallery", "celery", "caller"),
+            "probl" to listOf("problem", "probably", "pro"),
+            "wierd" to listOf("weird", "wired", "wider"),
+        )) {
+            val evidence = SlipEvidence(typed, null, null, ::keySq)
+            for (word in words) assertEquals(assertNotNull(evidence.of(word)).cost, evidence.costOf(word), word)
+        }
     }
 
     @Test
