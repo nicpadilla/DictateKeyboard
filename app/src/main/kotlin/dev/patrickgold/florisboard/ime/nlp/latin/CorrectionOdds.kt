@@ -149,7 +149,7 @@ internal object CorrectionOdds {
     private const val OWN_UNMARKED = 3.0
 
     /** From this many letters on, a word Hunspell accepts is hardly ever a slip of another. */
-    private const val LONG_RARE_FORM = 7
+    const val LONG_RARE_FORM = 7
 
     /** Beyond this length a word gets no more suspicious. */
     private const val LONGEST = 12

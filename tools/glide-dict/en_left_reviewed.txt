@@ -74,6 +74,7 @@ pitty	never	a pit bull, and far more often "pity"
 hander	never	only in `left-hander`; else a slip of `handler`
 #
 # Too rare to be counted, one slip from a word, and hardly ever hit by mistake.
+devtool	always	a single developer tool, beside the listed plural
 argv	always	programming, typed outside code as well; `argh` is a key away
 htmx	always	a web library, one letter from `HTML`
 rotj	always	"Return of the Jedi", as `anh` is "A New Hope"
@@ -259,6 +260,9 @@ quitted	always	British
 racoon	always	British
 racoons	always	British
 reoccurrence	always	a word of its own beside `recurrence`
+refocussed	always	British spelling, as in focussed
+refocusses	always	British spelling, as in focusses
+refocussing	always	British spelling, as in focussing
 requestor	always	in software and law, beside `requester`
 transferrable	always	beside `transferable`
 useable	always	beside `usable`

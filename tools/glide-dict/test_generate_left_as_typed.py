@@ -112,6 +112,30 @@ class Questions(unittest.TestCase):
         self.assertEqual("", where("modulo", written=1e-7, hits=1e-9))
         self.assertEqual("odd", where("wold", written=1e-7, hits=1e-6))
 
+    def test_an_uncommon_form_needs_a_relative_and_evidence_of_its_own(self):
+        words = ("initializer", "backstabbing", "shadowbanned", "tachycardia", "micrograms")
+        listed = Listed(dict.fromkeys(words, 130), {}, rare={"uncountable"})
+
+        def accepted(word, **changes):
+            evidence = Evidence(kinds=frozenset({"small", "word"}), written=2e-8)._replace(**changes)
+            return verdict(word, evidence, listed)[0] == "always"
+
+        for word in ("initializers", "backstabbed", "shadowbanning", "tachycardic", "microgram", "uncountably"):
+            self.assertTrue(accepted(word), word)
+        self.assertFalse(accepted("unknowns"))
+        self.assertFalse(accepted("initializers", kinds=frozenset()))
+        self.assertFalse(accepted("initializers", seen=1))
+        self.assertFalse(accepted("initializers", hits=6e-9))
+        self.assertFalse(accepted("initializers", slips=1e-9))
+        self.assertFalse(accepted("initializers", written=0, tweets=2e-8))
+        self.assertFalse(accepted("initializers", misspelling=True))
+
+    def test_missing_a_letter_is_not_enough_to_make_a_singular_or_plural(self):
+        words = ("chairman", "chairmen", "housewife", "housewives", "publishes", "societies", "naked")
+        listed = Listed(dict.fromkeys(words, 130), {})
+        for word in ("chairmans", "housewifes", "publishe", "societie", "naking"):
+            self.assertFalse(listed.related_form(word), word)
+
     def test_the_reviewed_file_has_the_last_word(self):
         class Known:
             def spellings(self): return ["tryna", "hav", "arvo"]

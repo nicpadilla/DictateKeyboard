@@ -25,6 +25,10 @@ and hardly anybody ever hits by mistake (RARELY_HIT): too new or too rare to be 
 alone costs nothing. And names many people bear (BORNE_LEAST), however seldom texts hold them, where they pass the second
 question (`Kaiden`, `Hodnett`): the registers count people, and that says how often a name is written.
 
+A rare form of a listed word can look like a typo in another one (`initializers` beside `initializes`).
+Accept a lower-case dictionary word at FORM_USED_LEAST in English where the list confirms a related form.
+Require the same margin over likely mistakes, no recorded phone slips, and no other reading except slang.
+
 Hunspell's rare forms (en_rare_forms.txt) are words by a dictionary, and the keyboard always leaves them as typed without
 this table naming them, but for those that fail the second question: `wold` and `sere` are `world` and `were` far more
 often. Those are listed among odd words here.
@@ -82,6 +86,7 @@ USED_LEAST = 5e-7
 RARELY_HIT = 1e-8
 NAME_USED_LEAST, NAME_PAGES = 2e-8, 2
 WORD_USED_LEAST = 5e-8
+FORM_USED_LEAST = 1e-8
 BORNE_LEAST = 2e-8  # 120 children, or 1,600 grown-ups
 # A name fewer children or grown-ups bear is, typed small, more likely a common word with the wrong vowel (`guiter`).
 WELL_KNOWN = 1000
@@ -128,6 +133,27 @@ class Listed:
             if any(head + c + tail in strong or tail and head + c + tail[1:] in strong for c in LETTERS):
                 return True
         return False
+
+    def related_form(self, word: str) -> bool:
+        """The list omits this form but has another one. Check both ways for a missing plural or singular."""
+        if len(word) < 7:
+            return False
+        # The s of `micrograms` leaves a word. That of `parties` or `publishes` does not.
+        if word + "s" in self.words and not word.endswith(("ie", "se", "xe", "ze", "che", "she", "oe")):
+            return True
+        # Shorter stems produce too many slips of common words, like `naking` from `naked`.
+        if len(word) < 9:
+            return False
+        if word.endswith("s") and not word.endswith("ss") and word[:-1] in self.words:
+            return not (word.endswith("mans") and word[:-3] + "en" in self.words or
+                        word.endswith("fes") and word[:-3] + "ves" in self.words)
+        if word.endswith("ed"):
+            return word[:-2] + "ing" in self.words
+        if word.endswith("ing"):
+            return word[:-3] + "ed" in self.words
+        if word.endswith("bly"):
+            return word[:-1] + "e" in self.words or word[:-1] + "e" in self.rare
+        return word.endswith("ic") and word[:-1] + "a" in self.words
 
     def mis_hit(self, word: str) -> bool:
         """Whether [word] is one of the commonest words with a key hit beside, or with two letters swapped."""
@@ -246,6 +272,10 @@ def by_the_counts(word: str, e: Evidence, listed: Listed, fix: str, names: bool)
             return "always", "slang nobody hits by mistake"
         if {"word", "small"} <= e.kinds and e.english >= WORD_USED_LEAST and listed.beside(word):
             return "always", "a word of a dictionary nobody hits by mistake"
+        if ({"word", "small"} <= e.kinds <= {"word", "small", "slang"} and not e.seen
+                and e.english >= max(FORM_USED_LEAST, COST * (e.hits + e.joined), IS_WORD * e.slips)
+                and listed.related_form(word)):
+            return "always", "a dictionary word with another form in the list"
     if e.is_word(MAY_BE_WORD) and e.most >= USED_LEAST:
         return "odd", "a word, but not surely, or one phones hit by mistake"
     return "", "too rare to tell from a slip"

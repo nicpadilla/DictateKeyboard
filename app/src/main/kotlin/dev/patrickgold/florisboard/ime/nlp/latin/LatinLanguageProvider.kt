@@ -1369,18 +1369,26 @@ class LatinLanguageProvider internal constructor(
     ): CorrectionDecision.Outcome? {
         val prefixIndex = prefixIndexFor(subtype) ?: return null
         val stillWanted = currentCoroutineContext()
+        val folded = index.fold(word)
+        // A slur may be a slip of an ordinary word, such as `kike` for `like`.
+        val rare = isRareForm(word, before) && !OffensiveWords.neverOffered(word)
+        val hitByMistake = englishLeftAsTyped.amongOddWords(folded)
+        // Long dictionary words like `categorise` and `repercussion` can lose to a more common
+        // neighbour even when every tap was right. Keep the alternative in the strip. The table
+        // still flags forms like `corespondent` that people type by mistake.
+        val keepRare = rare && folded.length >= CorrectionOdds.LONG_RARE_FORM && !hitByMistake &&
+            !isMisspelling(word) && Contractions.of(folded) == null && !AutoCommitGate.isTaboo(folded)
         return CorrectionDecision.decide(
             typed = UnlistedWord(
                 word = word,
-                folded = index.fold(word),
+                folded = folded,
                 points = TouchTrace.pointsFor(word),
                 layout = layout,
-                // A slur is nearly always a slip, and no slip is worse to leave standing: `kike` for `like`.
-                isRareForm = isRareForm(word, before) && !OffensiveWords.neverOffered(word),
+                isRareForm = rare,
                 isMeant = isFormMeant(word, before, index) || isFormOfOwn(word, index, own),
-                isKnown = isKnownSpelling(word, before, index),
+                isKnown = keepRare || isKnownSpelling(word, before, index),
                 // Not a swear word phones hit by mistake: as a slip it must not stand in the message.
-                isHalfKnown = !AutoCommitGate.isTaboo(word) && englishLeftAsTyped.amongOddWords(index.fold(word)),
+                isHalfKnown = hitByMistake && !AutoCommitGate.isTaboo(word),
                 isPossessive = isUnlistedPossessive(word, index),
                 isMadeOfWords = isMadeOfWords(word, index),
                 isName = isName,

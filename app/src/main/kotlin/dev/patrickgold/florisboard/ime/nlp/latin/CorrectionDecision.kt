@@ -26,8 +26,8 @@ internal class UnlistedWord(
      */
     val isMeant: Boolean = false,
     /**
-     * Slang, a name or a spelling of chat that people write ([LeftAsTyped]): changed to no word of the list, only to
-     * one of the user's own, and to that less readily than another.
+     * A spelling vouched for by [LeftAsTyped], chat or a dictionary. Only a word of the user's own
+     * can take its place, and less readily than it could replace an unknown word.
      */
     val isKnown: Boolean = false,
     /** Meant so in slang, by some or in another language, and more often a slip ([LeftAsTyped.amongOddWords]). */

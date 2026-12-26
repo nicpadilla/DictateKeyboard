@@ -324,6 +324,44 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `a long dictionary word stays even beside a common spelling`() {
+        for ((before, word, alternative) in listOf(
+            Triple("To ", "categorise", "categories"),
+            Triple("To ", "accessorise", "accessories"),
+            Triple("A ", "repercussion", "repercussions"),
+            Triple("They get ", "backstabbed", "backstabber"),
+            Triple("It uses ", "initializers", "initializes"),
+            Triple("I am ", "refocussing", "refocusing"),
+            Triple("He is ", "tachycardic", "tachycardia"),
+        )) {
+            val strip = suggestions(before, word)
+            assertFalse(strip.any { it.isEligibleForAutoCommit }, word)
+            assertTrue(strip.any { it.text.toString() == alternative }, "$word still offers $alternative")
+        }
+        for ((before, word) in listOf(
+            "Many " to "continuums", "High " to "framerates", "One " to "microgram",
+            "A useful " to "devtool", "There are " to "uncountably", "She " to "shapeshifted",
+        )) {
+            assertNull(taken(before, word), word)
+        }
+    }
+
+    @Test
+    fun `a familiar ending alone does not make a word`() {
+        for ((before, word, meant) in listOf(
+            Triple("The ", "corespondent", "correspondent"),
+            Triple("Those ", "satisfyed", "satisfied"),
+            Triple("We are ", "readiing", "reading"),
+            Triple("The ", "carmelized", "caramelized"),
+            Triple("My ", "housewifes", "housewives"),
+            Triple("The ", "chairmans", "chairman's"),
+            Triple("We are ", "naking", "making"),
+        )) {
+            assertEquals(meant, taken(before, word), word)
+        }
+    }
+
+    @Test
     fun `a slip in a plural is not read as one in the possessive`() {
         for ((typed, meant) in listOf(
             "ntaions" to "nations", "presidnets" to "presidents", "studnets" to "students",
