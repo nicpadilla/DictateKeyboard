@@ -27,8 +27,34 @@ internal object Contractions {
         "that's", "that'll", "that'd", "there's", "there'll", "here's", "what's", "who's", "where's", "how's", "when's",
         "let's", "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't", "shouldn't", "mustn't",
         "isn't", "aren't", "wasn't", "weren't", "ain't", "haven't", "hasn't", "hadn't",
-        "could've", "would've", "should've",
+        "could've", "would've", "should've", "mightn't",
     ).associateBy { it.replace("'", "") }
+
+    // Restore only missing apostrophes. Dropping part of the word can change its meaning:
+    // "mightn'tve" used to become "might've", and "couldn'tve" became "couldn't".
+    private val combined = buildSet {
+        for (first in listOf(
+            "wouldn't", "couldn't", "shouldn't", "mightn't", "mustn't", "needn't", "oughtn't", "can't", "won't",
+            "i'd", "you'd", "he'd", "she'd", "it'd", "we'd", "they'd", "that'd", "there'd", "who'd", "what'd", "where'd",
+        )) add("$first've")
+        addAll(listOf("y'all'd", "y'all're", "y'all've", "y'all'd've"))
+    }
+
+    private val missingMarks = buildMap {
+        // At most three marks. Build the variants once, including "couldnt've" and "couldn'tve".
+        fun omit(word: String, spelling: String, from: Int) {
+            for (at in from until spelling.length) {
+                if (spelling[at] != '\'') continue
+                val shorter = spelling.removeRange(at, at + 1)
+                put(shorter, word)
+                omit(word, shorter, at)
+            }
+        }
+        for (word in combined) omit(word, word, 0)
+    }
+
+    /** Spellings the dictionary lacks, including the keyboard's own corrections. */
+    fun isUnlistedForm(word: String): Boolean = word == "mightn't" || word == "o'er" || word in combined
 
     private val repeated = buildMap {
         for ((letters, contraction) in byLetters) {
@@ -53,8 +79,9 @@ internal object Contractions {
         return repeated[fixed] ?: byLetters[fixed.replace("'", "")]?.takeIf { it == fixed }
     }
 
-    /** A repeated ending, or an apostrophe typed late in a familiar misspelling. */
+    /** Missing marks in a combined contraction, a repeated ending, or an apostrophe typed late. */
     fun apostropheSlip(word: String): String? {
+        missingMarks[word]?.let { return it }
         if ('\'' !in word) return null
         repeated[word]?.let { return it }
         if (!word.endsWith('\'')) return null
@@ -80,6 +107,8 @@ internal object Contractions {
     /** Wait for the end of "dont'" or "dont't" instead of first turning "dont" into "don't". */
     fun waitForApostrophe(text: CharSequence, typed: String, proposed: CharSequence): Boolean {
         val letters = typed.lowercase()
+        // The dictionary cannot tell us that "mightn" continues with an apostrophe.
+        if (letters == "mightn") return true
         val contraction = byLetters[letters] ?: return false
         return EnglishTypingCorrections.isCommonSlip(letters) && text.endsWith(typed) &&
             proposed.toString().replace('’', '\'').equals(contraction, true) && !inQuotes(text, text.length - typed.length)

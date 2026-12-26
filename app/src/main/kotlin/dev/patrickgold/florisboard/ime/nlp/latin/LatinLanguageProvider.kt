@@ -4918,6 +4918,7 @@ class LatinLanguageProvider internal constructor(
      * slip from another that takes the same ending: `your're` and `the'll` are meant for "you're" and "they'll".
      */
     private fun isUnlistedContraction(folded: String, index: LowerIndex): Boolean {
+        if (Contractions.isUnlistedForm(folded)) return true
         val ending = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) } ?: return false
         val stem = folded.removeSuffix(ending)
         if (stem in CONTRACTED_STEMS || stem in CHAT_PRONOUNS) return true

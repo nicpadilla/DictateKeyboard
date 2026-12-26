@@ -8,6 +8,27 @@ import kotlin.test.assertTrue
 
 class EnglishTypingCorrectionsTest {
     @Test
+    fun missingMarksInCombinedContractionsKeepAllTheLetters() {
+        for ((typed, expected) in listOf(
+            "couldntve" to "couldn't've", "couldnt've" to "couldn't've", "couldn'tve" to "couldn't've",
+            "Mightn'tve" to "Mightn't've", "shouldntve" to "shouldn't've", "they'dve" to "they'd've",
+            "youdve" to "you'd've", "id've" to "I'd've", "i'dve" to "I'd've", "yalldve" to "y'all'd've",
+            "y'all'dve" to "y'all'd've", "y'allve" to "y'all've", "yall're" to "y'all're",
+        )) {
+            assertEquals(expected, EnglishTypingCorrections.correctionFor(typed, "en", true), typed)
+            assertEquals(typed.filter(Char::isLetter).lowercase(), expected.filter(Char::isLetter).lowercase())
+            assertNull(EnglishTypingCorrections.correctionFor(expected, "en", true), expected)
+            assertNull(EnglishTypingCorrections.correctionFor(typed, "de", true), typed)
+        }
+        assertEquals("i'd've", EnglishTypingCorrections.correctionFor("idve", "en", false))
+        assertTrue(Contractions.waitForApostrophe("We mightn", "mightn", "might"))
+        assertFalse(Contractions.waitForApostrophe("We might", "might", "might"))
+        for (word in listOf("COULDNTVE", "might've", "should've", "y'all", "I'd", "he'd", "they've", "youdVe")) {
+            assertNull(EnglishTypingCorrections.correctionFor(word, "en", true), word)
+        }
+    }
+
+    @Test
     fun offerContractionsAcrossAnExtraSpaceOrWrongMarkOnlyForATap() {
         for ((typed, wanted) in mapOf(
             "don;t" to "don't", "You,re" to "you're", "we 're" to "we're", "can' t" to "can't",

@@ -20,7 +20,7 @@ internal object EnglishTypingCorrections {
         "isnt" to "isn't", "arent" to "aren't", "wasnt" to "wasn't", "werent" to "weren't",
         "hasnt" to "hasn't", "havent" to "haven't", "hadnt" to "hadn't",
         "couldnt" to "couldn't", "wouldnt" to "wouldn't", "shouldnt" to "shouldn't",
-        "mustnt" to "mustn't", "neednt" to "needn't",
+        "mustnt" to "mustn't", "neednt" to "needn't", "mightnt" to "mightn't",
     )
 
     /**

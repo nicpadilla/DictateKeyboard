@@ -733,6 +733,19 @@ class ProtectionRulesTest {
         assertEquals("don't", taken("We’re sure we ", "dont"), "a curly one further back asks for none here")
     }
 
+    @Test
+    fun `keep the full contraction in the keyboard and spell checker`() {
+        for (word in listOf("mightn't", "couldn't've", "mightn’t’ve", "they'd've", "y'all'd've", "o'er")) {
+            assertNull(taken("I think ", word), word)
+            assertNull(runBlocking { provider.spellingFixesFor(word, Subtype.DEFAULT, listOf("I", "think"), 5) }, word)
+        }
+        assertEquals("mightn't", taken("We ", "mightnt"))
+        assertEquals("couldn’t’ve", taken("I ", "couldn’tve"))
+        assertEquals("shouldn't've", taken("We ", "shouldntve"))
+        assertNull(taken("I wrote `", "shouldntve"))
+        assertNull(taken("The tag is #", "shouldntve"))
+    }
+
     // ── The list's capitals ──────────────────────────────────────────────────────────────────────────────
 
     @Test
