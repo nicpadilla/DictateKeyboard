@@ -42,7 +42,7 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
         change(id) { it.copy(count = count, lastUsed = now) }
 
     override suspend fun setPromoted(id: Long, promoted: Boolean) = change(id) { it.copy(promoted = promoted) }
-    override suspend fun deleteWord(id: Long) = deleteWordsById(listOf(id))
+    override suspend fun deleteWord(id: Long) = deleteWordBatch(listOf(id))
     override suspend fun languages() = (words.map { it.lang } + pairs.map { it.lang }).distinct()
     override suspend fun deleteAllWords() = words.clear()
 
@@ -50,12 +50,16 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
         words.removeAll { !it.promoted }
     }
 
-    override suspend fun deleteWords(lang: String, ids: List<Long>) {
-        words.removeAll { it.lang == lang && it.id in ids }
-    }
+    var pairReads = 0
+        private set
 
-    override suspend fun bigramsFor(lang: String) = pairs.filter { it.lang == lang }
+    override suspend fun bigramsFor(lang: String) = pairs.filter { it.lang == lang }.also { pairReads++ }
     override suspend fun allBigrams() = pairs.toList()
+
+    override suspend fun bigramCount(lang: String) = pairs.count { it.lang == lang }
+
+    override suspend fun leastUsedPairIds(lang: String, limit: Int) = pairs.filter { it.lang == lang }
+        .sortedWith(compareBy({ it.count }, { it.lastUsed }, { it.id })).take(limit).map { it.id }
 
     override suspend fun findBigram(lang: String, prev: String, word: String) =
         pairs.find { it.lang == lang && it.prev == prev && it.word == word }
@@ -68,8 +72,6 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
 
     override suspend fun bumpBigram(id: Long, now: Long) =
         pairs.replaceAll { if (it.id == id) it.copy(count = it.count + 1, lastUsed = now) else it }
-
-    override suspend fun deleteBigram(id: Long) = deleteBigramsById(listOf(id))
 
     override suspend fun deletePairsAfter(lang: String, prev: String): Int {
         val before = pairs.size
@@ -85,11 +87,13 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
     override suspend fun updateBigrams(entries: List<LearnedBigramEntry>) =
         entries.forEach { entry -> pairs.replaceAll { if (it.id == entry.id) entry else it } }
 
-    override suspend fun deleteWordsById(ids: List<Long>) {
+    override suspend fun deleteWordBatch(ids: List<Long>) {
+        check(ids.size in 1..DELETED_AT_ONCE)
         words.removeAll { it.id in ids }
     }
 
-    override suspend fun deleteBigramsById(ids: List<Long>) {
+    override suspend fun deleteBigramBatch(ids: List<Long>) {
+        check(ids.size in 1..DELETED_AT_ONCE)
         pairs.removeAll { it.id in ids }
     }
 }
@@ -98,7 +102,15 @@ internal class LearnedWordsInMemory : LearnedWordsDao() {
 internal class UserDictionaryInMemory(vararg entries: UserDictionaryEntry) : UserDictionaryDao by notAsked() {
     val entries = entries.toMutableList()
 
-    override fun queryAll(): List<UserDictionaryEntry> = entries.toList()
+    var reads = 0
+        private set
+
+    override fun queryAll(): List<UserDictionaryEntry> = entries.toList().also { reads++ }
+
+    override fun deleteEntries(entries: List<UserDictionaryEntry>) {
+        val ids = entries.mapTo(HashSet()) { it.id }
+        this.entries.removeAll { it.id in ids }
+    }
 
     override fun insert(entry: UserDictionaryEntry) {
         entries += entry

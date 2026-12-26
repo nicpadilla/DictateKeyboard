@@ -87,6 +87,30 @@ class DictionaryManager private constructor(context: Context) {
             return instance
         }
 
+        /** A request to forget a promoted word also removes its copy from a disabled dictionary. */
+        internal fun removeFromPersonalDictionary(context: Context, remove: (UserDictionaryDao) -> Unit) {
+            val manager = defaultInstance ?: DictionaryManager(context)
+            // Keep unload from closing the file during the deletion. Never enable it for typing here.
+            synchronized(manager) {
+                val open = manager.florisUserDictionaryDatabase
+                if (open != null) {
+                    remove(open.userDictionaryDao())
+                } else {
+                    val name = FlorisUserDictionaryDatabase.DB_FILE_NAME
+                    if (!context.getDatabasePath(name).isFile) return
+                    val temporary = Room.databaseBuilder(
+                        context.applicationContext, FlorisUserDictionaryDatabase::class.java, name,
+                    ).build()
+                    try {
+                        remove(temporary.userDictionaryDao())
+                    } finally {
+                        temporary.close()
+                    }
+                }
+                manager.vocabularyVersion.incrementAndGet()
+            }
+        }
+
         fun default(): DictionaryManager {
             val instance = defaultInstance
             if (instance != null) {

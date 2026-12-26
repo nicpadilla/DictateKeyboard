@@ -72,7 +72,12 @@ abstract class UndoneCorrectionsDao {
     abstract suspend fun touch(id: Long, now: Long)
 
     @Query("DELETE FROM $UNDONE_CORRECTIONS_TABLE WHERE id IN (:ids)")
-    abstract suspend fun delete(ids: List<Long>)
+    protected abstract suspend fun deleteBatch(ids: List<Long>)
+
+    @Transaction
+    open suspend fun delete(ids: List<Long>) {
+        ids.chunked(DELETED_AT_ONCE).forEach { deleteBatch(it) }
+    }
 
     @Query("DELETE FROM $UNDONE_CORRECTIONS_TABLE")
     abstract suspend fun deleteAll()
@@ -175,10 +180,16 @@ object UndoneCorrectionsStore {
     }
 
     /** Forgets every pair of the word [typed] in [lang], with what else was learned of it. */
-    suspend fun forgetTyped(context: Context, typed: String, lang: String) {
-        memory.forgetTyped(lang, typed)
+    suspend fun forgetTyped(context: Context, typed: String, lang: String) =
+        forgetWords(context, listOf(typed), lang)
+
+    internal suspend fun forgetWords(context: Context, words: Collection<String>, lang: String) {
+        val keys = words.mapTo(HashSet()) { UndoneCorrections.typedKey(lang, it) }
+        memory.forgetKeys(lang, keys)
         val dao = db(context).dao()
-        val ids = dao.allFor(lang).filter { UndoneCorrections.isSameTyped(lang, it.typed, typed) }.map { it.id }
+        val ids = dao.allFor(lang).mapNotNull { row ->
+            row.id.takeIf { UndoneCorrections.typedKey(lang, row.typed) in keys }
+        }
         if (ids.isNotEmpty()) dao.delete(ids)
     }
 

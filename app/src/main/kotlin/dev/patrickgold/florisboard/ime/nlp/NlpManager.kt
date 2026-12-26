@@ -999,8 +999,9 @@ class NlpManager(context: Context) {
         }.getOrNull() ?: ForgetOutcome.NOTHING
         if (outcome == ForgetOutcome.WAS_PROMOTED) {
             runCatching {
-                DictionaryManager.default().florisUserDictionaryDao()
-                    ?.let { PersonalDictionaryWriter.removeWord(it, word, undoLangOf(subtype)) }
+                DictionaryManager.removeFromPersonalDictionary(appContext) { dao ->
+                    PersonalDictionaryWriter.removeWord(dao, word, undoLangOf(subtype))
+                }
             }
             notePersonalVocabularyChanged(subtype)
             glideTypingManager.value.invalidateWordData()

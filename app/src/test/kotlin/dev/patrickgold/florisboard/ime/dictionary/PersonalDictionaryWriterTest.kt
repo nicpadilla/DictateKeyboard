@@ -30,6 +30,16 @@ class PersonalDictionaryWriterTest {
     private fun left() = dao.entries.map { it.id }
 
     @Test
+    fun removingPromotedWordsReadsTheDictionaryOnce() {
+        fun promoted(word: String) = LearnedWordEntry(
+            word = word, key = word.lowercase(), lang = "en", count = 3, lastUsed = 1, promoted = true,
+        )
+        PersonalDictionaryWriter.removeWords(dao, listOf(promoted(" NextCloud "), promoted("O'SHEA")))
+        assertEquals(listOf(3L, 4L), left())
+        assertEquals(1, dao.reads)
+    }
+
+    @Test
     fun `it goes in every spelling and for every English, not for another language`() {
         PersonalDictionaryWriter.removeWord(dao, "NextCloud", "en")
         assertEquals(listOf(3L, 4L, 5L), left())

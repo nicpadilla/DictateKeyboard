@@ -138,6 +138,77 @@ class LearnedWordsDaoTest {
     // ── Backup ───────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
+    fun pruningSparesPromotedWordsAndExpiresSingleSightingsFirst() {
+        val now = 1000L * 86_400
+        fun entry(id: Long, daysOld: Int, count: Int, promoted: Boolean = false) =
+            LearnedWordEntry(id, "word$id", "word$id", "en", count, now - 86_400L * daysOld, promoted)
+        val words = listOf(
+            entry(1, 900, 1, promoted = true), entry(2, 30, 1), entry(3, 31, 1),
+            entry(4, 31, 2), entry(5, 450, 2), entry(6, 600, 3, promoted = true),
+        )
+        assertEquals(listOf(3L, 5L), LearnedWordsStore.wordsToPrune(words, now))
+        val full = (1L..LearnedWordsStore.MAX_WORDS_PER_LANG.toLong()).map { entry(it + 6, 0, 3) }
+        assertEquals(listOf(3L, 5L, 2L, 4L), LearnedWordsStore.wordsToPrune(words + full, now))
+    }
+
+    @Test
+    fun aGroupForgetsPairsOnBothSidesOnceAndOnlyInItsLanguage() = runBlocking {
+        type("O'Shea", "Nextcloud", "Keep")
+        type("Nextcloud", lang = "de")
+        val selected = dao.words.filter { it.word != "Keep" }
+        dao.setPromoted(selected.first().id, true)
+        dao.retitleWord(selected.first().id, "O’Shea")
+        follow("see", "O’Shea")
+        follow("o'shea", "later")
+        follow("nextcloud", "O'Shea")
+        follow("use", "NEXTCLOUD")
+        follow("use", "Nextcloud", "de")
+        follow("please", "Keep")
+
+        val removed = dao.forgetWords("en", selected)
+        assertEquals(listOf("O’Shea", "Nextcloud"), removed.map { it.word })
+        assertEquals(listOf("O’Shea"), removed.filter { it.promoted }.map { it.word })
+        assertEquals(listOf("Keep", "Nextcloud"), dao.words.map { it.word })
+        assertEquals(listOf("de Nextcloud", "en Keep"), dao.pairs.map { "${it.lang} ${it.word}" })
+        assertEquals(1, dao.pairReads)
+        assertEquals(emptyList(), dao.forgetWords("en", selected))
+    }
+
+    @Test
+    fun aStaleSelectionCannotForgetAReplacementOrARelearnedWord() = runBlocking {
+        type("Old", "Fresh")
+        val selected = dao.words.toList()
+        dao.words[0] = selected[0].copy(word = "Replacement", key = "replacement")
+        dao.words[1] = selected[1].copy(id = 99)
+        follow("just", "Fresh")
+        assertEquals(emptyList(), dao.forgetWords("en", selected))
+        assertEquals(listOf("Replacement", "Fresh"), dao.words.map { it.word })
+        assertEquals("Fresh", dao.pairs.single().word)
+    }
+
+    @Test
+    fun largeRemovalsAndKeyMergesFitInDatabaseStatements() = runBlocking {
+        val size = 1_207
+        for (i in 1..size) {
+            val id = i.toLong()
+            dao.words += LearnedWordEntry(id, "Water$i", "water$i", "en", 1, id)
+            dao.pairs += LearnedBigramEntry(id, "water$i", "again", "en", 1, id)
+        }
+        val selected = dao.words.take(1_100)
+        assertEquals(selected, dao.forgetWords("en", selected))
+        assertEquals(size - selected.size, dao.words.size)
+        assertEquals(size - selected.size, dao.pairs.size)
+
+        dao.words.addAll(selected)
+        dao.pairs.addAll(selected.map { LearnedBigramEntry(it.id, it.key, "again", "en", 1, it.lastUsed) })
+        dao.refold { _, _ -> "water" }
+        assertEquals(size, dao.words.single().count)
+        assertEquals(size, dao.pairs.single().count)
+        assertEquals("water", dao.words.single().key)
+        assertEquals("water", dao.pairs.single().prev)
+    }
+
+    @Test
     fun restoringAPairKeepsTheHigherCountAndTheLaterDateIndependently() = runBlocking {
         suspend fun restore(count: Int, time: Long) {
             val pair = LearnedBigramEntry(prev = "Call", word = "Eloise", lang = "en", count = count, lastUsed = time)

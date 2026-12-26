@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.glideTypingManager
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
-import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.PersonalDictionaryWriter
@@ -537,18 +536,13 @@ private suspend fun forgetEverywhere(context: android.content.Context, entries: 
     // To the end, also where the user leaves the screen meanwhile: a word whose row alone is gone cannot be found here
     // any more, and stays in the dictionary.
     withContext(Dispatchers.IO + NonCancellable) {
-        val promoted = entries.filter {
-            LearnedWordsStore.forgetWord(context, it.word, it.lang, it.key) == ForgetOutcome.WAS_PROMOTED
-        }
+        val promoted = LearnedWordsStore.forgetWords(context, entries)
         if (promoted.isEmpty()) return@withContext
-        // Same shape as [promoteByHand]: the manager throws when it was never initialised, which is
-        // reachable from the settings app on a cold start.
-        val dao = runCatching {
-            DictionaryManager.default().also { it.loadUserDictionariesIfNecessary() }.florisUserDictionaryDao()
-        }.getOrNull() ?: return@withContext
-        // By the word's language and not by the phone's: the entry has the locale of the keyboard it was typed on, or
-        // none at all.
-        runCatching { for (entry in promoted) PersonalDictionaryWriter.removeWord(dao, entry.word, entry.lang) }
+        runCatching {
+            DictionaryManager.removeFromPersonalDictionary(context) { dao ->
+                PersonalDictionaryWriter.removeWords(dao, promoted)
+            }
+        }
         // A swipe could write it for as long as the keyboard runs, else.
         context.glideTypingManager().value.invalidateWordData()
     }

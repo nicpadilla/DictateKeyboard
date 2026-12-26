@@ -57,7 +57,9 @@ object PersonalDictionaryWriter {
      * compares what is typed with the words of the user's dictionaries.
      */
     fun isSameWord(one: String, other: String): Boolean =
-        one.trim().replace('’', '\'').equals(other.trim().replace('’', '\''), ignoreCase = true)
+        spelling(one).equals(spelling(other), ignoreCase = true)
+
+    private fun spelling(word: String) = word.trim().replace('’', '\'')
 
     /** The language [entry] is saved for, as the learned words name languages, or null where it is for all of them. */
     fun langOf(entry: UserDictionaryEntry): String? =
@@ -74,4 +76,18 @@ object PersonalDictionaryWriter {
     /** Takes [word], in whatever capitals it stands there, out of [dao] for [lang]. */
     fun removeWord(dao: UserDictionaryDao, word: String, lang: String) =
         entriesOf(dao, word, lang).forEach { dao.delete(it) }
+
+    /** Read the dictionary once when a whole group of promoted words goes away. */
+    internal fun removeWords(dao: UserDictionaryDao, promoted: List<LearnedWordEntry>) {
+        val languages = sortedMapOf<String, MutableSet<String>>(String.CASE_INSENSITIVE_ORDER)
+        for (word in promoted) {
+            languages.getOrPut(spelling(word.word)) { mutableSetOf() }.add(word.lang)
+        }
+        val removed = dao.queryAll().filter { entry ->
+            val matching = languages[spelling(entry.word)] ?: return@filter false
+            val lang = langOf(entry)
+            lang == null || lang in matching
+        }
+        if (removed.isNotEmpty()) dao.deleteEntries(removed)
+    }
 }

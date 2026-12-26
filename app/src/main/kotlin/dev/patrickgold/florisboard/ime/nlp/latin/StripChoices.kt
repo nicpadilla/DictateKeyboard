@@ -95,11 +95,13 @@ internal class StripChoices(
         publish(confirmed.value - key)
     }
 
+    fun forgetWord(word: String) = forgetWords(listOf(word))
+
     @Synchronized
-    fun forgetWord(word: String) {
-        val key = word.lowercase()
-        pending.entries.removeAll { it.key == key || it.value == key }
-        publish(confirmed.value.filter { it.key != key && it.value != key })
+    fun forgetWords(words: Collection<String>) {
+        val keys = words.mapTo(HashSet()) { it.lowercase() }
+        pending.entries.removeAll { it.key in keys || it.value in keys }
+        publish(confirmed.value.filter { it.key !in keys && it.value !in keys })
     }
 
     @Synchronized

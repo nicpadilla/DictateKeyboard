@@ -145,6 +145,23 @@ class PersonalCorrectionsTest {
     }
 
     @Test
+    fun aGroupRemovalClearsBothSidesOfChoicesAndSavesOnce() {
+        var writes = 0
+        val choices = StripChoices(
+            saved = mapOf("florbid" to "florida", "tehm" to "them", "wrok" to "work"),
+            manualOnly = setOf("florbid"), automatic = setOf("tehm", "wrok"),
+        ) { _, _, _ -> writes++ }
+        choices.picked("stroe", "store")
+        choices.forgetWords(listOf("Florida", "TEHM", "Store"))
+        assertEquals(1, writes)
+        assertEquals(mapOf("wrok" to "work"), choices.entries.value)
+        assertEquals(setOf("wrok"), choices.automaticKeys.value)
+        assertTrue(choices.suggestionOnly.value.isEmpty())
+        choices.picked("stroe", "store")
+        assertNull(choices.preferred("stroe"))
+    }
+
+    @Test
     fun thirdMatchingChoiceCanBeDisabledAndForgotten() {
         var words = emptyMap<String, String>()
         var trusted = emptySet<String>()

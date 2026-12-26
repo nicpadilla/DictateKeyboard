@@ -121,10 +121,13 @@ internal class UndoneCorrections {
      * Lets go of every change of [typed] in [lang], wherever it is held: the user had the keyboard forget the word, so
      * it is not known to be meant any more, and a slip kept by mistake is put right again.
      */
-    fun forgetTyped(lang: String, typed: String) {
+    fun forgetTyped(lang: String, typed: String) = forgetKeys(lang, setOf(typedKey(lang, typed)))
+
+    /** Forget all selected spellings in one pass over each set. */
+    fun forgetKeys(lang: String, keys: Set<String>) {
         fun isOfWord(key: String): Boolean {
             val (keyLang, keyTyped) = key.split('\u0000')
-            return keyLang == lang && isSameTyped(lang, keyTyped, typed)
+            return keyLang == lang && typedKey(lang, keyTyped) in keys
         }
         session.removeIf(::isOfWord)
         field.removeIf(::isOfWord)
@@ -197,9 +200,8 @@ internal class UndoneCorrections {
             }
         }
 
-        /** Whether [typed] and [word] are one word to the learned words, which are filed by the folded key. */
-        internal fun isSameTyped(lang: String, typed: String, word: String): Boolean =
-            DictFold.foldKey(lang, straight(typed)) == DictFold.foldKey(lang, straight(word))
+        /** Match the spelling the same way the learned dictionary does, with either apostrophe. */
+        internal fun typedKey(lang: String, word: String): String = DictFold.foldKey(lang, straight(word))
 
         /** `dodn’t` is the word `dodn't` is. The English corrector, which asks here, reads the straight one only. */
         private fun straight(word: String): String = word.replace('’', '\'')

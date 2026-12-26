@@ -123,7 +123,7 @@ enum class ForgetOutcome {
 }
 
 /** SQLite takes no more than 999 values in one statement on Android 11 and older. */
-private const val DELETED_AT_ONCE = 500
+internal const val DELETED_AT_ONCE = 500
 
 @Dao
 abstract class LearnedWordsDao {
@@ -182,7 +182,7 @@ abstract class LearnedWordsDao {
     open suspend fun forgetWord(lang: String, key: String): ForgetOutcome {
         val existing = findWordByKey(lang, key)
         val pairs = bigramsFor(lang).filter { DictFold.foldKey(lang, it.word) == key }.map { it.id }
-        pairs.chunked(DELETED_AT_ONCE).forEach { deleteBigramsById(it) }
+        pairs.chunked(DELETED_AT_ONCE).forEach { deleteBigramBatch(it) }
         if (existing == null) return if (pairs.isEmpty()) ForgetOutcome.NOTHING else ForgetOutcome.FORGOTTEN
         deleteWord(existing.id)
         deletePairsAfter(lang, key)
@@ -207,9 +207,21 @@ abstract class LearnedWordsDao {
     @Query("DELETE FROM $LEARNED_WORDS_TABLE WHERE promoted = 0")
     abstract suspend fun deleteUnpromotedWords()
 
-    /** Everything at one stage of one language, for the per-tier "forget" on the settings screen. */
-    @Query("DELETE FROM $LEARNED_WORDS_TABLE WHERE lang = :lang AND id IN (:ids)")
-    abstract suspend fun deleteWords(lang: String, ids: List<Long>)
+    /** Forget the rows the user selected, including pairs on either side. Read the pair list just once. */
+    @Transaction
+    open suspend fun forgetWords(lang: String, selected: List<LearnedWordEntry>): List<LearnedWordEntry> {
+        // The list can change while the confirmation dialog is open. Keep new entries with a reused key.
+        val keysById = selected.filter { it.lang == lang }.associate { it.id to it.key }
+        if (keysById.isEmpty()) return emptyList()
+        val found = wordsFor(lang).filter { keysById[it.id] == it.key }
+        if (found.isEmpty()) return emptyList()
+        val keys = found.mapTo(HashSet()) { it.key }
+        val pairs = bigramsFor(lang).mapNotNull { pair ->
+            pair.id.takeIf { pair.prev in keys || DictFold.foldKey(lang, pair.word) in keys }
+        }
+        deleteRows(found.map { it.id }, pairs)
+        return found
+    }
 
     /**
      * Records one sighting of [word], inserting it when new. Returns the row as it now stands.
@@ -247,6 +259,12 @@ abstract class LearnedWordsDao {
     @Query("SELECT * FROM $LEARNED_BIGRAMS_TABLE")
     abstract suspend fun allBigrams(): List<LearnedBigramEntry>
 
+    @Query("SELECT COUNT(*) FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang")
+    abstract suspend fun bigramCount(lang: String): Int
+
+    @Query("SELECT id FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang ORDER BY count, lastUsed, id LIMIT :limit")
+    abstract suspend fun leastUsedPairIds(lang: String, limit: Int): List<Long>
+
     @Query("SELECT * FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev AND word = :word LIMIT 1")
     abstract suspend fun findBigram(lang: String, prev: String, word: String): LearnedBigramEntry?
 
@@ -255,9 +273,6 @@ abstract class LearnedWordsDao {
 
     @Query("UPDATE $LEARNED_BIGRAMS_TABLE SET count = count + 1, lastUsed = :now WHERE id = :id")
     abstract suspend fun bumpBigram(id: Long, now: Long)
-
-    @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE id = :id")
-    abstract suspend fun deleteBigram(id: Long)
 
     /** Drops the pairs that begin with [prev], folded, and says how many there were. */
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE lang = :lang AND prev = :prev")
@@ -337,10 +352,17 @@ abstract class LearnedWordsDao {
     abstract suspend fun updateBigrams(entries: List<LearnedBigramEntry>)
 
     @Query("DELETE FROM $LEARNED_WORDS_TABLE WHERE id IN (:ids)")
-    abstract suspend fun deleteWordsById(ids: List<Long>)
+    protected abstract suspend fun deleteWordBatch(ids: List<Long>)
 
     @Query("DELETE FROM $LEARNED_BIGRAMS_TABLE WHERE id IN (:ids)")
-    abstract suspend fun deleteBigramsById(ids: List<Long>)
+    protected abstract suspend fun deleteBigramBatch(ids: List<Long>)
+
+    /** One transaction, even when a large dictionary takes several statements. */
+    @Transaction
+    open suspend fun deleteRows(wordIds: List<Long>, pairIds: List<Long>) {
+        wordIds.chunked(DELETED_AT_ONCE).forEach { deleteWordBatch(it) }
+        pairIds.chunked(DELETED_AT_ONCE).forEach { deleteBigramBatch(it) }
+    }
 
     /**
      * Rebuilds every stored key with [fold] — see [LearnedRefold]. Deletes go first: a merged row takes
@@ -349,10 +371,9 @@ abstract class LearnedWordsDao {
     @Transaction
     open suspend fun refold(fold: (lang: String, word: String) -> String) {
         val words = LearnedRefold.words(allWords(), fold)
-        if (words.deletes.isNotEmpty()) deleteWordsById(words.deletes)
-        if (words.updates.isNotEmpty()) updateWords(words.updates)
         val bigrams = LearnedRefold.bigrams(allBigrams(), fold)
-        if (bigrams.deletes.isNotEmpty()) deleteBigramsById(bigrams.deletes)
+        deleteRows(words.deletes, bigrams.deletes)
+        if (words.updates.isNotEmpty()) updateWords(words.updates)
         if (bigrams.updates.isNotEmpty()) updateBigrams(bigrams.updates)
     }
 }

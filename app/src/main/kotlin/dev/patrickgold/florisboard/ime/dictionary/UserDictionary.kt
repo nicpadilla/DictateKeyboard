@@ -155,6 +155,9 @@ interface UserDictionaryDao {
     @Delete
     fun delete(entry: UserDictionaryEntry)
 
+    @Delete
+    fun deleteEntries(entries: List<UserDictionaryEntry>)
+
     @Query("DELETE FROM $WORDS_TABLE")
     fun deleteAll()
 }
@@ -509,6 +512,8 @@ class SystemUserDictionaryDatabase(context: Context) : UserDictionaryDatabase {
             }
             resolver.update(UserDictionary.Words.CONTENT_URI, contentValues, "${UserDictionary.Words._ID} = ${entry.id}", null)
         }
+
+        override fun deleteEntries(entries: List<UserDictionaryEntry>) = entries.forEach { delete(it) }
 
         override fun delete(entry: UserDictionaryEntry) {
             val resolver = applicationContext.get()?.contentResolver ?: return

@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.dictionary
 
 import android.content.Context
 import android.util.AtomicFile
+import androidx.room.withTransaction
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
 import dev.patrickgold.florisboard.ime.nlp.latin.EnglishTypingCorrections
 import dev.patrickgold.florisboard.ime.nlp.latin.PackedTables
@@ -147,7 +148,7 @@ object LearnedWordsStore {
         val dao = db(context).dao()
         val picked = dao.wordsFor(lang).filter(pick)
         if (picked.isNotEmpty()) {
-            dao.deleteWordsById(picked.map { it.id })
+            dao.deleteRows(picked.map { it.id }, emptyList())
             invalidate(lang)
         }
         meta.edit().putBoolean(marker, true).apply()
@@ -328,12 +329,20 @@ object LearnedWordsStore {
         UndoneCorrectionsStore.forgetAll(context)
     }
 
-    /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
-    suspend fun forgetAll(context: Context, lang: String, entries: List<LearnedWordEntry>) {
-        if (entries.isEmpty()) return
-        if (lang == "en") entries.forEach { choices(context).forgetWord(it.word) }
-        db(context).dao().deleteWords(lang, entries.map { it.id })
-        invalidate(lang)
+    /** Remove a selection from settings. Return the words whose personal dictionary copies must also go. */
+    internal suspend fun forgetWords(context: Context, selected: List<LearnedWordEntry>): List<LearnedWordEntry> {
+        val promoted = mutableListOf<LearnedWordEntry>()
+        for ((lang, entries) in selected.groupBy { it.lang }) {
+            val removed = db(context).dao().forgetWords(lang, entries)
+            if (removed.isEmpty()) continue
+            invalidate(lang)
+            removed.filterTo(promoted) { it.promoted }
+            val words = removed.map { it.word }
+            if (lang == "en") choices(context).forgetWords(words)
+            // As in forgetWord, a failed undo cleanup must not strand a promoted dictionary entry.
+            runCatching { UndoneCorrectionsStore.forgetWords(context, words, lang) }
+        }
+        return promoted
     }
 
     /**
@@ -366,41 +375,36 @@ object LearnedWordsStore {
      */
     suspend fun prune(context: Context, lang: String) {
         deleteOldTapOffsets(context)
-        val dao = db(context).dao()
-        val now = nowSeconds()
+        val database = db(context)
+        // A word can become promoted while the keyboard tidies up. Choose and delete rows together.
+        val changed = database.withTransaction {
+            val dao = database.dao()
+            val wordIds = wordsToPrune(dao.wordsFor(lang), nowSeconds())
+            val excess = dao.bigramCount(lang) - MAX_BIGRAMS_PER_LANG
+            val pairIds = if (excess > 0) dao.leastUsedPairIds(lang, excess) else emptyList()
+            if (wordIds.isEmpty() && pairIds.isEmpty()) return@withTransaction false
+            dao.deleteRows(wordIds, pairIds)
+            true
+        }
+        if (changed) invalidate(lang)
+    }
+
+    internal fun wordsToPrune(words: List<LearnedWordEntry>, now: Long): List<Long> {
         val cutoff = now - PRUNE_MAX_AGE_DAYS * 86_400L
         val onceCutoff = now - UNPROMOTED_TTL_DAYS * 86_400L
-        val words = dao.wordsFor(lang)
         val scored = words.filterNot { it.promoted }
             .map { it to WordLearningGate.decayedScore(it.count, it.lastUsed, now) }
         /** A single sighting this old is noise; anything else waits for the decay. */
         fun expired(entry: LearnedWordEntry, score: Double): Boolean =
             (entry.count <= 1 && entry.lastUsed < onceCutoff) ||
                 (score < PRUNE_MIN_SCORE && entry.lastUsed < cutoff)
-        var removed = 0
-        for ((entry, score) in scored) {
-            if (expired(entry, score)) {
-                dao.deleteWord(entry.id)
-                removed++
-            }
-        }
-        val survivors = scored.filterNot { (entry, score) -> expired(entry, score) }
+        val (stale, survivors) = scored.partition { (entry, score) -> expired(entry, score) }
+        val wordIds = stale.mapTo(mutableListOf()) { it.first.id }
         val excess = survivors.size - MAX_WORDS_PER_LANG
         if (excess > 0) {
-            for ((entry, _) in survivors.sortedBy { it.second }.take(excess)) {
-                dao.deleteWord(entry.id)
-                removed++
-            }
+            survivors.sortedBy { it.second }.take(excess).mapTo(wordIds) { it.first.id }
         }
-        val bigrams = dao.bigramsFor(lang)
-        val bigramExcess = bigrams.size - MAX_BIGRAMS_PER_LANG
-        if (bigramExcess > 0) {
-            for (entry in bigrams.sortedWith(compareBy({ it.count }, { it.lastUsed })).take(bigramExcess)) {
-                dao.deleteBigram(entry.id)
-                removed++
-            }
-        }
-        if (removed > 0) invalidate(lang)
+        return wordIds
     }
 
     // ── Backup ───────────────────────────────────────────────────────────────────────────────────
