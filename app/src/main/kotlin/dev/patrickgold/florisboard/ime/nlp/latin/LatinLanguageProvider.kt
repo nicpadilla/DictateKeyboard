@@ -3144,8 +3144,10 @@ class LatinLanguageProvider internal constructor(
         isPrivateSession: Boolean,
     ): SpellingResult {
         val trimmed = word.trim()
-        // Don't flag single characters, numbers or words containing digits.
-        if (trimmed.length <= 1 || !isDictionaryJudgeable(trimmed)) return SpellingResult.validWord()
+        // Pasted text can include long strings without spaces. Don't build a set of edits for those.
+        if (trimmed.length !in 2..WordRun.MAX_LENGTH || !isDictionaryJudgeable(trimmed)) {
+            return SpellingResult.validWord()
+        }
         // No dictionary for this language (#265): say nothing rather than underline every word of it.
         if (lowerIndexFor(subtype).freq.isEmpty()) return SpellingResult.unspecified()
         val fixes = inSession(isPrivateSession) {

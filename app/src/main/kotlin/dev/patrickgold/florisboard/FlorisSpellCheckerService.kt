@@ -16,6 +16,7 @@
 
 package dev.patrickgold.florisboard
 
+import android.icu.text.BreakIterator
 import android.service.textservice.SpellCheckerService
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SuggestionsInfo
@@ -25,6 +26,8 @@ import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.nlp.SpellingLanguageMode
 import dev.patrickgold.florisboard.ime.nlp.SpellingResult
+import dev.patrickgold.florisboard.ime.nlp.SpellingSentence
+import dev.patrickgold.florisboard.ime.nlp.precedingSpellingWords
 import dev.patrickgold.florisboard.lib.FlorisLocale
 import dev.patrickgold.florisboard.lib.devtools.LogTopic
 import dev.patrickgold.florisboard.lib.devtools.flogInfo
@@ -89,10 +92,14 @@ class FlorisSpellCheckerService : SpellCheckerService() {
             spellingSubtype: Subtype,
             textInfos: Array<out TextInfo>,
             suggestionsLimit: Int,
+            sequentialWords: Boolean,
         ): Array<SpellingResult> = runBlocking {
+            // A switch to or from private mode invalidates the whole batch, including queued words.
+            val session = nlpManager.privacyChanges.value
+            val words = List(textInfos.size) { textInfos[it].text.orEmpty() }
             val retInfos = Array(textInfos.size) { n ->
-                val word = textInfos[n].text ?: ""
-                async { nlpManager.spell(spellingSubtype, word, emptyList(), emptyList(), suggestionsLimit) }
+                val before = precedingSpellingWords(words, n, sequentialWords)
+                async { nlpManager.spell(spellingSubtype, words[n], before, emptyList(), suggestionsLimit, session) }
             }
             Array(textInfos.size) { n ->
                 retInfos[n].await().apply {
@@ -102,7 +109,7 @@ class FlorisSpellCheckerService : SpellCheckerService() {
         }
 
         override fun onGetSuggestions(textInfo: TextInfo?, suggestionsLimit: Int): SuggestionsInfo {
-            flogInfo(LogTopic.SPELL_EVENTS) { "text=${textInfo?.text}, limit=$suggestionsLimit" }
+            flogInfo(LogTopic.SPELL_EVENTS) { "limit=$suggestionsLimit" }
 
             textInfo?.text ?: return SpellingResult.unspecified().suggestionsInfo
             setupSpellingIfNecessary()
@@ -111,8 +118,7 @@ class FlorisSpellCheckerService : SpellCheckerService() {
             return runBlocking {
                 nlpManager
                     .spell(spellingSubtype, textInfo.text, emptyList(), emptyList(), suggestionsLimit)
-                    .sendToDebugOverlayIfEnabled(textInfo)
-                    .suggestionsInfo
+                    .suggestionsInfo.apply { setCookieAndSequence(textInfo.cookie, textInfo.sequence) }
             }
         }
 
@@ -127,8 +133,7 @@ class FlorisSpellCheckerService : SpellCheckerService() {
             setupSpellingIfNecessary()
             val spellingSubtype = cachedSpellingSubtype ?: return emptyArray()
 
-            return spellMultiple(spellingSubtype, textInfos, suggestionsLimit)
-                .sendToDebugOverlayIfEnabled(textInfos)
+            return spellMultiple(spellingSubtype, textInfos, suggestionsLimit, sequentialWords)
                 .map { it.suggestionsInfo }
         }
 
@@ -138,8 +143,48 @@ class FlorisSpellCheckerService : SpellCheckerService() {
         ): Array<SentenceSuggestionsInfo> {
             flogInfo(LogTopic.SPELL_EVENTS)
 
-            // TODO: implement custom solution here instead of calling the default implementation
-            return super.onGetSentenceSuggestionsMultiple(textInfos, suggestionsLimit)
+            if (textInfos.isNullOrEmpty()) return emptyArray()
+            setupSpellingIfNecessary()
+            val subtype = cachedSpellingSubtype ?: return emptyArray()
+            if (subtype.primaryLocale.language != "en") {
+                return super.onGetSentenceSuggestionsMultiple(textInfos, suggestionsLimit)
+            }
+
+            // Android's default passes only the words to onGetSuggestionsMultiple. A period,
+            // the @ before a handle and the slashes in a URL have already disappeared by then.
+            val session = nlpManager.privacyChanges.value
+            val iterator = BreakIterator.getWordInstance(subtype.primaryLocale.base)
+            return runBlocking {
+                Array(textInfos.size) { i ->
+                    val info = textInfos[i]
+                    val text = info.text.orEmpty()
+                    val sentence = SpellingSentence(text)
+                    val results = ArrayList<SuggestionsInfo>()
+                    val offsets = ArrayList<Int>()
+                    val lengths = ArrayList<Int>()
+                    iterator.setText(text)
+                    var start = iterator.first()
+                    var end = iterator.next()
+                    while (end != BreakIterator.DONE) {
+                        if (iterator.ruleStatus != BreakIterator.WORD_NONE) {
+                            val before = sentence.before(start, end)
+                            val answer = if (before == null) {
+                                SpellingResult.validWord()
+                            } else {
+                                nlpManager.spell(
+                                    subtype, text.substring(start, end), before, emptyList(), suggestionsLimit, session,
+                                )
+                            }
+                            results.add(answer.suggestionsInfo.apply { setCookieAndSequence(info.cookie, info.sequence) })
+                            offsets.add(start)
+                            lengths.add(end - start)
+                        }
+                        start = end
+                        end = iterator.next()
+                    }
+                    SentenceSuggestionsInfo(results.toTypedArray(), offsets.toIntArray(), lengths.toIntArray())
+                }
+            }
         }
 
         override fun onCancel() {
@@ -158,26 +203,6 @@ class FlorisSpellCheckerService : SpellCheckerService() {
             if (prefs.devtools.showSpellingOverlay.get()) {
                 nlpManager.clearDebugOverlay()
             }
-        }
-
-        fun SpellingResult.sendToDebugOverlayIfEnabled(
-            textInfo: TextInfo,
-        ): SpellingResult {
-            if (prefs.devtools.showSpellingOverlay.get()) {
-                nlpManager.addToDebugOverlay(textInfo.text, this)
-            }
-            return this
-        }
-
-        fun Array<SpellingResult>.sendToDebugOverlayIfEnabled(
-            textInfos: Array<out TextInfo>,
-        ): Array<SpellingResult> {
-            if (prefs.devtools.showSpellingOverlay.get()) {
-                for ((n, info) in this.withIndex()) {
-                    nlpManager.addToDebugOverlay(textInfos[n].text, info)
-                }
-            }
-            return this
         }
     }
 }

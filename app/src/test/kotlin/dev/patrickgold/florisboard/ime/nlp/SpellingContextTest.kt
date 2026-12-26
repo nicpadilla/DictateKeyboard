@@ -1,0 +1,76 @@
+package dev.patrickgold.florisboard.ime.nlp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SpellingContextTest {
+    @Test
+    fun onlyWordsFromTheSameSentenceProvideContext() {
+        val batch = listOf("After", "New", "tork", "tomorrow")
+        assertEquals(listOf("After", "New"), precedingSpellingWords(batch, 2, sequential = true))
+        assertTrue(precedingSpellingWords(batch, 0, sequential = true).isEmpty())
+        assertTrue(precedingSpellingWords(batch, 2, sequential = false).isEmpty())
+    }
+
+    @Test
+    fun stopAtAPauseOrAnEntryThatContainsSeveralWords() {
+        for (end in listOf("", "you.", "Hello!", "Right?", "…", "has words", "new\nline", "你好。")) {
+            val batch = listOf("und", "ich", end, "a", "olt")
+            assertEquals(listOf("a"), precedingSpellingWords(batch, 4, sequential = true), end)
+        }
+    }
+
+    @Test
+    fun keepOnlyRecentWordsInOrderAndKeepTheirCaseAndMarks() {
+        val recent = listOf("Tom", "and", "I", "haven’t", "been", "there", "at", "all")
+        val batch = listOf("A", "whole", "story") + recent + "today"
+        assertEquals(recent, precedingSpellingWords(batch, batch.lastIndex, sequential = true))
+    }
+
+    private fun contexts(text: String): List<List<String>?> {
+        val sentence = SpellingSentence(text)
+        return Regex("[A-Za-z'’]+").findAll(text).map {
+            sentence.before(it.range.first, it.range.last + 1)
+        }.toList()
+    }
+
+    @Test
+    fun rememberThePunctuationThatAndroidLeavesOutOfWordBatches() {
+        assertEquals(listOf("New"), contexts("New tork").last())
+        for (separator in listOf(". ", "… ", "? ", "!” ", "\n", "\r\n", "。")) {
+            assertEquals(emptyList(), contexts("New" + separator + "tork").last(), separator)
+        }
+        assertEquals(listOf("I", "don’t"), contexts("🙂 I don’t kown").last())
+        assertEquals(listOf("a"), contexts("und ich habe. a olt").last())
+    }
+
+    @Test
+    fun noPartOfALinkHandleOrFileNameBecomesAWordToCorrect() {
+        for (token in listOf(
+            "https://example.com/alot?lang=teh", "(hello@tork.dev)", "example.co.uk", "#alot", "@govement",
+            "var/tmp/teh.log", "not_a_typo", "C:\\tmp\\alot", "a=teh",
+        )) {
+            val words = contexts("See $token now")
+            assertTrue(words.size >= 3, token)
+            assertTrue(words.drop(1).dropLast(1).all { it == null }, token)
+            assertEquals(emptyList(), words.last(), token)
+        }
+        assertEquals(listOf("Please"), contexts("Please, teh").last())
+    }
+
+    @Test
+    fun codeSpansEndAtTheClosingMarkOrTheNextLine() {
+        assertEquals(listOf(emptyList(), null, null, emptyList()), contexts("Read `New tork` here"))
+        assertEquals(emptyList(), contexts("A `name\nword").last())
+        val text = "I saw `teh` then teh"
+        assertEquals(listOf("then"), contexts(text).last())
+    }
+
+    @Test
+    fun aLongSentenceKeepsOnlyTheLastFewWords() {
+        val recent = listOf("these", "eight", "words", "are", "the", "ones", "we", "need")
+        val text = "forget what came before " + recent.joinToString(" ") + " here"
+        assertEquals(recent, contexts(text).last())
+    }
+}

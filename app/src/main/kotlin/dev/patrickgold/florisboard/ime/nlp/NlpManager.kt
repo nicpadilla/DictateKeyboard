@@ -305,16 +305,27 @@ class NlpManager(context: Context) {
         precedingWords: List<String>,
         followingWords: List<String>,
         maxSuggestionCount: Int,
+        session: Long = privacySession.value,
     ): SpellingResult {
-        return getSpellingProvider(subtype).spell(
+        if (session != privacySession.value) return SpellingResult.unspecified()
+        val isPrivate = keyboardManager.activeState.isIncognitoMode
+        val result = getSpellingProvider(subtype).spell(
             subtype = subtype,
             word = word,
             precedingWords = precedingWords,
             followingWords = followingWords,
             maxSuggestionCount = maxSuggestionCount,
             allowPossiblyOffensive = true,
-            isPrivateSession = keyboardManager.activeState.isIncognitoMode,
+            isPrivateSession = isPrivate,
         )
+        synchronized(internalSuggestionsGuard) {
+            // A check may finish after the field has entered or left private mode.
+            if (session != privacySession.value) return SpellingResult.unspecified()
+            if (!isPrivate && !keyboardManager.activeState.isIncognitoMode && prefs.devtools.showSpellingOverlay.get()) {
+                addToDebugOverlay(word, result)
+            }
+        }
+        return result
     }
 
     suspend fun determineLocalComposing(
@@ -643,6 +654,7 @@ class NlpManager(context: Context) {
             activeCandidates = emptyList()
             clearSuggestions()
             privacySession.value++
+            if (debugOverlaySuggestionsInfos.size() > 0) clearDebugOverlay()
         }
     }
 
@@ -1189,7 +1201,7 @@ class NlpManager(context: Context) {
         }
     }
 
-    fun addToDebugOverlay(word: String, info: SpellingResult) {
+    private fun addToDebugOverlay(word: String, info: SpellingResult) {
         debugOverlaySuggestionsInfos.put(System.currentTimeMillis(), word to info)
         debugOverlayVersion.update { it + 1 }
     }
