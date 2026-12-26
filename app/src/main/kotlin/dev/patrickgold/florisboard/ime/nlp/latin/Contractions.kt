@@ -54,7 +54,22 @@ internal object Contractions {
     }
 
     /** Spellings the dictionary lacks, including the keyboard's own corrections. */
-    fun isUnlistedForm(word: String): Boolean = word == "mightn't" || word == "o'er" || word in combined
+    fun isUnlistedForm(word: String): Boolean = word in combined || word in unlisted
+
+    private val unlisted = setOf("mightn't", "o'er", "g'day", "'em", "'cause", "'til", "'tis", "'twas", "'twill")
+
+    // Only for suggestions. Some have an ordinary reading without the mark, e.g. "who're".
+    private val moreSpellings = buildList {
+        addAll(listOf(
+            "daren't", "needn't", "oughtn't", "mayn't", "shan't", "must've", "might've", "there'd", "there're",
+            "ma'am", "o'clock", "c'mon", "y'all", "d'you",
+        ))
+        for (stem in listOf("how", "what", "when", "where", "who", "why")) {
+            for (ending in listOf("d", "ll", "ve", "re", "s")) add("$stem'$ending")
+        }
+    }.associateBy { it.replace("'", "") }
+
+    fun spellingFor(letters: String): String? = byLetters[letters] ?: moreSpellings[letters]
 
     private val repeated = buildMap {
         for ((letters, contraction) in byLetters) {

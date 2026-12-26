@@ -1298,8 +1298,8 @@ class LatinLanguageProvider internal constructor(
         }
 
     /** How probable English's words are, by the tables. */
-    private fun wordChances(index: LowerIndex): WordChance {
-        val tables = packs.context
+    private fun wordChances(index: LowerIndex, withContext: Boolean = true): WordChance {
+        val tables = if (withContext) packs.context else null
         return WordChance(
             placeOf = index::placeOf,
             pairs = tables?.pairs ?: NgramIndex.EMPTY,
@@ -3124,6 +3124,16 @@ class LatinLanguageProvider internal constructor(
         }
     }
 
+    /** Use the same spelling and case for a known slip on the keyboard and in Android's spell checker. */
+    private fun englishFixFor(word: String, subtype: Subtype, index: LowerIndex): String? {
+        if (index.lang != "en") return null
+        val table = englishCorrections
+        return EnglishTypingCorrections.correctionFor(
+            word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
+            table.fixes, table.lowerCaseOnly,
+        )?.let { smallIfTypedSmall(it, word) }
+    }
+
     override suspend fun spell(
         subtype: Subtype,
         word: String,
@@ -3155,27 +3165,53 @@ class LatinLanguageProvider internal constructor(
         maxCount: Int,
     ): List<String>? {
         val index = lowerIndexFor(subtype)
-        // Known in the active language OR any other configured keyboard language (multilingual, #190).
-        if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)
-        // Nor is a word underlined that Space leaves alone, a slang word or a name the list lacks.
-        if (staysAsTyped(word, before = precedingWords.joinToString("") { "$it " }, index)) return null
-        // Unknown word → typo, offering the closest dictionary words as corrections (may be empty).
-        // Re-rank by the previous word (Tier 2 bigram context) when available.
-        val prevWord = precedingWords.lastOrNull()
-            ?.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
-            ?.let { index.fold(it) }?.takeIf { it.isNotEmpty() }
-        // v3 (phase 3): English weighs the word before as its corrector does, at the string reader's scale.
-        val context: (String) -> Double = if (index.lang == "en") {
-            val english = contextScoreFor(subtype, listOfNotNull(prevWord))
-            val scaled: (String) -> Double = { cand -> CorrectionReaders.STRING_CONTEXT_SCALE * english(cand) }
-            scaled
-        } else {
-            bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+        // The system can ask whether to underline a word without asking for any suggestions.
+        if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)?.take(maxCount.coerceAtLeast(0))
+        val before = precedingWords.joinToString("") { "$it " }
+        if (staysAsTyped(word, before, index)) return null
+        if (maxCount <= 0) return emptyList()
+        if (index.lang != "en") {
+            val prevWord = precedingWords.lastOrNull()
+                ?.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
+                ?.let { index.fold(it) }?.takeIf { it.isNotEmpty() }
+            val context = bigramContextScore(prevWord, if (prevWord != null) bigramsFor(subtype) else NgramIndex.EMPTY)
+            return correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
         }
-        val fixes = correctionsFor(word, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true, context)
-            .filter { mayBringUp(it, index.lang) }
-        val swearing = if (index.lang == "en") clearTypoOf(word, subtype, precedingWords, index) else null
-        return if (swearing == null) fixes else (listOf(swearing) + fixes).distinct().take(maxCount)
+
+        val typed = word.replace('’', '\'')
+        val text = before.replace('’', '\'')
+        val folded = index.fold(typed)
+        val initial = typed.firstOrNull()?.isUpperCase() == true
+        val capitals = initial && typed.length > 1 && typed.all { it.isUpperCase() || it == '\'' }
+        val lookup = if (capitals) folded else typed
+        val fromTable = englishFixFor(lookup, subtype, index) ?: Contractions.spellingFor(folded)
+        val direct = fromTable?.takeIf { fix ->
+            !isProtectedToken(lookup, text) && !inCodeSpan(text) &&
+                (!hasCapitalInSentence(lookup, text) || mayReplaceName(lookup, fix, index)) &&
+                !isAmongItsLike(typed, text, index) && fix.split(' ').none { AutoCommitGate.isTaboo(it) }
+        }
+        val swearing = clearTypoOf(typed, subtype, precedingWords, index)
+        // A spell check can run before the keyboard opens. A word on its own needs only the word list.
+        val previous = wordsBefore(text, index, 2, stopAtLineBreak = true)
+        val order = EnglishSpellingOrder(
+            folded, previous, wordChances(index, withContext = previous.isNotEmpty()), keyDistances("en"),
+        )
+        // An initial capital can distinguish a one-key slip in a name. An acronym like RSS
+        // is a poor match for a word that starts with just one capital, such as "Prss".
+        val title = initial && typed.drop(1).none { it.isUpperCase() }
+        val fixes = correctionsFor(typed, index, prefixIndexFor(subtype), maxCount, allowDistance2 = true) { candidate ->
+            val name = title && typed.length == candidate.length &&
+                index.canonical[candidate] == candidate.replaceFirstChar { it.uppercaseChar() }
+            order.score(candidate) + if (name) 2.0 else 0.0
+        }.filter { mayBringUp(it, "en") }
+        val preferred = swearing ?: direct
+        val better = if (swearing == null && direct != null && text.isNotEmpty()) {
+            fixes.firstOrNull()?.takeIf { order.prefer(index.fold(it), index.fold(direct)) }
+        } else null
+        return (listOfNotNull(better, preferred) + fixes).distinctBy { it.lowercase() }.take(maxCount).map { fix ->
+            val written = if (capitals) fix.uppercase() else smallIfTypedSmall(withFirstCapital(fix, initial), typed)
+            if ('’' in word) written.replace('\'', '’') else written
+        }
     }
 
     /**
@@ -3386,11 +3422,7 @@ class LatinLanguageProvider internal constructor(
         // Resolve a small set of clear English errors before the known-word gate, while respecting
         // deliberately saved words and other active languages. Keep the original tappable and undoable.
         // v3: and the bundled table of common misspellings, whose misspellings the word list never holds.
-        val englishFix = EnglishTypingCorrections.correctionFor(
-            word, subtype.primaryLocale.language, prefs.correction.autoCapitalization.get(),
-            if (index.lang == "en") englishCorrections.fixes else null,
-            if (index.lang == "en") englishCorrections.lowerCaseOnly else emptySet(),
-        )?.let { smallIfTypedSmall(it, word) }
+        val englishFix = englishFixFor(word, subtype, index)
         // v3 (phase 4a, rule 2): like every other rule, the table leaves a name in mid-sentence alone, unless its fix
         // is no name's spelling: `Wendsday` is still `Wednesday`. And a word of another language among others of it
         // (`adres`, `deine`).
@@ -4919,6 +4951,8 @@ class LatinLanguageProvider internal constructor(
      */
     private fun isUnlistedContraction(folded: String, index: LowerIndex): Boolean {
         if (Contractions.isUnlistedForm(folded)) return true
+        // "cant" and "shed" are words, but "cant've" and "shed've" have lost a mark.
+        if ('\'' in folded && Contractions.apostropheSlip(folded) != null) return false
         val ending = CONTRACTION_ENDINGS.firstOrNull { it.startsWith("'") && folded.endsWith(it) } ?: return false
         val stem = folded.removeSuffix(ending)
         if (stem in CONTRACTED_STEMS || stem in CHAT_PRONOUNS) return true

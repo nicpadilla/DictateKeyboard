@@ -711,14 +711,6 @@ internal object CorrectionReaders {
             else -> false
         }
 
-    /** True when [typed] is [cand] with two neighbouring letters swapped. */
-    private fun isSwap(typed: String, cand: String): Boolean {
-        if (typed.length != cand.length) return false
-        val i = typed.indices.firstOrNull { typed[it] != cand[it] } ?: return false
-        return i + 1 < typed.length && typed[i] == cand[i + 1] && typed[i + 1] == cand[i] &&
-            typed.substring(i + 2) == cand.substring(i + 2)
-    }
-
     /** True when [typed] is [cand] with one extra letter that doubles or sits beside a neighbouring letter. */
     private fun isExtraLetterSlip(typed: String, cand: String, sqDistance: (Char, Char) -> Float?): Boolean =
         typed.indices.any { i ->
@@ -758,7 +750,7 @@ internal object CorrectionReaders {
      */
     private fun spatialLogLikelihood(typed: String, cand: String, sqDistance: (Char, Char) -> Float?): Double {
         if (typed.length != cand.length) return LENGTH_DIFF_PENALTY
-        if (isAdjacentTransposition(typed, cand)) return TRANSPOSE_PENALTY
+        if (isSwap(typed, cand)) return TRANSPOSE_PENALTY
         var cost = 0.0
         for (i in typed.indices) {
             if (typed[i] == cand[i]) continue
@@ -769,7 +761,7 @@ internal object CorrectionReaders {
     }
 
     /** True if [b] is [a] with exactly one pair of adjacent characters swapped (a transposition). */
-    private fun isAdjacentTransposition(a: String, b: String): Boolean {
+    fun isSwap(a: String, b: String): Boolean {
         if (a.length != b.length || a.length < 2) return false
         var i = 0
         while (i < a.length && a[i] == b[i]) i++
