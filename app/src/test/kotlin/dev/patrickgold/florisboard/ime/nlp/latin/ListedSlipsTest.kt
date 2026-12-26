@@ -218,7 +218,7 @@ class ListedSlipsTest {
     private val provider by lazy { LatinLanguageProvider(host).also { runBlocking { it.readApostropheTables().join() } } }
 
     /**
-     * What the word before the last of [text] is revised into once the last one is typed. [towards]: the keys its taps
+     * What Space changes before the last word of [text]. [towards]: the keys its taps
      * landed almost on instead, by the letter's place in the word; every other tap hit its key in the middle. [taps]:
      * whether there were any taps, or a hardware keyboard.
      */
@@ -228,7 +228,8 @@ class ListedSlipsTest {
         taps: Boolean = true,
         subtype: Subtype = Subtype.DEFAULT,
         on: LatinLanguageProvider = provider,
-    ): String? = revision(text, *towards, taps = taps, subtype = subtype, on = on)?.revised
+    ): String? = revision(text, *towards, taps = taps, subtype = subtype, on = on)
+        ?.takeIf { it.allowsEnding(null) }?.revised
 
     private fun revision(
         text: String,
@@ -1414,6 +1415,25 @@ class ListedSlipsTest {
             assertNull(revised(text), text)
         }
         assertTrue(UndoneCorrections.turnsOnSentence("en", "Their", "They're"))
+    }
+
+    @Test
+    fun waitForPunctuationBeforeRevisingAnUnfinishedDescription() {
+        for (text in listOf(
+            "Their ready", "I think their busy", "It seems like their hungry", "They told me their sick",
+            "I know there exhausted", "Their very tired",
+        )) {
+            val edit = assertNotNull(revision(text), text)
+            assertTrue(edit.revised.equals("they're", ignoreCase = true), text)
+            assertTrue(edit.allowsEnding('.'), text)
+            assertFalse(edit.allowsEnding(','), text)
+            assertFalse(edit.allowsEnding(null), text)
+        }
+        for (text in listOf(
+            "It is their right", "I remember their thinking", "I know their planning",
+            "I stayed there late", "I know their home", "Their happy ending", "Their very best",
+            "See @their busy", "Copy `their happy",
+        )) assertNull(revision(text), text)
     }
 
     @Test

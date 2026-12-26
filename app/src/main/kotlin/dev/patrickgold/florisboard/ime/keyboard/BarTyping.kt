@@ -210,7 +210,10 @@ internal class BarTyping(private val help: Help) {
         when {
             isCorrected && !help.writesSpaces -> Unit
             isCorrected && text.startsWith(' ', cursor) -> stepOverSpace()
-            second != null && DoubleSpace.triggersOn(textBefore.takeLast(2), terminators) -> write(second, 1)
+            second != null && DoubleSpace.triggersOn(textBefore.takeLast(2), terminators) -> {
+                revisions.secondSpace(second, cursor)
+                write(second, 1)
+            }
             else -> write(" ")
         }
         revise()

@@ -28,6 +28,58 @@ class RevisionTrackerTest {
     private val home = WordRevision(typed = "hone", revised = "home", start = 11, between = " ", next = "from")
     private val never: (WordRevision) -> Boolean = { false }
 
+    @Test
+    fun aSecondSpaceCanFinishOnlyTheSamePhraseWithAPeriod() {
+        val edit = WordRevision("Their", "They're", 0, " ", "busy", onlyAtSentenceEnd = true)
+        fun typed(undone: Boolean = false) = RevisionTracker().apply {
+            wordEnded("Their", "Their", 0, true, null, null, never)
+            assertNull(wordEnded("busy", "busy", 6, true, null, edit, { undone }))
+            assertNull(takePending())
+            wordEnded("", "", -1, false, null, null, never)
+        }
+        val same = typed()
+        same.secondSpace(". ", 11)
+        assertSame(edit, same.takePending())
+        same.secondSpace(". ", 11)
+        assertNull(same.takePending())
+        for (other in listOf(", ", "\n", "/", " ")) {
+            val tracker = typed()
+            tracker.secondSpace(other, 11)
+            assertNull(tracker.takePending())
+        }
+        for (tracker in listOf(
+            typed(true), typed().apply { fieldChanged() }, typed().apply { fieldRefused() },
+            typed().apply { leftBehind(11, 2, 2) },
+            typed().apply { wordEnded("day", "day", 11, true, null, null, never) },
+        )) {
+            tracker.secondSpace(". ", 11)
+            assertNull(tracker.takePending())
+        }
+        val moved = typed()
+        moved.secondSpace(". ", 42)
+        assertNull(moved.takePending())
+    }
+
+    @Test
+    fun aSentenceOnlyRevisionNeedsTheMarkBothAtTheKeyAndInTheEditor() {
+        val revision = WordRevision("Their", "They're", 0, " ", "busy", onlyAtSentenceEnd = true)
+        fun finish(mark: Char?): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded("Their", "Their", 0, true, null, null, never)
+            return tracker.wordEnded("busy", "busy", 6, true, mark, revision, never)
+        }
+        for (mark in ".!?") {
+            assertSame(revision, finish(mark))
+            val edit = assertNotNull(revisionEdit("Their busy$mark ", revision))
+            assertEquals("They're", edit.revised)
+            assertEquals(" busy$mark ", edit.tail)
+        }
+        for (mark in listOf(null, ' ', ',', ':', ';', '-', '\n', '\'')) {
+            assertNull(finish(mark))
+            assertNull(revisionEdit("Their busy" + (mark ?: ""), revision, isNextPicked = true))
+        }
+    }
+
     /** `hone` and then `from` typed and ended at Space; returns what the end of `from` allows. */
     private fun RevisionTracker.honeThenFrom(
         revision: WordRevision? = home,

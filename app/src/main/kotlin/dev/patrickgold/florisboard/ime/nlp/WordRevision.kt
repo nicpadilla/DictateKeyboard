@@ -37,7 +37,12 @@ class WordRevision(
     val restoresTyped: Boolean = false,
     /** Replace both fragments and their single intervening space in one reversible edit. */
     val joinsNext: Boolean = false,
+    /** "Their busy" could still become "their busy schedule" until the sentence ends. */
+    val onlyAtSentenceEnd: Boolean = false,
 ) {
+    internal fun allowsEnding(mark: Char?): Boolean =
+        !onlyAtSentenceEnd || mark == '.' || mark == '?' || mark == '!'
+
     /** Whether nothing but the case changes: `new` in front of `york`. */
     val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
 }
@@ -78,6 +83,7 @@ internal fun revisionEdit(
     val text = textBeforeCursor.toString()
     val boundary = text.takeLastWhile { !it.isLetterOrDigit() && it != '\'' && it != '’' }
     if (boundary.isEmpty() && !isNextPicked) return null
+    if (!revision.allowsEnding(boundary.firstOrNull())) return null
     val body = text.dropLast(boundary.length)
     if (!body.lowercase().endsAsWritten(revision.next.lowercase())) return null
     val beforeNext = body.dropLast(revision.next.length)
@@ -150,6 +156,17 @@ internal class RevisionTracker {
     var pending: WordRevision? = null
         private set
 
+    /** A fully checked revision that the next tap of Space can still settle by writing a period. */
+    private var atSecondSpace: WordRevision? = null
+
+    fun secondSpace(replacement: String, cursor: Int) {
+        val revision = atSecondSpace ?: return
+        atSecondSpace = null
+        val end = revision.start + revision.typed.length + revision.between.length + revision.next.length
+        if (revision.start < 0 || cursor != end + 1 || refused || pending != null) return
+        if (revision.allowsEnding(replacement.firstOrNull())) pending = revision
+    }
+
     /** The revision written last, until the next word ends. Volatile: the strip reads it off the main thread. */
     @Volatile
     var written: Written? = null
@@ -188,6 +205,7 @@ internal class RevisionTracker {
         correctedFromKeys: Boolean = false,
     ): WordRevision? {
         pending = null
+        if (word.isNotEmpty() || endingChar != null) atSecondSpace = null
         // The taps of a word with an apostrophe in it are known only from there on.
         val isTyped = asTyped || begunAsTyped?.let { it.start == start && isMoreOf(it.text, word) } == true
         val goesOn = endingChar != null && endingChar in WORD_GOES_ON
@@ -227,6 +245,10 @@ internal class RevisionTracker {
         if (!revision.typed.readsAs(previous.text)) return null
         if (previous.start >= 0 && revision.start >= 0 && previous.start != revision.start) return null
         if (isUndone(revision)) return null
+        if (!revision.allowsEnding(endingChar)) {
+            if (endingChar == null) atSecondSpace = revision
+            return null
+        }
         return revision.also { pending = it }
     }
 
@@ -260,6 +282,7 @@ internal class RevisionTracker {
     fun fieldRefused() {
         refused = true
         pending = null
+        atSecondSpace = null
         written = null
     }
 
@@ -292,6 +315,7 @@ internal class RevisionTracker {
         finishedBefore = null
         begunAsTyped = null
         pending = null
+        atSecondSpace = null
         written = null
     }
 
@@ -310,7 +334,10 @@ internal class RevisionTracker {
         fun behind(start: Int?) =
             start != null && start >= 0 && oldStart >= start && (newStart != newEnd || newStart < start)
         if (behind(written?.start)) written = null
-        if (behind(lastFinished?.start)) lastFinished = null
+        if (behind(lastFinished?.start)) {
+            lastFinished = null
+            atSecondSpace = null
+        }
     }
 
     /** The finished words behind the one at [after], which is now longer by [delta], move with it. */

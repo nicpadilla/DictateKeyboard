@@ -172,6 +172,37 @@ internal object PhraseContext {
         }
     }
 
+    private val sentencePredicates = setOf(
+        "innocent", "sleepy", "rich", "exhausted", "lost", "safe", "depressed", "excited", "drunk",
+        "pleased", "cute", "smart", "unhappy", "gone", "shy", "crazy", "confused", "fine", "stupid",
+        "good", "bad", "great", "here", "together", "away", "serious", "incorrect", "mistaken",
+    )
+    private val modifiers = setOf("very", "really", "so", "too", "still", "both", "all", "quite", "always", "already")
+    private val likeAfter = setOf(
+        "look", "looks", "looked", "seem", "seems", "seemed", "sound", "sounds", "sounded", "feel", "felt",
+    )
+    private val tell = setOf("tell", "tells", "told")
+    private val listeners = setOf("me", "us", "him", "her", "you", "them")
+
+    /** "Their busy." has a predicate. "Their busy schedule" has an owner. */
+    fun atSentenceEnd(typed: String, before: String, next: String, last: String?, pairs: NgramCounts): String? {
+        if (typed != "their" && typed != "there" || last != null && next !in modifiers) return null
+        val left = before.substringAfterLast('\n').trimEnd()
+        val previous = left.substringAfterLast(' ').lowercase()
+        if (left.isNotEmpty() && left.last() !in ".!?" && previous !in takesClause) {
+            val prior = left.substringBeforeLast(' ', "").substringAfterLast(' ').lowercase()
+            if (!(previous == "like" && prior in likeAfter || prior in tell && previous in listeners)) return null
+        }
+        val word = last ?: next
+        if (previous == "know" && (word == "planning" || word == "thinking")) return null
+        if (word in states || word in predicates || word in sentencePredicates || word in degrees) return "they're"
+        if (word in actions && pairs.countOf("their $word") == 0L) return "they're"
+        if (pairs.countOf("very $word") > 0 && pairs.countOf("are $word") > 0 &&
+            pairs.countOf("their $word") == 0L && pairs.countOf("your $word") == 0L
+        ) return "they're"
+        return null
+    }
+
     /** Read "their going to" as a clause after "I think", but keep it after "I remember". */
     fun theirForm(typed: String, before: String, next: String, last: String?, pairs: NgramCounts): String? {
         val left = before.substringAfterLast('\n').trimEnd()

@@ -35,7 +35,10 @@ class BarTypingTest {
 
         /** What Space makes of a word, the word before a finished one, and a word on its own. */
         val corrections = mutableMapOf("teh" to "the", "cornel" to "colonel", "yprk" to "York", "frpm" to "from")
-        val revisions = mapOf("hone and" to "home", "hone from" to "home", "new york" to "New", "new yprk" to "New")
+        val revisions = mapOf(
+            "hone and" to "home", "hone from" to "home", "new york" to "New", "new yprk" to "New",
+            "their busy" to "they're",
+        )
         val capitals = mapOf("i" to "I", "monday" to "Monday")
 
         /** Every word that was asked about, with whether all of its letters had their taps. */
@@ -75,6 +78,7 @@ class BarTypingTest {
                     start = before.trimEnd(' ').length - previous.length,
                     between = before.takeLastWhile { char -> char == ' ' },
                     next = corrected ?: word,
+                    onlyAtSentenceEnd = it == "they're",
                 )
             }
             val others = if (corrected == "the") listOf(WordSuggestionCandidate("ten")) else emptyList()
@@ -360,6 +364,20 @@ class BarTypingTest {
     }
 
     // Two taps of Space, and letters made of several
+
+    @Test
+    fun aPeriodShortcutSettlesTheSamePhraseAsATypedPeriod() {
+        val bar = bar("their busy ")
+        assertEquals("their busy |", bar.text)
+        bar.field = bar.typing.space(bar.field, second = ". ")
+        assertEquals("they're busy. |", bar.text)
+        assertEquals("their busy. |", bar.type("<").text)
+        val comma = bar("their busy ")
+        comma.field = comma.typing.space(comma.field, second = ", ")
+        assertEquals("their busy, |", comma.text)
+        assertEquals("their busy schedule |", bar("their busy schedule ").text)
+        assertEquals("they're busy.|", bar("their busy.").text)
+    }
 
     @Test
     fun `two taps of Space write what is set for them`() {

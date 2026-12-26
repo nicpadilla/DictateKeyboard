@@ -1493,7 +1493,7 @@ class LatinLanguageProvider internal constructor(
                     return WordRevision(typed, original, start, between, next, restoresTyped = true)
                 }
                 if (between == " ") {
-                    phraseForm(subtype, typed, textBefore, next)?.let { return WordRevision(typed, it, start, between, next) }
+                    phraseRevision(subtype, typed, textBefore, start, between, next)?.let { return it }
                 }
             }
         }
@@ -1583,20 +1583,24 @@ class LatinLanguageProvider internal constructor(
         return original.takeIf { stillFits == null }
     }
 
-    private suspend fun phraseForm(
-        subtype: Subtype, typed: String, before: String, next: String, last: String? = null,
-    ): String? {
+    private suspend fun phraseRevision(
+        subtype: Subtype, typed: String, before: String, start: Int, between: String, next: String, last: String? = null,
+    ): WordRevision? {
         val first = typed.lowercase()
-        val choice = when (first) {
+        val ordinary = when (first) {
             "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
-            "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype))
-            else -> null
-        } ?: return null
+            "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype)) ?: return null
+            else -> return null
+        }
+        val choice = ordinary ?: PhraseContext.atSentenceEnd(first, before, next, last, bigramsFor(subtype))
+            ?: return null
         if (prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
             !standsAlone(before) || isProtectedToken(typed, before) || inCodeSpan(before) ||
             hasCapitalInSentence(typed, before) || host.tookBack("en", typed, choice) || isUsersOwnSpelling(typed, subtype)
         ) return null
-        return spelledLike(typed, choice)
+        return WordRevision(
+            typed, spelledLike(typed, choice), start, between, last ?: next, onlyAtSentenceEnd = ordinary == null,
+        )
     }
 
     /**
@@ -1628,7 +1632,7 @@ class LatinLanguageProvider internal constructor(
             if (first == "too" && ToOrToo.restoreTo(second, next)) {
                 return WordRevision(typed, spelledLike(typed, "to"), start, between, next, restoresTyped = true)
             }
-            phraseForm(subtype, typed, before, second, next)?.let { return WordRevision(typed, it, start, between, next) }
+            phraseRevision(subtype, typed, before, start, between, second, next)?.let { return it }
         }
         if (apostrophesDecide) {
             ApostrophePairs.plainAgain(first, before, second, next)?.let { plain ->

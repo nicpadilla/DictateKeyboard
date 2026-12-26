@@ -2553,8 +2553,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     // Two spaces in code are two spaces.
                     editorInstance.activeInfo.mayActOnDoubleSpace(editorInstance.activeContent.textBeforeSelection)
                 ) {
+                    val replacement = DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators)
+                    revisions.secondSpace(replacement, editorInstance.activeContent.selection.end)
                     editorInstance.deleteBackwards(OperationUnit.CHARACTERS)
-                    typeText(DoubleSpace.replacementFor(prefs.correction.doubleSpaceAction.get(), terminators))
+                    typeText(replacement)
+                    applyPendingRevision()
                     return
                 }
             }
