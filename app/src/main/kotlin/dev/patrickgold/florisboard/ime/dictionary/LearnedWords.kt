@@ -531,6 +531,11 @@ class LearnedSnapshot internal constructor(
 
     val isEmpty: Boolean get() = keys.isEmpty()
 
+    /** Visit the compound spellings and their current scores without adding their parts to the vocabulary. */
+    internal fun forEachCompound(visit: (String, Double) -> Unit) {
+        for (i in words.indices) if ('-' in words[i]) visit(words[i], scores[i])
+    }
+
     /**
      * Words whose fold key starts with [prefix] and whose score is at least [minScore], best first,
      * at most [limit] of them. [prefix] must already be folded by the caller's language rules.

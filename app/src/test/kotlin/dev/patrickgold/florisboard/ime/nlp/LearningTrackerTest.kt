@@ -38,6 +38,75 @@ class LearningTrackerTest {
     }
 
     @Test
+    fun learnTheWholeCompoundAndItsNeighbours() {
+        val tracker = LearningTracker()
+        tracker.type("the", "")
+        tracker.wordEnded("north", 4, "the ", false)
+        assertNull(tracker.stood("north", "the ", true, true, '-'))
+        assertNull(tracker.wordEnded("by", 10, "the north-", false))
+        assertNull(tracker.stood("by", "the north-", true, true, '-'))
+        assertNull(tracker.wordEnded("west", 13, "the north-by-", false))
+        val whole = assertNotNull(tracker.stood("west", "the north-by-", true, true))
+        assertEquals("north-by-west", whole.word)
+        assertEquals(WordOrigin.TYPED, whole.origin)
+        val left = assertNotNull(tracker.type("route", "the north-by-west "))
+        assertEquals("the" to whole.word, left.pairBefore to left.word)
+        val right = assertNotNull(tracker.sent("the north-by-west route."))
+        assertEquals(whole.word to "route", right.pairBefore to right.word)
+    }
+
+    @Test
+    fun onlyJoinPartsThatWereTypedAndKeptTogether() {
+        fun finish(
+            firstTyped: Boolean = true,
+            lastTyped: Boolean = true,
+            learnFirst: Boolean = true,
+            learnLast: Boolean = true,
+            revision: Boolean = false,
+            text: String = "A rmo-",
+            start: Int = text.length,
+            interrupt: (LearningTracker) -> Unit = {},
+        ): LearningTracker.Stood? {
+            val tracker = LearningTracker()
+            tracker.type("A", "")
+            tracker.wordEnded("rmo", 2, "A ", false)
+            assertNull(tracker.stood("rmo", "A ", firstTyped, learnFirst, '-'))
+            interrupt(tracker)
+            assertNull(tracker.wordEnded("com", start, text, revision))
+            return tracker.stood("com", text, lastTyped, learnLast)
+        }
+        assertEquals("rmo-com", finish()?.word)
+        assertNull(finish(revision = true))
+        assertNull(finish(firstTyped = false))
+        assertNull(finish(lastTyped = false))
+        assertNull(finish(learnFirst = false))
+        assertNull(finish(learnLast = false))
+        assertNull(finish(start = -1))
+        assertNull(finish(start = 7))
+        assertNull(finish(text = "A rom-"))
+        assertNull(finish { it.letGo() })
+        assertNull(finish { it.chainBroken() })
+        assertNull(finish { it.picked("rom", 2, "A ", "A", true) })
+    }
+
+    @Test
+    fun skipUnfinishedWordsAndPartsOfAddresses() {
+        val tracker = LearningTracker()
+        assertNull(tracker.stood("com", "The rmo-", true, true))
+        for (mark in listOf('-', '\'', '’')) {
+            tracker.wordEnded("couldn", 2, "I ", false)
+            assertNull(tracker.stood("couldn", "I ", true, true, mark))
+            assertNull(tracker.sent("I couldn$mark"))
+        }
+        for (prefix in listOf("See @", "See #", "Run --", "Run bin/")) {
+            tracker.wordEnded("one", prefix.length, prefix, false)
+            assertNull(tracker.stood("one", prefix, true, true, '-'))
+            tracker.wordEnded("two", prefix.length + 4, prefix + "one-", false)
+            assertNull(tracker.stood("two", prefix + "one-", true, true))
+        }
+    }
+
+    @Test
     fun `a typed word's pair with the last one is learned once the next word ends with both standing`() {
         val tracker = LearningTracker()
         assertNull(tracker.type("Thank", ""))

@@ -301,6 +301,28 @@ class OwnWordsTest {
     }
 
     @Test
+    fun confirmMixedCaseOnlyWithTheSameSpellingInACompound() {
+        val host = ShippedHost(prefs)
+        val provider = LatinLanguageProvider(host)
+        fun note(word: String, count: Int) = host.learned.noteWord(word, word.lowercase(), "en", count)
+        fun correction() = provider.taken("There's surely an ", "OoAmp")
+
+        note("OpAmp", 1)
+        note("power-OpAmp", 3)
+        assertNull(correction(), "the standalone word must already qualify as a suggestion")
+        host.learned.forgetWord("power-OpAmp", "en")
+        note("OpAmp", 1)
+        note("mini-opamp", 3)
+        note("OpAmps", 3)
+        assertNull(correction(), "different capitals or a plural don't confirm the spelling")
+        note("power-OpAmp", 1)
+        assertEquals("OpAmp", correction())
+        assertEquals(2, host.learned.wordsOf("en").single { it.word == "OpAmp" }.count)
+        host.learned.forgetWord("power-OpAmp", "en")
+        assertNull(correction(), "forgetting the compound removes its support")
+    }
+
+    @Test
     fun `a word written twice is offered, one written three times is taken`() {
         val host = ShippedHost(prefs)
         val provider = LatinLanguageProvider(host)

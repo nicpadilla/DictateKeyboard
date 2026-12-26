@@ -234,10 +234,11 @@ internal class DevSetReplay(
             fullyTyped: Boolean,
             taken: String?,
             revisingBefore: Boolean,
+            endingChar: Char? = null,
         ) {
             val began = System.nanoTime()
             try {
-                learnAt(word, start, textBefore, fullyTyped, taken, revisingBefore)
+                learnAt(word, start, textBefore, fullyTyped, taken, revisingBefore, endingChar)
             } finally {
                 nanos += System.nanoTime() - began
                 wordEnds++
@@ -251,14 +252,15 @@ internal class DevSetReplay(
             fullyTyped: Boolean,
             taken: String?,
             revisingBefore: Boolean,
+            endingChar: Char?,
         ) {
-            val points = TouchTrace.pointsFor(word)
             tracker.wordEnded(word, start, textBefore, revisingBefore)?.let(::learnKept)
             if (taken != null) {
                 tracker.chainBroken()
                 return
             }
-            val stood = tracker.stood(word, textBefore, fullyTyped, mayLearn = true) ?: return
+            val stood = tracker.stood(word, textBefore, fullyTyped, mayLearn = true, endingChar = endingChar) ?: return
+            val points = TouchTrace.pointsFor(stood.word)
             val outcome = runBlocking {
                 provider.learnTypedWord(subtype, stood.word, stood.origin, points, isPrivateSession = false)
             }
@@ -574,7 +576,7 @@ internal class DevSetReplay(
                             val fullyTyped = TouchTrace.wasFullyTyped(word)
                             val fix = autoCommitCandidate(text, word, endingChar = ch)
                             finished(word, fullyTyped, fix, endingChar = ch)
-                            learn(word, fullyTyped, fix)
+                            learn(word, fullyTyped, fix, ch)
                             fix?.let {
                                 earlier.add("$word→$it")
                                 text = text.dropLast(word.length) + it
@@ -647,7 +649,7 @@ internal class DevSetReplay(
          * revision, before a correction is written over the word, and with the revision of the word before it known.
          * Also for no word at all, a Space after a mark: the keyboard ends the pair there too.
          */
-        private fun learn(word: String, fullyTyped: Boolean, taken: String?) {
+        private fun learn(word: String, fullyTyped: Boolean, taken: String?, endingChar: Char? = null) {
             val learning = learning ?: return
             learning.wordEnded(
                 word = word,
@@ -656,6 +658,7 @@ internal class DevSetReplay(
                 fullyTyped = fullyTyped,
                 taken = taken,
                 revisingBefore = tracker.pending != null,
+                endingChar = endingChar,
             )
         }
 

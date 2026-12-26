@@ -10,7 +10,9 @@
 
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.isInsideAddress
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.WordRun
 
 /**
  * What the keyboard keeps to learn from the words it finishes (issue #318; keyboards project, phase 8): the last word
@@ -42,6 +44,8 @@ internal class LearningTracker {
     private var lastTypedWord: String? = null
 
     private var pending: Pending? = null
+    /** The parts typed so far and the word before them. Keep them out of the dictionary until the word ends. */
+    private var beforeHyphen: Pending? = null
 
     /**
      * [word] ended, and stands as written: no correction was taken. [textBefore] is the field before it, [wasTyped]
@@ -50,9 +54,17 @@ internal class LearningTracker {
      * held with it until the next word ends ([wordEnded]); and it becomes the word the next one pairs with, when it
      * was typed where learning is allowed.
      */
-    fun stood(word: String, textBefore: CharSequence, wasTyped: Boolean, mayLearn: Boolean): Stood? {
-        if (word.isBlank()) {
-            lastTypedWord = null
+    fun stood(
+        word: String,
+        textBefore: CharSequence,
+        wasTyped: Boolean,
+        mayLearn: Boolean,
+        endingChar: Char? = null,
+    ): Stood? {
+        val first = beforeHyphen
+        beforeHyphen = null
+        if (word.isBlank() || endingChar == '\'' || endingChar == '’') {
+            chainBroken()
             return null
         }
         val pairBefore = if (wasTyped && mayLearn) {
@@ -60,7 +72,29 @@ internal class LearningTracker {
         } else {
             null
         }
-        pending?.takeIf { it.word == word }?.pairBefore = pairBefore
+        val here = pending?.takeIf { it.word == word }
+        here?.pairBefore = pairBefore
+        if (endingChar == '-' || textBefore.endsWith('-')) {
+            // Each part has its own taps. Teach neither half of "rmo-com" before the
+            // keyboard can revise it to "rom-com", nor a part of a paste or a private word.
+            letGo()
+            if (!wasTyped || !mayLearn || here == null || here.start < 0 ||
+                word.length > WordRun.MAX_LENGTH || !word.all { it.isLetterOrDigit() } || isInsideAddress(textBefore)
+            ) return null
+            val whole = if (textBefore.endsWith('-')) {
+                if (first == null || first.start + first.word.length + 1 != here.start ||
+                    !textBefore.endsWith(first.word + "-") || first.word.length + 1 + word.length > WordRun.MAX_LENGTH
+                ) return null
+                Pending(first.word + "-" + word, first.start, first.pairBefore)
+            } else here
+            if (endingChar == '-') {
+                beforeHyphen = whole
+                return null
+            }
+            pending = whole
+            lastTypedWord = whole.word
+            return Stood(whole.word, WordOrigin.TYPED)
+        }
         lastTypedWord = word.takeIf { wasTyped && mayLearn }
         return Stood(word, if (wasTyped) WordOrigin.TYPED else WordOrigin.OTHER)
     }
@@ -68,6 +102,7 @@ internal class LearningTracker {
     /** The word that ended was corrected, a correction was taken back, or a word deleted: no pair with the next one. */
     fun chainBroken() {
         lastTypedWord = null
+        beforeHyphen = null
     }
 
     /**
@@ -78,6 +113,11 @@ internal class LearningTracker {
      * word dictated, pasted or there before teaches nothing, as [stood] has it.
      */
     fun picked(word: String, start: Int, textBefore: CharSequence, previous: String, mayLearn: Boolean): Kept? {
+        beforeHyphen = null
+        if (textBefore.endsWith('-')) {
+            letGo()
+            return null
+        }
         val kept = pending?.keptBefore(textBefore, start)
         val pairBefore = previous.takeIf { mayLearn && it.isNotEmpty() && it.equals(lastTypedWord, ignoreCase = true) }
         pending = Pending(word, start, pairBefore)
@@ -95,7 +135,7 @@ internal class LearningTracker {
     fun wordEnded(word: String, start: Int, textBefore: CharSequence, revisingBefore: Boolean): Kept? {
         if (word.isEmpty()) return null
         val kept = pending?.takeIf { !revisingBefore }?.keptBefore(textBefore, start)
-        if (revisingBefore) lastTypedWord = null
+        if (revisingBefore) chainBroken()
         pending = Pending(word, start, pairBefore = null)
         return kept
     }
@@ -114,7 +154,7 @@ internal class LearningTracker {
     /** The keyboard starts on a field or leaves one: the word waiting there is no longer judged (phase 8). */
     fun letGo() {
         pending = null
-        lastTypedWord = null
+        chainBroken()
     }
 
     companion object {

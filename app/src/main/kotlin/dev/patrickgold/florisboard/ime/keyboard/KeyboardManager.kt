@@ -988,7 +988,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         } else {
             lastWordCorrection = null
             // The second fragment disappears with the space. It cannot teach a spelling or a word pair.
-            if (joining) learning.letGo() else offerFinishedWordForLearning()
+            if (joining) learning.letGo() else offerFinishedWordForLearning(endingChar)
         }
         // Word boundary (issue #242). Its taps are kept until the next word ends, which may still show it to be a slip.
         // At an apostrophe or a hyphen the word goes on, and the finished one is still the word before it.
@@ -1106,7 +1106,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * Both are read here rather than inside the provider because the provider runs a coroutine later, by
      * which time the separator has been committed and the trace has been reset for the next word.
      */
-    private fun offerFinishedWordForLearning() {
+    private fun offerFinishedWordForLearning(endingChar: Char? = null) {
         val content = editorInstance.activeContent
         val word = content.composingText
         // The word, by [LearningTracker.stood]'s rules (issue #318). The pair it forms with the last one typed is held
@@ -1117,11 +1117,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             textBefore = content.textBeforeSelection.removeSuffix(word),
             wasTyped = TouchTrace.wasFullyTyped(word),
             mayLearn = nlpManager.mayLearnWords(),
+            endingChar = endingChar,
         ) ?: return
         nlpManager.learnFinishedWord(
             word = stood.word,
             origin = stood.origin,
-            tapPoints = TouchTrace.pointsFor(word),
+            tapPoints = TouchTrace.pointsFor(stood.word),
         )
     }
 

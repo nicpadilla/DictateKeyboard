@@ -3060,6 +3060,29 @@ class LatinLanguageProvider internal constructor(
         return out.toList()
     }
 
+    /**
+     * "power-OpAmp" confirms the spelling of "OpAmp" when it is already a suggestion in its own
+     * right. Count at most one more use, with the same capitals. Never add a part as a new word.
+     */
+    private fun wordsForCorrection(learned: LearnedSnapshot?): List<Pair<String, Double>> {
+        if (learned == null) return emptyList()
+        val offered = WordLearningGate.scoreFloorFor(WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS)
+        val proven = WordLearningGate.scoreFloorFor(WordLearningGate.SIGHTINGS_FOR_PROMOTION)
+        val words = learned.entriesStartingWith("", offered, Int.MAX_VALUE)
+        if (words.none { (word, score) -> score < proven && OwnWords.isMixedCase(word) }) return words
+        val evidence = mutableMapOf<String, Double>()
+        learned.forEachCompound { compound, score ->
+            for (part in compound.split('-')) if (OwnWords.isMixedCase(part)) {
+                evidence[part] = maxOf(evidence[part] ?: 0.0, score.coerceAtMost(1.0))
+            }
+        }
+        if (evidence.isEmpty()) return words
+        return words.map { entry ->
+            val score = evidence[entry.first]
+            if (score == null || entry.second >= proven) entry else entry.first to entry.second + score
+        }
+    }
+
     /** The user's own words, and the dictionary and learned words they were made from. */
     private class OwnWordsOf(val vocabulary: UserVocabulary?, val learned: LearnedSnapshot?, val words: OwnWords)
 
@@ -3074,10 +3097,9 @@ class LatinLanguageProvider internal constructor(
         val vocabulary = userVocabularyFor(subtype)
         val learned = learnedSnapshotFor(subtype)
         ownWords?.takeIf { it.vocabulary === vocabulary && it.learned === learned }?.let { return it.words }
-        val offered = WordLearningGate.scoreFloorFor(WordLearningGate.SIGHTINGS_FOR_SUGGESTIONS)
         val words = OwnWords.of(
             added = vocabulary?.words.orEmpty(),
-            learned = learned?.entriesStartingWith("", offered, Int.MAX_VALUE).orEmpty(),
+            learned = wordsForCorrection(learned),
             fold = index::fold,
         )
         ownWords = OwnWordsOf(vocabulary, learned, words)
