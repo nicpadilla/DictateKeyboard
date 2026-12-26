@@ -312,6 +312,13 @@ internal class ListedSlips(
 }
 
 /**
+ * Whether the word after [before] stands in a code span: after an odd number of backticks on its line (keyboards
+ * project, phase 7), as in "call `sizeof".
+ */
+internal fun inCodeSpan(before: CharSequence): Boolean =
+    before.subSequence(before.lastIndexOf('\n') + 1, before.length).count { it == '`' } % 2 == 1
+
+/**
  * Whether the word after [before] begins its token, at a space or behind an opening quote or bracket: the second half
  * of `log-on` and what follows a slash are no words of their own.
  */

@@ -8,6 +8,31 @@ import kotlin.test.assertTrue
 
 class EnglishTypingCorrectionsTest {
     @Test
+    fun offerContractionsAcrossAnExtraSpaceOrWrongMarkOnlyForATap() {
+        for ((typed, wanted) in mapOf(
+            "don;t" to "don't", "You,re" to "you're", "we 're" to "we're", "can' t" to "can't",
+            "didn't,t" to "didn't", "i;ve" to "i've", "they' ll" to "they'll", "he 's" to "he's",
+        )) {
+            assertEquals(wanted, Contractions.offerForBreak(typed), typed)
+            assertNull(EnglishTypingCorrections.correctionFor(typed, "en", true), typed)
+            val text = "Try $typed"
+            val boundary = text.indexOfLast { !it.isLetter() } + 1
+            assertEquals(4, Contractions.startOfSlip(text, boundary), typed)
+        }
+        assertEquals(4, Contractions.startOfSlip("Try we’ re", 8))
+        for (typed in listOf("we re", "i m", "do,nt", "we, re", "it,she", "YOU;RE", "id.D", "it;S")) {
+            assertNull(Contractions.offerForBreak(typed), typed)
+        }
+        for (text in listOf(
+            "say 'don' t", "say 'no we' re", "a@we;re", "foo_don,t", "abc/don;t", "#they,ve",
+            "I, me", "can,too", "i  'm", "you;read", "don' tell", "we; re", "3can,t", "run `let we;re",
+        )) {
+            val boundary = text.indexOfLast { !it.isLetter() } + 1
+            assertEquals(boundary, Contractions.startOfSlip(text, boundary), text)
+        }
+    }
+
+    @Test
     fun repairRepeatedContractionEndingsAndLateApostrophes() {
         for ((typed, expected) in mapOf(
             "dont't" to "don't", "Don't't" to "Don't", "don''t" to "don't", "dont'" to "don't",

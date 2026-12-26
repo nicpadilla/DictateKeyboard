@@ -1399,13 +1399,6 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
-     * Whether the word after [before] stands in a code span: after an odd number of backticks on its line (keyboards
-     * project, phase 7), as in "call `sizeof".
-     */
-    private fun inCodeSpan(before: CharSequence): Boolean =
-        before.subSequence(before.lastIndexOf('\n') + 1, before.length).count { it == '`' } % 2 == 1
-
-    /**
      * Whether [word] stands in [before], the field's text before it, as a word of its own, in any case (keyboards
      * project, phase 7): typed so, or put back, earlier in the field, it was meant as one word, and is not split.
      */
@@ -3314,6 +3307,20 @@ class LatinLanguageProvider internal constructor(
         // text of another language.
         val isNoEnglish = index.lang == "en" && (inCodeSpan(before) || isInAnotherLanguage(word, before, index))
         val untouchable = isNoEnglish || isProtectedToken(word, before)
+        if (untouchable && index.lang == "en") {
+            Contractions.offerForBreak(word)?.let { contraction ->
+                val typed = WordSuggestionCandidate(text = word, confidence = 1.0, sourceProvider = this)
+                if (isNoEnglish || !standsAlone(before) || goesOnBehind(content.textAfterSelection)) {
+                    return listOf(typed).take(maxCandidateCount)
+                }
+                val capital = wantCapitalized ||
+                    (prefs.correction.autoCapitalization.get() && contraction.startsWith("i'"))
+                val offer = WordSuggestionCandidate(
+                    text = withFirstCapital(contraction, capital), confidence = 1.0, sourceProvider = this,
+                )
+                return listOf(typed, offer).take(maxCandidateCount)
+            }
+        }
         val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
         // The user's own words take part in English's decision, and the last filter below has to know the same ones,
         // even when another is learned meanwhile.

@@ -39,6 +39,20 @@ internal object Contractions {
         }
     }
 
+    /** "don;t", "we 're". The mark or space may be deliberate, so only offer this for a tap. */
+    fun offerForBreak(word: String): String? {
+        if (word.length !in 3..14) return null
+        val at = word.indexOfFirst { it == ',' || it == ';' || it == ' ' }
+        if (at <= 0 || at == word.lastIndex || word.drop(1).any { it.isUpperCase() }) return null
+        val fixed = when {
+            word[at] != ' ' -> word.replaceRange(at, at + 1, "'")
+            word[at - 1] == '\'' || word[at + 1] == '\'' -> word.removeRange(at, at + 1)
+            else -> return null
+        }.lowercase()
+        // Space or the comma itself may already have turned "didn" into "didn't".
+        return repeated[fixed] ?: byLetters[fixed.replace("'", "")]?.takeIf { it == fixed }
+    }
+
     /** A repeated ending, or an apostrophe typed late in a familiar misspelling. */
     fun apostropheSlip(word: String): String? {
         if ('\'' !in word) return null
@@ -71,9 +85,35 @@ internal object Contractions {
             proposed.toString().replace('’', '\'').equals(contraction, true) && !inQuotes(text, text.length - typed.length)
     }
 
-    /** The word iterator treats the final mark in "dont'" and both marks in "don''t" as boundaries. */
+    /** Return the start of a known contraction only. A closing quote or a tag keeps the two sides apart. */
+    private fun startAcrossMark(text: CharSequence, start: Int): Int {
+        val last = text[start - 1]
+        val split = when {
+            last == ',' || last == ';' -> start - 1
+            start < 2 -> return start
+            last == ' ' && text[start - 2].isApostrophe() -> start - 2
+            last.isApostrophe() && text[start - 2] == ' ' -> start - 2
+            else -> return start
+        }
+        var left = split
+        while (left > 0 && text.length - left < 14 &&
+            (text[left - 1].isLetter() || text[left - 1].isApostrophe())
+        ) left--
+        if (left == split || left > 0 && !text[left - 1].isWhitespace()) return start
+        if (offerForBreak(text.substring(left).replace('’', '\'')) == null || inQuotes(text, left)) return start
+        if (inCodeSpan(text.subSequence(0, left))) return start
+        return left
+    }
+
+    /** The word iterator splits "don;t", "dont'" and "don''t" at the mark. */
     fun startOfSlip(text: CharSequence, start: Int): Int {
-        if (start == 0 || !text[start - 1].isApostrophe()) return start
+        if (start == 0) return start
+        if (text.length - start in 1..2) {
+            val across = startAcrossMark(text, start)
+            if (across < start) return across
+        }
+        val last = text[start - 1]
+        if (!last.isApostrophe()) return start
         val trailing = start == text.length
         if (!trailing && (start < 2 || !text[start - 2].isApostrophe())) return start
         var left = start - if (trailing) 1 else 2

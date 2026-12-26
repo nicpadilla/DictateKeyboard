@@ -188,6 +188,20 @@ class SpaceErrorsTest {
         suggestions(prefix, word, subtype).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
 
     @Test
+    fun punctuationAndSpacesInContractionsNeedATap() {
+        for ((typed, fixed) in mapOf(
+            "don;t" to "don't", "I,m" to "I'm", "we 're" to "we're", "can' t" to "can't",
+            "Didn't,t" to "Didn't", "you’ ll" to "you’ll",
+        )) {
+            val choices = suggestions("", typed)
+            assertEquals(listOf(typed, fixed), choices.take(2).map { it.text.toString() }, typed)
+            assertTrue(choices.none { it.isEligibleForAutoCommit }, typed)
+        }
+        assertTrue(suggestions("", "don;t", german).none { it.text == "don't" })
+        assertTrue(suggestions("Run `", "we;re").none { it.text == "we're" })
+    }
+
+    @Test
     fun `two words typed as one are written apart at Space`() {
         val forThe = suggestions("Thanks again ", "forthe").first { it.isEligibleForAutoCommit }
         assertEquals("for the", forThe.text.toString())
