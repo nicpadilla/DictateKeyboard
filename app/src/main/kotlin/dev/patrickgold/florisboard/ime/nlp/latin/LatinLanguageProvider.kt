@@ -321,6 +321,7 @@ class LatinLanguageProvider internal constructor(
         // A missing apostrophe is restored on Space when the apostrophe form is this much more frequent,
         // except for bare forms people often mean as typed.
         private const val CONTRACTION_MARGIN = 12
+        private val BEFORE_WHY_IS = setOf("so", "but", "and", "then", "hey", "well", "now", "wait", "okay", "ok")
         private val ENGLISH_BARE_WORDS = setOf("well", "were", "its", "ill", "wed", "shed", "hell", "shell", "lets", "id")
         // v3 (phase 4a, rule 3): after an article or a possessive no contraction can follow, so a word that looks
         // like one there ("his wont", "the id", "my shell") was meant as typed. The apostrophe pairs' revision keeps it
@@ -3649,7 +3650,11 @@ class LatinLanguageProvider internal constructor(
                 val ranked = forms.entries.toList()
                 val previous = previousWordsOf(content, index, 2, stopAtLineBreak = true)
                 ranked.firstOrNull()?.takeIf { (_, top) ->
-                    top.first - typedFreq >= CONTRACTION_MARGIN &&
+                    // "Why's" and "whys" are close in the dictionary. At the start of a question
+                    // the contraction wins. Keep the plural in "the whys and hows" and "5 whys".
+                    val opensQuestion = top.second == "why's" && (previous.lastOrNull() in BEFORE_WHY_IS ||
+                        startsSentence(before) || before.trimEnd().lastOrNull() == ',')
+                    (top.first - typedFreq >= CONTRACTION_MARGIN || opensQuestion) &&
                         (ranked.getOrNull(1)?.value?.first ?: 0) < top.first
                 }?.takeIf { (_, top) ->
                     val ctx = contextScoreFor(subtype, previous)
@@ -3667,7 +3672,9 @@ class LatinLanguageProvider internal constructor(
                         !staysAsTyped(word, before, index) && !isOfOneLetter(form) &&
                             (top.first >= APOSTROPHE_FORM_MIN_FREQ || isContraction(form) || isNameInO(form))
                     } else {
-                        !isPossessiveOf(index.fold(word), form) && !contractionAfterArticle
+                        val key = index.fold(word)
+                        !isPossessiveOf(key, form) && !contractionAfterArticle &&
+                            !ChatSpellings.isMeantAfter(before, key)
                     }
                 }?.key
             } else null

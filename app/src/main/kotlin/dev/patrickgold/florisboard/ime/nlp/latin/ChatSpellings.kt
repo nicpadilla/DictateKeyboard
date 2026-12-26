@@ -28,14 +28,27 @@ internal object ChatSpellings {
      * Whether [folded], a key away from one of the commonest words and mostly a slip of it, is meant after [before]:
      * the `js` of programmers behind what is written with it or beside it ("a node js server", "html css js"), the day
      * behind another one or what is said of days ("wed or thu", "see you thu"), or "to and fro" even while
-     * the keyboard is deciding whether to change an extra o in "too".
+     * the keyboard is deciding whether to change an extra o in "too". Also keeps plurals in fixed
+     * phrases, such as "sweet nothings" or "no ifs, ands or buts".
      */
     fun isMeantAfter(before: CharSequence, folded: String): Boolean {
         if (folded !in CONTEXTUAL) return false
-        val words = before.takeLast(WORDS_BEFORE).split(BETWEEN_WORDS).filter { it.isNotEmpty() }.map { it.lowercase() }
+        val recent = before.takeLast(WORDS_BEFORE)
+        // A new clause can start a question. "That was sweet. Nothing's wrong."
+        val text = when {
+            folded == "somethings" || folded == "nothings" -> recent.takeLastWhile { it !in ",.!?:;\n\r" }
+            folded in PLURALS -> recent.takeLastWhile { it !in ".!?:;\n\r" }
+            else -> recent
+        }
+        val words = text.split(BETWEEN_WORDS).filter { it.isNotEmpty() }.map { it.lowercase() }
         val last = words.lastOrNull()
         val oneBefore = words.getOrNull(words.size - 2)
         return when {
+            folded == "ands" -> last == "ifs"
+            folded == "nothings" -> last == "sweet"
+            folded == "somethings" -> last in AGES
+            folded in QUESTIONS -> last in BEFORE_QUESTIONS || last in QUESTIONS ||
+                (last == "and" || last == "or") && oneBefore in QUESTIONS
             folded == "fro" -> last == "and" && (oneBefore == "to" || oneBefore == "too")
             folded == "js" -> last in BEFORE_JS
             folded == "noe" -> last in BEFORE_KNOW
@@ -53,7 +66,17 @@ internal object ChatSpellings {
     private const val WORDS_BEFORE = 24
     private val BETWEEN_WORDS = Regex("[^\\p{L}\\d]+")
 
-    private val CONTEXTUAL = setOf("fro", "js", "thu", "noe", "hw", "hr", "ot", "og", "ig")
+    // Plurals in "the hows and whys", "sweet nothings", "no ifs, ands or buts".
+    // Keep "the who's who" and "tell her what's new" as contractions.
+    private val QUESTIONS = setOf("whats", "whens", "wheres", "whys", "hows")
+    private val PLURALS = QUESTIONS + setOf("ands", "nothings", "somethings")
+    private val BEFORE_QUESTIONS = setOf("the", "these", "those", "many", "several", "few")
+    private val AGES = setOf(
+        "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        "20", "30", "40", "50", "60", "70", "80", "90",
+    )
+
+    private val CONTEXTUAL = PLURALS + setOf("fro", "js", "thu", "noe", "hw", "hr", "ot", "og", "ig")
     private val BEFORE_KNOW = setOf("i", "u", "you", "we", "they", "dun", "don", "dont", "didnt", "t", "wanna")
     private val BEFORE_HOMEWORK = setOf("my", "your", "the", "our", "math", "do", "finish", "doing", "finished")
     private val BEFORE_HR = setOf("to", "from", "ask", "contact", "our", "the", "in")

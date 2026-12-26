@@ -285,6 +285,28 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun `questions get an apostrophe and plurals in familiar phrases keep their s`() {
+        for ((before, word) in listOf(
+            "The " to "hows", "The " to "whats", "The " to "whens", "The whens and " to "wheres",
+            "The hows and " to "whys", "We use the 5 " to "whys", "The whys, " to "whens",
+            "No ifs " to "ands", "No ifs, " to "ands", "She whispered sweet " to "nothings",
+            "A group of thirty " to "somethings", "They are twenty-" to "somethings",
+        )) {
+            assertNull(taken(before, word), before + word)
+        }
+        assertTrue(suggestions("The ", "hows").any { it.text.toString() == "how's" })
+        assertEquals("Why's", taken("", "Whys"))
+        assertEquals("why's", taken("So ", "whys"))
+        assertEquals("how's", taken("Tell her ", "hows"))
+        assertEquals("who's", taken("The ", "whos"))
+        assertEquals("what's", taken("Tell me ", "whats"))
+        assertEquals("nothing's", taken("That was sweet, ", "nothings"))
+        assertEquals("Nothing's", taken("Sweet. ", "Nothings"))
+        assertEquals("Something's", taken("He turned twenty. ", "Somethings"))
+        assertEquals("Something's", taken("Thirty\n", "Somethings"))
+    }
+
+    @Test
     fun `no possessive out of a word that is one as typed`() {
         assertNull(taken("Treats like ", "apples"))
         assertEquals("Mondays", taken("Note: ", "mondays"), "the plural keeps its capital")
