@@ -2632,7 +2632,7 @@ class LatinLanguageProvider internal constructor(
         allowDistance2 = allowDistance2,
         sqDistance = keyDistances(index.lang),
         contextScore = contextScore,
-    ).map { index.canonical[it] ?: it }
+    ).words.map { index.canonical[it] ?: it }
 
     // --- Next-word prediction (issue #245) ----------------------------------------------------------
 

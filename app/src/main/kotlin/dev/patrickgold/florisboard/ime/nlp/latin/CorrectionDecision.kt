@@ -331,23 +331,28 @@ internal object CorrectionDecision {
                 .decode(typed.points, typed.word, words.index, typed.layout, CorrectionReaders.BEAM_CANDIDATES)
                 .forEach { offer(it.word) }
         }
-        val oneEditAway = EditDistance.edits1(folded, words.alphabet)
-        oneEditAway.forEach(::offer)
-        // People leave the apostrophe out on purpose, so that a slip in `dont` is their only one: `dknt`, `cabt`. The
-        // search two edits away finds this too, but not for words so short.
-        if (folded.length < TWO_EDITS_FROM) {
-            oneEditAway.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
+        // When we already need two edits, that search also finds every one-edit dictionary word.
+        val needsTwo = folded.length in TWO_EDITS_FROM..CorrectionReaders.MAX_DISTANCE2_LEN &&
+            words.index.rangeOf(folded) < 0
+        val personal = words.own.near(folded)
+        if (!needsTwo) {
+            // A saved word can settle this before a wider search. Short words need the unlisted
+            // spellings too, so "dknt" can reach "don't" through "dont".
+            val short = folded.length < TWO_EDITS_FROM
+            val edits = if (short || personal.isNotEmpty()) {
+                EditDistance.edits1(folded, words.alphabet)
+            } else {
+                CorrectionReaders.distance1(folded, words.alphabet, words.index)
+            }
+            edits.forEach(::offer)
+            if (short) edits.forEach { CorrectionReaders.withItsApostrophe(it)?.let(::offer) }
         }
         CorrectionReaders.cutShort(folded, words.index, CorrectionReaders.CUT_SHORT_MAX).forEach { offer(it.first) }
-        // While the letters still begin a word, most often one typed right so far, the widest search would run at every
-        // key press and find nothing. Where nothing at all was found, it is all there is to offer.
-        if (folded.length <= CorrectionReaders.MAX_DISTANCE2_LEN &&
-            (found.isEmpty() || folded.length >= TWO_EDITS_FROM && words.index.rangeOf(folded) < 0)
-        ) {
+        if (needsTwo || folded.length <= CorrectionReaders.MAX_DISTANCE2_LEN && found.isEmpty()) {
             checkCancelled()
             CorrectionReaders.distance2(folded, words.alphabet, words.index, checkCancelled).forEach(::offer)
         }
-        words.own.near(folded).forEach { offer(it.key) }
+        personal.forEach { offer(it.key) }
         fun weighed() = found.values.sortedByDescending(::roughOrder).take(WEIGHED)
             .onEach { it.weighFor(typed, rules, chance(it.text)) }
             .sortedByDescending { it.odds }
@@ -463,7 +468,7 @@ internal object CorrectionDecision {
         val asTyped = if (isWord) listOf(half to Slips()) else emptyList()
         if (half.length < SLIPPED_HALF_FROM) return asTyped
         val evidence = SlipEvidence(half, typed.points?.copyOfRange(2 * from, 2 * until), typed.layout, sqDistance)
-        return asTyped + EditDistance.edits1(half, words.alphabet)
+        return asTyped + CorrectionReaders.distance1(half, words.alphabet, words.index)
             .filter { it != half && it.length > 1 && freqOf(it) >= minFreq }
             .mapNotNull { word -> evidence.of(word)?.let { word to it } }
             .sortedByDescending { (word, slips) -> ROUGH_FREQUENCY * TouchScoring.lmPrior(freqOf(word)) - slips.cost }

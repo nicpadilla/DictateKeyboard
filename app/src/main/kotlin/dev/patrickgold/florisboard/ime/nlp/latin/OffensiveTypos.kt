@@ -205,7 +205,7 @@ internal object OffensiveTypos {
         weighed: (word: String, freq: Int, chance: Double, start: String) -> Reading?,
     ): List<Reading> {
         val index = words.index
-        val starts = EditDistance.edits1(typed.folded, words.alphabet)
+        val starts = CorrectionReaders.startsWithinOneEdit(typed.folded, words.alphabet, index)
         return starts.filter { it.length >= SHORTEST - 1 }.mapNotNull { start ->
             val range = index.rangeOf(start)
             if (range < 0) return@mapNotNull null

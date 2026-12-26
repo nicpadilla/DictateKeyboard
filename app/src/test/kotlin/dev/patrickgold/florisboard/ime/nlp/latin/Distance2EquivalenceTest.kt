@@ -62,6 +62,8 @@ class Distance2EquivalenceTest {
             val actual = CorrectionReaders.distance2(typed, alphabet, index)
             fastNanos += System.nanoTime() - started
             assertEquals(expected, actual, "$dictName: \"$typed\"")
+            val nearest = EditDistance.edits1(typed, alphabet).filterTo(HashSet()) { it in words }
+            assertEquals(nearest, CorrectionReaders.distance1(typed, alphabet, index), typed)
         }
         println(
             "%s: %d words, every edit of every edit %.1f ms/word, the index walk %.2f ms/word".format(
@@ -75,6 +77,19 @@ class Distance2EquivalenceTest {
 
     @Test
     fun findsExactlyWhatEveryEditOfEveryEditFindsInGerman() = check("de.json", samples = 150, seed = 382L)
+
+    @Test
+    fun aWordCanAlsoBeTheStartOfALongerWord() {
+        val words = setOf("a", "air", "airs", "can't", "can", "cans", "eat", "eats", "eel", "hello", "help", "über")
+        val index = TouchBeamDecoder.PrefixIndex(words.sorted().toTypedArray())
+        val alphabet = words.flatMapTo(HashSet()) { it.asIterable() }
+        val starts = words.flatMapTo(HashSet()) { word -> word.indices.map { word.take(it) } }
+        for (typed in listOf("a", "iar", "ai", "air", "airs", "can", "cna", "can'", "eea", "hel", "heel", "übe", "zzz")) {
+            val edits = EditDistance.edits1(typed, alphabet)
+            assertEquals(edits intersect words, CorrectionReaders.distance1(typed, alphabet, index), typed)
+            assertEquals(edits intersect starts, CorrectionReaders.startsWithinOneEdit(typed, alphabet, index), typed)
+        }
+    }
 
     @Test
     fun theWordsOfATinyDictionaryAreFoundByEveryKindOfEdit() {

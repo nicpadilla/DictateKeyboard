@@ -923,14 +923,15 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     override var version = 0
         private set
 
-    private fun now() = System.currentTimeMillis() / 1000L
+    // Replay data has no elapsed times. A slower test run must not age a word more before scoring it.
+    private val replayTime = System.currentTimeMillis() / 1000L
 
     fun noteWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry {
         val id = "$lang\u0000$key"
         val existing = words[id]
         val entry = existing
-            ?.copy(word = spellingToKeep(existing.word, word, lang), count = existing.count + weight, lastUsed = now())
-            ?: LearnedWordEntry(id = nextId++, word = word, key = key, lang = lang, count = weight, lastUsed = now())
+            ?.copy(word = spellingToKeep(existing.word, word, lang), count = existing.count + weight, lastUsed = replayTime)
+            ?: LearnedWordEntry(id = nextId++, word = word, key = key, lang = lang, count = weight, lastUsed = replayTime)
         words[id] = entry
         wordsWritten()
         return entry
@@ -939,8 +940,8 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     fun notePair(prev: String, word: String, lang: String) {
         val id = "$lang\u0000$prev\u0000$word"
         val existing = wordPairs[id]
-        wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = now())
-            ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = now())
+        wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = replayTime)
+            ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = replayTime)
         pairMaps[lang]?.note(prev, word)
     }
 
@@ -961,7 +962,7 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     }
 
     fun snapshot(lang: String): LearnedSnapshot = snapshots.getOrPut(lang) {
-        LearnedSnapshot.of(lang, words.values.filter { it.lang == lang }, now())
+        LearnedSnapshot.of(lang, words.values.filter { it.lang == lang }, replayTime)
     }
 
     fun pairs(lang: String): LearnedPairs = pairMaps.getOrPut(lang) {

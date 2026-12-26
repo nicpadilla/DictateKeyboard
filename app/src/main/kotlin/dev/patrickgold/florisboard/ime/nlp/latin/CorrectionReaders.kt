@@ -65,7 +65,7 @@ internal object CorrectionReaders {
      * finds nothing at all.
      *
      * The beam contributes same-length candidates; a dropped or doubled letter changes the length and
-     * cannot come out of it, so those still come from [EditDistance.edits1] and are scored with a flat
+     * cannot come out of it, so those come from [distance1] and are scored with a flat
      * penalty. Both are then ranked on one scale: linear log-frequency prior, minus the excess tap
      * distance, plus the context bonus.
      */
@@ -99,7 +99,7 @@ internal object CorrectionReaders {
             costs[candidate.word] = candidate.cost
         }
         // Length-changing slips (a letter dropped or typed twice) are invisible to the beam.
-        for (edit in EditDistance.edits1(folded, alphabet)) {
+        for (edit in distance1(folded, alphabet, prefixIndex)) {
             if (edit.length == folded.length) continue
             val f = freq[edit] ?: continue
             scored.putIfAbsent(edit, TouchScoring.lmPrior(f) + TOUCH_LENGTH_PENALTY + contextScore(edit))
@@ -205,7 +205,7 @@ internal object CorrectionReaders {
         if (freqs.size != words.size || folded.length < MIN_COMPLETION_PREFIX) return emptyList()
         val scored = HashMap<String, Double>()
         val bestAt = IntArray(COMPLETIONS_PER_READING)
-        for (variant in EditDistance.edits1(folded, alphabet)) {
+        for (variant in startsWithinOneEdit(folded, alphabet, prefixIndex)) {
             // The typed string itself is the walk's business; anything shorter than a real prefix would
             // complete to half the dictionary.
             if (variant == folded || variant.length < MIN_COMPLETION_PREFIX) continue
@@ -303,11 +303,8 @@ internal object CorrectionReaders {
      * The edit-distance reading the strip asks for: distance 1, and distance 2 where that found nothing —
      * but only when [allowDistance2], which the caller passes only when the beam had nothing to say.
      *
-     * Distance 2 is what makes that restriction necessary. It walks every edit of every edit, measured at
-     * 84 ms per word on a desktop JVM (p90 144 ms) against 0.19 ms for distance 1, and this runs on every
-     * keystroke. Running it beside a beam that had already spoken bought nothing: in `ReaderMergeEvalTest`
-     * the fixes found were the same to the word, with or without it. English has no use for this reader: its
-     * decision searches two edits away under its own conditions ([CorrectionDecision]).
+     * Searching two edits away on every key costs time and adds little when the touch decoder already
+     * found words. English has its own rules for this search in [CorrectionDecision].
      */
     fun byString(
         folded: String,
@@ -318,18 +315,10 @@ internal object CorrectionReaders {
         contextScore: (cand: String) -> Double,
         allowDistance2: Boolean,
         checkCancelled: () -> Unit = {},
-    ): StringReading {
-        val near = byEditDistance(folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, false, sqDistance, contextScore)
-        if (near.isNotEmpty() || !allowDistance2 || folded.length > MAX_DISTANCE2_LEN) {
-            return StringReading(near, near.isEmpty())
-        }
-        return StringReading(
-            words = byEditDistance(
-                folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS, true, sqDistance, contextScore, checkCancelled,
-            ),
-            distance1Empty = true,
-        )
-    }
+    ): StringReading = byEditDistance(
+        folded, freq, alphabet, prefixIndex, MAX_CORRECTIONS,
+        allowDistance2 && folded.length <= MAX_DISTANCE2_LEN, sqDistance, contextScore, checkCancelled,
+    )
 
     /**
      * Dictionary words closest to (a misspelling of) [folded], as folded keys, best first. Distance 2 only
@@ -349,18 +338,32 @@ internal object CorrectionReaders {
         sqDistance: (Char, Char) -> Float?,
         contextScore: (cand: String) -> Double = { 0.0 },
         checkCancelled: () -> Unit = {},
-    ): List<String> {
-        var known: Set<String> = EditDistance.edits1(folded, alphabet).filterTo(HashSet()) { freq.containsKey(it) }
-        if (known.isEmpty() && allowDistance2 && prefixIndex != null) {
-            known = distance2(folded, alphabet, prefixIndex, checkCancelled)
-        }
+    ): StringReading {
+        val near = if (prefixIndex == null) {
+            EditDistance.edits1(folded, alphabet).filterTo(HashSet()) { freq.containsKey(it) }
+        } else distance1(folded, alphabet, prefixIndex)
+        val known = if (near.isEmpty() && allowDistance2 && prefixIndex != null) {
+            distance2(folded, alphabet, prefixIndex, checkCancelled)
+        } else near
         // Noisy-channel ranking (Tier 1): combine the unigram prior with a keyboard-proximity likelihood,
         // so a fat-finger substitution of an adjacent key beats a merely more frequent but far-away word,
         // instead of ranking purely by frequency. Ties go alphabetically, so the order never depends on
         // how the candidates happened to be generated.
         val score = known.associateWith { channelScore(folded, it, freq[it] ?: 0, sqDistance, contextScore) }
-        return known.sortedWith(compareByDescending<String> { score.getValue(it) }.thenBy { it }).take(maxCount)
+        val ranked = known.sortedWith(compareByDescending<String> { score.getValue(it) }.thenBy { it }).take(maxCount)
+        return StringReading(ranked, distance1Empty = near.isEmpty())
     }
+
+    /** Only keep starts of longer words. A short typo can have hundreds of other variants. */
+    fun startsWithinOneEdit(
+        folded: String,
+        alphabet: Set<Char>,
+        index: TouchBeamDecoder.PrefixIndex,
+    ): Set<String> = within(folded, alphabet, index, 1, prefixes = true)
+
+    /** All dictionary words within one edit, including the word itself when present. */
+    fun distance1(folded: String, alphabet: Set<Char>, index: TouchBeamDecoder.PrefixIndex): Set<String> =
+        within(folded, alphabet, index, 1)
 
     /**
      * Every word of [index] two edits from [folded] — the same words to the last one as building every
@@ -386,10 +389,19 @@ internal object CorrectionReaders {
         alphabet: Set<Char>,
         index: TouchBeamDecoder.PrefixIndex,
         checkCancelled: () -> Unit = {},
+    ): Set<String> = within(folded, alphabet, index, 2, checkCancelled)
+
+    private fun within(
+        folded: String,
+        alphabet: Set<Char>,
+        index: TouchBeamDecoder.PrefixIndex,
+        edits: Int,
+        checkCancelled: () -> Unit = {},
+        prefixes: Boolean = false,
     ): Set<String> {
         val out = HashSet<String>()
         if (!index.words.isEmpty()) {
-            EditWalk(folded, alphabet, index, out, checkCancelled).walk(0, 0, index.words.size, 0, 2)
+            EditWalk(folded, alphabet, index, out, checkCancelled, prefixes).walk(0, 0, index.words.size, 0, edits)
         }
         return out
     }
@@ -414,8 +426,8 @@ internal object CorrectionReaders {
     private const val CANCEL_CHECK_STEPS = 256
 
     /**
-     * The walk behind [distance2] and [distance3]: [typed] is read at `pos`, the index is narrowed to `[lo, hi)` at
-     * `depth`.
+     * The walk behind [distance1], [distance2] and [distance3] reads [typed] at `pos` and narrows
+     * the index to `[lo, hi)` at `depth`.
      */
     private class EditWalk(
         val typed: String,
@@ -423,14 +435,21 @@ internal object CorrectionReaders {
         val index: TouchBeamDecoder.PrefixIndex,
         val out: MutableSet<String>,
         val checkCancelled: () -> Unit,
+        val prefixes: Boolean = false,
     ) {
         private var steps = 0
 
         fun walk(pos: Int, lo: Int, hi: Int, depth: Int, budget: Int) {
             if (++steps % CANCEL_CHECK_STEPS == 0) checkCancelled()
             val n = typed.length
-            // Everything typed has been read: the entry exactly this long, if there is one, is a word.
-            if (pos == n) index.exactWord((lo.toLong() shl 32) or (hi.toLong() and 0xFFFFFFFFL), depth)?.let { out.add(it) }
+            // The first word can end here. The last tells us if a completion exists.
+            if (pos == n) {
+                if (prefixes) {
+                    if (index.words.lengthOf(hi - 1) > depth) out.add(index.words.wordAt(hi - 1).take(depth))
+                } else if (index.words.lengthOf(lo) == depth) {
+                    out.add(index.words.wordAt(lo))
+                }
+            }
             // The typed character as it is.
             if (pos < n) index.narrow(lo, hi, depth, typed[pos]).let { if (it >= 0) walk(pos + 1, lo(it), hi(it), depth + 1, budget) }
             if (budget == 0) return
