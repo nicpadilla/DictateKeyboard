@@ -20,8 +20,8 @@ internal object NameContext {
         "good evening", "good night", "good luck", "welcome back", "thanks again", "take care", "many thanks",
     )
 
-    /** A name can follow a greeting or introduction. Elsewhere, require a capital as well. */
-    fun fits(word: String, before: List<String>): Boolean {
+    /** Outside greetings and introductions, require a capital or two competing names. */
+    fun fits(word: String, before: List<String>, bothNames: Boolean = false): Boolean {
         if (before.isEmpty() || word.length !in 4..22 || !word[0].isLetter() ||
             (1 until word.length).any { !word[it].isLowerCase() }
         ) return false
@@ -30,7 +30,7 @@ internal object NameContext {
         if (last == "named" || last == "is" && previous == "name") return true
         if (before.size == 1 && last in greetings) return true
         if (before.size == 2 && "$previous $last" in twoWordGreetings) return true
-        if (!word[0].isUpperCase()) return false
+        if (!bothNames && !word[0].isUpperCase()) return false
         return last.removeSuffix(".") in titles ||
             last in relations && previous in possessives ||
             "$previous $last" in introductions

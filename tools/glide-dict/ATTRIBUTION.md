@@ -139,7 +139,9 @@ copyright and permission notice in its header, and the script writes SCOWL's ful
 `wassup`, `Hodnett`, `semaglutide`). Nothing changes one at Space. The word list lacks them, so the keyboard never offers
 one, but for the some 960 that are among the words of today added to it (below). Beside them stand some 130 words the list
 has in capitals that are as right with a big first letter alone (`Dupont`, `Ikea`), by the same spellings of subtitles and
-web pages as the capitals below.
+web pages as the capitals below. A separate section lists first names such as `Carlie` and `Timo` that resemble
+dictionary words. The keyboard uses these names after greetings and introductions. The generator requires at least
+100 births under that spelling in the England and Wales register cited below.
 
     pip install pyarrow              # for web_counts.py only
     python web_counts.py             # recent web pages, counted into dist/ (five minutes, 400 MB read)

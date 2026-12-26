@@ -23,6 +23,8 @@ package dev.patrickgold.florisboard.ime.nlp.latin
  * And words the list has with other capitals (`IKEA`, `DuPont`, `NATO`) that are as right with a big first letter
  * alone, when that is how they are typed ([withBigLetter]).
  *
+ * The last section lists first names for greetings and introductions ([firstName]). Some also occur [amongOddWords].
+ *
  * Kept as the bytes of the file, a word a line and sorted, and searched in halves by the line ends: as strings in a set
  * it would take ten times the megabyte it does.
  *
@@ -36,6 +38,9 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
     /** Whether [folded] is left as typed only where the text before is no plain English, or as a name. */
     fun amongOddWords(folded: String): Boolean = holds(folded, AMONG_ODD_WORDS)
 
+    /** A first name that resembles an English word, such as "Timo" and "time". */
+    fun firstName(folded: String): Boolean = holds(folded, FIRST_NAME)
+
     /**
      * Whether [folded], a word the list has with other capitals, is as right with a big first letter alone.
      * [inSentence]: where the user typed that letter themselves; at the start of a sentence the keyboard did, and more
@@ -46,7 +51,7 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
 
     /** Whether [word] is one of the lines of [kind], each of which ends in [LINE_END]. */
     private fun holds(word: String, kind: Int): Boolean {
-        if (word.isEmpty() || classes.isEmpty()) return false
+        if (word.isEmpty() || kind >= classes.size) return false
         var from = classes[kind].first
         var until = classes[kind].last + 1
         while (from < until) {
@@ -82,7 +87,9 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
         private const val AMONG_ODD_WORDS = 1
         private const val BIG_LETTER = 2
         private const val BIG_LETTER_IN_SENTENCE = 3
-        private const val CLASSES = 4
+        private const val FIRST_NAME = 4
+        private const val CLASSES = 5
+        private const val FIRST_NAME_MARK = "# as first names\n"
 
         val EMPTY = LeftAsTyped(ByteArray(0), emptyList())
 
@@ -100,9 +107,12 @@ internal class LeftAsTyped private constructor(private val lines: ByteArray, pri
                 while (at < bytes.size && bytes[at] != COMMENT) at = lineAfter(bytes, at)
                 classes.add(start until at)
                 if (at == bytes.size) break
-                at = lineAfter(bytes, at)
+                val next = lineAfter(bytes, at)
+                if (classes.size == FIRST_NAME && bytes.decodeToString(at, next) != FIRST_NAME_MARK) return EMPTY
+                at = next
             }
-            return if (classes.size == CLASSES) LeftAsTyped(bytes, classes) else EMPTY
+            // Older copies of the table end after the four spelling classes.
+            return if (classes.size in FIRST_NAME..CLASSES) LeftAsTyped(bytes, classes) else EMPTY
         }
 
         private fun lineAfter(bytes: ByteArray, at: Int): Int {

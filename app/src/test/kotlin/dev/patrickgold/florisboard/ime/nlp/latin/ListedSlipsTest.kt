@@ -1294,6 +1294,20 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun theNextWordDoesNotRewriteANameInAGreeting() {
+        for (taps in listOf(true, false)) {
+            assertNull(atSpace("Thanks timo", taps = taps))
+            assertNull(revised("Thanks timo for", taps = taps))
+            assertNull(atSpace("Happy birthday zaid", taps = taps))
+            assertNull(revised("Happy birthday zaid and", taps = taps))
+            assertEquals("this", atSpace("Hello, thia", taps = taps))
+            assertNull(atSpace("My name is thia", taps = taps))
+            assertEquals("time", atSpace("Thanks for the timo", taps = taps))
+        }
+        assertEquals("said", atSpace("Happy birthday zaid", 0 to 's'))
+    }
+
+    @Test
     fun `the next typed word can distinguish two corrections of the same typo`() {
         val edit = assertNotNull(followingCorrection("wnat", "are"))
         assertEquals("wnat", edit.correctedFrom)

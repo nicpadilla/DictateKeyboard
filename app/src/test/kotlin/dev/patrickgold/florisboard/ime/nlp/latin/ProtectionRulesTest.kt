@@ -224,6 +224,31 @@ class ProtectionRulesTest {
     }
 
     @Test
+    fun keepFirstNamesAfterAGreetingAndOfferTheAlternative() {
+        for ((before, word, alternative) in listOf(
+            Triple("Hi, ", "carlie", "Charlie"),
+            Triple("Happy birthday ", "zaid", "said"),
+            Triple("My name is ", "nichola", "Nicholas"),
+            Triple("Hello ", "timo", "time"),
+        )) {
+            val strip = suggestions(before, word)
+            assertFalse(strip.any { it.isEligibleForAutoCommit }, before + word)
+            assertEquals(listOf(word, alternative), strip.take(2).map { it.text.toString() }, before + word)
+        }
+    }
+
+    @Test
+    fun nameCuesKeepOrdinarySpellingAndKeySlipsWorking() {
+        assertEquals("time", taken("Thanks for the ", "timo"))
+        assertEquals("time", taken("I said hi ", "timo"))
+        assertEquals("time", taken("Hi. ", "timo"))
+        assertEquals("close", taken("Hey, ", "cloe"))
+        assertEquals("world", taken("Hello ", "wrold"))
+        assertEquals("William", taken("Hi ", "wiliam"))
+        assertEquals("Michael", taken("Hi ", "Micahel"))
+    }
+
+    @Test
     fun `no rule turns a name in mid-sentence into another word`() {
         // The corrector read `Whistlers` as `Whistles`, the apostrophe rule `Fergusons` as `Ferguson's`.
         assertNull(taken("He drank six shots at ", "Whistlers"))

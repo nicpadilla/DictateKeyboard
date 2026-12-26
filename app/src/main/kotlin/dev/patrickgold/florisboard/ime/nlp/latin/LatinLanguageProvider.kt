@@ -1574,7 +1574,7 @@ class LatinLanguageProvider internal constructor(
             when {
                 first == null || word != first && !takesCapital(word, first) -> word
                 next.first().isUpperCase() -> first
-                inName != null || nextWritten != null || !TouchTrace.wasFullyTyped(composing) -> word
+                nextWritten != null || !TouchTrace.wasFullyTyped(composing) -> word
                 else -> {
                     capitalizedNext = NamesOfTwoWords.lastWord(listOf(index.fold(word)), index.fold(next))
                         ?.takeIf { takesCapital(next, it) }
@@ -1823,8 +1823,38 @@ class LatinLanguageProvider internal constructor(
         val outcome: CorrectionDecision.Outcome,
         /** How much surer than elsewhere it has to be here, in nats ([isShouting]). */
         val lead: Double,
+        val firstName: Boolean,
         val written: (String) -> String?,
     )
+
+    /** Keep a first name after a greeting or introduction unless the correction has strong support. */
+    private fun looksLikeFirstName(
+        outcome: CorrectionDecision.Outcome,
+        before: CharSequence,
+        index: LowerIndex,
+    ): Boolean {
+        val decision = outcome.decision ?: return false
+        val typed = outcome.typed
+        // Adjacent keys can get the TOUCH label even for a centred tap or no tap positions.
+        if (decision.path != AutoCommitGate.Path.SPELLING && decision.path != AutoCommitGate.Path.TOUCH ||
+            outcome.clearTypoOf != null ||
+            !englishLeftAsTyped.firstName(typed.folded) || isMisspelling(typed.folded)
+        ) return false
+        val reading = outcome.readings.firstOrNull { it.text == decision.lead } ?: return false
+        val slips = reading.slips
+        if (reading.own != null || slips.tapsAgree ||
+            slips.swapped + slips.leftSingle + slips.typedTwice > 0
+        ) return false
+        val bothNames = isListedName(decision.lead, index)
+        val text = before.toString().trimEnd(' ', '\t').removeSuffix(",")
+        val previous = wordsBefore(text, index, 3, stopAtLineBreak = true)
+        if (!NameContext.fits(typed.word, previous, bothNames)) return false
+        if (bothNames || typed.word[0].isUpperCase()) return true
+        // Allow a missing letter in "hey cloe the door" and very common words in "hello, thia is".
+        // "My name is thia" and "happy birthday thia" give us more to go on.
+        return decision.lead.length <= typed.folded.length &&
+            (previous.size > 1 || index.placeOf(decision.lead) !in 0 until 50)
+    }
 
     /** The word weighed last, and the one before it, which stays while the letters of the next one are typed. */
     @Volatile
@@ -1855,8 +1885,9 @@ class LatinLanguageProvider internal constructor(
         val weighed = weighedWords.firstOrNull {
             it.word == typed && it.before.takeLast(SAME_PLACE) == textBefore.takeLast(SAME_PLACE)
         } ?: return null
-        // What was remembered as a word of theirs a moment ago is not changed now.
-        if (weighed.outcome.slipOdds < CorrectionOdds.LEARNED_BELOW) return null
+        // Keep a name or a learned word even when the next word fits a different spelling.
+        // "Thanks timo for your help" contains the common pair "time for" only after a wrong change.
+        if (weighed.firstName || weighed.outcome.slipOdds < CorrectionOdds.LEARNED_BELOW) return null
         val prior = weighed.outcome.decision ?: return null
         val strength = prefs.correction.autoCorrectStrength.get()
         if (written != null) {
@@ -4300,6 +4331,7 @@ class LatinLanguageProvider internal constructor(
             // The fixes for the strip, best first. The first is what Space takes, if it takes one at all.
             val corrections: List<String>
             val allowLead: Boolean
+            var keepName = false
             // Whether it leads by too little for a word alone on its line, which Enter then does not take. Outside
             // English nothing says how far it leads, so none leads far enough there: a German keyboard would change one
             // right name in twenty.
@@ -4330,12 +4362,16 @@ class LatinLanguageProvider internal constructor(
                 val outcome = decisionOn(
                     subtype, index, word, before, context, ctx, tapKeys, ownWords, nameInSentence, rules,
                 )
+                val nameInContext = autoCorrectOn && !slotClaimed && outcome != null &&
+                    looksLikeFirstName(outcome, before, index)
+                val extraLead = if (!slotClaimed && outcome?.decision != null && isShouting(before, index)) {
+                    SHOUTED_LEAD
+                } else 0.0
                 outcome?.let {
                     onOutcome?.invoke(it)
                     if (mayBeLearned) slipOddsSeen.note(foldedTyped, it.slipOdds)
                     if (autoCorrectOn && !slotClaimed) {
-                        val lead = if (isShouting(before, index)) SHOUTED_LEAD.toDouble() else 0.0
-                        note(WeighedWord(word, before.toString(), it, lead) { text ->
+                        note(WeighedWord(word, before, it, extraLead, nameInContext) { text ->
                             it.readings.firstOrNull { reading -> reading.text == text }
                                 ?.let { reading -> asTheyWrite(reading)?.writtenFor(word) ?: cased(written(reading)) }
                         })
@@ -4351,10 +4387,9 @@ class LatinLanguageProvider internal constructor(
                     likelierThanIt = outcome.behind?.let { cased(written(it)) }
                 }
                 lastDecision = decision
-                val strongLead = !slotClaimed && decision?.isTakenAt(strength) == true &&
-                    (!isShouting(before, index) ||
-                        decision.confidence >= CorrectionOdds.bar(strength) + SHOUTED_LEAD)
-                allowLead = autoCorrectOn && strongLead
+                val strongLead = !slotClaimed && decision?.isTakenAt(strength, extraLead) == true
+                keepName = nameInContext && strongLead
+                allowLead = autoCorrectOn && strongLead && !keepName
                 if (!autoCorrectOn && strongLead && tapFix == null && !untouchable && !nameInSentence) {
                     tapFix = outcome.readings.firstOrNull { it.text == decision.lead }?.let { cased(written(it)) }
                 }
@@ -4362,7 +4397,9 @@ class LatinLanguageProvider internal constructor(
                     decision?.isTakenAt(strength, lead = CorrectionOdds.LONE_WORD_LEAD) != true
                 // Below the bar, too, the likeliest word leads the strip, one tap away. What the typed letters only
                 // begin is there already, among the completions.
-                val (lead, others) = outcome?.readings.orEmpty().partition { allowLead && it.text == decision.lead }
+                val (lead, others) = outcome?.readings.orEmpty().partition {
+                    autoCorrectOn && strongLead && it.text == decision.lead
+                }
                 val offered = if (isBrief) lead else lead + others.filter { cased(written(it)).lowercase() !in out }
                 corrections = offered.take(CORRECTION_MAX).map(::written)
                 ownFixes = offered
@@ -4443,8 +4480,8 @@ class LatinLanguageProvider internal constructor(
             // half-typed (no dictionary word extends it). Otherwise a word like "Dads", which is left alone
             // precisely because it looks deliberate, never appears in the strip at all, so there is nothing
             // to long-press to teach it (issue #241).
-            val replacesTyped = allowLead
-            if (corrections.isNotEmpty() && (replacesTyped || !hadCandidatesBefore)) {
+            val showBoth = allowLead || keepName
+            if (corrections.isNotEmpty() && (showBoth || !hadCandidatesBefore)) {
                 out.putIfAbsent(
                     word.lowercase(),
                     WordSuggestionCandidate(
@@ -4519,9 +4556,14 @@ class LatinLanguageProvider internal constructor(
             // v3 (phase 3): and where Space will replace the typed word, that word goes in front and what replaces it
             // next to it. The walk above has often filled the strip with completions already, and both what will happen
             // and the way to refuse it have to be in sight (issue #150).
-            if (english && replacesTyped) {
-                val taken = out.entries.firstOrNull { it.value.isEligibleForAutoCommit }?.key
-                val front = listOfNotNull(word.lowercase(), taken)
+            // Give the competing spelling the same spot even when Space keeps the first name.
+            if (english && showBoth) {
+                val second = if (keepName) {
+                    lead?.lowercase()
+                } else {
+                    out.entries.firstOrNull { it.value.isEligibleForAutoCommit }?.key
+                }
+                val front = listOfNotNull(word.lowercase(), second)
                     .mapNotNull { key -> out.remove(key)?.let { key to it } }
                 val rest = LinkedHashMap(out)
                 out.clear()

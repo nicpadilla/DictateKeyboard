@@ -38,6 +38,9 @@ class LeftAsTypedTest {
         liv
         # with a big first letter in mid-sentence
         nato
+        # as first names
+        carlie
+        timo
         """.trimIndent() + "\n",
     )
 
@@ -72,9 +75,20 @@ class LeftAsTypedTest {
     }
 
     @Test
+    fun firstNamesHaveTheirOwnRule() {
+        for (name in listOf("carlie", "timo")) {
+            assertTrue(table.firstName(name))
+            assertFalse(table.always(name) || table.amongOddWords(name))
+        }
+        assertFalse(table.firstName("tim") || table.firstName("nato"))
+        assertFalse(LeftAsTyped.EMPTY.firstName("carlie"))
+    }
+
+    @Test
     fun `an empty class holds nothing`() {
         val oneClass = parse("# head\nab\n# among odd words\n# big\n# big in mid-sentence\n")
         assertTrue(oneClass.always("ab"))
+        assertFalse(oneClass.firstName("ab"))
         assertFalse(oneClass.amongOddWords("ab") || oneClass.withBigLetter("ab", inSentence = true))
     }
 

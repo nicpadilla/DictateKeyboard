@@ -10,7 +10,7 @@ import tempfile, unittest
 from add_words import read_list, read_words
 from generate_corrections import ASSETS
 from generate_left_as_typed import (BORNE_LEAST, COST, IS_WORD, LARGEST, MAY_BE_WORD, RARELY_HIT, WELL_KNOWN, WORD_USED_LEAST, Listed, big_letters,
-                                    choose, read_reviewed, read_table, verdict, write)
+                                    choose, first_names, read_reviewed, read_table, verdict, write)
 from app_words import NEVER_OFFERED, NEVER_WRITTEN, read_sets
 from word_evidence import Evidence, load_list
 
@@ -164,6 +164,17 @@ class Questions(unittest.TestCase):
         always, _, _ = choose(Known(), LISTED, {}, {}, added={"yeet", "rizz", "Yett"})
         self.assertEqual({"yeet"}, always & {"yeet", "rizz", "yett"})
 
+    def test_only_first_names_that_need_protection_and_have_support(self):
+        class Register:
+            given = {"timo": 100, "tima": 99, "tim": 500, "timmy": 200, "time": 300, "timme": 200,
+                     "dont": 200, "tome": 200, "timee": 400, "timi": 100}
+
+            def of(self, word):
+                return Evidence(misspelling=word == "timme")
+
+        listed = Listed({"time": 200, "done": 220, "don't": 210}, {}, rare={"tome"})
+        self.assertEqual({"timo"}, first_names(Register(), listed, {"timi": "never"}, {"timee"}))
+
     def test_a_big_first_letter(self):
         class Known:
             spoken = {}
@@ -173,7 +184,7 @@ class Questions(unittest.TestCase):
         self.assertEqual(({"dupont"}, {"nato"}), big_letters(["DuPont", "NATO", "NASA", "Berlin", "the", "O'Brien"], Known()))
 
     def test_written_and_read_back(self):
-        classes = [{"tryna", "arvo", "habe"}, {"jus"}, {"dupont"}, {"nato", "gb"}]
+        classes = [{"tryna", "arvo", "habe"}, {"jus", "carlie"}, {"dupont"}, {"nato", "gb"}, {"carlie", "timo"}]
         with tempfile.NamedTemporaryFile() as f:
             self.assertGreater(write(classes, f.name), 0)
             self.assertEqual(classes, read_table(f.name))
@@ -184,15 +195,21 @@ class FinishedTable(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.always, cls.odd, cls.anywhere, cls.in_sentence = read_table()
+        cls.always, cls.odd, cls.anywhere, cls.in_sentence, cls.given = read_table()
         cls.words = load_list()
 
-    def test_sorted_small_letters_and_no_word_twice(self):
+    def test_sorted_small_letters_and_no_word_twice_in_the_spelling_classes(self):
         with open(ASSETS + "/en_left_as_typed.txt", encoding="ascii") as f:
             lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
-        self.assertEqual([w for words in (self.always, self.odd, self.anywhere, self.in_sentence) for w in sorted(words)], lines)
+        spellings = [w for words in (self.always, self.odd, self.anywhere, self.in_sentence) for w in sorted(words)]
+        self.assertEqual(spellings + sorted(self.given), lines)
         self.assertTrue(all(w.isalpha() and w.islower() for w in lines))
-        self.assertEqual(len(lines), len(set(lines)))
+        self.assertEqual(len(spellings), len(set(spellings)))
+
+    def test_first_names_may_also_be_among_odd_words(self):
+        self.assertFalse(self.given & (self.always | self.anywhere | self.in_sentence | self.words.keys()))
+        self.assertLessEqual({"carlie", "cristian"}, self.odd & self.given)
+        self.assertIn("timo", self.given - self.odd)
 
     def test_of_the_list_only_words_of_today_and_other_capitals(self):
         self.assertEqual(set(), self.odd & self.words.keys())
