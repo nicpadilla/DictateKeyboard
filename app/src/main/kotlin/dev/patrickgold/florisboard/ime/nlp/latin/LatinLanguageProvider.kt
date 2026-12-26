@@ -1481,16 +1481,12 @@ class LatinLanguageProvider internal constructor(
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
             if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
                 val start = if (content.offset >= 0) content.offset + textBefore.length else -1
-                val form = theirForm(subtype, typed, textBefore, next)
-                if (form != null && between == " ") return WordRevision(typed, form, start, between, next)
                 val original = reconsider(subtype, index, typed, textBefore, next)
                 if (original != null) {
                     return WordRevision(typed, original, start, between, next, restoresTyped = true)
                 }
-                if (typed == "to" && next.firstOrNull()?.isLowerCase() == true && PhraseContext.too(textBefore, next) &&
-                    !host.tookBack(index.lang, typed) && !isUsersOwnSpelling(typed, subtype)
-                ) {
-                    return WordRevision(typed, "too", start, between, next)
+                if (between == " ") {
+                    phraseForm(subtype, typed, textBefore, next)?.let { return WordRevision(typed, it, start, between, next) }
                 }
             }
         }
@@ -1580,12 +1576,15 @@ class LatinLanguageProvider internal constructor(
         return original.takeIf { stillFits == null }
     }
 
-    private suspend fun theirForm(
+    private suspend fun phraseForm(
         subtype: Subtype, typed: String, before: String, next: String, last: String? = null,
     ): String? {
         val first = typed.lowercase()
-        if (first != "there" && first != "their" && first != "they're") return null
-        val choice = PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype)) ?: return null
+        val choice = when (first) {
+            "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
+            "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype))
+            else -> null
+        } ?: return null
         if (prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS ||
             !standsAlone(before) || isProtectedToken(typed, before) || inCodeSpan(before) ||
             hasCapitalInSentence(typed, before) || host.tookBack("en", typed, choice) || isUsersOwnSpelling(typed, subtype)
@@ -1610,7 +1609,8 @@ class LatinLanguageProvider internal constructor(
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         val first = index.fold(typed)
         when (first) {
-            "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're" -> Unit
+            "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
+            "to", "too" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1618,7 +1618,10 @@ class LatinLanguageProvider internal constructor(
         val between = textBefore.substring(untilGap.length) + middle
         val start = if (content.offset >= 0) content.offset + before.length else -1
         if (between == " $second " && TouchTrace.wasFullyTyped(next)) {
-            theirForm(subtype, typed, before, second, next)?.let { return WordRevision(typed, it, start, between, next) }
+            if (first == "too" && ToOrToo.restoreTo(second, next)) {
+                return WordRevision(typed, spelledLike(typed, "to"), start, between, next, restoresTyped = true)
+            }
+            phraseForm(subtype, typed, before, second, next)?.let { return WordRevision(typed, it, start, between, next) }
         }
         if (apostrophesDecide) {
             ApostrophePairs.plainAgain(first, before, second, next)?.let { plain ->

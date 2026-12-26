@@ -1113,6 +1113,49 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun bothNeighboursHelpDistinguishToFromToo() {
+        for (text in listOf(
+            "it is to cold", "we are to late", "it is a bit to hot", "I have to many", "they talk to fast",
+            "She is to shy", "It is to close to", "that's to young",
+        )) {
+            assertEquals("too", revised(text), text)
+        }
+        for (text in listOf(
+            "I want too go", "I'm going too the", "we need too leave", "I want you too help",
+            "she asked me too help", "I have too do", "I need too close the",
+        )) {
+            assertEquals("to", revised(text), text)
+        }
+        for (text in listOf(
+            "he has been to many", "I talk to many", "this seems to many", "the plan was to slow",
+            "the idea is to quiet", "I go to fast", "you too have", "we went too far", "one too many",
+            "go to Long", "the goal is to clear", "it's too close to", "try not to fast",
+            "they went to long", "too big and too brown", "don't get too close", "they look too red",
+            "he said too mean", "keep too still", "a too modern", "use `want too go", "see src/too go",
+        )) {
+            assertNull(revised(text), text)
+        }
+        assertTrue(UndoneCorrections.turnsOnSentence("en", "Too", "to"))
+    }
+
+    @Test
+    fun whenSlowIsAVerbOnlyTakeBackAnAutomaticEdit() {
+        val edit = assertNotNull(revision("time seemed too slow down"))
+        assertTrue(edit.restoresTyped)
+        assertEquals("to", edit.revised)
+        assertNull(revised("time seemed too slow for"))
+        assertNull(revised("time seemed too slow to"))
+    }
+
+    @Test
+    fun keepFroOnlyInThePhrase() {
+        assertNull(atSpace("he walked to and fro"))
+        assertNull(atSpace("he walked too and fro"))
+        assertEquals("to", revised("he walked too and fro"))
+        assertEquals("from", atSpace("a letter fro") ?: revised("a letter fro you"))
+    }
+
+    @Test
     fun `a strong next word can overturn the tap reading that actually won`() {
         fun after(next: String): WordRevision? {
             type("tight", 0 to 'r')

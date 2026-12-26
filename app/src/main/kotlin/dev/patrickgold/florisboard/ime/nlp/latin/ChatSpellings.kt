@@ -27,7 +27,8 @@ internal object ChatSpellings {
     /**
      * Whether [folded], a key away from one of the commonest words and mostly a slip of it, is meant after [before]:
      * the `js` of programmers behind what is written with it or beside it ("a node js server", "html css js"), the day
-     * behind another one or what is said of days ("wed or thu", "see you thu").
+     * behind another one or what is said of days ("wed or thu", "see you thu"), or "to and fro" even while
+     * the keyboard is deciding whether to change an extra o in "too".
      */
     fun isMeantAfter(before: CharSequence, folded: String): Boolean {
         if (folded !in CONTEXTUAL) return false
@@ -35,6 +36,7 @@ internal object ChatSpellings {
         val last = words.lastOrNull()
         val oneBefore = words.getOrNull(words.size - 2)
         return when {
+            folded == "fro" -> last == "and" && (oneBefore == "to" || oneBefore == "too")
             folded == "js" -> last in BEFORE_JS
             folded == "noe" -> last in BEFORE_KNOW
             folded == "hw" -> last == null || last in BEFORE_HOMEWORK
@@ -51,7 +53,7 @@ internal object ChatSpellings {
     private const val WORDS_BEFORE = 24
     private val BETWEEN_WORDS = Regex("[^\\p{L}\\d]+")
 
-    private val CONTEXTUAL = setOf("js", "thu", "noe", "hw", "hr", "ot", "og", "ig")
+    private val CONTEXTUAL = setOf("fro", "js", "thu", "noe", "hw", "hr", "ot", "og", "ig")
     private val BEFORE_KNOW = setOf("i", "u", "you", "we", "they", "dun", "don", "dont", "didnt", "t", "wanna")
     private val BEFORE_HOMEWORK = setOf("my", "your", "the", "our", "math", "do", "finish", "doing", "finished")
     private val BEFORE_HR = setOf("to", "from", "ask", "contact", "our", "the", "in")

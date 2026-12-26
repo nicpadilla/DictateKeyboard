@@ -14,16 +14,10 @@ internal object PhraseContext {
     }
 
     // "It's to hot" but "go to Hot Springs" and "the key is to work".
-    private val degrees = setOf(
+    val degrees = setOf(
         "hot", "cold", "expensive", "cheap", "loud", "quiet", "small", "big", "heavy", "early", "late",
         "slow", "fast", "dark", "bright", "tall", "short", "far", "hard", "easy", "busy", "tired",
     )
-    private val links = setOf("it's", "that's", "i'm", "we're", "they're", "you're", "he's", "she's", "was", "were")
-
-    fun too(before: String, next: String): Boolean {
-        val last = before.trimEnd(' ').substringAfterLast(' ').substringAfterLast('\n').lowercase()
-        return next in degrees && last in links
-    }
 
     private val owners = setOf(
         "house", "car", "dog", "cat", "family", "phone", "address", "money", "job", "team", "school",
@@ -41,7 +35,7 @@ internal object PhraseContext {
         "mean", "means", "admit", "admitted",
     )
     private val predicates = setOf("ready", "late", "busy", "happy", "tired", "sorry", "wrong", "hungry", "asleep")
-    private val formsOfBe = setOf("is", "are", "was", "were", "isn't", "aren't", "wasn't", "weren't")
+    val formsOfBe = setOf("is", "are", "was", "were", "isn't", "aren't", "wasn't", "weren't")
     private val amounts = setOf(
         "a", "an", "any", "anything", "anyone", "anybody", "anywhere", "something", "someone", "somebody",
         "nothing", "nobody", "no", "enough", "many", "much",
