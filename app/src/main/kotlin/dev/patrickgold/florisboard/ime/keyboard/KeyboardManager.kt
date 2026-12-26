@@ -3140,10 +3140,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 handleEnter()
                 updateShiftAfterEdit()
             }
-            KeyCode.ENTER_KEY_PRESS -> if (prefs.keyboard.enterSendsKeyPress.get()) {
-                handleEnterLineBreak()
-            } else {
-                handleEnterKeyPress()
+            KeyCode.ENTER_KEY_PRESS -> {
+                if (prefs.keyboard.enterSendsKeyPress.get()) handleEnterLineBreak() else handleEnterKeyPress()
+                updateShiftAfterEdit()
             }
             KeyCode.FORWARD_DELETE -> handleForwardDelete(OperationUnit.CHARACTERS)
             KeyCode.FORWARD_DELETE_WORD -> handleForwardDelete(OperationUnit.WORDS)

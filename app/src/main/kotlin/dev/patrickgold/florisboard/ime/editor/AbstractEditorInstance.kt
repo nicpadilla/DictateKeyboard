@@ -661,6 +661,12 @@ abstract class AbstractEditorInstance(context: Context) {
         keyboardManager.reevaluateInputShiftState()
     }
 
+    protected fun expectLineBreakAfterKey() {
+        val info = activeInfo
+        val next = activeContent.afterEnterKey(info.inputAttributes, info.imeOptions, info.packageName) ?: return
+        runBlocking { expectedContentQueue.push(next) }
+    }
+
     fun refreshComposing() {
         val content = activeContent
         val ic = currentInputConnection()

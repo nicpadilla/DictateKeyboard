@@ -10,6 +10,8 @@
 
 package dev.patrickgold.florisboard.ime.editor
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,6 +39,52 @@ class ExpectedContentTest {
     )
 
     private suspend fun reported(cursor: Int) = queue.popUntilOrNull { it.selection == EditorRange.cursor(cursor) }
+
+    private val lines = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+
+    private fun EditorContent.enter(type: Int = lines, action: Int = 0, app: String = "org.example.notes") =
+        afterEnterKey(InputAttributes.wrap(type), ImeOptions.wrap(action), app)
+
+    @Test
+    fun `Shift sees the new line before the app reports Enter and only for the first letter`() = runTest {
+        val word = written("So work").copy(localComposing = EditorRange(3, 7))
+        queue.push(word)
+        queue.push(requireNotNull(word.enter()))
+        assertEquals(word, reported(7))
+        assertEquals(written("So work\n"), queue.peekNewestOrNull())
+
+        queue.push(written("So work\nT"))
+        assertEquals(written("So work\n"), reported(8))
+        assertEquals("So work\nT", queue.peekNewestOrNull()?.textBeforeSelection)
+    }
+
+    @Test
+    fun `a line break replaces the selection and preserves the rest of a long field`() {
+        val content = written("so work here").copy(offset = 300, localSelection = EditorRange(3, 7))
+        val next = requireNotNull(content.enter())
+        assertEquals("so \n here", next.text)
+        assertEquals(EditorRange.cursor(304), next.selection)
+    }
+
+    @Test
+    fun `a web field must ask for capitals and still gets no automatic correction on Enter`() {
+        val web = lines or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        assertEquals(written("So work\n"), written("So work").enter(type = web))
+        assertFalse(enterOnlyBreaksLine(InputAttributes.wrap(web), ImeOptions.wrap(0), asksForBreak = false, asKeyPress = false))
+    }
+
+    @Test
+    fun `wait for Enter in fields that can send or run a command or do not use capitals`() {
+        val word = written("So work")
+        assertNull(word.enter(type = InputType.TYPE_NULL))
+        assertNull(word.enter(type = InputType.TYPE_CLASS_TEXT))
+        assertNull(word.enter(type = lines or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT))
+        assertNull(word.enter(type = lines or InputType.TYPE_TEXT_VARIATION_PASSWORD))
+        assertNull(word.enter(action = EditorInfo.IME_ACTION_SEND))
+        assertNull(word.enter(action = EditorInfo.IME_ACTION_SEARCH))
+        assertNull(word.enter(app = "com.termux"))
+        assertNull(EditorContent.Unspecified.enter())
+    }
 
     @Test
     fun `the report of the picked word finds the line break behind it`() = runTest {

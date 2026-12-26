@@ -23,13 +23,41 @@ internal fun enterOnlyBreaksLine(
     asksForBreak: Boolean,
     asKeyPress: Boolean,
 ): Boolean {
-    if (asKeyPress || !attributes.flagTextMultiLine || isWebField(attributes)) return false
+    return !asKeyPress && !isWebField(attributes) && fieldAllowsLineBreak(attributes, imeOptions, asksForBreak)
+}
+
+private fun fieldAllowsLineBreak(attributes: InputAttributes, imeOptions: ImeOptions, asksForBreak: Boolean): Boolean {
+    if (!attributes.flagTextMultiLine) return false
     return when (imeOptions.action) {
         ImeOptions.Action.SEARCH, ImeOptions.Action.GO -> false
         ImeOptions.Action.NONE, ImeOptions.Action.UNSPECIFIED -> true
         ImeOptions.Action.SEND, ImeOptions.Action.DONE, ImeOptions.Action.NEXT, ImeOptions.Action.PREVIOUS ->
             imeOptions.flagNoEnterAction || asksForBreak
     }
+}
+
+/**
+ * A slow editor can report Enter after the next letter. In a multiline text field, let Shift see the
+ * new line now. A web chat may clear the field instead, which also starts a sentence. Its cursor
+ * report then replaces this guess. Keep waiting for fields with an Enter action and for terminals.
+ */
+internal fun EditorContent.afterEnterKey(
+    attributes: InputAttributes,
+    imeOptions: ImeOptions,
+    packageName: String?,
+): EditorContent? {
+    if (offset < 0 || !localSelection.isValid || isCodeApp(packageName) ||
+        !fieldAllowsLineBreak(attributes, imeOptions, asksForBreak = false)
+    ) return null
+    val flags = capitalizationInputFlags(attributes, imeOptions.action, packageName)
+    if (InputAttributes.CapsMode.fromFlags(flags) == InputAttributes.CapsMode.NONE) return null
+    return EditorContent(
+        text = textBeforeSelection + "\n" + textAfterSelection,
+        offset = offset,
+        localSelection = EditorRange.cursor(localSelection.start + 1),
+        localComposing = EditorRange.Unspecified,
+        localCurrentWord = EditorRange.Unspecified,
+    )
 }
 
 /**

@@ -1316,8 +1316,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         // A word still being composed is the app's text before the key arrives, as with a typed Enter.
         currentInputConnection()?.finishComposingText()
         return sendDownUpKeyEvent(KeyEvent.KEYCODE_ENTER).also { isSent ->
-            // Whatever else the key does to the text moves the cursor, and is then reported.
-            if (isSent && isSpaceTakenBack) expectSpaceBeforeCursorReplaced("\n")
+            if (isSent) {
+                if (isSpaceTakenBack) expectSpaceBeforeCursorReplaced("\n") else expectLineBreakAfterKey()
+            }
         }
     }
 
