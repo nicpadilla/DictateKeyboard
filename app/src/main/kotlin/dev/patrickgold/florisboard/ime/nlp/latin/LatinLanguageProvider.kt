@@ -27,6 +27,7 @@ import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
@@ -82,6 +83,7 @@ class LatinLanguageProvider internal constructor(
      */
     internal interface Host {
         val prefs: FlorisPreferenceModel
+        val stripChoices: StripChoices? get() = null
 
         /**
          * The application itself, for what the suggestion path never reads. What is learned from the user's typing,
@@ -200,6 +202,7 @@ class LatinLanguageProvider internal constructor(
 
     private class AppHost(context: Context) : Host {
         override val prefs by FlorisPreferenceStore
+        override val stripChoices get() = LearnedWordsStore.stripChoices
         override val appContext by context.appContext()
 
         override fun assetText(path: String): String = appContext.assets.readText(path)
@@ -870,6 +873,7 @@ class LatinLanguageProvider internal constructor(
 
     /** What word learning asks about a word that has just ended ([learnTypedWord]). */
     internal val slipOddsSeen = RecentSlipOdds()
+    internal val stripChoices = host.stripChoices ?: StripChoices()
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -1400,6 +1404,18 @@ class LatinLanguageProvider internal constructor(
         val textBefore = untilGap.dropLast(typed.length)
         if (nextWritten == null || TouchTrace.wasFullyTyped(composing)) {
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
+            if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
+                val start = if (content.offset >= 0) content.offset + textBefore.length else -1
+                val original = reconsider(subtype, index, typed, textBefore, next)
+                if (original != null) {
+                    return WordRevision(typed, original, start, between, next, restoresTyped = true)
+                }
+                if (typed == "to" && next.firstOrNull()?.isLowerCase() == true && PhraseContext.too(textBefore, next) &&
+                    !host.tookBack(index.lang, typed) && !isUsersOwnSpelling(typed, subtype)
+                ) {
+                    return WordRevision(typed, "too", start, between, next)
+                }
+            }
         }
         // Not the second half of a word: "south-east Asia".
         fun firstOfName(word: String): String? = NamesOfTwoWords.firstWord(
@@ -1458,6 +1474,36 @@ class LatinLanguageProvider internal constructor(
     }
 
     /**
+     * Reweigh only real-word substitutions. The original taps must explain the exact change Space
+     * made, and the following word must put it well below the same threshold. The editor separately
+     * checks the original spelling and position before applying the reversal.
+     */
+    private suspend fun reconsider(
+        subtype: Subtype,
+        index: LowerIndex,
+        written: String,
+        before: String,
+        next: String,
+    ): String? {
+        val (original, points) = TouchTrace.replacedBy(written) ?: return null
+        val typed = index.fold(original)
+        val changed = index.fold(written)
+        if (typed == changed || typed.length < 3 || typed !in index.freq || changed !in index.freq ||
+            typed in ApostrophePairs.PAIRS || isProtectedToken(original, before) ||
+            AutoCommitGate.isTaboo(typed) || OffensiveWords.neverOffered(typed) ||
+            !next.all { it.isLetter() } || index.fold(next) !in index.freq
+        ) return null
+        val slips = listedSlipsOver(subtype, index)
+        val history = placeAfter(before, index)
+        val limit = ListedSlips.limit(prefs.correction.autoCorrectStrength.get(), typed)
+        val lead = leadsOf(slips, typed, points, history).firstOrNull { it.word == changed } ?: return null
+        if (lead.nats <= limit) return null
+        if (MixUps.keepTyped(typed, changed, history, index.fold(next))) return original
+        val stillFits = slips.afterNextWord(typed, listOf(lead), history, index.fold(next), limit - 2.0)
+        return original.takeIf { stillFits == null }
+    }
+
+    /**
      * [revisionBefore] for the word two back, the last one of [textBefore], where the one behind it, [middle] with its
      * spaces, leaves two readings open. The next word can settle "were all going" or "kn the bus".
      */
@@ -1473,10 +1519,14 @@ class LatinLanguageProvider internal constructor(
         if (untilGap.length == textBefore.length) return null
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
         val first = index.fold(typed)
-        if (first != "were" && first != "kn") return null
+        if (first != "were" && first != "kn" && first != "you're") return null
         val second = index.fold(middle.trimEnd())
         val before = untilGap.dropLast(typed.length)
         val between = textBefore.substring(untilGap.length) + middle
+        val start = if (content.offset >= 0) content.offset + before.length else -1
+        if (first == "you're" && PhraseContext.possessive(second, index.fold(next))) {
+            return WordRevision(typed, spelledLike(typed, "your"), start, between, next, restoresTyped = true)
+        }
         val revised = when {
             // Only the noun distinguishes "on the bus" from "in the car". Compare both triples.
             first == "kn" && second == "the" -> {
@@ -1498,7 +1548,6 @@ class LatinLanguageProvider internal constructor(
                 apostropheRevisionOf(subtype, index, typed, before, between, next) ?: return null
             else -> return null
         }
-        val start = if (content.offset >= 0) content.offset + before.length else -1
         return WordRevision(typed, revised, start, between, next)
     }
 
@@ -4206,6 +4255,49 @@ class LatinLanguageProvider internal constructor(
                             text = it, confidence = (index.freq[index.fold(it)] ?: 0) / 255.0, sourceProvider = this,
                         )
                     },
+                )
+            }
+        }
+
+        // Keep all the usual protections for a split, including the user's own words and repeated text.
+        if (index.lang == "en" && mayCorrect && !untouchable && !nameInSentence && word.length in 8..30 &&
+            mayChangeUnasked(before) &&
+            foldedTyped !in index.freq && ownWords[foldedTyped] == null && !ownWords.anyLongerThan(foldedTyped) &&
+            shortcutExpansions.isEmpty() && strip.none { it.isEligibleForAutoCommit } && swearWord == null &&
+            !goesOnBehind(content.textAfterSelection) &&
+            splitContextFor(subtype, index, word, before, contextWords) != null
+        ) {
+            val split = MissedSpaces.read(
+                foldedTyped, index.freq, bigramsFor(subtype), trigramsFor(subtype),
+                KeyProximityInfo.snapshot(), TouchTrace.pointsFor(word),
+            )
+            if (split != null) {
+                val fix = WordSuggestionCandidate(
+                    text = cased(asWritten(split, index)), confidence = 0.9, sourceProvider = this,
+                    isEligibleForAutoCommit = autoCorrectOn && !isKnownSpelling(word, before, index) &&
+                        prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS,
+                    onlyAtWordEnd = true,
+                )
+                strip = withSlipAtSpace(strip, word, fix)
+            }
+        }
+
+        if (index.lang == "en" && word.length >= 2 && !untouchable && strip.size >= 2 &&
+            shortcutExpansions.isEmpty() && swearWord == null && !host.isAddressField() && mayChangeUnasked(before)
+        ) {
+            val preferred = if (mayBeLearned) stripChoices.preferred(word) else null
+            val previous = ctxPrevWord?.takeIf { mayBeLearned && before.endsWith(' ') }
+            val next = if (content.textAfterSelection.startsWith(' ')) {
+                wordBehind(content.textAfterSelection)?.lowercase()
+            } else null
+            if (preferred != null || previous != null || next != null) {
+                val history = if (previous == null) emptyMap() else runCatching { host.learnedPairs(index.lang) }
+                    .getOrNull().orEmpty()
+                val pairs = if (next == null) null else bigramsFor(subtype)
+                strip = rankAlternatives(
+                    strip, word, preferred,
+                    history = { if (history.isEmpty()) 0 else history["$previous $it"] ?: 0 },
+                    following = { pairs?.countOf("$it $next") ?: 0L },
                 )
             }
         }

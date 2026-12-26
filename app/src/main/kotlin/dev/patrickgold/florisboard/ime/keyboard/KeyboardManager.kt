@@ -970,7 +970,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         val candidate = nlpManager.getAutoCommitCandidate(endingChar).takeUnless { stays }
         noteFinishedWord(word, wordStart, fullyTyped, candidate, endingChar)
         noteWordEndForLearning(content, wordStart)
+        val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
         if (candidate != null) {
+            // Committing clears the composing trace. Keep its taps for the next word's check first.
+            if (fullyTyped && !goesOn) TouchTrace.wordEnded(candidate.text.toString())
             commitAutoCorrection(candidate, promiseSpace = atSpace)
             learning.chainBroken()
         } else if (typedAgain != null) {
@@ -983,8 +986,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         // Word boundary (issue #242). Its taps are kept until the next word ends, which may still show it to be a slip.
         // At an apostrophe or a hyphen the word goes on, and the finished one is still the word before it.
-        val goesOn = endingChar != null && endingChar in RevisionTracker.WORD_GOES_ON
-        if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded()
+        if (goesOn) TouchTrace.reset() else if (candidate == null) TouchTrace.wordEnded()
         return candidate
     }
 
@@ -1027,6 +1029,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             asTyped = candidate == null && fullyTyped,
             endingChar = endingChar,
             revision = nlpManager.revisionAtWordEnd().takeIf { endingChar != '\n' },
+            correctedFromKeys = candidate != null && fullyTyped,
             isUndone = nlpManager::isUndoneRevision,
         )
     }
@@ -1222,6 +1225,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // Picking the very correction that was once taken back says it was wanted after all, so it is no
         // longer kept from Space (keyboards phase 4b).
         nlpManager.forgetUndoneCorrection(typed, picked)
+        if (activeInternalField() == null) nlpManager.noteStripChoice(typed, picked)
         // And picking the typed word while Space would have changed it says that spelling was meant: the same
         // as taking the change back afterwards.
         val marked = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit }

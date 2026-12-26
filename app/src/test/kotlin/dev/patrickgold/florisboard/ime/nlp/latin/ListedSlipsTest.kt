@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -1093,5 +1094,81 @@ class ListedSlipsTest {
             assertNull(atSpace(text), text)
         }
         assertEquals("he", atSpace("I think hr", 1 to 'e'))
+    }
+
+    @Test
+    fun `use the next word to distinguish degree from direction`() {
+        assertEquals("too", revised("It's to hot"))
+        assertEquals("too", revised("I'm to tired"))
+        assertNull(revised("go to work"))
+        assertNull(revised("I went to Hot"))
+        assertNull(revised("the key is to work"))
+    }
+
+    @Test
+    fun `a strong next word can overturn the tap reading that actually won`() {
+        fun after(next: String): WordRevision? {
+            type("tight", 0 to 'r')
+            TouchTrace.wordEnded("right")
+            next.forEach { TouchTrace.commit(it.toString()) }
+            return runBlocking { provider.revisionBefore(Subtype.DEFAULT, composing("any right $next", next), null) }
+        }
+        assertNull(revised("any tight corner", 0 to 'r'))
+        missedBy = 0.49f
+        assertEquals("right", atSpace("any tight", 0 to 'r'))
+        val back = after("corner")
+        assertEquals("tight", back?.revised)
+        assertTrue(back!!.restoresTyped)
+        assertNull(after("answer"))
+        assertNull(revision("any right corner"))
+        // Only restore when Space actually changed the previous word.
+        missedBy = NEARLY
+        assertEquals("but", atSpace("it is nut", 0 to 'b'))
+        type("nut", 0 to 'b')
+        TouchTrace.wordEnded("but")
+        "butter".forEach { TouchTrace.commit(it.toString()) }
+        val restored = runBlocking {
+            provider.revisionBefore(Subtype.DEFAULT, composing("it is but butter", "butter"), null)
+        }
+        assertEquals("nut", restored?.revised)
+        assertTrue(restored!!.restoresTyped)
+    }
+
+    @Test
+    fun `explicit choices and learned pairs rank alternatives only when learning is on`() {
+        fun offered(text: String, private: Boolean = false): List<String> {
+            val word = text.substringAfterLast(' ')
+            return runBlocking {
+                provider.suggest(Subtype.DEFAULT, composing(text, word), 8, true, private)
+            }.map { it.text.toString() }
+        }
+        val original = offered("bri")
+        val selected = original.last()
+        assertTrue(original.size > 3)
+        provider.stripChoices.picked("bri", selected)
+        assertEquals(original, offered("bri"))
+        provider.stripChoices.picked("bri", selected)
+        assertEquals(selected, offered("bri").first())
+        assertEquals(original, offered("bri", true))
+        provider.stripChoices.clear()
+        assertEquals(original, offered("bri"))
+        val plain = offered("the bri")
+        val familiar = plain.last()
+        repeat(3) { host.learned.notePair("the", familiar, "en") }
+        assertEquals(familiar, offered("the bri").first())
+        assertEquals(plain, offered("the bri", true))
+        runBlocking { prefs.suggestion.learnTypedWords.set(false) }
+        assertEquals(plain, offered("the bri"))
+    }
+
+    @Test
+    fun `ranking keeps the typed word and the automatic choice in place`() {
+        val words = listOf("go", "good", "goods", "goose", "gold").map {
+            WordSuggestionCandidate(it, isEligibleForAutoCommit = it == "good")
+        }
+        val ranked = rankAlternatives(words, "go", null, { 0 }, { if (it == "gold") 500L else 1L })
+        assertEquals(listOf("go", "good", "gold", "goods", "goose"), ranked.map { it.text })
+        assertSame(words[1], ranked.single { it.isEligibleForAutoCommit })
+        assertEquals(words, rankAlternatives(words, "go", null, { 0 }, { 5L }))
     }
 }

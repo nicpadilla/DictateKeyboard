@@ -33,6 +33,8 @@ class WordRevision(
     val next: String,
     /** A spelling fix can reveal a name only now, when both words need their capitals. */
     val capitalizedNext: String? = null,
+    /** Only undo an automatic edit of this exact word. Never apply this as a new spelling correction. */
+    val restoresTyped: Boolean = false,
 ) {
     /** Whether nothing but the case changes: `new` in front of `york`. */
     val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
@@ -106,7 +108,7 @@ internal fun revisionStands(textBeforeCursor: CharSequence, edit: RevisionEdit):
  */
 internal class RevisionTracker {
     /** A word finished at the keyboard: as written, where it starts, and whether it stood as typed. */
-    class Finished(val text: String, val start: Int, val asTyped: Boolean)
+    class Finished(val text: String, val start: Int, val asTyped: Boolean, val correctedFrom: String? = null)
 
     /** A revision written into the field as [edit], the revised word starting at [start]. */
     class Written(val edit: RevisionEdit, val start: Int) {
@@ -156,6 +158,9 @@ internal class RevisionTracker {
      * [word]), at [endingChar] (null for Space). [asTyped]: every letter from a key press and no correction taken.
      * [revision] is the provider's revision of the word before it, worked out with this word's suggestions.
      *
+     * [correctedFromKeys] marks a silent correction of fully typed letters, the only kind that a later
+     * word can automatically reverse.
+     *
      * Returns that revision, kept as [pending], when it may be made: at a real end (after an apostrophe or a hyphen
      * the word may go on, and then it is not kept either), of a word that stood as typed, the very one finished before
      * at its own place, or the one before that ([WordRevision.between]), in a field that took every revision so far,
@@ -174,6 +179,7 @@ internal class RevisionTracker {
         endingChar: Char?,
         revision: WordRevision?,
         isUndone: (WordRevision) -> Boolean,
+        correctedFromKeys: Boolean = false,
     ): WordRevision? {
         pending = null
         // The taps of a word with an apostrophe in it are known only from there on.
@@ -190,13 +196,19 @@ internal class RevisionTracker {
         finishedBefore = last
         // A capital Space put on it (`Hus`) makes it no other word.
         val isOnlyCapitalised = written != word && written.equals(word, ignoreCase = true)
-        lastFinished = Finished(written, start, asTyped || isOnlyCapitalised)
+        lastFinished = Finished(
+            written, start, asTyped || isOnlyCapitalised,
+            correctedFrom = word.takeIf { correctedFromKeys && written != word },
+        )
         // A new word has ended: the revision before it is no longer the last thing written.
         this.written = null
         if (refused || revision == null || previous == null) return null
         // Judged by another word than the one that stands there: by the slip in it, or by what Space did not write.
         if (!written.lowercase().readsAs(revision.next.lowercase())) return null
-        val isAllowed = if (revision.isCapitalAlone) {
+        val isAllowed = if (revision.restoresTyped) {
+            isTyped && previous.start >= 0 && previous.start == revision.start &&
+                previous.correctedFrom == revision.revised && (revision.between.isBlank() || last?.asTyped == true)
+        } else if (revision.isCapitalAlone) {
             written.first().isUpperCase()
         } else {
             // What Space made of this word is as good as typed.
@@ -218,6 +230,12 @@ internal class RevisionTracker {
     /** [edit] was written for the revision of the word at [start]: offered back, and the word after it moved. */
     fun revisionWritten(edit: RevisionEdit, start: Int) {
         written = Written(edit, start)
+        // A late edit of the first word can itself be disproved by the third ("your right shoe").
+        finishedBefore?.let { previous ->
+            if (previous.start == start && previous.asTyped && previous.text.readsAs(edit.typed)) {
+                finishedBefore = Finished(edit.revised, start, false, correctedFrom = edit.typed)
+            }
+        }
         moveFinished(after = start, delta = edit.revised.length - edit.typed.length)
     }
 
@@ -288,7 +306,7 @@ internal class RevisionTracker {
 
     /** The finished words behind the one at [after], which is now longer by [delta], move with it. */
     private fun moveFinished(after: Int, delta: Int) {
-        fun Finished.moved() = if (start > after && start >= 0) Finished(text, start + delta, asTyped) else this
+        fun Finished.moved() = if (start > after && start >= 0) Finished(text, start + delta, asTyped, correctedFrom) else this
         lastFinished = lastFinished?.moved()
         finishedBefore = finishedBefore?.moved()
     }

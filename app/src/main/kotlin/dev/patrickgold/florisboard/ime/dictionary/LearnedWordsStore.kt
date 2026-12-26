@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.ime.dictionary
 import android.content.Context
 import android.util.AtomicFile
 import dev.patrickgold.florisboard.ime.nlp.latin.DictFold
+import dev.patrickgold.florisboard.ime.nlp.latin.StripChoices
 import dev.patrickgold.florisboard.ime.nlp.latin.WordLearningGate
 import kotlinx.coroutines.flow.Flow
 import java.io.File
@@ -45,6 +46,8 @@ import org.florisboard.lib.kotlin.guardedByLock
  * third edge case.
  */
 object LearnedWordsStore {
+    internal val stripChoices = StripChoices()
+
 
     /**
      * Words kept per language before the least-valuable are dropped.
@@ -231,6 +234,7 @@ object LearnedWordsStore {
         lang: String,
         key: String = DictFold.foldKey(lang, word),
     ): ForgetOutcome {
+        stripChoices.clear()
         val outcome = db(context).dao().forgetWord(lang, key)
         if (outcome != ForgetOutcome.NOTHING) {
             invalidate(lang)
@@ -261,6 +265,7 @@ object LearnedWordsStore {
      */
     suspend fun forgetAll(context: Context) {
         db(context).dao().deleteUnpromotedWords()
+        stripChoices.clear()
         db(context).dao().deleteAllBigrams()
         invalidate()
         deleteOldTapOffsets(context)
@@ -271,6 +276,7 @@ object LearnedWordsStore {
     /** Forgets the given rows (one language, one stage) — the per-tier "forget" on the settings screen. */
     suspend fun forgetAll(context: Context, lang: String, entries: List<LearnedWordEntry>) {
         if (entries.isEmpty()) return
+        stripChoices.clear()
         db(context).dao().deleteWords(lang, entries.map { it.id })
         invalidate(lang)
     }
@@ -286,6 +292,7 @@ object LearnedWordsStore {
      */
     suspend fun wipeAll(context: Context) {
         db(context).dao().deleteAllWords()
+        stripChoices.clear()
         db(context).dao().deleteAllBigrams()
         invalidate()
         deleteOldTapOffsets(context)

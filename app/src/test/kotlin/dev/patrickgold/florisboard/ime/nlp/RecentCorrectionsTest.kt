@@ -794,4 +794,14 @@ class RecentCorrectionsTest {
         recent.clear()
         assertFalse(recent.staysAsTyped("york", 7))
     }
+
+    @Test
+    fun `reversing a correction does not offer the same word as its own undo`() {
+        val recent = RecentCorrections()
+        recent.noted(AutoCorrection("right", "tight", SilentChange.CORRECTION, 4), "Any ", true)
+        recent.noted(AutoCorrection("tight", "right", SilentChange.CORRECTION, 4), "Any ", false)
+        val remaining = recent.within("Any tight corner ", 0).single()
+        assertEquals("right", remaining.replaced)
+        assertEquals("tight", remaining.inserted)
+    }
 }

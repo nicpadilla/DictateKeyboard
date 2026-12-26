@@ -333,4 +333,31 @@ class RevisionTrackerTest {
         tracker.lastTakenBack(from.copy(inserted = "form"))
         assertNull(tracker.written, "not the word that stands there")
     }
+
+    @Test
+    fun `restore only the exact original of an automatic edit at this position`() {
+        val restore = WordRevision("right", "tight", 4, " ", "corner", restoresTyped = true)
+        fun run(typed: String, auto: Boolean, at: Int = 4, picked: Boolean = false): WordRevision? {
+            val tracker = RevisionTracker()
+            tracker.wordEnded(typed, "right", at, !auto, null, null, never, correctedFromKeys = auto)
+            return tracker.wordEnded("corner", "corner", 10, !picked, null, restore, never)
+        }
+        assertSame(restore, run("tight", true))
+        assertNull(run("right", false))
+        assertNull(run("tight", false))
+        assertNull(run("tight", true, 5))
+        assertNull(run("tight", true, picked = true))
+        assertNull(run("rigjt", true))
+    }
+
+    @Test
+    fun `a third word can disprove an apostrophe the keyboard added`() {
+        val tracker = RevisionTracker()
+        val first = WordRevision("Your", "You're", 0, " ", "right")
+        val restore = WordRevision("You're", "Your", 0, " right ", "shoe", restoresTyped = true)
+        tracker.wordEnded("Your", "Your", 0, true, null, null, never)
+        assertSame(first, tracker.wordEnded("right", "right", 5, true, null, first, never))
+        tracker.revisionWritten(RevisionEdit("Your", "You're", " right "), 0)
+        assertSame(restore, tracker.wordEnded("shoe", "shoe", 13, true, null, restore, never))
+    }
 }

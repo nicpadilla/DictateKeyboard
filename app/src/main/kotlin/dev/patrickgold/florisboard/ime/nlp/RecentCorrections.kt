@@ -96,6 +96,8 @@ internal class RecentCorrections(private val limit: Int = 20) {
         val behind = maxOf(textBehind, MARK_AND_SPACE_LENGTH)
         val standing = entries.mapNotNull {
             when {
+                // A later word restored the original. Do not offer a change from the original to itself.
+                it.leadsTo(correction) && it.correction.replacedReads(correction.inserted) -> null
                 it.leadsTo(correction) -> it.copy(textBehind = maxOf(it.textBehind, behind))
                 it.end <= correction.start || !atEndOfText && it.correction.start >= replacedUpTo -> it
                 else -> null

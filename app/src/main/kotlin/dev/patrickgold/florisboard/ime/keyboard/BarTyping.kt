@@ -457,6 +457,7 @@ internal class BarTyping(private val help: Help) {
             asTyped = corrected == null && TouchTrace.wasFullyTyped(word),
             endingChar = endingChar,
             revision = answer.revision.takeIf { endingChar != '\n' },
+            correctedFromKeys = corrected != null && TouchTrace.wasFullyTyped(word),
             isUndone = help::isUndoneRevision,
         )
         last = null
@@ -469,7 +470,7 @@ internal class BarTyping(private val help: Help) {
                 change(AutoCorrection(capital, replaced = word, SilentChange.CAPITAL, at))
             }
         }
-        if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded()
+        if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded(corrected)
         return corrected != null
     }
 

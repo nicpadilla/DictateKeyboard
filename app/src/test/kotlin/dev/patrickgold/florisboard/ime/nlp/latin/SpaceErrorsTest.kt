@@ -431,4 +431,35 @@ class SpaceErrorsTest {
     fun `other languages split nothing`() {
         assertNotEquals("ich bin", taken("Ja, ", "ichbin", german))
     }
+
+    @Test
+    fun `several missed spaces require a single common phrase`() {
+        assertEquals("this is a test", taken("", "thisbisbantest"))
+        assertEquals("this is a test", tapped("", "thisbisbantest", 'b', height = 1f))
+        assertNull(tapped("", "thisbisbantest", 'b', height = null))
+        assertEquals("This is a test", taken("", "Thisisatest"))
+        assertEquals("how are you", taken("", "howareyou"))
+        assertNull(taken("", "something"))
+        assertNull(taken("see https://site.test/", "thisisatest"))
+        assertNull(taken("run `", "thisisatest"))
+        assertNull(taken("I wrote thisisatest and ", "thisisatest"))
+        assertNull(taken("", "thisisatest", german))
+        assertNull(taken("", "iloveyou"), "a spelling on the list of intentional words")
+        assertNull(taken("@", "thisisatest"))
+        assertNull(taken("", "ThisIsATest"))
+        runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+        assertNull(taken("", "thisisatest"))
+        assertTrue(suggestions("", "thisisatest").take(3).any { it.text == "this is a test" })
+    }
+
+    @Test
+    fun `a common word inside a longer run stays whole`() {
+        for ((typed, wrong) in listOf(
+            "withinthehour" to "with in the hour", "isstillasleep" to "is still a sleep",
+            "thegametonight" to "the game to night", "weatherofindia" to "we at her of india",
+            "nonsensebandbtheir" to "no sense and their",
+        )) {
+            assertNotEquals(wrong, taken("", typed)?.lowercase(), typed)
+        }
+    }
 }

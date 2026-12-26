@@ -45,6 +45,7 @@ import dev.patrickgold.florisboard.ime.media.emoji.EmojiSuggestionType
 import dev.patrickgold.florisboard.ime.media.emoji.emojiQuerySource
 import dev.patrickgold.florisboard.ime.nlp.han.HanShapeBasedLanguageProvider
 import dev.patrickgold.florisboard.ime.nlp.latin.LatinLanguageProvider
+import dev.patrickgold.florisboard.ime.nlp.latin.TouchTrace
 import dev.patrickgold.florisboard.ime.nlp.math.Calculator
 import dev.patrickgold.florisboard.ime.nlp.math.MathSuggestionCandidate
 import dev.patrickgold.florisboard.ime.text.key.KeyVariation
@@ -854,6 +855,19 @@ class NlpManager(context: Context) {
             // screen are now out of date for the word that is about to be typed next.
             suggest(subtype, editorInstance.activeContent)
         }
+    }
+
+    /** A word explicitly picked over letters just typed in an ordinary text field. */
+    fun noteStripChoice(typed: String, selected: String) {
+        if (!prefs.wordLearningIsOn || keyboardManager.activeState.isIncognitoMode || !wordSuggestionsWanted()) return
+        val content = editorInstance.activeContent
+        if (typed != content.composingText || !TouchTrace.wasFullyTyped(typed) ||
+            !mayChangeUnasked(editorInstance.activeInfo, content.textBeforeSelection.removeSuffix(typed))
+        ) return
+        val subtype = subtypeManager.activeSubtype
+        if (subtype.primaryLocale.language != "en") return
+        val provider = preloader.provider(LatinLanguageProvider.ProviderId) as? LatinLanguageProvider ?: return
+        provider.stripChoices.picked(typed, selected)
     }
 
     /**

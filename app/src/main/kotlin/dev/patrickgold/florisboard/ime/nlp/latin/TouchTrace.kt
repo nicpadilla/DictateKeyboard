@@ -81,7 +81,7 @@ object TouchTrace {
         set(value) { record.coordsValid = value }
 
     /** The word finished last with where each of its taps landed; never changed once made. */
-    private class Finished(val word: String, val points: FloatArray)
+    private class Finished(val word: String, val points: FloatArray, val correctedTo: String? = null)
 
     private var finished: Finished?
         get() = record.finished
@@ -175,11 +175,13 @@ object TouchTrace {
      * typed before "don" in "don't" is still the word before. An end with nothing typed before it, a second space,
      * finishes no word and leaves the last one as it was.
      */
+    fun wordEnded() = wordEnded(null)
+
     @Synchronized
-    fun wordEnded() {
+    internal fun wordEnded(correctedTo: String?) {
         if (chars.isNotEmpty()) {
             val word = chars.toString()
-            finished = pointsFor(word)?.let { Finished(word, it) }
+            finished = pointsFor(word)?.let { Finished(word, it, correctedTo) }
         }
         reset()
     }
@@ -244,6 +246,11 @@ object TouchTrace {
     @Synchronized
     fun finishedPointsFor(word: String): FloatArray? =
         finished?.takeIf { it.word.equals(word, ignoreCase = true) }?.points?.copyOf()
+
+    /** The taps of the word Space replaced, only while its replacement is still the previous word. */
+    @Synchronized
+    internal fun replacedBy(word: String): Pair<String, FloatArray>? =
+        finished?.takeIf { it.correctedTo == word }?.let { it.word to it.points.copyOf() }
 
     /** [word], finished last, with the capitals its keys gave it, not those Space may have put on it since, or null. */
     @Synchronized

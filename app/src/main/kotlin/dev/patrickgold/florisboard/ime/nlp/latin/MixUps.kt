@@ -124,6 +124,7 @@ internal object MixUps {
         return when (typed) {
             "ate" -> replacement == "are" && next in AFTER_ATE
             "thus" -> replacement == "this" && next in SUBJECTS
+            "tight" -> replacement == "right" && next in AFTER_TIGHT
             "threw" -> replacement == "three" && (last in SUBJECTS || last == "nearly" || last == "almost")
             "tram" -> replacement == "team" && (last in DETERMINERS || last in TRANSIT)
             "hob" -> replacement == "job" && (last in DETERMINERS || last in COOKING)
@@ -137,6 +138,7 @@ internal object MixUps {
     private val DETERMINERS = setOf("a", "the", "my", "your", "this", "that", "our", "their")
     private val TRANSIT = setOf("catch", "caught", "take", "took", "by", "ride", "rode")
     private val COOKING = setOf("gas", "electric", "induction", "ceramic", "kitchen")
+    private val AFTER_TIGHT = setOf("corner", "budget", "deadline", "grip", "schedule", "squeeze", "fit")
     private val AFTER_NUT = setOf("free", "allergy", "allergies", "butter", "milk")
 
     /** The words [typed], folded, may have been written for after [before], the words before it. */
