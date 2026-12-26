@@ -1,6 +1,6 @@
 package dev.patrickgold.florisboard.ime.nlp.latin
 
-/** Recover a short run of joined words. Two-word splits belong to [CorrectionDecision]. */
+/** Recover a short run of joined words. [CorrectionDecision] handles ordinary two-word splits. */
 internal object MissedSpaces {
     private val functionWords = setOf(
         "a", "an", "the", "i", "you", "we", "he", "she", "it", "they", "my", "me", "your", "our",
@@ -18,6 +18,7 @@ internal object MissedSpaces {
     private val subjects = setOf("i", "we", "they", "he", "she", "you", "it")
     private val prefixes = setOf("meta", "proto")
     private val formsOfCan = setOf("can", "cannot", "can't")
+    private val beForms = setOf("i'm", "we're", "you're", "they're", "he's", "she's", "it's", "that's")
     private val articles = setOf("a", "an")
     private val titles = setOf("mr", "mrs", "ms", "dr", "prof", "sr", "jr")
 
@@ -66,7 +67,7 @@ internal object MissedSpaces {
         apostrophes: NgramCounts?,
         overSpelling: Boolean,
     ): String? {
-        if (text.length !in 6..30 || text.any { it !in 'a'..'z' } || text in freq) return null
+        if (text.length !in 4..30 || text.any { it !in 'a'..'z' } || text in freq) return null
         val words = ArrayList<String>(5)
         val starts = IntArray(5)
         var answer: String? = null
@@ -99,19 +100,30 @@ internal object MissedSpaces {
                         (freq[whole] ?: 0) >= minimum
                     }) continue
                 val prev = withNextWord(words, part, before, apostrophes)
+                // "how she" and "how's he" have the same letters. Never move the S across that boundary.
+                if (part == "he" && prev?.endsWith("'s") == true) continue
                 val count = if (prev == null) Long.MAX_VALUE else pairs.countOf("$prev $part")
                 // A modal can take many verbs that never occur in the small table ("you can swim").
                 val modal = words.size == 2 && words.first() in subjects && prev in formsOfCan &&
                     end == text.length && part.length >= 3 && (freq[part] ?: 0) >= 210 && part !in functionWords
-                if (count < 1L && !modal) continue
+                val pair = words.size == 1 && end == text.length && lost == 0 &&
+                    (prev in beForms && ApostrophePairs.isPredicate(part) || prev == "how's" && part in subjects)
+                if (count < 1L && !modal && !pair) continue
                 val allCommon = common && (count >= 8L || modal)
                 val phrase = strong || words.size >= 2 &&
                     triples.countOf("${words[words.size - 2]} $prev $part") >= (if (text.length < 8 || overSpelling) 20L else 2L)
                 if (prev != null) words[words.lastIndex] = prev
                 words.add(part)
                 if (end == text.length) {
-                    val rank = rank(words, text.length, lost, near, gapKey, phrase, allCommon)
-                    if (rank > 0 && rank >= best && (!overSpelling || phrase)) {
+                    val rank = when {
+                        // A plain two-word split belongs to CorrectionDecision. Here the two words
+                        // need a contraction and all of the letters, as in "idont" and "thatsit".
+                        words.size == 2 && lost == 0 && words.any { '\'' in it } && part !in titles &&
+                            (pair || count >= (if (text.length == 4) 20L else if (overSpelling) 8L else 1L)) -> NO_DROP
+                        overSpelling && !phrase -> 0
+                        else -> rank(words, text.length, lost, near, gapKey, phrase, allCommon)
+                    }
+                    if (rank > 0 && rank >= best) {
                         val found = words.joinToString(" ")
                         if (rank > best) ambiguous = false else if (answer != found) ambiguous = true
                         best = rank

@@ -3295,7 +3295,7 @@ class LatinLanguageProvider internal constructor(
         val autoCorrectOn = prefs.suggestion.autoCorrect.get()
         // What the English corrector puts in the word's place, once it has.
         var decided: String? = null
-        var distantGuess: SuggestionCandidate? = null
+        var splitOrDistantGuess: SuggestionCandidate? = null
         // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
         var swearWord: SuggestionCandidate? = null
         var likelierThanIt: String? = null
@@ -4223,7 +4223,10 @@ class LatinLanguageProvider internal constructor(
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion, and becomes the word Space takes.
                 if (english && eligible) {
-                    if (own == null && decision?.path == AutoCommitGate.Path.TWO_EDITS) distantGuess = candidate
+                    if (own == null) when (decision?.path) {
+                        AutoCommitGate.Path.TWO_EDITS, AutoCommitGate.Path.SPLIT -> splitOrDistantGuess = candidate
+                        else -> Unit
+                    }
                     out[text.lowercase()] = candidate
                     decided = text
                 } else {
@@ -4367,14 +4370,13 @@ class LatinLanguageProvider internal constructor(
             }
         }
 
-        // Prefer a common three-word phrase with every letter intact over a spelling that needs several
-        // changes ("I'm onmyway", not "I'm anyway"). Keep personal choices and single slips ahead of it.
+        // Prefer an exact phrase over a distant spelling ("I'm onmyway" → "I'm on my way") or a split
+        // missing its apostrophe ("itsthe" → "it's the"). Keep personal choices and single slips ahead of it.
         val competing = strip.firstOrNull { it.isEligibleForAutoCommit }
-        val maySplit = competing == null || (
-            competing === distantGuess && mayYield && prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS
-        )
+        val maySplit = competing == null || competing === splitOrDistantGuess && mayYield &&
+            prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS
         // Keep all the usual protections for a split, including the user's own words and repeated text.
-        if (index.lang == "en" && mayCorrect && !untouchable && !nameInSentence && word.length in 6..30 &&
+        if (index.lang == "en" && mayCorrect && !untouchable && !nameInSentence && word.length in 4..30 &&
             mayChangeUnasked(before) &&
             foldedTyped !in index.freq && ownWords[foldedTyped] == null && !ownWords.anyLongerThan(foldedTyped) &&
             shortcutExpansions.isEmpty() && maySplit && swearWord == null &&

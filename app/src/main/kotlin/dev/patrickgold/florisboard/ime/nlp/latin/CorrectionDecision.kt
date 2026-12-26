@@ -129,7 +129,7 @@ internal class Reading(
         get() = if (own == null) isTaboo else (isOnlyTheirs || isTaboo) && !own.isProven
 
     /** Weighs it, [chance] as probable as the words before make it, as what [typed] may have been meant to be. */
-    fun weighFor(typed: UnlistedWord, rules: Rules, chance: Double) {
+    fun weighFor(typed: UnlistedWord, rules: Rules, chance: Double, mayCommit: Boolean = true) {
         this.chance = if (own == null) chance else maxOf(chance, CorrectionOdds.OWN_CHANCE)
         losesItsS = typed.folded.length == text.length + 1 && typed.folded == text + "s" && !text.endsWith('s')
         isSmallForName = typed.isName && !rules.isNamesSpelling(this)
@@ -139,7 +139,7 @@ internal class Reading(
             !typed.isMeant && (!typed.isKnown || own?.isProven == true) &&
             (!typed.isPossessive || rules.isContractionInS(this)) &&
             (own == null || !OwnWords.areOtherNames(typed.word, own.spelled))
-        isRival = isPossible && rules.mayBecome(this)
+        isRival = mayCommit && isPossible && rules.mayBecome(this)
     }
 
     /**
@@ -395,13 +395,32 @@ internal object CorrectionDecision {
             // Picked from the popup, the letter was meant.
             if (tap?.isNaN() == true) return@mapNotNull null
             val height = tap?.let { typed.layout?.heightAboveSpaceBar(split.spaceTypedAs!!, it) }
-            if (height == null && !split.hasFunctionWord &&
+            // N is both a frequent miss for the space bar and the end of "in", "an" and "non-".
+            // With no low tap, prefer keeping the letter if the pair is at least as likely or
+            // already common ("in love"). Never change "nonaggressive" to "no aggressive".
+            val commonPair = tuning.contextCap / 2
+            if (split.spaceTypedAs == 'n' && (height == null || height >= NEAR_SPACE)) {
+                if (split.first == "no") return@mapNotNull null
+                if (split.first == "i" || split.first == "a") {
+                    val intact = splitContext(split.first + "n")(split.second)
+                    if (intact >= commonPair || intact >= splitContext(split.first)(split.second)) return@mapNotNull null
+                }
+            }
+            var mayCommit = true
+            if (split.first == "in" && split.spaceTypedAs == null) {
+                val afterIn = splitContext("in")(split.second)
+                if (afterIn < commonPair) {
+                    if (afterIn < splitContext("i")(split.second)) return@mapNotNull null
+                    // Offer "in bottles" even if the table lacks the pair. Avoid automatically splitting "ingroup".
+                    mayCommit = split.hasFunctionWord
+                }
+            } else if (height == null && !split.hasFunctionWord &&
                 splitContext(split.first)(split.second) < tuning.splitMinPair
             ) {
                 return@mapNotNull null
             }
             Reading(split.text, words.freq[split.first] ?: 0, slips, split = split, spaceHeight = height)
-                .apply { weighFor(typed, rules, chance(split)) }
+                .apply { weighFor(typed, rules, chance(split), mayCommit) }
         }
     }
 

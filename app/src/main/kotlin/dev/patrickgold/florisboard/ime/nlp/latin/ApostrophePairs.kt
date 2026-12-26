@@ -415,6 +415,8 @@ internal object ApostrophePairs {
     private val COUNTS = setOf(
         "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     )
+    fun isPredicate(word: String): Boolean = word in PREDICATES
+
     private val PREDICATES = setOf(
         "going", "coming", "here", "there", "ready", "fine", "tired", "busy", "late", "happy", "sorry",
         "safe", "home", "done", "good", "ok", "okay", "serious", "nervous", "anxious", "curious",

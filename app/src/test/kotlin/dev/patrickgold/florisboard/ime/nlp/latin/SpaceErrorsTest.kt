@@ -464,6 +464,52 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a missed space and apostrophe can separate two words`() {
+        runBlocking { provider.readApostropheTables().join() }
+        for ((typed, expected) in listOf(
+            "idont" to "I don't", "icant" to "I can't", "imok" to "I'm ok", "imfine" to "I'm fine",
+            "imready" to "I'm ready", "didntknow" to "didn't know", "cantwait" to "can't wait",
+            "thatsit" to "that's it", "whatsthe" to "what's the", "howsit" to "how's it",
+            "itsthe" to "it's the", "itscold" to "it's cold", "werehere" to "we're here",
+        )) {
+            val strip = suggestions("", typed)
+            assertEquals(expected, strip.single { it.isEligibleForAutoCommit }.text, typed)
+            assertEquals(typed, strip.first().text)
+        }
+        assertEquals("were here", taken("They ", "werehere"))
+        assertEquals("its tail", taken("The cat chased ", "itstail"))
+        assertEquals("how she", taken("I know ", "howshe"))
+        assertNull(taken("Paste https://site.test/", "imfine"))
+        assertNull(taken("I typed idont and ", "idont"))
+        assertNull(taken("", "imFine"))
+        assertNull(taken("", "imfine", german))
+        assertNull(taken("", "imsorry"), "an intentional spelling")
+        runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+        assertNull(taken("", "imready"))
+        assertTrue(suggestions("", "imready").take(3).any { it.text == "I'm ready" })
+    }
+
+    @Test
+    fun `the n belongs to in and non unless the tap or phrase says otherwise`() {
+        for (word in listOf("nonaggressive", "nonactivated", "noncompetitive", "ingroup", "inclose")) {
+            assertNull(taken("", word), word)
+            assertNull(tapped("", word, 'n', height = 1f), word)
+        }
+        assertEquals("in business", taken("", "inbusiness"))
+        assertEquals("in advance", taken("", "inadvance"))
+        assertEquals("in love", taken("", "inlove"))
+        assertEquals("in love", tapped("", "inlove", 'n', height = 1f))
+        assertEquals("I love", tapped("", "inlove", 'n', height = 0.1f))
+        assertEquals("I think", taken("", "inthink"))
+        assertEquals("no way", tapped("", "nonway", 'n', height = 0.1f))
+        assertNull(tapped("", "nonway", 'n', height = null))
+        val choices = suggestions("", "inbottles")
+        assertTrue(choices.none { it.isEligibleForAutoCommit })
+        assertTrue(choices.take(3).any { it.text == "in bottles" })
+        assertTrue(choices.none { it.text == "I bottles" })
+    }
+
+    @Test
     fun `lost spaces can surround a contraction or a common short phrase`() {
         runBlocking { provider.readApostropheTables().join() }
         for ((typed, expected) in listOf(
