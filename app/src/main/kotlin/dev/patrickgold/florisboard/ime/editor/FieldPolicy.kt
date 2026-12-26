@@ -198,9 +198,9 @@ private val PROSE_BEFORE_SLASH = setOf("and", "or", "either", "this", "that", "y
 private const val ADDRESS_MARKS = "/@#_\\=~"
 
 /**
- * Whether the word behind [textBefore] is a part of something larger that is spelled exactly: what stands before it
- * without a space holds one of [ADDRESS_MARKS] or begins with `www.` (`github.com/meis`, `r/legaladvice`, `@ashanti`,
- * `anna@web-`). Of 8,600 corrections in whole messages of real people two stood there, both of them wrong.
+ * A word can be part of a command option, address, path or handle. Look back to the last space
+ * for an option, one of [ADDRESS_MARKS] or a leading `www.` (`github.com/meis`, `r/legaladvice`,
+ * `@ashanti`, `anna@web-`).
  */
 internal fun isInsideAddress(textBefore: CharSequence): Boolean {
     // Common alternatives in prose, but never a path with the same last component.
@@ -213,7 +213,16 @@ internal fun isInsideAddress(textBefore: CharSequence): Boolean {
         start--
         if (textBefore[start] in ADDRESS_MARKS) return true
     }
-    return textBefore.startsWith("www.", start, ignoreCase = true)
+    return textBefore.startsWith("www.", start, ignoreCase = true) || isLongOption(textBefore, start)
+}
+
+/** A command option such as `--oneline` or `"--no-ff"`, including the part before the word being typed. */
+internal fun isLongOption(text: CharSequence, start: Int = 0): Boolean {
+    var i = start
+    while (i < text.length && text[i] in "\"'([{<“‘") i++
+    if (!text.startsWith("--", i)) return false
+    // A lone hyphen, a rule of dashes and the break in "wait--what" are ordinary punctuation.
+    return i + 2 == text.length || text[i + 2].isLetterOrDigit()
 }
 
 /**

@@ -1,5 +1,6 @@
 package dev.patrickgold.florisboard.ime.nlp
 
+import dev.patrickgold.florisboard.ime.editor.isLongOption
 import dev.patrickgold.florisboard.ime.nlp.latin.WordRun
 
 // The English language detector can use up to eight preceding words.
@@ -12,7 +13,9 @@ internal fun precedingSpellingWords(words: List<String>, at: Int, sequential: Bo
     var start = at
     while (start > 0 && at - start < HISTORY) {
         val word = words[start - 1]
-        if (word.length !in 1..WordRun.MAX_LENGTH || word.any { it.isWhitespace() || it in ENDINGS }) break
+        if (word.length !in 1..WordRun.MAX_LENGTH || isLongOption(word) ||
+            word.any { it.isWhitespace() || it in ENDINGS }
+        ) break
         start--
     }
     return words.subList(start, at)
@@ -44,7 +47,8 @@ internal class SpellingSentence(private val text: String) {
             tokenEnd = end
             while (tokenEnd < text.length && !text[tokenEnd].isWhitespace()) tokenEnd++
             val token = text.substring(from, tokenEnd).trim { it in "\"'()[]{}<>“”‘’,.!?…" }
-            address = token.any { it in "@#_/\\=" } || WordRun.isWebPrefixed(token) || WordRun.isDottedName(token)
+            address = token.any { it in "@#_/\\=" } || isLongOption(token) ||
+                WordRun.isWebPrefixed(token) || WordRun.isDottedName(token)
         }
         if (inCode || address || end - start > WordRun.MAX_LENGTH) {
             history.clear()

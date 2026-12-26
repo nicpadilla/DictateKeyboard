@@ -78,6 +78,14 @@ class DictionaryJudgeableTest {
     }
 
     @Test
+    fun keepCommandOptionsIntactWhenAndroidSendsOneWord() {
+        for (word in listOf("--oneline", "--no-ff", "--mtime", "--inplace", "--no-mmap")) {
+            assertFalse(judgeable(word), word)
+        }
+        assertTrue(judgeable("wait--teh"))
+    }
+
+    @Test
     fun `an address is not the dictionary's business either`() {
         // Once WordRun keeps an address in one piece (issue #318), the corrector is handed things like
         // `mail@` mid-typing — one deletion from a very common word. Same trap as the digit, same answer.

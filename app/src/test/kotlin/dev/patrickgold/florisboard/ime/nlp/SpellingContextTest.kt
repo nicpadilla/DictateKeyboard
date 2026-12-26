@@ -15,7 +15,7 @@ class SpellingContextTest {
 
     @Test
     fun stopAtAPauseOrAnEntryThatContainsSeveralWords() {
-        for (end in listOf("", "you.", "Hello!", "Right?", "…", "has words", "new\nline", "你好。")) {
+        for (end in listOf("", "you.", "Hello!", "Right?", "…", "has words", "new\nline", "你好。", "--oneline")) {
             val batch = listOf("und", "ich", end, "a", "olt")
             assertEquals(listOf("a"), precedingSpellingWords(batch, 4, sequential = true), end)
         }
@@ -50,6 +50,7 @@ class SpellingContextTest {
         for (token in listOf(
             "https://example.com/alot?lang=teh", "(hello@tork.dev)", "example.co.uk", "#alot", "@govement",
             "var/tmp/teh.log", "not_a_typo", "C:\\tmp\\alot", "a=teh",
+            "--oneline", "--no-mmap", "(--mtime)", "\"--inplace\"",
         )) {
             val words = contexts("See $token now")
             assertTrue(words.size >= 3, token)
@@ -57,6 +58,8 @@ class SpellingContextTest {
             assertEquals(emptyList(), words.last(), token)
         }
         assertEquals(listOf("Please"), contexts("Please, teh").last())
+        assertEquals(listOf("wait"), contexts("wait--teh").last())
+        assertEquals(listOf("well"), contexts("well-knwon").last())
     }
 
     @Test

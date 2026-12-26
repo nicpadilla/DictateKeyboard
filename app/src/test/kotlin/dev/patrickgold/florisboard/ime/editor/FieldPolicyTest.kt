@@ -170,6 +170,20 @@ class FieldPolicyTest {
     }
 
     @Test
+    fun leaveCommandOptionsAloneAndResumeAtTheNextWord() {
+        for (before in listOf(
+            "--", "git log --", "Use --no-", "Go with --keep-2-", "Try (\"--", "Try ‘--dry-",
+        )) {
+            assertFalse(changes(TEXT or MULTI_LINE or AUTO_CORRECT, before = before), before)
+        }
+        for (before in listOf(
+            "git log --oneline ", "Use --no-ff, ", "-- ", "a--", "wait--", "---", "- ", "well-",
+        )) {
+            assertTrue(changes(TEXT or MULTI_LINE or AUTO_CORRECT, before = before), before)
+        }
+    }
+
+    @Test
     fun `two spaces do what the user has set, except where text is spelled exactly`() {
         fun acts(type: Int, app: String = "org.example", before: String = "I saw it ") =
             mayActOnDoubleSpace(InputAttributes.wrap(type), app, before)

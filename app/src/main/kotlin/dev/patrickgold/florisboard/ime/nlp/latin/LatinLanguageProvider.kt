@@ -27,6 +27,7 @@ import dev.patrickgold.florisboard.ime.dictionary.DictionaryManager
 import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
+import dev.patrickgold.florisboard.ime.editor.isLongOption
 import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
 import dev.patrickgold.florisboard.ime.dictionary.LearnedPairs
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
@@ -629,7 +630,8 @@ class LatinLanguageProvider internal constructor(
          * the same refusal keeps [spell] from underlining every address in red.
          */
         internal fun isDictionaryJudgeable(word: String): Boolean =
-            word.none { it.isDigit() || it in RUN_PUNCTUATION } && !WordRun.isWebPrefixed(word)
+            word.none { it.isDigit() || it in RUN_PUNCTUATION } &&
+                !WordRun.isWebPrefixed(word) && !isLongOption(word)
 
         /** The characters that only ever hold an address together — never a word the dictionary knows. */
         private const val RUN_PUNCTUATION = "@_+:/"
