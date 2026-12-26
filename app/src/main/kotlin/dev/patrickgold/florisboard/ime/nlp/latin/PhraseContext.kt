@@ -118,6 +118,38 @@ internal object PhraseContext {
         "last", "next", "every", "first", "long", "many", "only", "very", "most", "two", "three", "time", "days",
     )
 
+    private val singularSubjects = setOf("he", "she", "it")
+    private val haveSubjects = setOf("you", "i", "we", "they")
+    private val pastOnly = setOf("did", "didn't", "saw", "stole", "went", "wrote", "knew", "took", "gave", "spoke")
+    private val bareVerbs = setOf(
+        "do", "like", "want", "wish", "need", "say", "think", "decide", "tell", "choose", "go", "get",
+        "see", "feel", "prefer", "take", "find", "pick", "ask", "use", "intend", "believe", "act",
+        "look", "vote", "love", "call", "mean", "try", "hear", "eat", "wear", "buy", "make", "meet",
+    )
+
+    /** "Whatve" can be short for "whatever" as well as "what've". Only revisit the keyboard's own guess. */
+    fun endsInEver(first: String, second: String, last: String?, pairs: NgramCounts): Boolean {
+        if (last != null) {
+            if (second in haveSubjects) {
+                // "what've you done" but "whatever you do". Avoid verbs like "put" that work both ways.
+                return last in bareVerbs || last in modals || last in formsOfBe || last == "have" || last == "haven't" ||
+                    last == "don't" || last in pastOnly
+            }
+            return first == "how've" && (last in haveSubjects || last in singularSubjects) &&
+                (second in degrees || second in states || second in descriptions || second == "often" || second == "many" ||
+                    pairs.countOf("very $second") >= 100)
+        }
+        if (second in singularSubjects || second in modals || second in formsOfBe) return true
+        if (second == "has" || second == "does" || second == "doesn't") return true
+        if (second in pastOnly || first == "how've" && second == "much") return true
+        if (second == "i'm" || second == "you're" || second == "they're" || second == "we're") return true
+        // "Whoever wants" and "whatever happens", but "what've changes cost" and "how've shows changed".
+        if (first == "how've" || second.length < 3 || !second.endsWith('s')) return false
+        if (pairs.countOf("the $second") > 0 || pairs.countOf("my $second") > 0) return false
+        val singularUse = pairs.countOf("he $second") + pairs.countOf("she $second") + pairs.countOf("it $second")
+        return singularUse >= 12 && singularUse > 8 * pairs.countOf("have $second")
+    }
+
     // A change to "there" after the middle word would prevent "they're too short" or "their will to live".
     fun waitForThird(before: List<String>, next: String?): Boolean = next in modals ||
         (before == WordChance.SENTENCE_START || before.lastOrNull() in takesClause) && when (next) {

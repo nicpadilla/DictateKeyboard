@@ -835,6 +835,30 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aShortFormNeedsTheOriginalTapsToBecomeWhatever() {
+        for ((text, source, result) in listOf(
+            Triple("What've you like", "Whatve", "Whatever"),
+            Triple("Take what've you need", "whatve", "whatever"),
+            Triple("What've I do", "Whatve", "Whatever"),
+            Triple("Who've did", "Whove", "Whoever"),
+            Triple("Who've wants", "Whove", "Whoever"),
+            Triple("Do it how've you want", "howve", "however"),
+            Triple("How've hard you", "Howve", "However"),
+        )) {
+            val edit = assertNotNull(revision(text), text)
+            assertEquals(source, edit.correctedFrom)
+            assertEquals(result, edit.revised)
+            assertFalse(edit.restoresTyped)
+        }
+        for (text in listOf(
+            "What've you done", "What've you put", "What've you read", "Who've you seen", "How've things been",
+            "How've you felt", "Those who've worked", "All the people who've made", "What've I got",
+            "How've shows", "What've changes", "What've systems", "How've looks", "What've prices",
+            "Try `what've you like", "See #who've did", "What've  you like",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
     fun aPronounCanResolveWhysUnlessThePhraseMeansThePlural() {
         assertEquals("why's", revised("Tell me whys he"))
         assertEquals("why's", revised("I wonder whys that"))

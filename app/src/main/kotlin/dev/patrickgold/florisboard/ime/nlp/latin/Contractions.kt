@@ -71,9 +71,12 @@ internal object Contractions {
 
     fun spellingFor(letters: String): String? = byLetters[letters] ?: moreSpellings[letters]
 
-    /** Keep the ordinary reading of these words. The contraction needs a tap or more words. */
+    /** Offer both readings until more words settle the spelling. */
     fun questionOffer(letters: String): String? = when (letters) {
         "whore", "whereve", "whenve" -> spellingFor(letters)
+        "whove" -> "whoever"
+        "whatve" -> "whatever"
+        "howve" -> "however"
         else -> null
     }
 

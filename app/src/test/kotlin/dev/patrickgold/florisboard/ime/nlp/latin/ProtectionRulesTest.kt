@@ -294,7 +294,10 @@ class ProtectionRulesTest {
             assertNull(taken("See #", typed.lowercase()))
             assertNull(taken("Try `", typed.lowercase()))
         }
-        for ((typed, offered) in mapOf("whereve" to "where've", "whenve" to "when've", "whore" to "who're")) {
+        for ((typed, offered) in mapOf(
+            "whereve" to "where've", "whenve" to "when've", "whore" to "who're",
+            "whove" to "whoever", "howve" to "however", "whatve" to "whatever",
+        )) {
             val strip = suggestions("So ", typed).take(3)
             assertTrue(strip.any { it.text.toString() == offered && !it.isEligibleForAutoCommit }, typed)
         }

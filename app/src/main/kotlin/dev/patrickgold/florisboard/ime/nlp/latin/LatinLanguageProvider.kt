@@ -1614,10 +1614,20 @@ class LatinLanguageProvider internal constructor(
         subtype: Subtype, typed: String, before: String, start: Int, between: String, next: String, last: String? = null,
     ): WordRevision? {
         val first = typed.lowercase()
+        var correctedFrom: String? = null
         val ordinary = when (first) {
             "there", "their", "they're" -> PhraseContext.theirForm(first, before, next, last, bigramsFor(subtype))
             "to", "too" -> ToOrToo.choose(first, before, next, last, bigramsFor(subtype)) ?: return null
             "whys" -> Contractions.whyIs(before, next) ?: return null
+            "who've", "what've", "how've" -> {
+                if (!TouchTrace.wasFullyTyped(last ?: next) ||
+                    !PhraseContext.endsInEver(first, next.lowercase(), last?.lowercase(), bigramsFor(subtype))
+                ) return null
+                val original = typed.replace("'", "")
+                if (isUsersOwnSpelling(original, subtype) || host.tookBack("en", original)) return null
+                correctedFrom = original
+                Contractions.questionOffer(original.lowercase()) ?: return null
+            }
             else -> return null
         }
         val choice = ordinary ?: PhraseContext.atSentenceEnd(first, before, next, last, bigramsFor(subtype))
@@ -1628,6 +1638,7 @@ class LatinLanguageProvider internal constructor(
         ) return null
         return WordRevision(
             typed, spelledLike(typed, choice), start, between, last ?: next, onlyAtSentenceEnd = ordinary == null,
+            correctedFrom = correctedFrom,
         )
     }
 
@@ -1649,7 +1660,7 @@ class LatinLanguageProvider internal constructor(
         val first = index.fold(typed)
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
-            "to", "too", "your", "its", "it's", "wherever", "whenever" -> Unit
+            "to", "too", "your", "its", "it's", "wherever", "whenever", "who've", "what've", "how've" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1672,7 +1683,8 @@ class LatinLanguageProvider internal constructor(
             if (isUsersOwnSpelling(original, subtype) || host.tookBack("en", original)) return null
             return WordRevision(typed, revised, start, between, next, correctedFrom = original)
         }
-        if (between == " $second " && TouchTrace.wasFullyTyped(next)) {
+        val middleMatches = between == " $second " || between == " I " && first.endsWith("'ve")
+        if (middleMatches && TouchTrace.wasFullyTyped(next)) {
             if (first == "too" && ToOrToo.restoreTo(second, next)) {
                 return restore("to")
             }
