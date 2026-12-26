@@ -138,6 +138,29 @@ class LearnedWordsDaoTest {
     // ── Backup ───────────────────────────────────────────────────────────────────────────────────────────
 
     @Test
+    fun restoringAPairKeepsTheHigherCountAndTheLaterDateIndependently() = runBlocking {
+        suspend fun restore(count: Int, time: Long) {
+            val pair = LearnedBigramEntry(prev = "Call", word = "Eloise", lang = "en", count = count, lastUsed = time)
+            dao.merge(emptyList(), listOf(pair), DictFold::foldKey)
+        }
+        fun expect(count: Int, time: Long) {
+            val pair = dao.pairs.single()
+            assertEquals("call", pair.prev)
+            assertEquals("Eloise", pair.word)
+            assertEquals(count, pair.count)
+            assertEquals(time, pair.lastUsed)
+        }
+        repeat(3) { restore(1, 12) }
+        expect(1, 12)
+        restore(9, 8)
+        expect(9, 12)
+        restore(2, 15)
+        expect(9, 15)
+        dao.noteBigram("call", "Eloise", "en", 16)
+        expect(10, 16)
+    }
+
+    @Test
     fun `what a backup holds is filed under the keys of today`() {
         val fold = { lang: String, word: String -> DictFold.foldKey(lang, word) }
         type("O'Shea")

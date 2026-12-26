@@ -7,8 +7,7 @@ import dev.patrickgold.florisboard.ime.nlp.SuggestionCandidate
  * keys for prediction after a space and completion after the first few letters.
  */
 internal class LearnedContinuations(
-    private val pairs: Map<String, Int>,
-    private val previous: String,
+    private val words: Map<String, Int>,
     private val language: String,
 ) {
     class Word(
@@ -26,12 +25,9 @@ internal class LearnedContinuations(
     val ranked: List<Word>
 
     init {
-        val prefix = "$previous "
         val matches = LinkedHashMap<String, Word>()
-        for ((pair, count) in pairs) {
-            if (!pair.startsWith(prefix) || count <= 0) continue
-            val text = pair.substring(prefix.length)
-            if (text.isBlank()) continue
+        for ((text, count) in words) {
+            if (count <= 0 || text.isBlank()) continue
             val word = if (language == "en") text.replace('’', '\'') else text
             // Only English looks up different cases and apostrophe styles together here. Elsewhere
             // the exact spelling can distinguish a proper noun or two words that differ by an accent.
@@ -58,8 +54,7 @@ internal class LearnedContinuations(
         return null
     }
 
-    fun matches(source: Map<String, Int>, before: String, lang: String) =
-        source === pairs && previous == before && language == lang
+    fun matches(source: Map<String, Int>, lang: String) = source === words && language == lang
 }
 
 /** Keep the first two choices after one letter or a saved pick. Otherwise let [rankAlternatives] promote the offer. */

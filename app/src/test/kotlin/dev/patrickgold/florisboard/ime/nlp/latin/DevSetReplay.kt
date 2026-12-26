@@ -16,6 +16,7 @@ import dev.patrickgold.florisboard.ime.core.DisplayLanguageNamesIn
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.dictionary.LearnedBigramEntry
+import dev.patrickgold.florisboard.ime.dictionary.LearnedPairs
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
@@ -856,7 +857,7 @@ internal class ShippedHost(override val prefs: FlorisPreferenceModel) : LatinLan
 
     override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = learned.snapshot(lang)
 
-    override suspend fun learnedPairs(lang: String): Map<String, Int> = learned.pairs(lang)
+    override suspend fun learnedPairs(lang: String): LearnedPairs = learned.pairs(lang)
 
     override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry =
         learned.noteWord(word, key, lang, weight)
@@ -913,7 +914,7 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
     private val wordPairs = LinkedHashMap<String, LearnedBigramEntry>()
     private val personal = ArrayList<UserDictionaryEntry>()
     private val snapshots = HashMap<String, LearnedSnapshot>()
-    private val pairMaps = HashMap<String, Map<String, Int>>()
+    private val pairMaps = HashMap<String, LearnedPairs>()
 
     private var nextId = 1L
 
@@ -940,8 +941,7 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         val existing = wordPairs[id]
         wordPairs[id] = existing?.copy(count = existing.count + 1, lastUsed = now())
             ?: LearnedBigramEntry(id = nextId++, prev = prev, word = word, lang = lang, count = 1, lastUsed = now())
-        // A write of pairs alone leaves the words.
-        pairMaps.clear()
+        pairMaps[lang]?.note(prev, word)
     }
 
     fun forgetWord(word: String, lang: String): ForgetOutcome {
@@ -964,8 +964,8 @@ internal class LearnedMemory : LatinLanguageProvider.UserWords {
         LearnedSnapshot.of(lang, words.values.filter { it.lang == lang }, now())
     }
 
-    fun pairs(lang: String): Map<String, Int> = pairMaps.getOrPut(lang) {
-        wordPairs.values.filter { it.lang == lang }.associate { "${it.prev} ${it.word}" to it.count }
+    fun pairs(lang: String): LearnedPairs = pairMaps.getOrPut(lang) {
+        LearnedPairs(lang, pairsOf(lang))
     }
 
     /**

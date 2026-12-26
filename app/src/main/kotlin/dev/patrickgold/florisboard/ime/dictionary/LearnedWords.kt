@@ -315,7 +315,16 @@ abstract class LearnedWordsDao {
             // The previous word is all there is of its spelling ([LearnedRefold.bigrams]).
             val entry = backedUp.copy(id = 0, prev = fold(backedUp.lang, backedUp.prev))
             val existing = findBigram(entry.lang, entry.prev, entry.word)
-            if (existing == null) insertBigram(entry) else bumpBigram(existing.id, entry.lastUsed)
+            if (existing == null) {
+                insertBigram(entry)
+            } else if (entry.count > existing.count || entry.lastUsed > existing.lastUsed) {
+                // Restoring a backup is not another sighting. Repeated imports must leave the same counts.
+                val merged = existing.copy(
+                    count = maxOf(existing.count, entry.count),
+                    lastUsed = maxOf(existing.lastUsed, entry.lastUsed),
+                )
+                updateBigrams(listOf(merged))
+            }
         }
     }
 

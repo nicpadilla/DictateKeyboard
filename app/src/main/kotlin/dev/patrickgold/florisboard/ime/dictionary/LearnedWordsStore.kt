@@ -111,7 +111,7 @@ object LearnedWordsStore {
 
     private class Vocabulary(val visible: LearnedSnapshot, val hidden: Set<String>)
     private val snapshots = guardedByLock { mutableMapOf<String, Vocabulary>() }
-    private val bigramCache = guardedByLock { mutableMapOf<String, Map<String, Int>>() }
+    private val bigramCache = guardedByLock { mutableMapOf<String, LearnedPairs>() }
 
     private fun db(context: Context): LearnedWordsDatabase =
         instance ?: synchronized(this) {
@@ -177,12 +177,9 @@ object LearnedWordsStore {
     private fun deleteOldTapOffsets(context: Context) =
         AtomicFile(File(context.applicationContext.noBackupFilesDir, OLD_TAP_OFFSETS)).delete()
 
-    /**
-     * Drops what was worked out from [lang]'s rows, or every language's; [words] says whether the words' [snapshot]
-     * goes too, which a write of pairs alone leaves.
-     */
-    private suspend fun invalidate(lang: String? = null, words: Boolean = true) {
-        if (words) snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
+    /** A change of vocabulary can also hide or restore words in predictions. */
+    private suspend fun invalidate(lang: String? = null) {
+        snapshots.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
         bigramCache.withLock { cache -> if (lang == null) cache.clear() else cache.remove(lang) }
     }
 
@@ -223,25 +220,13 @@ object LearnedWordsStore {
         return vocabulary(context, lang).visible
     }
 
-    /**
-     * `"prev word" → count` for [lang], in the same shape as the downloaded bigram tables so the
-     * prediction code can read one alongside the other.
-     */
-    suspend fun bigrams(context: Context, lang: String): Map<String, Int> {
+    internal suspend fun bigrams(context: Context, lang: String): LearnedPairs {
         ensureFolded(context)
         return bigramCache.withLock { cache ->
             cache.getOrPut(lang) {
                 val hidden = if (lang == "en") vocabulary(context, lang).hidden else emptySet()
-                visiblePairs(db(context).dao().bigramsFor(lang), hidden)
+                LearnedPairs(lang, db(context).dao().bigramsFor(lang), hidden)
             }
-        }
-    }
-
-    /** The previous word is already folded. The following one keeps its original capitals. */
-    internal fun visiblePairs(rows: List<LearnedBigramEntry>, hidden: Set<String>): Map<String, Int> = buildMap {
-        for (row in rows) {
-            if (hidden.isNotEmpty() && (row.prev in hidden || DictFold.foldKey(row.lang, row.word) in hidden)) continue
-            put("${row.prev} ${row.word}", row.count)
         }
     }
 
@@ -264,10 +249,18 @@ object LearnedWordsStore {
         return entry
     }
 
-    /** Records that [word] followed [prev] (both folded by the caller for [prev]). */
+    /** [prev] is folded. Keep the spelling of [word] for display. */
     suspend fun noteBigram(context: Context, prev: String, word: String, lang: String) {
-        db(context).dao().noteBigram(prev, word, lang, nowSeconds())
-        invalidate(lang, words = false)
+        bigramCache.withLock { cache ->
+            // Keep reads and writes in the same order. If a write fails or gets cancelled,
+            // the next read will reload the database instead of keeping a stale count.
+            val pairs = cache.remove(lang)
+            db(context).dao().noteBigram(prev, word, lang, nowSeconds())
+            if (pairs != null) {
+                pairs.note(prev, word)
+                cache[lang] = pairs
+            }
+        }
     }
 
     /** Marks [id] as living in the personal dictionary from now on (or no longer). */

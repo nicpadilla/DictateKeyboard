@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.nlp.latin
 
 import dev.patrickgold.florisboard.app.FlorisPreferenceModel
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.dictionary.LearnedPairs
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.editor.EditorContent
@@ -128,7 +129,8 @@ class ReadAheadTest {
         override suspend fun learnedSnapshot(lang: String): LearnedSnapshot =
             once("$lang learned words") { LearnedSnapshot.of(lang, emptyList(), 0L) }
 
-        override suspend fun learnedPairs(lang: String): Map<String, Int> = once("$lang learned pairs") { emptyMap() }
+        override suspend fun learnedPairs(lang: String): LearnedPairs =
+            once("$lang learned pairs") { LearnedPairs(lang, emptyList()) }
 
         /** Set up, it stands for the sweep of learned words, which takes its time in the database. */
         var sweep: (suspend () -> Unit)? = null

@@ -28,6 +28,7 @@ import dev.patrickgold.florisboard.ime.dictionary.ForgetOutcome
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.editor.mayChangeUnasked
+import dev.patrickgold.florisboard.ime.dictionary.LearnedPairs
 import dev.patrickgold.florisboard.ime.dictionary.LearnedSnapshot
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordEntry
 import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
@@ -142,8 +143,8 @@ class LatinLanguageProvider internal constructor(
         /** What the keyboard has learned for [lang] (issue #318). */
         suspend fun learnedSnapshot(lang: String): LearnedSnapshot
 
-        /** The word pairs learned for [lang], `"previous word"` → sightings, the previous word folded (issue #318). */
-        suspend fun learnedPairs(lang: String): Map<String, Int>
+        /** The word pairs learned for [lang], grouped by both the preceding and the following word. */
+        suspend fun learnedPairs(lang: String): LearnedPairs
 
         /** Records one sighting of [word], [key] folded, and returns its row as it now stands (issue #318). */
         suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry?
@@ -241,7 +242,7 @@ class LatinLanguageProvider internal constructor(
 
         override suspend fun learnedSnapshot(lang: String): LearnedSnapshot = LearnedWordsStore.snapshot(appContext, lang)
 
-        override suspend fun learnedPairs(lang: String): Map<String, Int> = LearnedWordsStore.bigrams(appContext, lang)
+        override suspend fun learnedPairs(lang: String): LearnedPairs = LearnedWordsStore.bigrams(appContext, lang)
 
         override suspend fun tookBack(lang: String, typed: String): Boolean =
             UndoneCorrectionsStore.forSession(coroutineContext[PrivateTyping] != null)
@@ -1975,9 +1976,7 @@ class LatinLanguageProvider internal constructor(
 
     /** The words this user wrote [word], folded, after, and how often each: the learned pairs it ends. */
     private suspend fun learnedBefore(word: String, index: LowerIndex): Map<String, Int> {
-        val pairs = runCatching { host.learnedPairs(index.lang) }.getOrNull().orEmpty()
-        return pairs.entries.filter { index.fold(it.key.substringAfter(' ')) == word }
-            .groupingBy { it.key.substringBefore(' ') }.fold(0) { times, pair -> times + pair.value }
+        return runCatching { host.learnedPairs(index.lang).before(word) }.getOrNull().orEmpty()
     }
 
     /** [ListedSlips] over the list, the tables and the keys as they are now. */
@@ -2485,13 +2484,16 @@ class LatinLanguageProvider internal constructor(
     @Volatile
     private var lastContinuations: LearnedContinuations? = null
 
-    /** The store replaces its map on each change. Scan it only once while a word grows. */
+    /** A new sighting replaces only the affected rows. Reuse the ranking of an unchanged row. */
     private suspend fun learnedAfter(previous: String, lang: String): LearnedContinuations? {
         if (!prefs.wordLearningIsOn || coroutineContext[PrivateTyping] != null) return null
-        val pairs = runCatching { host.learnedPairs(lang) }.getOrNull().orEmpty()
-        if (pairs.isEmpty()) return null
-        lastContinuations?.let { if (it.matches(pairs, previous, lang)) return it }
-        return LearnedContinuations(pairs, previous, lang).also { lastContinuations = it }
+        val words = runCatching { host.learnedPairs(lang).after(previous) }.getOrNull().orEmpty()
+        if (words.isEmpty()) {
+            lastContinuations = null
+            return null
+        }
+        lastContinuations?.let { if (it.matches(words, lang)) return it }
+        return LearnedContinuations(words, lang).also { lastContinuations = it }
     }
 
     /**
