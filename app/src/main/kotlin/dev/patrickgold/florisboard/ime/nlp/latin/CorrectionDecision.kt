@@ -393,8 +393,29 @@ internal object CorrectionDecision {
             val height = tapAt(i)?.let { typed.layout?.heightAboveSpaceBar(folded[i], it) } ?: return false
             return height < NEAR_SPACE
         }
-        val splits = CorrectionReaders.splits(folded, words.freq, besideSpace, tuning.splitMinFreq, ::isNearSpace)
-            .map { it to Slips() } + slippedSplits(typed, words, sqDistance, tuning.splitMinFreq, ::isNearSpace)
+        fun supportsRareWord(pair: CorrectionReaders.Split): Boolean {
+            if (!pair.hasFunctionWord && splitContext(pair.first)(pair.second) < tuning.splitMinPair) return false
+            // A one-letter slip can span distant keys. Keep "abboreal" available for "arboreal".
+            return CorrectionReaders.distance1(folded, words.alphabet, words.index).isEmpty() &&
+                words.own.near(folded).none { spellingDistance(folded, it.key) <= 1 }
+        }
+        val exact = CorrectionReaders.splits(folded, words.freq, besideSpace, tuning.splitMinFreq, ::isNearSpace)
+            .filter { !it.hasRareWord || supportsRareWord(it) }
+        // Keep both e's in "the levee" when the alternative ends five or more key widths away.
+        fun movesRepeatedEnd(part: String, fix: String): Boolean {
+            val at = part.lastIndex
+            return at >= 3 && part[at] == part[at - 1] && fix.length == part.length && part[at] != fix[at] &&
+                part.regionMatches(0, fix, 0, at) && (sqDistance(part[at], fix[at]) ?: 0f) >= 5f * 5f
+        }
+        val slipped = slippedSplits(typed, words, sqDistance, tuning.splitMinFreq, ::isNearSpace)
+            .filterNot { (other, _) ->
+                exact.any { pair ->
+                    pair.hasRareWord && pair.at == other.at &&
+                        (movesRepeatedEnd(pair.first, other.first) || movesRepeatedEnd(pair.second, other.second))
+                }
+            }
+        val splits = exact.map { it to Slips() } + slipped
+        fun isWord(word: String) = word in words.freq || words.own[word] != null
         return splits.mapNotNull { (split, slips) ->
             val tap = if (split.spaceTypedAs == null) null else tapAt(split.at)
             // Picked from the popup, the letter was meant.
@@ -412,7 +433,13 @@ internal object CorrectionDecision {
                 }
             }
             var mayCommit = true
-            if (split.first == "in" && split.spaceTypedAs == null) {
+            if (split.hasRareWord) {
+                // Don't drop the b of "brooks" in "thebrooks". A function word alone also
+                // can't rule out a slip in the other half ("youbthunk" for "you think").
+                val letter = split.spaceTypedAs ?: return@mapNotNull null
+                mayCommit = !isWord(split.first + letter) && !isWord(letter + split.second) &&
+                    (!split.hasFunctionWord || slipped.none { it.first.at == split.at })
+            } else if (split.first == "in" && split.spaceTypedAs == null) {
                 val afterIn = splitContext("in")(split.second)
                 if (afterIn < commonPair) {
                     if (afterIn < splitContext("i")(split.second)) return@mapNotNull null

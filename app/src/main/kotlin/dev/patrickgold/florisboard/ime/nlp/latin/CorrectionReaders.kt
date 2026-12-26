@@ -578,7 +578,13 @@ internal object CorrectionReaders {
      * Two words typed as one, as [splits] reads them (keyboards project, phase 7): [first] and [second], with the space
      * between them left out, or typed as [spaceTypedAs], the letter at [at].
      */
-    class Split(val first: String, val second: String, val spaceTypedAs: Char? = null, val at: Int = first.length) {
+    class Split(
+        val first: String,
+        val second: String,
+        val spaceTypedAs: Char? = null,
+        val at: Int = first.length,
+        val hasRareWord: Boolean = false,
+    ) {
         /** Both words with the space between them, as the decision names the reading. */
         val text: String get() = "$first $second"
 
@@ -614,7 +620,8 @@ internal object CorrectionReaders {
      * and `sitesi` are no "tip I" or "sites I".
      *
      * A letter whose tap landed close to the space bar ([isNearSpace], by its place in [folded]) may begin a word all
-     * the same (`whenbit`), and stand between rarer ones (`thebmoat`): there the tap says what the letters cannot.
+     * the same (`whenbit`), and stand between rarer ones (`thebmoat`). Beside a common word even a word below
+     * [RARER] can qualify if the decision finds enough support for the pair (`thebbarometer`).
      */
     fun splits(
         folded: String,
@@ -627,13 +634,20 @@ internal object CorrectionReaders {
             (part.length >= 2 || part == "a" || part == "i") && (freq[part] ?: 0) >= min
         fun isRarerWord(part: String) = isWord(part, if (part.length > 2) minOf(minFreq, RARER) else minFreq)
         fun mayEnd(second: String) = second != "or" && second != "i"
+        fun besideCommonWord(rare: String, common: String) = rare.length >= 4 && rare in freq && isWord(common)
         val out = ArrayList<Split>()
         for (i in 1 until folded.length) {
             val first = folded.substring(0, i)
             val rest = folded.substring(i)
             val afterLetter = rest.substring(1)
             if (folded[i] in besideSpace && isNearSpace(i)) {
-                if (isRarerWord(first) && isRarerWord(afterLetter)) out.add(Split(first, afterLetter, folded[i]))
+                if (isRarerWord(first) && isRarerWord(afterLetter)) {
+                    out.add(Split(first, afterLetter, folded[i]))
+                } else if (mayEnd(afterLetter) &&
+                    (besideCommonWord(first, afterLetter) || besideCommonWord(afterLetter, first))
+                ) {
+                    out.add(Split(first, afterLetter, folded[i], hasRareWord = true))
+                }
                 if (isWord(first) && isWord(rest) && mayEnd(rest)) out.add(Split(first, rest))
                 continue
             }
@@ -647,7 +661,7 @@ internal object CorrectionReaders {
         return out
     }
 
-    /** The least frequency of a word beside a letter whose tap was meant for the space bar. */
+    /** The least frequency a low tap alone can support. */
     private const val RARER = 150
 
     /**

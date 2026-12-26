@@ -116,6 +116,20 @@ class SpaceErrorsTest {
     }
 
     @Test
+    fun `a very rare part needs a low tap and a common word beside it`() {
+        val words = freq + mapOf("levee" to 132, "weir" to 135)
+        fun read(w: String, low: Boolean = true) =
+            CorrectionReaders.splits(w, words, setOf('b'), 200) { low }.filter { it.hasRareWord }.map { it.text }
+        assertEquals(listOf("the levee"), read("theblevee"))
+        assertEquals(listOf("levee and"), read("leveeband"))
+        assertEquals(emptyList(), read("theblevee", low = false))
+        assertEquals(emptyList(), read("thelevee"))
+        assertEquals(emptyList(), read("weirblevee"))
+        assertEquals(emptyList(), read("thebbis"), "three letters alone give too little evidence")
+        assertEquals(emptyList(), read("thebunknown"))
+    }
+
+    @Test
     fun `neither or nor a lone i is the second word`() {
         assertEquals(emptyList(), splits("payor"), "no \"pay or\": `-or` ends agent nouns")
         assertEquals(emptyList(), splits("offeror"))
@@ -167,7 +181,8 @@ class SpaceErrorsTest {
     @AfterTest
     fun forgetKeys() = KeyProximityInfo.reset()
 
-    private val provider by lazy { LatinLanguageProvider(ShippedHost(prefs)) }
+    private val host by lazy { ShippedHost(prefs) }
+    private val provider by lazy { LatinLanguageProvider(host) }
 
     private val german = Subtype.DEFAULT.copy(id = 7, primaryLocale = FlorisLocale.from("de", "DE"))
 
@@ -176,11 +191,12 @@ class SpaceErrorsTest {
         prefix: String,
         word: String,
         subtype: Subtype = Subtype.DEFAULT,
+        privateSession: Boolean = true,
     ): List<SuggestionCandidate> {
         val text = prefix + word
         val composing = EditorRange(prefix.length, text.length)
         val content = EditorContent(text, 0, EditorRange.cursor(text.length), composing, composing)
-        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, true) }
+        return runBlocking { provider.suggest(subtype, content, provider.maxCandidates, true, privateSession) }
     }
 
     /** What Space would take after [prefix] for [word]. */
@@ -221,7 +237,12 @@ class SpaceErrorsTest {
     }
 
     /** What Space would take after [prefix] for [word] tapped in the middle of its keys, but [letter] at [height]. */
-    private fun tapped(prefix: String, word: String, letter: Char, height: Float?): String? {
+    private fun tapped(prefix: String, word: String, letter: Char, height: Float?): String? =
+        tappedSuggestions(prefix, word, letter, height).firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+
+    private fun tappedSuggestions(
+        prefix: String, word: String, letter: Char, height: Float?, privateSession: Boolean = true,
+    ): List<SuggestionCandidate> {
         TouchTrace.reset()
         for (ch in word) {
             val (x, y) = EvalKeyboard.centres.getValue(ch)
@@ -232,7 +253,7 @@ class SpaceErrorsTest {
             }
             TouchTrace.commit(ch.toString())
         }
-        return taken(prefix, word).also { TouchTrace.reset() }
+        return suggestions(prefix, word, privateSession = privateSession).also { TouchTrace.reset() }
     }
 
     @Test
@@ -270,6 +291,60 @@ class SpaceErrorsTest {
         assertEquals("green pasta", tapped("She made ", "greenbpasta", 'b', height = 0.05f))
         assertNull(tapped("She made ", "greenbpasta", 'b', height = 1f))
         assertNull(taken("She made ", "greenbpasta"), "nor without a tap to say so")
+    }
+
+    @Test
+    fun `a low tap can separate a rare word from a function word or a frequent partner`() {
+        assertEquals("the levee", tapped("But ", "theblevee", 'b', height = 0.05f))
+        assertEquals("distaste for", tapped("I have a ", "distastevfor", 'v', height = 0.2f))
+        assertEquals("carpal tunnel", tapped("She has ", "carpalbtunnel", 'b', height = 0.2f))
+        assertEquals("safe haven", tapped("This is a ", "safebhaven", 'b', height = 0.2f))
+        assertNull(tapped("But ", "theblevee", 'b', height = 0.8f))
+        assertNull(tapped("But ", "theblevee", 'b', height = null))
+        assertNull(taken("But ", "theblevee"))
+        assertNull(tapped("This is a ", "carpalbhaven", 'b', height = 0.1f))
+        KeyProximityInfo.install(EvalKeyboard.layout)
+        assertNull(tapped("She has ", "carpalbtunnel", 'b', height = 0.1f))
+    }
+
+    @Test
+    fun `a rare split cannot steal a letter or displace a one letter spelling`() {
+        val choices = tappedSuggestions("Earth ", "quakesbare", 'b', height = 0.03f)
+        assertTrue(choices.any { it.text.toString() == "quakes are" })
+        assertFalse(choices.any { it.isEligibleForAutoCommit })
+        for ((typed, key) in listOf(
+            "thebrooks" to 'b', "thenlevee" to 'n', "incrusted" to 'n', "noncorporeal" to 'n',
+            "dramatistcan" to 'c', "abboreal" to 'b', "abbitrate" to 'b',
+        )) {
+            assertFalse(tapped("We saw ", typed, key, height = 0.1f)?.contains(' ') == true, typed)
+        }
+        assertEquals("medical", tapped("Her ", "menical", 'n', height = 0.1f))
+        assertEquals("agnostic", tapped("He is ", "abgnostic", 'b', height = 0.1f))
+        assertEquals("you think", tapped("What do ", "youbthunk", 'b', height = 0.17f))
+        assertEquals("your mind", tapped("You must cultivate ", "yourcminn", 'c', height = 0.17f))
+        assertEquals("that lovely", tapped("Look at ", "thatblovell", 'b', height = 0.17f))
+    }
+
+    @Test
+    fun `a saved spelling can explain the letter or the whole word`() {
+        fun atSpace(letter: Char, privateSession: Boolean = false) =
+            tappedSuggestions("We saw ", "the${letter}watchtower", letter, 0.1f, privateSession)
+                .firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+        fun save(word: String) = runBlocking {
+            host.learned.promote(word, -1L, "en-US")
+            provider.onPersonalVocabularyChanged()
+        }
+        assertEquals("the watchtower", atSpace('v'))
+        save("vWatchtower")
+        assertNotEquals("the watchtower", atSpace('v'))
+        // Only an exact match can protect text in a private field.
+        assertEquals("the watchtower", atSpace('v', privateSession = true))
+        assertEquals("the watchtower", atSpace('b'))
+        save("TheWatchtower")
+        assertNotEquals("the watchtower", atSpace('b'))
+        assertEquals("the watchtower", atSpace('b', privateSession = true))
+        save("TheBWatchtower")
+        assertNotEquals("the watchtower", atSpace('b', privateSession = true))
     }
 
     @Test
