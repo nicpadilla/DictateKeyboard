@@ -356,6 +356,8 @@ internal object ApostrophePairs {
      * also behind a mark. "Well look at that" speaks to somebody, where "we'll look at it" is the rarer beginning.
      */
     private fun isPlainBefore(plain: String, context: Context): Boolean = when (plain) {
+        "your" -> context.r1?.endsWith("ing") == true &&
+            (context.l1 in BEFORE_GERUND || context.l1 == "like" && context.l2 in BEFORE_LIKE)
         "wed" -> context.r1 in NO_VERBS
         "ill" -> context.r1 in AFTER_ILL
         "were" -> if (context.r1 == "u") true else when (context.l1) {
@@ -409,8 +411,31 @@ internal object ApostrophePairs {
         else -> ASKED_INSIDE
     }
 
+    private val BEFORE_GERUND = setOf(
+        "of", "on", "with", "without", "by", "about", "appreciate", "mind", "love", "hate", "prevented", "enjoyed",
+    )
+    private val BEFORE_LIKE = setOf("i", "we", "they", "don't", "didn't", "doesn't")
+    private val WEATHER = setOf("rainy", "cloudy", "sunny", "snowy", "foggy", "windy", "chilly", "warm", "cold", "hot")
+    private val AFTER_VERY = setOf(
+        "welcome", "kind", "good", "nice", "smart", "busy", "sweet", "funny", "lucky", "beautiful", "pretty",
+        "late", "tired", "happy", "generous", "helpful", "wrong", "strong", "right", "clever",
+    )
+
+    private val AFTER_ACTION = setOf(
+        "to", "a", "the", "my", "your", "their", "an", "her", "it", "you", "us", "me", "him", "them", "this", "that",
+    )
+    private val AFTER_VERY_PLAIN = setOf("first", "last", "own", "best", "worst", "next", "same", "small", "young")
+    private val INTENSIFIERS = setOf("very", "really", "quite", "too", "so", "pretty", "incredibly")
+    private val BEFORE_VERB = setOf(
+        "because", "know", "said", "think", "thought", "when", "if", "while", "that", "believe", "sure", "what",
+        "hear", "heard", "say", "unless", "hope", "see", "since", "guess", "though", "maybe", "where",
+    )
+
     /** Whether [next] leaves open what [plain] is, at the start of a clause, until the word behind it is there. */
     fun isLeftOpen(plain: String, next: String): Boolean = when (plain) {
+        "its" -> next in WEATHER || next in HOURS
+        "your" -> next in INTENSIFIERS || next in PREDICATES || next == "only" || next == "better" ||
+            next == "free" || next.length > 4 && (next.endsWith("ing") || next.endsWith("ed"))
         "were" -> next == "all" || next == "both"
         "well" -> next == "do" || next == "have" || next == "let" || next == "give" || next == "tell"
         "shed" -> next == "better" || next == "even"
@@ -420,8 +445,26 @@ internal object ApostrophePairs {
 
     // Wait for "well do you" / "we'll do it", "shed better light" / "she'd better go",
     // and "shell help page" / "she'll help you".
-    private fun withThirdWord(plain: String, context: Context): Boolean? {
+    private fun withThirdWord(plain: String, context: Context, windows: NgramCounts? = null): Boolean? {
         val middle = context.r1 ?: return null
+        if (plain == "your" || plain == "its") {
+            if (!startsClause(context) && context.l1 !in BEFORE_VERB) return null
+            val last = context.r2?.lowercase() ?: return null
+            return when {
+                plain == "its" && middle in WEATHER -> last == "today" || last == "outside" || last == "again"
+                plain == "its" && middle in HOURS -> last == "o'clock" || last == "thirty" || last == "fifteen"
+                middle in INTENSIFIERS -> last in AFTER_VERY || last !in AFTER_VERY_PLAIN && windows != null &&
+                    windows.countOf("R you're $last") > 2 * windows.countOf("R your $last")
+                middle.endsWith("ing") && middle != "thing" -> last in AFTER_ACTION
+                middle.endsWith("ed") -> last == "to" || last == "in" || last == "about" || last == "with"
+                middle == "good" -> last == "at" || last == "enough" || last == "to" || last == "for"
+                middle == "only" -> last == "human"
+                middle == "better" -> last == "than"
+                middle == "free" -> last == "to"
+                middle in PREDICATES -> last == "to" || last == "for" || last == "about" || last == "enough"
+                else -> null
+            }
+        }
         if (plain == "were" || !startsClause(context) || !isLeftOpen(plain, middle)) return null
         val last = context.r2?.lowercase() ?: return null
         return when (middle) {
@@ -476,6 +519,8 @@ internal object ApostrophePairs {
     private val COUNTS = setOf(
         "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     )
+    private val HOURS = COUNTS + "one"
+
     fun isPredicate(word: String): Boolean = word in PREDICATES
 
     private val PREDICATES = setOf(
@@ -577,7 +622,7 @@ internal object ApostrophePairs {
         plain: String, context: Context, windows: NgramCounts, pairs: NgramCounts? = null,
     ): Boolean {
         if (isGuarded(PAIRS.getValue(plain), context.l1) || isPlainBefore(plain, context)) return false
-        withThirdWord(plain, context)?.let { return it }
+        withThirdWord(plain, context, windows)?.let { return it }
         if (plain == "shell" || plain == "shed") return sheBefore(plain, context, windows, pairs)
         if (mayBeQuestion(plain, context)) return false
         // A greeting or an opening "and" leaves no subject for "were". Wait for the predicate first.

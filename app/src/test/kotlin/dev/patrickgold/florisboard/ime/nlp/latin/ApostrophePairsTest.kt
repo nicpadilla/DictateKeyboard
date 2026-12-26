@@ -364,6 +364,35 @@ class ApostrophePairsTest {
     }
 
     @Test
+    fun `the third word can complete a contraction about you or it`() {
+        for ((text, expected) in listOf(
+            "Your very kind" to "You're", "Your good at" to "You're", "Your good enough" to "You're",
+            "I hear your selling your" to "you're", "I know your doing it" to "you're",
+            "Its cloudy today" to "It's", "Its six o'clock" to "It's", "Its five thirty" to "It's",
+        )) assertEquals(expected, revised(text, text.substringAfterLast(' ')), text)
+        for (text in listOf(
+            "I don't like your going", "I appreciate your doing", "Your very best", "Your very first",
+            "Your good friend", "Its six legs", "Its cold water", "It's cold outside", "It's hard work",
+            "It's true that", "It's little wonder",
+        )) assertNull(revision(text, text.substringAfterLast(' ')), text)
+        val off = ready { it.copy(apostrophePairs = false) }
+        assertNull(revised("Your very kind", "kind", off))
+        assertNull(revised("Its five thirty", "thirty", off))
+    }
+
+    @Test
+    fun `a noun can restore a possessive only if the keyboard changed it`() {
+        for ((text, expected) in listOf(
+            "It's true value" to "Its", "It's hard drive" to "Its", "It's father was" to "Its",
+            "You're running shoes" to "Your", "You're driving test" to "Your", "You're right hand" to "Your",
+        )) {
+            val edit = revision(text, text.substringAfterLast(' '))
+            assertEquals(expected, edit?.revised, text)
+            assertTrue(edit!!.restoresTyped, text)
+        }
+    }
+
+    @Test
     fun `well look speaks to somebody`() {
         for (text in listOf("Well look", "well look", "Hey. Well look", "Oh yeah, well look", "\"Well look")) {
             assertNull(revision(text, "look"), text)

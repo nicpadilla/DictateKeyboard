@@ -1610,7 +1610,7 @@ class LatinLanguageProvider internal constructor(
         val first = index.fold(typed)
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
-            "to", "too" -> Unit
+            "to", "too", "your", "its", "it's" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1628,8 +1628,11 @@ class LatinLanguageProvider internal constructor(
                 return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)
             }
         }
-        if (first == "you're" && PhraseContext.possessive(second, index.fold(next))) {
-            return WordRevision(typed, spelledLike(typed, "your"), start, between, next, restoresTyped = true)
+        if ((first == "you're" || first == "it's") &&
+            PhraseContext.possessive(first, second, index.fold(next), bigramsFor(subtype))
+        ) {
+            val plain = if (first == "you're") "your" else "its"
+            return WordRevision(typed, spelledLike(typed, plain), start, between, next, restoresTyped = true)
         }
         val revised = when {
             // Only the noun distinguishes "on the bus" from "in the car". Compare both triples.
