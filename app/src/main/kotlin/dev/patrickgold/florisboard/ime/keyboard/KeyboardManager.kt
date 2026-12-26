@@ -66,6 +66,7 @@ import dev.patrickgold.florisboard.ime.input.InputKeyEventReceiver
 import dev.patrickgold.florisboard.ime.input.InputShiftState
 import dev.patrickgold.florisboard.ime.input.RepeatableKeyCodes
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
+import dev.patrickgold.florisboard.ime.nlp.CompoundPrefix
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
 import dev.patrickgold.florisboard.ime.nlp.ClipboardSuggestionCandidate
 import dev.patrickgold.florisboard.ime.nlp.LearningTracker
@@ -430,7 +431,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
         override fun isUndoneRevision(revision: WordRevision) = nlpManager.isUndoneRevision(revision)
 
-        override fun notePicked(typed: String, picked: String) = notePickedOver(typed, picked)
+        override fun notePicked(typed: String, picked: String, compound: CompoundPrefix?) =
+            notePickedOver(typed, picked, compound)
 
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             pendingUndo.hold(undo, isWordOpen)?.let(::confirmUndo)
@@ -866,7 +868,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * [promiseSpace] is false where a mark, an emoji or a line break ends the word: it is written right behind the
      * word, as behind one typed right. Only a word taken from the strip promises a space.
      */
-    private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean = true) {
+    private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean, fullyTyped: Boolean) {
         // Read before the commit — afterwards the editor holds the corrected word and the typed one is
         // gone for good.
         val content = editorInstance.activeContent
@@ -880,7 +882,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             else -> silentChangeOf(replaced, inserted)
         }
         val correction = if (replaced.isNotEmpty() && replaced != inserted) {
-            AutoCorrection(inserted = inserted, replaced = replaced, change = change, start = wordStartOf(content))
+            AutoCorrection(
+                inserted = inserted, replaced = replaced, change = change, start = wordStartOf(content),
+                compound = compoundAtCursor(content, replaced, fullyTyped),
+            )
         } else {
             null
         }
@@ -979,7 +984,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (candidate != null) {
             // Committing clears the composing trace. Keep its taps for the next word's check first.
             if (fullyTyped && !goesOn) TouchTrace.wordEnded(candidate.text.toString())
-            commitAutoCorrection(candidate, promiseSpace = atSpace)
+            commitAutoCorrection(candidate, promiseSpace = atSpace, fullyTyped = fullyTyped)
             learning.chainBroken()
         } else if (typedAgain != null) {
             lastWordCorrection = null
@@ -1187,8 +1192,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // before the cursor ends in the word we just wrote. Same rule the provider uses for its own
             // context, kept deliberately narrow: letters and an apostrophe, nothing else.
             val picked = candidate.text.toString()
-            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { notePickedOver(it, picked) }
             val content = editorInstance.activeContent
+            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { word ->
+                notePickedOver(word, picked, compoundAtCursor(content, word, TouchTrace.wasFullyTyped(word)))
+            }
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
             val previous = textBefore.trimEnd().takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
             // The pair is held until the next word ends with the picked one still standing, as a typed word's is
@@ -1228,17 +1235,26 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
+    private fun compoundAtCursor(content: EditorContent, word: String, fullyTyped: Boolean): CompoundPrefix? =
+        learning.prefixForUndo(
+            word, wordStartOf(content), content.textBeforeSelection, fullyTyped && nlpManager.mayLearnWords(),
+        )
+
     /** What a tap on [picked] in the strip says about [typed], the word it is written over. */
-    private fun notePickedOver(typed: String, picked: String) {
+    private fun notePickedOver(typed: String, picked: String, compound: CompoundPrefix?) {
         // Picking the very correction that was once taken back says it was wanted after all, so it is no
         // longer kept from Space (keyboards phase 4b).
-        nlpManager.forgetUndoneCorrection(typed, picked)
-        if (activeInternalField() == null) nlpManager.noteStripChoice(typed, picked)
+        if (compound != null) {
+            nlpManager.forgetUndoneCorrection(compound.text + typed, compound.text + picked, compound.mayLearn)
+        } else {
+            nlpManager.forgetUndoneCorrection(typed, picked)
+            if (activeInternalField() == null) nlpManager.noteStripChoice(typed, picked)
+        }
         // And picking the typed word while Space would have changed it says that spelling was meant: the same
         // as taking the change back afterwards.
         val marked = nlpManager.activeCandidates.firstOrNull { it.isEligibleForAutoCommit }
         if (marked?.sourceProvider?.forcesSuggestionOn != true) {
-            turnedDown(picked, typed, marked?.text?.toString())?.let(::confirmUndo)
+            turnedDown(picked, typed, marked?.text?.toString())?.let { confirmUndo(it.copy(compound = compound)) }
         }
     }
 
@@ -1868,8 +1884,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // was intended* (issue #318). It counts double, and it bypasses the slip reasoning, which would
         // otherwise reject it for certain — a word restored from a correction is one cheap edit from a
         // dictionary word by construction, which is exactly what that reasoning treats as a typo.
-        val restored = correction.replaced.trim()
-        if (restored.isNotEmpty()) {
+        val restored = correction.typedForUndo.trim()
+        val allowLearning = correction.compound?.mayLearn != false
+        if (allowLearning && restored.isNotEmpty()) {
             nlpManager.learnFinishedWord(
                 word = restored,
                 origin = WordOrigin.TYPED,
@@ -1882,7 +1899,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // so the same change came straight back the next time the word was typed. Remembered now, and not made
         // again (keyboards phase 4b) — except a shape-based conversion, which the next Space must still make.
         if (correction.change != SilentChange.CONVERSION) {
-            nlpManager.noteUndoneCorrection(typed = correction.replaced, corrected = correction.inserted)
+            nlpManager.noteUndoneCorrection(correction.typedForUndo, correction.correctedForUndo, allowLearning)
         }
     }
 

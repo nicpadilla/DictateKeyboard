@@ -99,6 +99,15 @@ internal class LearningTracker {
         return Stood(word, if (wasTyped) WordOrigin.TYPED else WordOrigin.OTHER)
     }
 
+    /** Only a prefix typed in this field while learning was on can teach the spelling the user restored. */
+    fun prefixForUndo(word: String, start: Int, textBeforeCursor: CharSequence, mayLearn: Boolean): CompoundPrefix? {
+        val prefix = CompoundPrefix.before(textBeforeCursor, word) ?: return null
+        val first = beforeHyphen
+        return if (mayLearn && first != null && first.start + prefix.text.length == start &&
+            prefix.text == first.word + "-"
+        ) prefix.copy(mayLearn = true) else prefix
+    }
+
     /** The word that ended was corrected, a correction was taken back, or a word deleted: no pair with the next one. */
     fun chainBroken() {
         lastTypedWord = null

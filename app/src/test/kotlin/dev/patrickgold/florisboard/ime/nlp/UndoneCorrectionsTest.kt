@@ -22,6 +22,25 @@ import kotlin.test.assertTrue
 class UndoneCorrectionsTest {
 
     @Test
+    fun aCompoundUndoStillAllowsTheEndingElsewhere() {
+        val undone = UndoneCorrections()
+        undone.note("en", "long-trem", "long-term", learningAllowed = true)
+        fun offer(text: String) = undone.withoutUndoneAutoCommit(
+            strip("term", "team"), "en", "trem", withStored = true, textBeforeCursor = text,
+        ).first()
+        assertFalse(offer("A long-trem").isEligibleForAutoCommit)
+        assertEquals("term", offer("A long-trem").text)
+        assertFalse(offer("Long-trem").isEligibleForAutoCommit)
+        assertTrue(offer("A short-trem").isEligibleForAutoCommit)
+        assertTrue(offer("A trem").isEligibleForAutoCommit)
+        undone.forget("en", "long-trem", "long-term")
+        assertTrue(offer("A long-trem").isEligibleForAutoCommit)
+        assertEquals("long-term", undone.pickedAfterUndo("en", "Long-trem"))
+        undone.forgetTyped("en", "long-trem")
+        assertNull(undone.pickedAfterUndo("en", "long-trem"))
+    }
+
+    @Test
     fun `a correction taken back where learning is allowed is kept for the session and stored`() {
         val undone = UndoneCorrections()
         assertFalse(undone.contains("en", "yurt", "hurt", withStored = false))

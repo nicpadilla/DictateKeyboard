@@ -4,6 +4,7 @@ import dev.patrickgold.florisboard.dictate.field.FieldText
 import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
+import dev.patrickgold.florisboard.ime.nlp.CompoundPrefix
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.WordRevision
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
@@ -88,12 +89,12 @@ class BarTypingTest {
         override fun capitalOf(word: String, before: String) = capitals[word]
         override fun revisionBeforePicked(content: EditorContent) = answerAtWordEnd(content, null).revision
         override fun isUndoneRevision(revision: WordRevision) = revision.typed in meant
-        override fun notePicked(typed: String, picked: String) = Unit
+        override fun notePicked(typed: String, picked: String, compound: CompoundPrefix?) = Unit
         override fun hold(undo: AutoCorrection, isWordOpen: Boolean) {
             held.hold(undo, isWordOpen)?.let(::confirm)
         }
         override fun confirm(undo: AutoCorrection) {
-            meant += undo.replaced
+            meant += undo.typedForUndo
         }
 
         private fun press(code: Int, write: () -> FieldText) {
@@ -139,6 +140,15 @@ class BarTypingTest {
     @Test
     fun `words that were not typed are asked about without taps`() {
         assertEquals("cant" to false, dictated("so ca|").type("nt ").asked.last())
+    }
+
+    @Test
+    fun aCompoundUndoKeepsThePrefixInItsMeaning() {
+        val bar = Bar().apply { corrections["trem"] = "term" }
+        assertEquals("a long-term |", bar.type("a long-trem ").text)
+        assertEquals("a long-trem|", bar.type("<").text)
+        assertEquals("a long-trem |", bar.type(" ").text)
+        assertEquals(listOf("long-trem"), bar.meant)
     }
 
     @Test

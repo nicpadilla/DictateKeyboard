@@ -17,6 +17,29 @@ class AutoCorrectionTest {
     private fun AutoCorrection.after(text: String, cursor: Int = text.length) = boundaryBefore(text, cursor)
 
     @Test
+    fun undoRemembersTheCompoundAndReplacesJustTheLastPart() {
+        val prefix = assertNotNull(CompoundPrefix.before("A day-to-dya", "dya"))
+        assertEquals("day-to-", prefix.text)
+        assertFalse(prefix.mayLearn)
+        val change = AutoCorrection("day", "dya", SilentChange.CORRECTION, 9, compound = prefix)
+        assertEquals("day-to-dya", change.typedForUndo)
+        assertEquals("day-to-day", change.correctedForUndo)
+        assertEquals(" ", change.after("A day-to-day "))
+        assertEquals("dya", change.replaced)
+        assertEquals("day", change.inserted)
+    }
+
+    @Test
+    fun aPrefixMustBelongToThisWord() {
+        assertEquals("R2-", CompoundPrefix.before("see R2-D2", "D2")?.text)
+        for (text in listOf("dya", "a dya", "--dya", "a--dya", "-a-dya", "a-ady", "a-dya!", "z".repeat(46) + "-dya")) {
+            assertNull(CompoundPrefix.before(text, "dya"), text)
+        }
+        assertNull(CompoundPrefix.before("a-", ""))
+        assertNull(CompoundPrefix.before("a-day-to", "day-to"))
+    }
+
+    @Test
     fun `the word itself and the one character that ended it`() {
         assertEquals("", the.after("I saw the"))
         for (mark in " .,?!\n") assertEquals("$mark", the.after("I saw the$mark"), "$mark")

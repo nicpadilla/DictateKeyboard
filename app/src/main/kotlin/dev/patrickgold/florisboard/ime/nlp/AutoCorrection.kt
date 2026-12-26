@@ -2,6 +2,7 @@ package dev.patrickgold.florisboard.ime.nlp
 
 import dev.patrickgold.florisboard.ime.editor.endsAsWritten
 import dev.patrickgold.florisboard.ime.editor.readsAs
+import dev.patrickgold.florisboard.ime.nlp.latin.WordRun
 
 /**
  * A silent change the keyboard made to the word that had just been typed: [replaced] is what was typed, [inserted] the
@@ -20,7 +21,12 @@ internal data class AutoCorrection(
     val change: SilentChange,
     val start: Int,
     val ending: String = "",
+    val compound: CompoundPrefix? = null,
 ) {
+    // The editor replaces only the last part. A refusal applies to the whole spelling.
+    val typedForUndo: String get() = compound?.text.orEmpty() + replaced
+    val correctedForUndo: String get() = compound?.text.orEmpty() + inserted
+
     /**
      * What stands between the corrected word and the cursor, as [textBeforeCursor] reads, or null when the word does
      * not stand right before the cursor at all and nothing may be assumed about it. "" at the word itself, otherwise
@@ -40,6 +46,28 @@ internal data class AutoCorrection(
             return boundary
         }
         return null
+    }
+}
+
+/** The part before a corrected ending. A prefix already in the editor stays within this field. */
+internal data class CompoundPrefix(val text: String, val mayLearn: Boolean = false) {
+    companion object {
+        fun before(textBeforeCursor: CharSequence, word: String): CompoundPrefix? {
+            val at = textBeforeCursor.length - word.length
+            if (at < 2 || textBeforeCursor[at - 1] != '-' || word.isEmpty() || word.length >= WordRun.MAX_LENGTH ||
+                !textBeforeCursor.endsWith(word) || !word.all { it.isLetterOrDigit() }
+            ) return null
+            var start = at - 1
+            while (start > 0) {
+                val ch = textBeforeCursor[start - 1]
+                if (ch != '-' && !ch.isLetterOrDigit()) break
+                start--
+                if (textBeforeCursor.length - start > WordRun.MAX_LENGTH) return null
+            }
+            val prefix = textBeforeCursor.substring(start, at)
+            if (prefix.startsWith('-') || "--" in prefix) return null
+            return CompoundPrefix(prefix)
+        }
     }
 }
 

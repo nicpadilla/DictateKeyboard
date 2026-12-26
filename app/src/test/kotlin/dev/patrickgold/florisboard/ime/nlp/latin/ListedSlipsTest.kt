@@ -1621,6 +1621,37 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aPersonalCompoundStaysIntactUntilItsOwnerChoosesTheFixAgain() {
+        val undone = UndoneCorrections()
+        val words = ShippedHost(prefs)
+        val on = LatinLanguageProvider(object : LatinLanguageProvider.Host by words {
+            override suspend fun pickedAfterUndo(lang: String, typed: String) = undone.pickedAfterUndo(lang, typed)
+        })
+        fun change(compound: String, private: Boolean = false): String? {
+            val ending = compound.substringAfterLast('-')
+            type(ending)
+            return runBlocking {
+                on.suggest(Subtype.DEFAULT, composing("A $compound", ending), 8, true, private)
+                    .firstOrNull { it.isEligibleForAutoCommit }?.text?.toString()
+            }
+        }
+        for ((typed, corrected) in listOf("long-trem" to "long-term", "well-knwon" to "well-known")) {
+            val ending = corrected.substringAfterLast('-')
+            assertEquals(ending, change(typed), typed)
+            words.learned.noteWord(typed, typed, "en", 3)
+            assertNull(change(typed), typed)
+            assertEquals(ending, change(typed, private = true), typed)
+            undone.note("en", typed, corrected, learningAllowed = true)
+            undone.forget("en", typed, corrected)
+            assertEquals(ending, change(typed), typed)
+            assertEquals(listOf(corrected), runBlocking { on.spellingFixesFor(typed, Subtype.DEFAULT, emptyList(), 1) })
+            assertEquals(emptyList(), runBlocking { on.spellingFixesFor(typed, Subtype.DEFAULT, emptyList(), 0) })
+            undone.note("en", typed, corrected, learningAllowed = true)
+            assertNull(change(typed), typed)
+        }
+    }
+
+    @Test
     fun aCompoundNeedsTypedLettersAndPermissionToChangeThem() {
         val text = "A long-trem"
         val auto = prefs.suggestion.autoCorrect.get()

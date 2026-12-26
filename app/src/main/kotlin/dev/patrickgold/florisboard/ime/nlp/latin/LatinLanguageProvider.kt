@@ -159,6 +159,8 @@ class LatinLanguageProvider internal constructor(
 
         suspend fun tookBack(lang: String, typed: String, proposed: String): Boolean = tookBack(lang, typed)
 
+        suspend fun pickedAfterUndo(lang: String, typed: String): String? = null
+
         /** Records that [word] followed [prev], folded (issue #318). */
         suspend fun noteLearnedPair(prev: String, word: String, lang: String)
 
@@ -253,6 +255,11 @@ class LatinLanguageProvider internal constructor(
         override suspend fun tookBack(lang: String, typed: String, proposed: String): Boolean =
             UndoneCorrectionsStore.forSession(coroutineContext[PrivateTyping] != null)
                 .tookBack(lang, typed, withStored = prefs.wordLearningIsOn, proposed = proposed)
+
+        override suspend fun pickedAfterUndo(lang: String, typed: String): String? =
+            if (prefs.wordLearningIsOn && coroutineContext[PrivateTyping] == null) {
+                UndoneCorrectionsStore.forSession(false).pickedAfterUndo(lang, typed)
+            } else null
 
         override suspend fun noteLearnedWord(word: String, key: String, lang: String, weight: Int): LearnedWordEntry? =
             LearnedWordsStore.note(appContext, word, key, lang, weight)
@@ -3499,6 +3506,11 @@ class LatinLanguageProvider internal constructor(
     ): List<String>? {
         val index = lowerIndexFor(subtype)
         // The system can ask whether to underline a word without asking for any suggestions.
+        if (index.lang == "en" && '-' in word) {
+            host.pickedAfterUndo("en", word)?.let { chosen ->
+                return if (maxCount > 0) listOf(spelledLike(word, chosen)) else emptyList()
+            }
+        }
         if (isKnownWord(word, subtype)) return accentlessSpellingOf(word, subtype)?.take(maxCount.coerceAtLeast(0))
         val before = precedingWords.joinToString("") { "$it " }
         if (staysAsTyped(word, before, index)) return null
@@ -4085,7 +4097,9 @@ class LatinLanguageProvider internal constructor(
             if ((prefixIndexFor(subtype)?.rangeOf(folded) ?: -1L) < 0L && !ownWords.anyLongerThan(folded) &&
                 (!mayBeLearned || stripChoices.preferred(folded) == null)
             ) {
-                if (protection.breaksCompound(englishFix)) return listOf(typed, notTaken(fix)).take(maxCandidateCount)
+                if (protection.breaksCompound(englishFix, ownWords)) {
+                    return listOf(typed, notTaken(fix)).take(maxCandidateCount)
+                }
                 if (mayBeLearned) slipOddsSeen.note(folded, RecentSlipOdds.CERTAIN)
                 return listOf(typed, fix).take(maxCandidateCount)
             }
@@ -5058,9 +5072,9 @@ class LatinLanguageProvider internal constructor(
         val nameInSentence = index.lang == "en" && hasCapitalInSentence(word, before)
 
         /** Keep `right-hander` when only `handler` is familiar on its own. */
-        fun breaksCompound(fix: String): Boolean {
+        suspend fun breaksCompound(fix: String, ownWords: OwnWords): Boolean {
             if (index.lang != "en" || !before.endsWith('-')) return false
-            val written = before.dropLast(1).takeLastWhile { it.isLetter() || it == '-' }
+            val written = before.dropLast(1).takeLastWhile { it.isLetterOrDigit() || it == '-' }
             val left = index.fold(written)
             val right = index.fold(word)
             if (NameContext.hyphenated(left, right)) return true
@@ -5070,7 +5084,10 @@ class LatinLanguageProvider internal constructor(
                 val earlier = weighedBeforeHyphen(before.dropLast(written.length + 1), written, left)
                 if (earlier != null && NameContext.hyphenated(index.fold(earlier.word), right)) return true
             }
-            return !word.equals(fix, ignoreCase = true) && "$left-$right" in index.freq
+            if (word.equals(fix, ignoreCase = true)) return false
+            val whole = "$left-$right"
+            if (whole in index.freq) return true
+            return ownWords[whole] != null && !host.pickedAfterUndo("en", whole).equals("$left-$fix", ignoreCase = true)
         }
 
         /** Use the whole spelling only when one ending fits and the part has no fix of its own. */
@@ -5085,7 +5102,6 @@ class LatinLanguageProvider internal constructor(
             ) return null
             val left = before.takeLastWhile { it.isLetter() || it == '-' }.lowercase()
             if (left.length < 2 || left.startsWith('-') || "--" in left) return null
-            if (ownWords[left + word] != null) return null
             val prefix = prefixIndexFor(subtype) ?: return null
             val part = compoundPart(word, index, prefix, left = left) { candidate ->
                 strip.any { it.text.toString().equals(candidate, ignoreCase = true) }
@@ -5153,7 +5169,7 @@ class LatinLanguageProvider internal constructor(
                 val text = candidate.text.toString()
                 val stays = !untouchable && (!nameInSentence || text.equals(word, ignoreCase = true) || text == decided) ||
                     mayReplace(text, isOwn = ownWords[index.fold(text)] != null)
-                if (!stays || breaksCompound(text)) return@map notTaken(candidate)
+                if (!stays || breaksCompound(text, ownWords)) return@map notTaken(candidate)
                 val written = if (index.lang == "en") smallIfTypedSmall(text, word) else text
                 candidate.copy(
                     text = written, mayStillGrow = candidate.mayStillGrow || mayGrow,

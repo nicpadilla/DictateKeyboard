@@ -586,6 +586,7 @@ class NlpManager(context: Context) {
                     lang = undoLangOf(subtype),
                     typed = content.composingText,
                     withStored = prefs.wordLearningIsOn,
+                    textBeforeCursor = content.textBeforeSelection,
                 )
             }
         }
@@ -746,7 +747,11 @@ class NlpManager(context: Context) {
         if (!correcting && candidate.sourceProvider?.forcesSuggestionOn != true) return null
         // Never repeat a correction the user took back (keyboards phase 4b). Usually already off the strip's
         // candidate (see [UndoneCorrections.withoutUndoneAutoCommit]); asked again here, where the decision is made.
-        if (isUndoneCorrection(current.composingText, candidate.text.toString(), subtype)) return null
+        if (undoneCorrections.containsAtCursor(
+                undoLangOf(subtype), current.composingText, candidate.text.toString(),
+                prefs.wordLearningIsOn, current.textBeforeSelection,
+            )
+        ) return null
         if (!mayTakeAtMark(candidate, current.composingText, endingChar)) return null
         if ((endingChar == '\'' || endingChar == '’') && subtype.primaryLocale.language == "en" &&
             Contractions.waitForApostrophe(current.textBeforeSelection, current.composingText, candidate.text)
@@ -781,11 +786,11 @@ class NlpManager(context: Context) {
      * `won't` and `let's` ([UndoneCorrections.note]). Anywhere else it is kept only until this field's input ends
      * ([endFieldUndos]).
      */
-    fun noteUndoneCorrection(typed: String, corrected: String) {
+    fun noteUndoneCorrection(typed: String, corrected: String, allowLearning: Boolean = true) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        val learningAllowed = mayLearnWords()
+        val learningAllowed = allowLearning && mayLearnWords()
         if (learningAllowed && lang == "en") {
             LearnedWordsStore.choices(appContext).setSuggestionOnly(typedWord, correctedWord, true)
         }
@@ -799,11 +804,11 @@ class NlpManager(context: Context) {
      * Forgets that changing [typed] into [corrected] was taken back, in memory and in the store: the user picked
      * that very correction from the strip, so it was wanted after all (keyboards phase 4b).
      */
-    fun forgetUndoneCorrection(typed: String, corrected: String) {
+    fun forgetUndoneCorrection(typed: String, corrected: String, allowLearning: Boolean = true) {
         val lang = undoLangOf(subtypeManager.activeSubtype)
         val typedWord = typed.trim()
         val correctedWord = corrected.trim()
-        if (!undoneCorrections.forget(lang, typedWord, correctedWord, mayLearnWords())) return
+        if (!undoneCorrections.forget(lang, typedWord, correctedWord, allowLearning && mayLearnWords())) return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { UndoneCorrectionsStore.delete(appContext, typedWord, correctedWord, lang) }
         }

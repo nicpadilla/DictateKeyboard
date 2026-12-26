@@ -38,6 +38,30 @@ class LearningTrackerTest {
     }
 
     @Test
+    fun onlyKeepACompoundUndoWhenBothPartsWereTypedHereWithLearningOn() {
+        fun prefix(
+            first: Boolean = true,
+            last: Boolean = true,
+            start: Int = 7,
+            before: String = "A long-trem",
+            reset: Boolean = false,
+        ): CompoundPrefix? {
+            val tracker = LearningTracker()
+            tracker.wordEnded("long", 2, "A ", false)
+            tracker.stood("long", "A ", true, first, '-')
+            if (reset) tracker.letGo()
+            tracker.wordEnded("trem", start, before.dropLast(4), false)
+            return tracker.prefixForUndo("trem", start, before, last)
+        }
+        assertEquals(CompoundPrefix("long-", true), prefix())
+        assertEquals(CompoundPrefix("long-"), prefix(first = false))
+        assertEquals(CompoundPrefix("long-"), prefix(last = false))
+        assertEquals(CompoundPrefix("long-"), prefix(start = 8))
+        assertEquals(CompoundPrefix("long-"), prefix(reset = true))
+        assertEquals(CompoundPrefix("song-"), prefix(before = "A song-trem"))
+    }
+
+    @Test
     fun learnTheWholeCompoundAndItsNeighbours() {
         val tracker = LearningTracker()
         tracker.type("the", "")

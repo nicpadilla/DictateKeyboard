@@ -126,6 +126,16 @@ internal class UndoneCorrections {
         return inSession || inField || inStore
     }
 
+    /** A tap on a once rejected fix gives that exact change precedence for the rest of this session. */
+    @Synchronized
+    fun pickedAfterUndo(lang: String, typed: String): String? {
+        if (accepted.isEmpty()) return null
+        val word = straight(typed).lowercase()
+        val prefix = "$lang\u0000$word\u0000"
+        return accepted.singleOrNull { it.startsWith(prefix) }?.substring(prefix.length)
+            ?.takeUnless { it.equals(word, ignoreCase = true) }
+    }
+
     /**
      * Lets go of every change of [typed] in [lang], wherever it is held: the user had the keyboard forget the word, so
      * it is not known to be meant any more, and a slip kept by mistake is put right again.
@@ -159,6 +169,19 @@ internal class UndoneCorrections {
         stored = emptySet()
     }
 
+    /** A refusal of "long-trem" applies there, without blocking "short-trem" or a word typed on its own. */
+    fun containsAtCursor(
+        lang: String,
+        typed: String,
+        corrected: String,
+        withStored: Boolean,
+        textBeforeCursor: CharSequence,
+    ): Boolean {
+        if (contains(lang, typed, corrected, withStored)) return true
+        val prefix = CompoundPrefix.before(textBeforeCursor, typed)?.text ?: return false
+        return contains(lang, prefix + typed, prefix + corrected, withStored)
+    }
+
     /**
      * [candidates] for [typed] with the auto-commit mark taken off when what it marks was taken back, so that the
      * strip does not show in bold a change Space is not going to make. The word itself stays on offer, and any
@@ -169,9 +192,10 @@ internal class UndoneCorrections {
         lang: String,
         typed: String,
         withStored: Boolean,
+        textBeforeCursor: CharSequence = typed,
     ): List<SuggestionCandidate> {
         val autoCommit = candidates.firstOrNull { it.isEligibleForAutoCommit } ?: return candidates
-        if (!contains(lang, typed, autoCommit.text.toString(), withStored)) return candidates
+        if (!containsAtCursor(lang, typed, autoCommit.text.toString(), withStored, textBeforeCursor)) return candidates
         return candidates.withoutAutoCommit()
     }
 

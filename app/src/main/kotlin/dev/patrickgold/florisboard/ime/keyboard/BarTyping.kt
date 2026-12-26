@@ -10,6 +10,7 @@ import dev.patrickgold.florisboard.ime.editor.spaceTighteningSymbols
 import dev.patrickgold.florisboard.ime.editor.standsApartFromWord
 import dev.patrickgold.florisboard.ime.editor.wordTailLength
 import dev.patrickgold.florisboard.ime.nlp.AutoCorrection
+import dev.patrickgold.florisboard.ime.nlp.CompoundPrefix
 import dev.patrickgold.florisboard.ime.nlp.PunctuationRule
 import dev.patrickgold.florisboard.ime.nlp.RecentCorrections
 import dev.patrickgold.florisboard.ime.nlp.RestoreSuggestionCandidate
@@ -65,7 +66,7 @@ internal class BarTyping(private val help: Help) {
         fun isUndoneRevision(revision: WordRevision): Boolean
 
         /** [picked] was taken from the strip while [typed] stood at the cursor. */
-        fun notePicked(typed: String, picked: String)
+        fun notePicked(typed: String, picked: String, compound: CompoundPrefix?)
 
         /** [undo] was made at a key press: the next one shows whether it was meant ([PendingUndo]). */
         fun hold(undo: AutoCorrection, isWordOpen: Boolean)
@@ -378,7 +379,7 @@ internal class BarTyping(private val help: Help) {
         field.selection?.let { return typeOver(it, picked) }
         val content = help.contentOf(field)
         val word = content.composingText
-        if (isWord && word.isNotEmpty()) help.notePicked(word, picked)
+        if (isWord && word.isNotEmpty()) help.notePicked(word, picked, CompoundPrefix.before(textBefore, word))
         val isWhole = word.isNotEmpty() && !content.isInFrontOfAnotherWord()
         val tail = if (isWhole) wordTailLength(text.substring(cursor)) else 0
         cursor += tail
@@ -480,7 +481,10 @@ internal class BarTyping(private val help: Help) {
     private fun correct(word: String, corrected: String, others: List<SuggestionCandidate>) {
         if (corrected == word) return
         val change = if (help.convertsInput) SilentChange.CONVERSION else silentChangeOf(word, corrected)
-        val correction = AutoCorrection(corrected, replaced = word, change, start = cursor - word.length)
+        val correction = AutoCorrection(
+            corrected, replaced = word, change, start = cursor - word.length,
+            compound = CompoundPrefix.before(textBefore, word),
+        )
         if (change != SilentChange.CONVERSION) {
             recent.noted(correction, textBefore.dropLast(word.length), atEndOfText = cursor == text.length, others)
         }
