@@ -16,6 +16,7 @@ copying it.
     en_context.bin               en_bigrams.txt, en_trigrams.txt, en_history_totals.txt, en_sentence_starts.txt
     en_fixes.bin                 en_corrections.txt, en_rare_forms.txt
     en_apostrophes.bin           en_apostrophe_windows.txt
+    en_other_languages.bin       en_other_languages.txt
 
 A pack is `KBT1`, a letter for its kind, and its sections one after the other, little-endian, without padding. What
 follows from something before it is not written: strings and rows give their lengths and not where they start, and a
@@ -280,6 +281,51 @@ def pack_apostrophes(windows):
     return pack.data
 
 
+def pack_languages(text):
+    """One row per spelling. Each unsigned short stores a language in five bits and a rank in eleven.
+
+    English gets all eleven rank bits. In other languages 1024 marks a name in English, and 2047
+    means the word can confirm a pair but has no rank for the sentence. See OtherLanguages.kt.
+    """
+    rows, languages = {}, set()
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        need(len(fields) in (2, 3), "expected a language and one or two word lists")
+        code = fields[0]
+        number = len(languages)
+        need(code and code not in languages and number < 32, f"unexpected language {code!r}")
+        need(number or code == "en", "English must come first")
+        languages.add(code)
+        seen = set()
+        rank = 0
+        for column, words in enumerate(fields[1:]):
+            need(words, f"{code}: empty word list")
+            for word in words.split(" "):
+                key = word.lower()
+                need(key.isascii() and key.isalpha() and key not in seen, f"{code}: invalid or duplicate word {word!r}")
+                seen.add(key)
+                if column:
+                    need(number and word == key, f"{code}: unexpected supporting word {word!r}")
+                    value = 2047
+                elif word[0].isupper():
+                    need(number and rank < 1023, f"{code}: invalid name rank")
+                    value = 1024 + rank
+                else:
+                    need(rank < (1024 if number else 2048), f"{code}: too many ranked words")
+                    value = rank
+                    rank += 1
+                rows.setdefault(key, []).append(number * 2048 + value)
+    need(languages, "empty language table")
+    keys = by_bytes(rows)
+    pack = Pack(b"L")
+    pack.count(len(languages))
+    pack.strings(keys, "language words", encoding="ascii")
+    pack.rows([rows[key] for key in keys], "language ranks")
+    return pack.data
+
+
 def packs(source):
     """Every pack that ships, by file name; [source] gives the text of a table."""
     return {
@@ -290,6 +336,7 @@ def packs(source):
             counted(source("en_history_totals.txt")), counted(source("en_sentence_starts.txt"))),
         "en_fixes.bin": pack_fixes(*corrections(source("en_corrections.txt")), listed(source("en_rare_forms.txt"))),
         "en_apostrophes.bin": pack_apostrophes(counted(source("en_apostrophe_windows.txt"))),
+        "en_other_languages.bin": pack_languages(source("en_other_languages.txt")),
     }
 
 

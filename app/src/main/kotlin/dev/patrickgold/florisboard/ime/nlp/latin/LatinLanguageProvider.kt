@@ -1497,12 +1497,17 @@ class LatinLanguageProvider internal constructor(
         if (between.isEmpty()) return null
         val untilGap = untilNext.dropLast(between.length)
         val typed = untilGap.takeLastWhile { DictFold.isWordChar(it) || it == '\'' }
-        if (typed.isEmpty() || isInAnotherLanguage(next, untilNext, index)) return null
+        if (typed.isEmpty()) return null
         val textBefore = untilGap.dropLast(typed.length)
-        if (nextWritten == null && between == " " && content.offset >= 0 && TouchTrace.wasFullyTyped(composing) &&
-            prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS &&
-            !goesOnBehind(content.textAfterSelection)
-        ) {
+        val replaced = if (nextWritten == null) TouchTrace.replacedBy(typed) else null
+        val typedTogether = nextWritten == null && between == " " && content.offset >= 0 &&
+            TouchTrace.wasFullyTyped(composing) && !goesOnBehind(content.textAfterSelection)
+        if (typedTogether) {
+            languageChange(subtype, index, typed, textBefore, content.offset + textBefore.length, next, replaced?.first)
+                ?.let { return it }
+        }
+        if (isInAnotherLanguage(next, untilNext, index)) return null
+        if (typedTogether && prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS) {
             val keyed = TouchTrace.finishedAsKeyed(typed)
             val joined = keyed?.let { joinedSpelling(it, composing, textBefore, index) }
             if (joined != null && !host.tookBack("en", typed) && !host.tookBack("en", composing) &&
@@ -1515,7 +1520,7 @@ class LatinLanguageProvider internal constructor(
             revisionLeftOpen(subtype, index, content, textBefore, typed + between, next)?.let { return it }
             if (nextWritten == null && !inCodeSpan(textBefore) && !isProtectedToken(typed, textBefore)) {
                 val start = if (content.offset >= 0) content.offset + textBefore.length else -1
-                val original = reconsider(subtype, index, typed, textBefore, next)
+                val original = replaced?.let { reconsider(subtype, index, typed, textBefore, next, it) }
                 if (original != null) {
                     return WordRevision(typed, original, start, between, next, correctedFrom = original)
                 }
@@ -1580,6 +1585,48 @@ class LatinLanguageProvider internal constructor(
         )
     }
 
+    /** Let one more typed word settle the start of a quote or a return to English. */
+    private suspend fun languageChange(
+        subtype: Subtype, index: LowerIndex, typed: String, before: String, start: Int, next: String,
+        original: String?,
+    ): WordRevision? {
+        val languages = packs.otherLanguages ?: return null
+        if (original != null) {
+            // "Voice" can be Portuguese "voce". A correction from those exact keys must still stand.
+            val following = index.fold(next)
+            val frequency = index.freq[following] ?: 0
+            // A two-letter slip and a listed English word need a common reading together.
+            val pair = frequency < CLEAR_FIX_MIN_FREQ && languages.sameLanguage(
+                original, next, requireCommonSecond = original.length == 2 && frequency >= AUTOCORRECT_MIN_FREQ,
+            )
+            if (!pair) {
+                // A weak guess at the first word of a new sentence may have interrupted the previous language.
+                if ((index.freq[index.fold(typed)] ?: 0) >= CLEAR_FIX_MIN_FREQ || before.isBlank() ||
+                    !startsSentence(before) || !languages.continuesInSameLanguage(before, original, next) ||
+                    bigramsFor(subtype).countOf("${index.fold(typed)} $following") != 0L
+                ) return null
+            }
+            if (isProtectedToken(original, before) || inCodeSpan(before)) return null
+            if (original.equals(typed, ignoreCase = true) &&
+                (!original.all { it.isLowerCase() } || startsSentence(before))
+            ) return null
+            return WordRevision(typed, original, start, " ", next, correctedFrom = original)
+        }
+        // German "im Sommer" and English "I'm happy" can follow the same German sentence.
+        if (before.isBlank() || !startsSentence(before) || TouchTrace.finishedAsKeyed(typed) != typed ||
+            prefs.correction.autoCorrectStrength.get() == AutoCorrectStrength.CAUTIOUS
+        ) return null
+        val choice = englishFixFor(typed, subtype, index) ?: return null
+        val following = index.fold(next)
+        if (choice == typed || (index.freq[following] ?: 0) < CLEAR_FIX_MIN_FREQ ||
+            !languages.isOneOfThem(typed, before) || languages.sameLanguage(typed, next, allowEnglish = true) ||
+            bigramsFor(subtype).countOf("${index.fold(choice)} $following") < 10L ||
+            isProtectedToken(typed, before) || inCodeSpan(before) || isUsersOwnSpelling(typed, subtype) ||
+            host.tookBack("en", typed, choice)
+        ) return null
+        return WordRevision(typed, choice, start, " ", next)
+    }
+
     /**
      * Reweigh only real-word substitutions. The original taps must explain the exact change Space
      * made, and the following word must put it well below the same threshold. The editor separately
@@ -1591,8 +1638,9 @@ class LatinLanguageProvider internal constructor(
         written: String,
         before: String,
         next: String,
+        replaced: Pair<String, FloatArray>,
     ): String? {
-        val (original, points) = TouchTrace.replacedBy(written) ?: return null
+        val (original, points) = replaced
         val typed = index.fold(original)
         val changed = index.fold(written)
         if (typed == changed || typed.length < 3 || typed !in index.freq || changed !in index.freq ||
@@ -4919,8 +4967,19 @@ class LatinLanguageProvider internal constructor(
      * Whether [word] and the text [before] it are in another language than this keyboard's English ([OtherLanguages]).
      * There nothing is a slip because English lacks it, and an English word is most likely one of theirs.
      */
-    private fun isInAnotherLanguage(word: String, before: CharSequence, index: LowerIndex): Boolean =
-        index.lang == "en" && packs.otherLanguages?.isOneOfThem(word, before) == true
+    private fun isInAnotherLanguage(word: String, before: CharSequence, index: LowerIndex): Boolean {
+        if (index.lang != "en") return false
+        val languages = packs.otherLanguages ?: return false
+        val lower = index.fold(word)
+        return when (languages.match(word, before)) {
+            OtherLanguages.Match.NONE -> englishLeftAsTyped.amongOddWords(lower) && !isMisspelling(word) &&
+                languages.followsCommonPair(before)
+            OtherLanguages.Match.CURRENT -> true
+            // Strong English typos may resume after punctuation. Keep known words of the previous language.
+            OtherLanguages.Match.PREVIOUS_SENTENCE -> !isMisspelling(word) && Contractions.of(lower) == null &&
+                (lower in index.freq || englishLeftAsTyped.always(lower) || englishLeftAsTyped.amongOddWords(lower))
+        }
+    }
 
     /** Of [staysAsTyped], a form of a word the list holds: a plural, the possessive of a name, a contraction. */
     private fun isFormMeant(word: String, before: CharSequence, index: LowerIndex): Boolean {

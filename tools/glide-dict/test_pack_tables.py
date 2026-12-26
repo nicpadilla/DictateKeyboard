@@ -14,7 +14,7 @@ import unittest
 
 import pack_tables
 from pack_tables import (EDGE, SYMBOLS, Refused, corrections, counted, letter_costs, listed, pack_apostrophes,
-                         pack_context, pack_fixes, pack_words)
+                         pack_context, pack_fixes, pack_languages, pack_words)
 
 
 class Sections:
@@ -154,11 +154,32 @@ class Apostrophes(unittest.TestCase):
         self.assertEqual(len(data), pack.at)
 
 
+class Languages(unittest.TestCase):
+    def test_words_can_have_a_rank_a_name_and_a_supporting_use(self):
+        data = pack_languages("en\tthe die\nde\tdie ich\tsommer\nid\tyang Dan di\tdie\n")
+        self.assertEqual(b"KBT1L", bytes(data[:5]))
+        pack = Sections(data)
+        self.assertEqual([3], pack.take("i", 1))
+        self.assertEqual(["dan", "di", "die", "ich", "sommer", "the", "yang"], pack.strings())
+        self.assertEqual([[4096 + 1024 + 1], [4097], [1, 2048, 4096 + 2047], [2049],
+                          [2048 + 2047], [0], [4096]], pack.rows(7))
+        self.assertEqual(len(data), pack.at)
+
+    def test_languages_and_words_must_have_distinct_valid_entries(self):
+        for bad in ("", "fr\tle", "en\tthe\nen\tbus", "en\tA", "en\tthe\tbus", "en\tthe\ntwo",
+                    "en\tthe\nde\tdie die", "en\tthe\nde\tdie\tdie", "en\tthe\nde\tübel"):
+            with self.subTest(text=bad), self.assertRaises(Refused):
+                pack_languages(bad)
+        with self.assertRaises(Refused):
+            pack_languages("en\tthe\n" + "".join(f"lang{i}\tx\n" for i in range(32)))
+
+
 class Command(unittest.TestCase):
     SOURCES = {
         "en.json": '{"the": 255}', "de.json": '{"der": 255}', "en_bigrams.txt": "of the\t9\n", "en_trigrams.txt": "",
         "en_history_totals.txt": "of\t12\n", "en_sentence_starts.txt": "<s>\t9\n<s> so\t2\n",
         "en_corrections.txt": "teh\tthe\n", "en_rare_forms.txt": "aalii\n", "en_apostrophe_windows.txt": Apostrophes.WINDOWS,
+        "en_other_languages.txt": "en\tthe\nde\tder\n",
     }
 
     def run_on(self, **changed):
@@ -188,8 +209,8 @@ class Command(unittest.TestCase):
     def test_the_same_tables_make_the_same_bytes(self):
         packs, message = self.run_on()
         self.assertIsNone(message)
-        self.assertEqual({"en_words.bin", "de_words.bin", "en_context.bin", "en_fixes.bin", "en_apostrophes.bin"},
-                         set(packs))
+        self.assertEqual({"en_words.bin", "de_words.bin", "en_context.bin", "en_fixes.bin", "en_apostrophes.bin",
+                          "en_other_languages.bin"}, set(packs))
         self.assertEqual(packs, self.run_on()[0])
 
     def test_one_table_that_is_refused_leaves_every_pack_as_it_was(self):

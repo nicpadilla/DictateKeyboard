@@ -1260,6 +1260,28 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun onlyAnAutomaticCorrectionCanBeReversedAtALanguageChange() {
+        fun after(next: String, written: String = "voice"): WordRevision? {
+            type("voce")
+            TouchTrace.wordEnded(written)
+            next.forEach { TouchTrace.commit(it.toString()) }
+            val content = composing("She said voice $next", next)
+            return runBlocking { provider.revisionBefore(Subtype.DEFAULT, content, null) }
+        }
+        val reversal = assertNotNull(after("esta"))
+        assertEquals("voice", reversal.typed)
+        assertEquals("voce", reversal.revised)
+        assertTrue(reversal.restoresTyped)
+        assertNull(after("control"))
+        assertNull(after("esta", written = "vote"))
+        assertNull(revision("She said voice esta"))
+        assertEquals("I'm", revised("Das ist gut. im happy"))
+        assertEquals("don't", revised("Je veux bien. dont worry"))
+        assertNull(revised("Das ist gut. im Sommer"))
+        assertNull(revised("Das ist gut. als Kind"))
+    }
+
+    @Test
     fun `a strong next word can overturn the tap reading that actually won`() {
         fun after(next: String): WordRevision? {
             type("tight", 0 to 'r')

@@ -344,8 +344,9 @@ def maybe_names(data: dict, earlier, dictionaries: tuple) -> list:
 
 def read_kept(path: str) -> list:
     """The words of [path] (en_kept_words.txt), one a line, `#` lines aside."""
-    lines = (line.strip() for line in open(path, encoding="utf-8"))
-    return [line for line in lines if line and not line.startswith("#")]
+    with open(path, encoding="utf-8") as source:
+        lines = (line.strip() for line in source)
+        return [line for line in lines if line and not line.startswith("#")]
 
 
 def main():

@@ -336,7 +336,7 @@ class ReadAheadTest {
         val tables = host.reads().filter { it.startsWith("en") && "learned" !in it }
         assertEquals(
             listOf(
-                "en_words.bin", "en_fixes.bin", "en_left_as_typed.txt", "en_other_languages.txt", "en_context.bin",
+                "en_words.bin", "en_fixes.bin", "en_left_as_typed.txt", "en_other_languages.bin", "en_context.bin",
                 "en_phrases.tsv", "en_apostrophes.bin",
             ),
             tables,
@@ -370,7 +370,7 @@ class ReadAheadTest {
         runCatching { runBlocking { provider.spell(english, "hpme", emptyList(), emptyList(), 5, true, true) } }
         assertEquals(
             setOf(
-                "en_words.bin", "user's dictionary", "en_left_as_typed.txt", "en_fixes.bin", "en_other_languages.txt",
+                "en_words.bin", "user's dictionary", "en_left_as_typed.txt", "en_fixes.bin", "en_other_languages.bin",
             ),
             host.reads().toSet(), "nothing of what words stand beside",
         )

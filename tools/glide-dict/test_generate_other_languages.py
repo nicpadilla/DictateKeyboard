@@ -8,7 +8,7 @@ table as it ships.
 import json, os, unittest
 
 from generate_corrections import TABLES
-from generate_other_languages import ASSETS, ENGLISH, HEAD, WORDS, WORDS_THERE, commonest, names_in
+from generate_other_languages import ENGLISH, HEAD, PAIR_WORDS, WORDS, WORDS_THERE, commonest, names_in
 
 
 class Commonest(unittest.TestCase):
@@ -31,9 +31,9 @@ class Commonest(unittest.TestCase):
 class Shipped(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(ASSETS, "en_other_languages.txt"), encoding="ascii") as f:
+        with open(os.path.join(TABLES, "en_other_languages.txt"), encoding="ascii") as f:
             cls.text = f.read()
-        cls.languages = dict(line.split("\t") for line in cls.text.removeprefix(HEAD).splitlines())
+        cls.languages = dict(line.split("\t", 1) for line in cls.text.removeprefix(HEAD).splitlines())
 
     def test_english_comes_first_with_the_words_of_the_list(self):
         self.assertEqual("en", next(iter(self.languages)))
@@ -43,12 +43,20 @@ class Shipped(unittest.TestCase):
     def test_every_language_has_its_words_once(self):
         self.assertEqual(28, len(self.languages))
         for language, line in self.languages.items():
-            words = line.split(" ")
+            frequent, _, extra = line.partition("\t")
+            words = frequent.split(" ")
             self.assertEqual(len(words), len(set(words)), language)
             self.assertTrue(all(w.isalpha() and w[1:].islower() for w in words), language)
             self.assertEqual(set(), {w for w in words if not w.islower()} - {w.capitalize() for w in WORDS_THERE}, language)
             if language not in ("en", "hi"):
                 self.assertEqual(WORDS, sum(w.islower() for w in words), language)
+                more = extra.split()
+                self.assertEqual(PAIR_WORDS - WORDS, len(more), language)
+                self.assertEqual(sorted(set(more)), more, language)
+                self.assertTrue(all(w.isalpha() and w.islower() for w in more), language)
+                self.assertFalse(set(more).intersection(w.lower() for w in words), language)
+            else:
+                self.assertEqual("", extra, language)
         self.assertEqual("Dan", self.languages["id"].split(" ")[1])
         self.assertTrue(self.languages["en"].islower())
 

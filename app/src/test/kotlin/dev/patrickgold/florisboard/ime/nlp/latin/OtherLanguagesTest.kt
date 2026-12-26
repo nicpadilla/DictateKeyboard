@@ -16,13 +16,14 @@ import dev.patrickgold.florisboard.ime.editor.EditorContent
 import dev.patrickgold.florisboard.ime.editor.EditorRange
 import dev.patrickgold.jetpref.datastore.jetprefDataStoreOf
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertSame
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** That a text in another language is known for one by its commonest words ([OtherLanguages]), and then left alone. */
@@ -31,7 +32,7 @@ class OtherLanguagesTest {
     private val host by lazy { ShippedHost(prefs) }
     private val provider by lazy { LatinLanguageProvider(host) }
     private val shipped by lazy {
-        OtherLanguages.parse(host.assetText("${PackedTables.DIRECTORY}/${PackedTables.OTHER_LANGUAGES}"))
+        checkNotNull(PackedTables(host::openAsset).otherLanguages)
     }
 
     @BeforeTest
@@ -52,7 +53,27 @@ class OtherLanguagesTest {
 
     // ── The rule, on a table small enough to read ──────────────────────────────────────────────────────
 
-    private val small = OtherLanguages.parse(
+    /** Build a fixture from readable rows and check the same format against the full shipped file below. */
+    private fun pack(text: String): PackWriter {
+        val languages = text.lines().filter { it.isNotBlank() && !it.startsWith('#') }
+        val codes = sortedMapOf<String, MutableList<Int>>()
+        languages.forEachIndexed { index, line ->
+            val fields = line.split('\t')
+            var place = 0
+            fields[1].split(' ').forEach { word ->
+                val rank = if (word[0].isUpperCase()) 1024 + place else place++
+                codes.getOrPut(word.lowercase()) { mutableListOf() }.add(index * 2048 + rank)
+            }
+            fields.getOrNull(2)?.split(' ')?.forEach { word ->
+                codes.getOrPut(word) { mutableListOf() }.add(index * 2048 + 2047)
+            }
+        }
+        return PackWriter('L').ints(languages.size).strings(*codes.keys.toTypedArray()).rows(*codes.values.toTypedArray())
+    }
+
+    private fun table(text: String) = PackInput.read(pack(text).open(), 'L', ::OtherLanguages)
+
+    private val small = table(
         "# head\nen\tthe to you and in was die\nde\tdie der und in das ich ist nicht\nnl\tde van het een en in\n",
     )
 
@@ -84,12 +105,12 @@ class OtherLanguagesTest {
         assertTrue(small.isOneOfThem("haus", "das ist " + "word ".repeat(6)))
         assertFalse(small.isOneOfThem("haus", "#das @ist "))
         assertFalse(small.isOneOfThem("haus", "DAS IST "))
-        assertFalse(OtherLanguages.parse("en\ta\nxx\tu n y\n").isOneOfThem("y", "u n "))
+        assertFalse(table("en\ta\nxx\tu n y\n").isOneOfThem("y", "u n "))
     }
 
     @Test
     fun `a name in English is an everyday word there only while it is asked about`() {
-        val names = OtherLanguages.parse("en\tthe to you and\nid\tyang Dan di ini\npt\tde que Eu\n")
+        val names = table("en\tthe to you and\nid\tyang Dan di ini\npt\tde que Eu\n")
         assertTrue(names.isOneOfThem("dan", "ini "))
         assertTrue(names.isOneOfThem("eu", "o que "))
         assertFalse(names.isOneOfThem("dan", ""))
@@ -99,11 +120,56 @@ class OtherLanguagesTest {
     }
 
     @Test
-    fun `anything but the table is none`() {
-        for (text in listOf("", "# head\n", "de\tder die das\n", "en\tthe to\nder die das\n")) {
-            assertSame(OtherLanguages.EMPTY, OtherLanguages.parse(text), text)
+    fun supportingWordsCanConfirmALanguageButCannotStartOne() {
+        val table = table("en\tthe bus end\nde\tim die\tanfang ende sommer\nfr\til la\tavait bonjour vu\n")
+        for (word in listOf("anfang", "ende", "Sommer")) {
+            assertTrue(table.sameLanguage("im", word), word)
+            assertTrue(table.sameLanguage(word, "im"), word)
+            assertFalse(table.sameLanguage("il", word), word)
         }
-        assertFalse(OtherLanguages.EMPTY.isOneOfThem("ist", "das "))
+        assertFalse(table.sameLanguage("sommer", "ende"))
+        assertFalse(table.isOneOfThem("ende", "im anfang "))
+        assertFalse(table.sameLanguage("im", "im"))
+        assertFalse(table.sameLanguage("im", "SOMMER"))
+        assertFalse(shipped.sameLanguage("teh", "bus"))
+        assertFalse(shipped.sameLanguage("teh", "city"))
+        assertTrue(shipped.sameLanguage("voce", "esta"))
+        assertTrue(shipped.sameLanguage("je", "ne", requireCommonSecond = true))
+        assertTrue(shipped.sameLanguage("si", "es", requireCommonSecond = true))
+        assertFalse(shipped.sameLanguage("ti", "pies", requireCommonSecond = true))
+    }
+
+    @Test
+    fun aQuoteCanStartAnotherLanguageAndANewSentenceCanReturnToEnglish() {
+        assertTrue(shipped.isOneOfThem("pas", "She said je ne sais "))
+        assertTrue(shipped.followsCommonPair("They said yo no "))
+        assertFalse(shipped.followsCommonPair("They said YO NO "))
+        assertFalse(shipped.followsCommonPair("They said yo. No "))
+        assertFalse(shipped.followsCommonPair("They said yo\nno "))
+        assertFalse(shipped.followsCommonPair("They said yo #no "))
+        assertEquals("vendo", written("The song goes yo no ", "vendo"))
+        assertEquals("the", written("The sign says ", "teh"))
+        assertEquals("this", written("Ich bin da. ", "thsi"))
+        assertEquals("im", written("Das ist gut. ", "im"))
+        assertEquals("im", written("ich bin ", "im"))
+        val french = "Il n'augmenterait pas mon salaire. "
+        assertTrue(shipped.continuesInSameLanguage(french, "enchante", "de"))
+        assertFalse(shipped.continuesInSameLanguage(french, "enchante", "the"))
+        assertFalse(shipped.continuesInSameLanguage(french, "enchante", "ich"))
+    }
+
+    @Test
+    fun invalidLanguagePacksFailToLoad() {
+        for (input in listOf(PackWriter('W'), PackWriter('L'), PackWriter('L').ints(0), PackWriter('L').ints(33))) {
+            assertFailsWith<IOException> { PackInput.read(input.open(), 'L', ::OtherLanguages) }
+        }
+    }
+
+    @Test
+    fun everyLanguageAndRankAgreesWithTheSourceTable() {
+        val expected = pack(EvalKeyboard.dictFile("en_other_languages.txt").readText()).open().readBytes()
+        val shipped = host.openAsset("${PackedTables.DIRECTORY}/${PackedTables.OTHER_LANGUAGES}").use { it.readBytes() }
+        assertTrue(expected.contentEquals(shipped), "Run python3 tools/glide-dict/pack_tables.py")
     }
 
     // ── The table that ships ───────────────────────────────────────────────────────────────────────────

@@ -170,13 +170,17 @@ spelling is; none of their text is shipped:
 The table is chosen with share-alike data and is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
 
 ## The commonest words of other languages
-`en_other_languages.txt` ships inside the app: the 400 commonest words of 26 languages, by which the English corrector tells
-that a text is in another one and leaves it alone, and the 2,000 commonest of English that speak against it. Never offered.
-`generate_other_languages.py` writes it. The words and their order are **wordfreq**'s, cited above, **CC BY-SA 4.0**, without
-accents; those of English are `en.json`'s, and those of Hindi, as people write it in Latin letters, were chosen by hand
-(`other_romanised.txt`). The table is shared under **CC BY-SA 4.0**, not the Apache-2.0 license of the code.
+`generate_other_languages.py` writes `bundled/en_other_languages.txt`. The app reads `en_other_languages.bin`.
+The English corrector uses the 2,000 most common English words and up to 400 common words per other language
+to recognize a change of language. Up to 1,600 more words per language help confirm short phrases.
+The keyboard never offers suggestions from this table.
+
+**wordfreq** (cited above, **CC BY-SA 4.0**) supplies the words and ranks for 26 languages. The generator removes
+accents and sorts the extra words. English comes from `en.json` and Hindi in Latin letters from the hand-written
+`other_romanised.txt`. The text table and binary file share the **CC BY-SA 4.0** license.
 
     python generate_other_languages.py
+    python pack_tables.py
 
 ## Added words (English)
 `english_words.py`'s sources end in 2018, so `en.json` lacks what people have come to write since, and much that they wrote
