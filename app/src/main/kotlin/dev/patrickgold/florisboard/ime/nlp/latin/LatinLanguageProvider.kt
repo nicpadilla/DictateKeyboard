@@ -4503,23 +4503,33 @@ class LatinLanguageProvider internal constructor(
                     following = { pairs?.countOf("$it $next") ?: 0L },
                 )
             }
-            // A spelling used earlier in the paragraph can take third place. Keep the typed spelling
-            // and the word Space will insert where they are.
+            // Keep the original, the first two choices and any saved correction where they are.
             val third = strip.getOrNull(2)
-            if (preferred == null && mayBeLearned && !goesOnBehind(content.textAfterSelection) &&
-                third?.isEligibleForAutoCommit != true && !third?.text?.toString().equals(word, true)
+            if (preferred == null && !goesOnBehind(content.textAfterSelection) &&
+                third?.isLearned != true && third?.isEligibleForAutoCommit != true &&
+                !third?.text?.toString().equals(word, true)
             ) {
-                val recent = RecentSpelling.find(foldedTyped, before) {
+                val recent = if (!mayBeLearned) null else RecentSpelling.find(foldedTyped, before) {
                     it in index.freq && mayBringUp(it, "en") && !AutoCommitGate.isTaboo(it)
                 }
-                if (recent != null && strip.take(3).none { it.text.toString().equals(recent, true) } &&
-                    (third == null || !RecentSpelling.keep(
-                        foldedTyped, index.fold(third.text.toString()), recent, index.freq, previous, bigramsFor(subtype),
-                    ))
+                val extra = if (recent != null) {
+                    recent.takeUnless {
+                        third != null && RecentSpelling.keep(
+                            foldedTyped, index.fold(third.text.toString()), recent, index.freq, previous, bigramsFor(subtype),
+                        )
+                    }
+                } else if (mayCorrect && !nameInSentence && foldedTyped.length in 4..15 &&
+                    ownWords[foldedTyped] == null && !beginsLongerWord(foldedTyped, subtype, index, ownWords) &&
+                    !isKnownSpelling(word, before, index) && !host.tookBack("en", word)
                 ) {
-                    val offer = strip.firstOrNull { it.text.toString().equals(recent, true) }
+                    SpellingAlternatives.suggest(
+                        foldedTyped, third?.let { index.fold(it.text.toString()) }, index, ctxPrevWord, bigramsFor(subtype),
+                    )?.takeIf { mayBringUp(it, "en") && !AutoCommitGate.isTaboo(it) }
+                } else null
+                if (extra != null && strip.take(3).none { it.text.toString().equals(extra, true) }) {
+                    val offer = strip.firstOrNull { it.text.toString().equals(extra, true) }
                         ?: WordSuggestionCandidate(
-                            text = cased(index.canonical[recent] ?: recent), confidence = 0.5, sourceProvider = this,
+                            text = cased(index.canonical[extra] ?: extra), confidence = 0.5, sourceProvider = this,
                             isEligibleForAutoCommit = false,
                         )
                     strip = if (strip.isEmpty()) withSlipAtSpace(strip, word, offer) else withOffers(strip, word, listOf(offer))

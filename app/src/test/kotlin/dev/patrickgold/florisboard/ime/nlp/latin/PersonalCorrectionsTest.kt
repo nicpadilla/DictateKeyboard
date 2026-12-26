@@ -193,6 +193,25 @@ class PersonalCorrectionsTest {
     }
 
     @Test
+    fun alternateSpellingsLeaveValidWordsAndCloseChoicesAlone() {
+        val words = listOf("field", "speed", "steak", "stick", "noise", "nose", "feel", "knock", "berries", "spring")
+        val index = LowerIndex.of("en", words.associateWith { 200 })
+        fun suggest(typed: String, current: String? = null) =
+            SpellingAlternatives.suggest(typed, current, index, null, NgramIndex.EMPTY)
+        assertEquals("field", suggest("feald"))
+        assertEquals("speed", suggest("spead"))
+        assertEquals("feel", suggest("pheel"))
+        assertEquals("knock", suggest("knok"))
+        assertEquals("berries", suggest("berrys"))
+        assertNull(suggest("steack", "steak"))
+        assertNull(suggest("nouse", "noise"))
+        assertNull(suggest("sping", "spring"))
+        assertNull(suggest("field"))
+        assertNull(suggest("fe4ld"))
+        assertNull(suggest("a feald"))
+    }
+
+    @Test
     fun neighbouringKeysRecoverWordsWithFewSharedTriples() {
         val index = LongSpellings(listOf("announcement", "particularly"))
         assertEquals("announcement", index.suggest("annpunxwnent", emptyList(), null))

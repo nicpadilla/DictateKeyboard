@@ -1270,6 +1270,19 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun aSimilarSoundCanAddATapChoiceWithoutTakingOverSpace() {
+        for ((text, expected) in listOf(
+            "We plowed the feald" to "field", "I was stunned by the spead" to "speed",
+            "He turned out to be a theaf" to "thief", "I pheel" to "feel",
+            "Think morallie" to "morally", "Many berrys" to "berries",
+        )) {
+            val shown = strip(text)
+            assertTrue(shown.take(3).any { it.text == expected && !it.isEligibleForAutoCommit }, text)
+            assertEquals(1, shown.count { it.text == expected }, text)
+        }
+    }
+
+    @Test
     fun aRepeatedWordCanBeTappedWithoutMovingTheFirstTwoChoices() {
         fun options(text: String, private: Boolean) = runBlocking {
             val word = text.substringAfterLast(' ')
