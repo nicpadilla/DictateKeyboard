@@ -319,12 +319,12 @@ internal class BarTyping(private val help: Help) {
     fun breakLine(field: FieldText): FieldText {
         val start = begin(field)
         field.selection?.let { return typeOver(it, "\n") }
-        if (!help.convertsInput && TouchTrace.wasFullyTyped(wordBefore(start))) {
-            endWord('\n', start, writesCapital = true)
-        }
+        val typed = !help.convertsInput && TouchTrace.wasFullyTyped(wordBefore(start))
+        if (typed) endWord('\n', start, writesCapital = true)
         TouchTrace.reset()
         if (textBefore.endsWith(' ') && start.ahead != Ahead.NONE) takeOutSpace(start.ahead)
         write("\n")
+        if (typed) revise()
         return field()
     }
 
@@ -460,7 +460,7 @@ internal class BarTyping(private val help: Help) {
             start = at,
             asTyped = corrected == null && TouchTrace.wasFullyTyped(word),
             endingChar = endingChar,
-            revision = answer.revision.takeIf { endingChar != '\n' },
+            revision = answer.revision,
             correctedFromKeys = corrected != null && TouchTrace.wasFullyTyped(word),
             isUndone = help::isUndoneRevision,
         )

@@ -40,6 +40,42 @@ class ExpectedContentTest {
 
     private suspend fun reported(cursor: Int) = queue.popUntilOrNull { it.selection == EditorRange.cursor(cursor) }
 
+    @Test
+    fun `trust a composing region only after the field reports it`() = runTest {
+        val word = written("teh").copy(localComposing = EditorRange(0, 3))
+        queue.push(word)
+        assertFalse(queue.reportsComposing)
+        assertNull(queue.reported(word.selection, EditorRange.Unspecified))
+        assertFalse(queue.reportsComposing)
+
+        queue.push(word)
+        assertEquals(word, queue.reported(word.selection, word.composing))
+        assertTrue(queue.reportsComposing)
+
+        val space = written("the ")
+        queue.push(space)
+        assertEquals(space, queue.reported(space.selection, EditorRange.Unspecified))
+        assertTrue(queue.reportsComposing, "a finished word should have no composing region")
+
+        queue.push(word)
+        assertNull(queue.reported(word.selection, EditorRange.Unspecified))
+        assertFalse(queue.reportsComposing, "the editor ignored a region we asked it to set")
+    }
+
+    @Test
+    fun `a coalesced report after finishing a word says nothing about the next field`() = runTest {
+        val word = written("teh").copy(localComposing = EditorRange(0, 3))
+        val done = written("the")
+        queue.push(word)
+        queue.reported(word.selection, word.composing)
+        queue.push(word)
+        queue.push(done)
+        assertEquals(done, queue.reported(done.selection, EditorRange.Unspecified))
+        assertTrue(queue.reportsComposing)
+        queue.clear()
+        assertFalse(queue.reportsComposing)
+    }
+
     private val lines = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
 
     private fun EditorContent.enter(type: Int = lines, action: Int = 0, app: String = "org.example.notes") =

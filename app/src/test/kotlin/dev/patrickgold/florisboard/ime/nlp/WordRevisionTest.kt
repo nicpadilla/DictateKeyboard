@@ -82,6 +82,25 @@ class WordRevisionTest {
     }
 
     @Test
+    fun enterRequiresTheLineBreakAtTheExpectedCursor() {
+        val line = "I just got hone from\n"
+        assertTrue(hone.endedAtLineBreak(line, line.length))
+        assertFalse(hone.endedAtLineBreak(line.dropLast(1), line.length))
+        assertFalse(hone.endedAtLineBreak("", 0))
+        assertFalse(hone.endedAtLineBreak(line, -1))
+        assertFalse(hone.endedAtLineBreak(line, line.length - 1))
+        assertFalse(hone.endedAtLineBreak(line + "\n", line.length + 1))
+        assertFalse(WordRevision("hone", "home", -1, " ", "from").endedAtLineBreak(line, 9))
+        val edit = assertNotNull(revisionEdit(line, hone))
+        assertEquals(" from\n", edit.tail)
+        val changed = write(line, edit.deleteBefore, edit.revised + edit.tail)
+        assertEquals("I just got home from\n", changed)
+        assertTrue(revisionStands(changed, edit))
+        assertFalse(revisionStands(changed + "N", edit))
+        assertEquals(line, write(changed, edit.restoreDeleteBefore, edit.typed + edit.tail))
+    }
+
+    @Test
     fun `a mark or a capital written at the next word's end does not stop the revision`() {
         val marked = assertNotNull(revisionEdit("I just got hone from. ", hone))
         assertEquals(" from. ", marked.tail)

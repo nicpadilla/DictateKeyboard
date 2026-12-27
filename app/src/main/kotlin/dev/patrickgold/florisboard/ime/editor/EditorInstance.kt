@@ -671,19 +671,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         phantomSpace.setInactive()
         return when {
             isPhantomSpaceActive -> super.commitText("$SPACE$text")
-            // A line break or a single symbol leaves the cursor in place. Some editors still return
-            // the old space until the next frame and never send another cursor report for this edit.
-            isDropMaterializedSpace && text.length == 1 -> replaceTextBeforeCursor(1, text).also { written ->
-                if (written) expectSpaceBeforeCursorReplaced(text)
-            }
-            isDropMaterializedSpace -> {
-                val before = textBeforeCursorFromEditor(1 + READ_BACK_SLACK)
-                if (before == null) {
-                    replaceTextBeforeCursor(1, text)
-                } else {
-                    replaceBeforeCursorChecked(before, deleteBefore = 1, text)
-                }
-            }
+            isDropMaterializedSpace -> replacePendingSpace(text)
             else -> super.commitText(text)
         }
     }
@@ -876,6 +864,7 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
                 range = replaceRange,
                 rangeText = completionRangeText(content, replaceRange),
             ).also { isWritten ->
+                if (!isWritten) phantomSpace.setInactive()
                 if (isWritten && correctionOf != null && content.offset >= 0) {
                     reportCorrection(replaceRange.start, correctionOf, text)
                 }

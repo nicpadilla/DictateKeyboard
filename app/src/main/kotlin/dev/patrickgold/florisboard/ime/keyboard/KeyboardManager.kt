@@ -868,7 +868,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * [promiseSpace] is false where a mark, an emoji or a line break ends the word: it is written right behind the
      * word, as behind one typed right. Only a word taken from the strip promises a space.
      */
-    private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean, fullyTyped: Boolean) {
+    private fun commitAutoCorrection(candidate: SuggestionCandidate, promiseSpace: Boolean, fullyTyped: Boolean): Boolean {
         // Read before the commit — afterwards the editor holds the corrected word and the typed one is
         // gone for good.
         val content = editorInstance.activeContent
@@ -891,12 +891,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         // A correction goes into the field carrying the word it replaced, which a text field offers back
         // under "Replace" (keyboards phase 4b).
-        commitCandidate(
+        val committed = commitCandidate(
             candidate,
             byUser = false,
             correctionOf = correction?.takeIf { it.change == SilentChange.CORRECTION }?.replaced,
             promiseSpace = promiseSpace,
         )
+        if (!committed) return false
         if (!promiseSpace) editorInstance.phantomSpace.setInactive()
         pendingAutoCorrection = correction
         lastWordCorrection = pendingAutoCorrection
@@ -911,6 +912,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // of the next word as well.
             noteMovedAlong(content.selection.end)
         }
+        return true
     }
 
     /**
@@ -984,8 +986,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (candidate != null) {
             // Committing clears the composing trace. Keep its taps for the next word's check first.
             if (fullyTyped && !goesOn) TouchTrace.wordEnded(candidate.text.toString())
-            commitAutoCorrection(candidate, promiseSpace = atSpace, fullyTyped = fullyTyped)
+            val committed = commitAutoCorrection(candidate, promiseSpace = atSpace, fullyTyped = fullyTyped)
             learning.chainBroken()
+            if (!committed) return null
         } else if (typedAgain != null) {
             lastWordCorrection = null
             learning.chainBroken()
@@ -1023,8 +1026,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * [RevisionTracker.wordEnded]'s to say. It is written once the space or mark that ends this word stands
      * ([applyPendingRevision]).
      *
-     * None at a line break: the edit would reach back over the new paragraph, where neither the backspace nor the strip
-     * could take it back.
+     * At Enter, [breakLine] checks that the editor kept the line and its break before changing an earlier word.
      */
     private fun noteFinishedWord(
         word: String,
@@ -1039,7 +1041,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             start = start,
             asTyped = candidate == null && fullyTyped,
             endingChar = endingChar,
-            revision = nlpManager.revisionAtWordEnd().takeIf { endingChar != '\n' },
+            revision = nlpManager.revisionAtWordEnd(),
             correctedFromKeys = candidate != null && fullyTyped,
             isUndone = nlpManager::isUndoneRevision,
         )
@@ -1057,13 +1059,15 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      *
      * [isNextPicked]: it was a pick that ended the word, and in the middle of a text nothing was written behind it.
      */
-    private fun applyPendingRevision(isNextPicked: Boolean = false) {
+    private fun applyPendingRevision(isNextPicked: Boolean = false, afterEnter: Boolean = false) {
         val revision = revisions.takePending() ?: return
         val before = editorInstance.textBeforeCursorFromEditor(
             revision.typed.length + revision.between.length + revision.next.length + READ_BACK_SLACK,
         ) ?: return
+        val content = editorInstance.activeContent
+        if (afterEnter && (!content.selection.isCursorMode || !revision.endedAtLineBreak(before, cursorOf(content)))) return
         val edit = revisionEdit(before, revision, isNextPicked) ?: return
-        val textBefore = editorInstance.activeContent.textBeforeSelection
+        val textBefore = content.textBeforeSelection
         if (!textBefore.endsAsWritten(before)) return
         if (!editorInstance.reviseTextBeforeCursor(before, edit, revision.start)) {
             revisions.fieldRefused()
@@ -1138,24 +1142,25 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      *  candidate of its own accord (see [commitAutoCorrection]).
      * @param correctionOf the word [candidate] silently corrects, to be marked with it in the field, or null.
      * @param promiseSpace false where something else than a space follows at once ([EditorInstance.commitCompletion]).
+     * @return false if the editor refused the word replacement.
      */
     fun commitCandidate(
         candidate: SuggestionCandidate,
         byUser: Boolean = true,
         correctionOf: String? = null,
         promiseSpace: Boolean = true,
-    ) {
+    ): Boolean {
         // The typed word the strip offers back after a correction is not a word to write in a second time:
         // a tap on it takes the correction back, as a backspace right after it would (keyboards phase 4b).
         if (candidate is RestoreSuggestionCandidate) {
             restoreFromStrip(candidate)
-            return
+            return true
         }
         // Writing on from the strip: an undo still waiting for the next key has stood (keyboards phase 4b).
         pendingUndo.onPick()?.let(::confirmUndo)
         activeInternalField()?.let { field ->
             commitIntoField(field, candidate)
-            return
+            return true
         }
         pendingExpansion = null // this write does not come through onInputKeyUp (issue #283)
         // A tap on the strip replaces whatever the previous correction left behind, so there is nothing
@@ -1168,6 +1173,23 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         if (byUser) isRevisionAtLastKey = false
         if (byUser && candidate !is WordSuggestionCandidate) revisions.letGo()
         noteWriting()
+        val content = editorInstance.activeContent
+        // A tap replaces the whole word. Space inside a word is splitting it.
+        val replacesWholeWord = byUser && !content.isInFrontOfAnotherWord()
+        val pickedOver = if (byUser && candidate is WordSuggestionCandidate) {
+            editorInstance.textCompletionWouldReplace()
+        } else ""
+        if (candidate !is ClipboardSuggestionCandidate && candidate !is MathSuggestionCandidate &&
+            !editorInstance.commitCompletion(
+                candidate, wholeWord = replacesWholeWord, correctionOf = correctionOf, promiseSpace = promiseSpace,
+            )
+        ) {
+            // An editor can decline the replacement. Don't mark a correction or learn a pick it never wrote.
+            revisions.letGo()
+            learning.chainBroken()
+            TouchTrace.reset()
+            return false
+        }
         scope.launch {
             candidate.sourceProvider?.notifySuggestionAccepted(subtypeManager.activeSubtype, candidate)
         }
@@ -1188,12 +1210,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // taken from the strip rather than only for the user's own vocabulary: a pair is a statement
             // about this sentence, not about who owns the word.
             //
-            // Read here, before the commit, because afterwards the composing region is gone and the text
-            // before the cursor ends in the word we just wrote. Same rule the provider uses for its own
-            // context, kept deliberately narrow: letters and an apostrophe, nothing else.
+            // Use the content from before the commit. The composing word is gone now.
             val picked = candidate.text.toString()
-            val content = editorInstance.activeContent
-            editorInstance.textCompletionWouldReplace().takeIf { it.isNotEmpty() }?.let { word ->
+            pickedOver.takeIf { it.isNotEmpty() }?.let { word ->
                 notePickedOver(word, picked, compoundAtCursor(content, word, TouchTrace.wasFullyTyped(word)))
             }
             val textBefore = content.textBeforeSelection.removeSuffix(content.composingText)
@@ -1206,8 +1225,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // learned if that one still stands as typed.
             learning.picked(picked, wordStartOf(content), textBefore, previous, nlpManager.mayLearnWords())?.let(::learnKept)
         }
-        // A word written in front of another is not half of it, and a pick leaves the other one standing.
-        val replacesWholeWord = byUser && !editorInstance.activeContent.isInFrontOfAnotherWord()
         // The composing word is being replaced wholesale, so its tap evidence no longer describes what is
         // in the editor (issue #242).
         TouchTrace.reset()
@@ -1218,13 +1235,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             // itself — commitCompletion would treat the trailing token as something to replace. The
             // completion brings its own "=" when none was typed yet (issue #440).
             is MathSuggestionCandidate -> typeText(candidate.completion)
-            // A tapped word replaces the whole word the cursor stands in; the correction a space applies
-            // does not, because a space typed inside a word is splitting it.
             else -> {
-                val content = editorInstance.activeContent
-                editorInstance.commitCompletion(
-                    candidate, wholeWord = replacesWholeWord, correctionOf = correctionOf, promiseSpace = promiseSpace,
-                )
                 if (byUser) {
                     val isWithTail = replacesWholeWord && content.currentWordText.isNotEmpty()
                     val tail = if (isWithTail) wordTailLength(content.textAfterSelection) else 0
@@ -1233,6 +1244,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                 }
             }
         }
+        return true
     }
 
     private fun compoundAtCursor(content: EditorContent, word: String, fullyTyped: Boolean): CompoundPrefix? =
@@ -1809,19 +1821,11 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         learning.chainBroken()
     }
 
-    /**
-     * Writes the word [correction] replaced over the corrected one and the [boundary] behind it; true when the editor
-     * then reads so, or cannot be read. Read from the editor and written so that the cached content keeps up (keyboards
-     * phase 6): putting back a word of the same length (`teh` for `the`) moves no cursor, and the cache would keep the
-     * correction.
-     */
+    /** Restore the original spelling only while the editor confirms the correction and its boundary. */
     private fun writeTypedWord(correction: AutoCorrection, boundary: String): Boolean {
         val written = correction.inserted + boundary
         val typed = correction.replaced + boundary
-        // A field that does not answer took the correction unanswered too, and the text the keyboard keeps says that
-        // it stands there ([boundaryAfter]).
-        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK)
-            ?: return editorInstance.replaceTextBeforeCursor(written.length, typed)
+        val before = editorInstance.textBeforeCursorFromEditor(written.length + READ_BACK_SLACK) ?: return false
         if (!before.endsAsWritten(written)) return false
         return editorInstance.replaceBeforeCursorChecked(before, written.length, typed)
     }
@@ -1964,6 +1968,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     /** Types the line break of an Enter, and has [lineBreakSends] watch what the app makes of it. */
     private fun breakLine() {
         typing { editorInstance.performEnter() }
+        applyPendingRevision(afterEnter = true)
         lineBreakSends.lineBroken(editorInstance.activeInfo.packageName, SystemClock.uptimeMillis())
     }
 
@@ -2292,6 +2297,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * reaches the vocabulary there either (issue #283). A shortcut somebody invented is not a word they typed.
      */
     private fun offerWordEndedByEnter() {
+        revisions.takePending()
         if (pendingSnippetTrigger() == null) {
             // A word end for the pairs too, of the word before and of this one (keyboards phase 8).
             val content = editorInstance.activeContent

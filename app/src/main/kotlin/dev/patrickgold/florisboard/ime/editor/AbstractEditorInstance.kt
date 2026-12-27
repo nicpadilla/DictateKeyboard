@@ -94,6 +94,7 @@ abstract class AbstractEditorInstance(context: Context) {
             _activeContentFlow.value = v
         }
     private val expectedContentQueue = ExpectedContentQueue()
+
     private val _lastCommitPosition = LastCommitPosition()
     val lastCommitPosition
         get() = LastCommitPosition(_lastCommitPosition)
@@ -105,6 +106,7 @@ abstract class AbstractEditorInstance(context: Context) {
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
     open fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
+        runBlocking { expectedContentQueue.clear() }
         activeInfo = editorInfo
         activeCursorCapsMode = editorInfo.initialCapsMode
         activeContent = EditorContent.Unspecified
@@ -174,12 +176,7 @@ abstract class AbstractEditorInstance(context: Context) {
         }
 
         _lastCommitPosition.handleUpdateSelection(newSelection)
-        val expected = runBlocking {
-            expectedContentQueue.popUntilOrNull {
-                it.selection == newSelection && it.composing == composing &&
-                    it.textBeforeSelection.length >= NumCharsSafeMarginBeforeCursor.coerceAtMost(it.selection.start)
-            }
-        }
+        val expected = runBlocking { expectedContentQueue.reported(newSelection, composing) }
         if (expected != null) {
             activeContent = expected
             updateCapsModeAfterEdit()
@@ -401,6 +398,8 @@ abstract class AbstractEditorInstance(context: Context) {
         }
         if (rm <= 0) {
             commitTextInternal(finalText)
+        } else if (!expectedContentQueue.reportsComposing && rm == 1 && previous.endsWith(' ')) {
+            return replacePendingSpace(finalText)
         } else runBlocking {
             ic.beginBatchEdit()
             val newSelection = EditorRange.cursor(selection.start - rm + finalText.length)
@@ -463,8 +462,8 @@ abstract class AbstractEditorInstance(context: Context) {
      * [range] is usually the composing region, and then this is what it always was. It may also be a
      * range that is *not* being composed (the current word, issue #298): the region is then set inside
      * the same batch edit before it is replaced, so the editor never gets a chance to draw it underlined.
-     * Going through the composing region rather than a selection keeps the bookkeeping — the expected
-     * content and the last commit position — on the one path that is known to be right.
+     * Where the editor has yet to confirm a composing region, check the selection before replacing it.
+     * An editor that ignores composing regions would otherwise append the suggestion to the word.
      *
      * [range] may reach past the cursor, over the rest of a word the cursor stands inside (Dictate,
      * `behavio|r`); [rangeText] then holds both halves, and the part behind the cursor goes as well.
@@ -479,6 +478,15 @@ abstract class AbstractEditorInstance(context: Context) {
         val content = activeContent
         // Before the batch is opened: one left open holds back every report the editor would make from then on.
         if (activeInfo.isRawInputEditor || range.isNotValid) return false
+        if (!expectedContentQueue.reportsComposing && range.isSelectionMode) {
+            val left = content.selection.start - range.start
+            if (left !in 0..rangeText.length || range.length != rangeText.length) return false
+            val right = rangeText.length - left
+            val before = content.textBeforeSelection.takeLast(left + READ_BACK_SLACK)
+            val after = content.textAfterSelection.take(right + READ_BACK_SLACK)
+            if (!(before.takeLast(left) + after.take(right)).readsAs(rangeText)) return false
+            return replaceBeforeCursorChecked(before, left, text, after, right)
+        }
         ic.beginBatchEdit()
         runBlocking {
             val behindCursor = (range.end - content.selection.end).coerceIn(0, rangeText.length)
@@ -573,29 +581,13 @@ abstract class AbstractEditorInstance(context: Context) {
     }
 
     /**
-     * Replaces the [deleteBefore] characters right before the cursor with [text] in one batch edit, and keeps the
-     * cached content right at once (keyboards phase 6): for a word changed behind the cursor — revised one word back,
-     * capitalised, or a correction taken back.
+     * Replaces a word or phrase at the cursor after checking it in the editor. [before] and [after] are the
+     * text the caller just read on either side, including any context it used to decide on the change.
+     * The cursor ends up behind [text].
      *
-     * [before] is what the editor held right before the cursor when the caller decided on the edit, read from the
-     * editor itself and at least [deleteBefore] long. The edit counts as made only when the editor then reads [before]
-     * with its last [deleteBefore] characters replaced by [text], over that whole length: a field that dropped the
-     * delete or the commit reads otherwise. Only then is the content it leaves recorded as the one to expect, in the
-     * same step. That record is what keeps the cache right: an edit of the same length (`hone` to `home`) moves
-     * neither the selection nor the composing region, so the editor reports nothing afterwards, and the cache would
-     * keep the old word. It takes the place of the contents still waiting for the report the edit leaves unchanged
-     * ([ExpectedContentQueue.pushOver]), such as the one the Space just before it wrote, so that the report answers
-     * with the text as it now is. When no content is waiting and the edit moved neither, no report will come at all, and
-     * the content is published at once: left waiting it would answer for a cursor moved later, and the strip would keep
-     * the offer to restore a word already restored. When the cache did not hold [before] to begin with, nothing is
-     * recorded, and it is left to the editor's next report, as before.
-     *
-     * A word that reaches past the cursor is replaced with [deleteAfter], the length of its part there, and [after],
-     * what the editor held behind the cursor, read with it and longer than that part unless the text ends there. The
-     * cursor ends up behind [text]. All of it is told by lengths from the cursor and none by a place in the text, so an
-     * editor that reports its places wrongly is not edited in the wrong one.
-     *
-     * True when the edit was made as sent; false when there is no connection or the field did not take it so.
+     * An edit of the same length (e.g. `hone` to `home`) can leave both the cursor and the composing region
+     * unchanged. Then the editor sends no report. Keep its confirmed spelling now, including any apostrophes
+     * it curled, and replace any queued update for that same cursor position.
      */
     fun replaceBeforeCursorChecked(
         before: String,
@@ -604,31 +596,15 @@ abstract class AbstractEditorInstance(context: Context) {
         after: String = "",
         deleteAfter: Int = 0,
     ): Boolean {
-        if (activeInfo.isRawInputEditor || deleteBefore > before.length || deleteAfter > after.length) return false
+        if (activeInfo.isRawInputEditor) return false
         val ic = currentInputConnection() ?: return false
         val content = activeContent
-        ic.beginBatchEdit()
-        ic.finishComposingText()
-        if (deleteBefore > 0 || deleteAfter > 0) ic.deleteSurroundingText(deleteBefore, deleteAfter)
-        if (text.isNotEmpty()) ic.commitText(text, 1)
-        ic.endBatchEdit()
-        // The editor answers in order, after the edit.
-        val expected = before.dropLast(deleteBefore) + text
-        if (ic.getTextBeforeCursor(expected.length, 0)?.readsAs(expected) != true) return false
-        val expectedAfter = after.drop(deleteAfter)
-        if (deleteAfter > 0 &&
-            ic.getTextAfterCursor(expectedAfter.length.coerceAtLeast(1), 0)?.readsAs(expectedAfter) != true
-        ) {
-            return false
-        }
-        val selection = content.selection
-        if (selection.isValid && selection.isCursorMode && content.textBeforeSelection.endsAsWritten(before) &&
-            content.textAfterSelection.holdsAsWritten(after)
-        ) runBlocking {
+        val confirmed = ic.replaceMatchingText(content, before, deleteBefore, text, after, deleteAfter) ?: return false
+        runBlocking {
             val newContent = content.generateCopy(
-                selection = EditorRange.cursor(selection.start - deleteBefore + text.length),
-                textBeforeSelection = content.textBeforeSelection.dropLast(deleteBefore) + text,
-                textAfterSelection = content.textAfterSelection.drop(deleteAfter),
+                selection = EditorRange.cursor(content.selection.start - deleteBefore + text.length),
+                textBeforeSelection = content.textBeforeSelection.dropLast(before.length) + confirmed.before,
+                textAfterSelection = confirmed.after + content.textAfterSelection.drop(after.length),
                 selectedText = "",
             )
             // Composing was finished above, and nothing composes again until the next key.
@@ -649,13 +625,44 @@ abstract class AbstractEditorInstance(context: Context) {
         }
     }
 
-    /**
-     * Enter or a single symbol can replace a pending space without moving the
-     * cursor. The editor may never report that change, so update the text and Shift for the next key now.
-     */
-    protected fun expectSpaceBeforeCursorReplaced(char: String) = runBlocking {
+    /** Replace the space left by a suggestion in one write. A separate delete can silently do nothing. */
+    protected fun replacePendingSpace(text: String): Boolean {
+        val ic = currentInputConnection() ?: return false
         val content = activeContent
-        val replacement = content.generateCopy(textBeforeSelection = content.textBeforeSelection.dropLast(1) + char)
+        val cursor = content.selection.start
+        if (content.offset < 0 || !content.selection.isCursorMode || cursor < 1) return commitTextInternal(text)
+        ic.beginBatchEdit()
+        try {
+            ic.finishComposingText()
+            val marked = if (expectedContentQueue.reportsComposing) {
+                ic.setComposingRegion(cursor - 1, cursor)
+            } else {
+                ic.selectMatchingText(cursor, cursor - 1, " ")
+            }
+            if (!marked) {
+                // Always send the user's key. Only take back a space that still stands at the cursor.
+                if (ic.getTextBeforeCursor(1, 0)?.toString() != " ") return commitTextInternal(text)
+                ic.deleteSurroundingText(1, 0)
+            }
+            if (!ic.commitText(text, 1)) {
+                ic.setSelection(cursor, cursor)
+                return false
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
+        expectSpaceBeforeCursorReplaced(text)
+        updateLastCommitPosition()
+        return true
+    }
+
+    /** A line break can leave the cursor unchanged. Update Shift even if the editor sends no report. */
+    protected fun expectSpaceBeforeCursorReplaced(text: String) = runBlocking {
+        val content = activeContent
+        val replacement = content.generateCopy(
+            selection = content.selection.translatedBy(text.length - 1),
+            textBeforeSelection = content.textBeforeSelection.dropLast(1) + text,
+        )
         expectUnmoved(replacement.copy(localComposing = EditorRange.Unspecified))
         updateCapsModeAfterEdit()
         keyboardManager.reevaluateInputShiftState()
@@ -825,6 +832,27 @@ abstract class AbstractEditorInstance(context: Context) {
     internal class ExpectedContentQueue {
         private val list = guardedByLock { mutableListOf<EditorContent>() }
 
+        // Some fields show the cursor after each letter but ignore setComposingRegion. Until this
+        // field confirms a composing region, committing over it could append the typed prefix twice.
+        @Volatile
+        var reportsComposing = false
+            private set
+
+        suspend fun reported(selection: EditorRange, composing: EditorRange): EditorContent? {
+            var missing = false
+            val expected = popUntilOrNull {
+                if (it.selection == selection && it.composing.isSelectionMode && composing.isNotValid) missing = true
+                it.selection == selection && it.composing == composing &&
+                    it.textBeforeSelection.length >= NumCharsSafeMarginBeforeCursor.coerceAtMost(selection.start)
+            }
+            if (composing.isSelectionMode) {
+                reportsComposing = true
+            } else if (missing && expected == null) {
+                reportsComposing = false
+            }
+            return expected
+        }
+
         suspend fun popUntilOrNull(predicate: (EditorContent) -> Boolean): EditorContent? {
             return list.withLock { list ->
                 while (list.isNotEmpty()) {
@@ -867,6 +895,7 @@ abstract class AbstractEditorInstance(context: Context) {
         suspend fun clear() {
             list.withLock { list ->
                 list.clear()
+                reportsComposing = false
             }
         }
     }

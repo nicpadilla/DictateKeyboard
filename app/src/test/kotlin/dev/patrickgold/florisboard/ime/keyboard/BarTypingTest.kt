@@ -213,7 +213,24 @@ class BarTypingTest {
         assertEquals("got home and |", bar("got hone and ").text)
         assertEquals("got home and,|", bar("got hone and,").text)
         assertEquals("got home from |", bar("got hone frpm ").text)
-        assertEquals("got hone and\n|", bar("got hone and\n").text, "not over a line break")
+        assertEquals("got home and\n|", bar("got hone and\n").text)
+    }
+
+    @Test
+    fun enterKeepsTheRevisionAndItsUndoOnTheSameLine() {
+        val bar = bar("got hone and\n")
+        assertEquals(listOf("hone"), bar.offeredBack)
+        assertEquals("got hone and\n|", bar.takeBack("hone").text)
+        assertEquals("got hone and\n|", bar("got hone and\n<").text)
+        assertEquals("got hone and|", bar("got hone and\n<<").text)
+        assertEquals("got home and\n|", bar("got hone and\nx<").text)
+        assertEquals("got home from\n|", bar("got hone frpm\n").text)
+        assertEquals("got home frpm\n|", bar("got hone frpm\n<").text)
+        assertEquals("in New York\n|", bar("in new yprk\n").text)
+        assertEquals("in new yprk\n|", bar("in new yprk\n<").text)
+        assertEquals("their busy\n|", bar("their busy\n").text)
+        assertEquals("got hone\nand\n|", bar("got hone\nand\n").text)
+        assertEquals("got hone and\n|", dictated("got hone |").type("and\n").text)
     }
 
     @Test

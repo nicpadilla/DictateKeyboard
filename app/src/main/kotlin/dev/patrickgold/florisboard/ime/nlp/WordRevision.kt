@@ -58,6 +58,10 @@ class WordRevision(
     internal fun allowsEnding(mark: Char?): Boolean =
         !onlyAtSentenceEnd || mark == '.' || mark == '?' || mark == '!'
 
+    /** At Enter the line must still end here, with the break exactly one character past the last word. */
+    internal fun endedAtLineBreak(before: CharSequence, cursor: Int): Boolean =
+        start >= 0 && cursor == start + typed.length + between.length + next.length + 1 && before.endsWith('\n')
+
     /** Whether nothing but the case changes: `new` in front of `york`. */
     val isCapitalAlone: Boolean get() = silentChangeOf(typed, revised) == SilentChange.CAPITAL
 }
