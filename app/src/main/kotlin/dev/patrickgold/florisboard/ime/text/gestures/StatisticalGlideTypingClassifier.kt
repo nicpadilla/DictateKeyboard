@@ -19,6 +19,7 @@ package dev.patrickgold.florisboard.ime.text.gestures
 import android.content.Context
 import androidx.collection.LruCache
 import dev.patrickgold.florisboard.ime.core.Subtype
+import dev.patrickgold.florisboard.ime.nlp.GlideVocabulary
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 import dev.patrickgold.florisboard.nlpManager
 import java.util.*
@@ -37,9 +38,15 @@ import kotlin.math.sqrt
  * Check out Étienne Desticourt's excellent write up at https://github.com/AnySoftKeyboard/AnySoftKeyboard/pull/1870
  */
 class StatisticalGlideTypingClassifier internal constructor(
-    private val vocabulary: Vocabulary,
+    private val loadVocabulary: (Subtype, Boolean) -> GlideVocabulary,
 ) : GlideTypingClassifier {
-    constructor(context: Context) : this(NlpVocabulary(context))
+    constructor(context: Context) : this({ subtype, privateMode ->
+        context.nlpManager().value.glideVocabulary(subtype, privateMode)
+    })
+
+    internal constructor(vocabulary: Vocabulary) : this({ subtype, _ ->
+        GlideVocabulary(vocabulary.words(subtype)) { word -> vocabulary.frequency(subtype, word) }
+    })
 
     /**
      * Where the words to match a gesture against come from, and how common each one is. The app asks the
@@ -48,12 +55,6 @@ class StatisticalGlideTypingClassifier internal constructor(
     interface Vocabulary {
         fun words(subtype: Subtype): List<String>
         fun frequency(subtype: Subtype, word: String): Double
-    }
-
-    private class NlpVocabulary(context: Context) : Vocabulary {
-        private val nlpManager by context.nlpManager()
-        override fun words(subtype: Subtype) = nlpManager.getListOfWords(subtype)
-        override fun frequency(subtype: Subtype, word: String) = nlpManager.getFrequencyForWord(subtype, word)
     }
 
     private val gesture = Gesture()
@@ -85,14 +86,25 @@ class StatisticalGlideTypingClassifier internal constructor(
         }
     }
 
-    private class Model(val layout: Layout, words: List<String>) {
-        val pruner = Pruner(PRUNING_LENGTH_THRESHOLD, words, layout.keyMap)
+    // Keep the two word lists separate from the start. Filtering after ranking lets personal
+    // words push public ones off the list, even if the personal spellings themselves never show.
+    private class Dictionaries(load: (Boolean) -> GlideVocabulary) {
+        val ordinary by lazy { load(false) }
+        val incognito by lazy { load(true) }
+    }
+
+    private class Index(val vocabulary: GlideVocabulary, layout: Layout) {
+        val pruner = Pruner(PRUNING_LENGTH_THRESHOLD, vocabulary.words, layout.keyMap)
+    }
+
+    private class Model(val layout: Layout, val dictionaries: Dictionaries) {
+        private val ordinary by lazy { Index(dictionaries.ordinary, layout) }
+        private val incognito by lazy { Index(dictionaries.incognito, layout) }
         val results = LruCache<Pair<Gesture, Int>, List<String>>(SUGGESTION_CACHE_SIZE)
+        fun index(privateMode: Boolean) = if (privateMode) incognito else ordinary
     }
 
     private var layout: Layout? = null
-    private var words: List<String> = emptyList()
-    private var wordDataSubtype: Subtype? = null
     private val models = LruCache<Subtype, Model>(PRUNER_CACHE_SIZE)
 
     @Volatile
@@ -151,39 +163,41 @@ class StatisticalGlideTypingClassifier internal constructor(
     }
 
     override fun setLayout(keyViews: List<TextKey>, subtype: Subtype) {
-        if (keyViews.isEmpty() || active?.layout?.matches(keyViews, subtype) == true) return
+        updateLayout(keyViews, subtype)
+    }
+
+    /** Capture the keys on the UI thread. Reading words and indexing them can wait for a worker. */
+    internal fun updateLayout(keyViews: List<TextKey>, subtype: Subtype): Boolean {
+        if (keyViews.isEmpty() || active?.layout?.matches(keyViews, subtype) == true) return false
         synchronized(this) {
             val cached = models.get(subtype)?.layout
             layout = if (cached != null && cached.matches(keyViews, subtype)) cached else Layout(subtype, keyViews)
-            prepare(subtype)
+            setWordData(subtype)
         }
+        return true
     }
 
     @Synchronized
     override fun setWordData(subtype: Subtype) {
-        if (wordDataSubtype != subtype) prepare(subtype)
+        val current = layout
+        active = if (current == null || current.subtype != subtype) null else {
+            val cached = models.get(subtype)
+            if (cached != null && cached.layout === current) cached else {
+                val words = cached?.dictionaries ?: Dictionaries { privateMode -> loadVocabulary(subtype, privateMode) }
+                Model(current, words).also { models.put(subtype, it) }
+            }
+        }
     }
 
     @Synchronized
     override fun invalidateWordData(subtype: Subtype) {
-        // A preference change before the first swipe must not force the dictionary to load.
-        if (wordDataSubtype == null) return
         models.evictAll()
-        wordDataSubtype = null
-        prepare(subtype)
+        setWordData(subtype)
     }
 
-    /** Publish the index together with the keys and vocabulary it describes. */
-    private fun prepare(subtype: Subtype) {
-        if (wordDataSubtype != subtype) {
-            words = vocabulary.words(subtype)
-            wordDataSubtype = subtype
-        }
-        val selected = layout
-        active = if (selected == null || selected.subtype != subtype) null else {
-            models.get(subtype)?.takeIf { it.layout === selected } ?:
-                Model(selected, words).also { models.put(subtype, it) }
-        }
+    /** A swipe arriving during warmup shares the same index. Neither operation holds the layout lock. */
+    internal fun warmUp(privateMode: Boolean) {
+        active?.index(privateMode)
     }
 
     override fun initGestureFromPointerData(pointerData: GlideTypingGesture.Detector.PointerData) {
@@ -193,7 +207,7 @@ class StatisticalGlideTypingClassifier internal constructor(
     }
 
     /** Capture points before a preview goes to a worker or the next swipe starts. */
-    internal inner class Swipe(private val limit: Int) {
+    internal inner class Swipe(private val limit: Int, private val privateMode: Boolean = false) {
         private val model = active
         private val trace = gesture.clone()
         val isCurrent get() = model != null && model === active
@@ -201,18 +215,24 @@ class StatisticalGlideTypingClassifier internal constructor(
         fun suggestions(): List<String> {
             val captured = model ?: return emptyList()
             if (trace.isEmpty || limit <= 0) return emptyList()
+            // Never save a private trace in the results cache, or look it up among earlier swipes.
+            if (privateMode) return score(captured, trace, limit, privateMode = true)
             val key = trace to limit
-            return captured.results.get(key) ?: score(captured, trace, limit).also { captured.results.put(key, it) }
+            return captured.results.get(key) ?: score(captured, trace, limit, privateMode = false).also {
+                captured.results.put(key, it)
+            }
         }
     }
 
     override fun getSuggestions(maxSuggestionCount: Int, gestureCompleted: Boolean): List<String> =
         Swipe(maxSuggestionCount).suggestions()
 
-    private fun score(model: Model, gesture: Gesture, maxSuggestionCount: Int): List<String> {
+    private fun score(model: Model, gesture: Gesture, maxSuggestionCount: Int, privateMode: Boolean): List<String> {
         val keys = model.layout.keys
         val keyMap = model.layout.keyMap
-        val pruner = model.pruner
+        val index = model.index(privateMode)
+        val pruner = index.pruner
+        val vocabulary = index.vocabulary
         val candidates = arrayListOf<String>()
         val candidateWeights = arrayListOf<Float>()
         val key = keys.firstOrNull() ?: return listOf()
@@ -237,7 +257,7 @@ class StatisticalGlideTypingClassifier internal constructor(
                 val locationProbability = calcGaussianProbability(locationDistance, 0.0f, LOCATION_STD * radius)
                 bestMatch = max(bestMatch, shapeProbability * locationProbability)
             }
-            val frequency = 255f * vocabulary.frequency(model.layout.subtype, word).toFloat()
+            val frequency = 255f * vocabulary.frequency(word).toFloat()
             val confidence = 1.0f / (bestMatch * frequency)
 
             var candidateDistanceSortedIndex = 0

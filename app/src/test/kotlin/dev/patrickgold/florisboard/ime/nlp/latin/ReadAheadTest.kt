@@ -378,6 +378,18 @@ class ReadAheadTest {
     }
 
     @Test
+    fun `private swipe ranking never opens the personal dictionary`() = runBlocking {
+        val host = RecordingHost()
+        val provider = LatinLanguageProvider(host)
+        val vocabulary = provider.glideVocabulary(english, privateMode = true)
+        assertTrue("keyboard" in vocabulary.words)
+        assertTrue(vocabulary.frequency("keyboard") > 0.0)
+        assertEquals(listOf("en_words.bin"), host.reads())
+        provider.glideVocabulary(english, privateMode = false)
+        assertTrue("user's dictionary" in host.reads())
+    }
+
+    @Test
     fun `where words are only swiped, the word list alone is read`() {
         val host = RecordingHost()
         val provider = LatinLanguageProvider(host)

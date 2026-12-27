@@ -37,6 +37,7 @@ import dev.patrickgold.florisboard.ime.dictionary.LearnedWordsStore
 import dev.patrickgold.florisboard.ime.dictionary.UndoneCorrectionsStore
 import dev.patrickgold.florisboard.ime.dictionary.UserDictionaryEntry
 import dev.patrickgold.florisboard.ime.nlp.BreakIteratorGroup
+import dev.patrickgold.florisboard.ime.nlp.GlideVocabulary
 import dev.patrickgold.florisboard.ime.nlp.LearnOutcome
 import dev.patrickgold.florisboard.ime.nlp.LearningProvider
 import dev.patrickgold.florisboard.ime.nlp.SpellingProvider
@@ -922,13 +923,8 @@ class LatinLanguageProvider internal constructor(
 
     private val ioScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    /**
-     * The personal words that went into the glide index last built, with the locale they were read for
-     * (issue #263). Written by [getListOfWords], read by [getFrequencyForWord] — which runs for every pruned
-     * candidate of every gesture, so this is a plain volatile reference to an immutable map rather than
-     * another lock on that path. Both always concern the active subtype: the classifier rebuilds its word
-     * data whenever the subtype changes, and asks for frequencies only afterwards.
-     */
+    // For callers of the provider's separate word-list and frequency methods. The swipe scorer
+    // keeps each language's own frequencies together with its words in GlideVocabulary.
     @Volatile
     private var glideUserWords: Pair<String, Map<String, Int>>? = null
 
@@ -5674,11 +5670,12 @@ class LatinLanguageProvider internal constructor(
      * explain. Read fresh from the database on every call, because this runs once per index build and the
      * personal dictionary is the one part of the vocabulary that changes while the app is running.
      */
-    override suspend fun getListOfWords(subtype: Subtype): List<String> {
+    override suspend fun getListOfWords(subtype: Subtype): List<String> = glideVocabulary(subtype, false).words
+
+    internal suspend fun glideVocabulary(subtype: Subtype, privateMode: Boolean): GlideVocabulary {
         val bundled = wordDataFor(subtype)
-        val personal = userGlideWords(subtype)
-        // Remember them for getFrequencyForWord, which is asked about these very words moments later.
-        glideUserWords = subtype.primaryLocale.localeTag() to personal
+        val personal = if (privateMode) emptyMap() else userGlideWords(subtype)
+        if (!privateMode) glideUserWords = subtype.primaryLocale.localeTag() to personal
         flogDebug { "glide vocabulary (${subtype.primaryLocale.localeTag()}): ${bundled.size} + ${personal.size} personal" }
         val lang = dictLangFor(subtype)
         // One that ships hands out its words as they are asked for, instead of a second list of 70,000 strings.
@@ -5688,11 +5685,11 @@ class LatinLanguageProvider internal constructor(
             lang == "en" -> shipped.ranked.without(OffensiveWords.NEVER_OFFERED.map(shipped.index::placeOf))
             else -> shipped.ranked
         }
-        if (personal.isEmpty()) return words
-        return buildList(words.size + personal.size) {
+        val merged = if (personal.isEmpty()) words else buildList(words.size + personal.size) {
             addAll(words)
             for (word in personal.keys) if (!bundled.containsKey(word) || !mayBringUp(word, lang)) add(word)
         }
+        return GlideVocabulary(merged) { word -> (bundled[word] ?: personal[word] ?: 0) / 255.0 }
     }
 
     override suspend fun getFrequencyForWord(subtype: Subtype, word: String): Double {

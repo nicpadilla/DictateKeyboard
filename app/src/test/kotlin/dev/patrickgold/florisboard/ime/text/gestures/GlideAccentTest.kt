@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.ime.text.gestures
 
 import dev.patrickgold.florisboard.ime.core.Subtype
 import dev.patrickgold.florisboard.ime.keyboard.CaseSelector
+import dev.patrickgold.florisboard.ime.nlp.GlideVocabulary
 import dev.patrickgold.florisboard.ime.nlp.latin.EvalKeyboard
 import dev.patrickgold.florisboard.ime.text.key.KeyCode
 import dev.patrickgold.florisboard.ime.text.key.KeyType
@@ -29,6 +30,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.hypot
 import kotlin.random.Random
 import kotlin.test.Test
@@ -241,6 +246,104 @@ class GlideAccentTest {
         "kar" to 161, "kár" to 185, "sor" to 178, "sör" to 172, "ember" to 211, "ok" to 192, "orvos" to 187,
         "ló" to 173, "lő" to 163,
     )
+
+    @Test
+    fun `laying out keys never reads the dictionary and the first swipe shares the warmup`() {
+        val board = board("qwerty", "en", "en")
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val loads = AtomicInteger()
+        val glide = StatisticalGlideTypingClassifier { _, _ ->
+            loads.incrementAndGet()
+            started.countDown()
+            check(finish.await(10, TimeUnit.SECONDS))
+            GlideVocabulary(listOf("cat")) { 1.0 }
+        }
+        glide.setLayout(board.keys, board.subtype)
+        assertEquals(0, loads.get())
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val warm = pool.submit { glide.warmUp(privateMode = false) }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            trace(board, "cat").forEach(glide::addGesturePoint)
+            val swipe = glide.Swipe(8)
+            glide.clear()
+            val answer = pool.submit<List<String>> { swipe.suggestions() }
+            finish.countDown()
+            warm.get(10, TimeUnit.SECONDS)
+            assertEquals(listOf("cat"), answer.get(10, TimeUnit.SECONDS))
+            assertEquals(1, loads.get())
+            glide.invalidateWordData(board.subtype)
+            assertTrue(!swipe.isCurrent)
+            assertEquals(1, loads.get())
+            assertEquals(listOf("cat"), glide.swipe(trace(board, "cat")))
+            assertEquals(2, loads.get())
+        } finally {
+            finish.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a late dictionary load cannot replace a newer one`() {
+        val board = board("qwerty", "en", "en")
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val loads = AtomicInteger()
+        val glide = StatisticalGlideTypingClassifier { _, _ ->
+            if (loads.getAndIncrement() == 0) {
+                started.countDown()
+                check(finish.await(10, TimeUnit.SECONDS))
+                GlideVocabulary(listOf("cat")) { 1.0 }
+            } else {
+                GlideVocabulary(listOf("cart")) { 1.0 }
+            }
+        }
+        glide.setLayout(board.keys, board.subtype)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val old = pool.submit { glide.warmUp(privateMode = false) }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            glide.invalidateWordData(board.subtype)
+            val points = trace(board, "cat")
+            assertEquals(listOf("cart"), glide.swipe(points))
+            finish.countDown()
+            old.get(10, TimeUnit.SECONDS)
+            assertEquals(listOf("cart"), glide.swipe(points))
+        } finally {
+            finish.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `eight personal matches cannot crowd a public word off a private swipe`() {
+        val board = board("qwerty", "en", "en")
+        val loads = mutableListOf<Boolean>()
+        var privateScores = 0
+        val personal = listOf("cat", "caT", "cAt", "cAT", "Cat", "CaT", "CAt", "CAT")
+        val glide = StatisticalGlideTypingClassifier { _, privateMode ->
+            loads.add(privateMode)
+            val words = if (privateMode) listOf("cart") else personal + "cart"
+            GlideVocabulary(words) {
+                if (privateMode) privateScores++
+                if (it == "cart") 0.001 else 1.0
+            }
+        }
+        glide.setLayout(board.keys, board.subtype)
+        trace(board, "cat").forEach(glide::addGesturePoint)
+        val incognito = glide.Swipe(8, privateMode = true)
+        val normal = glide.Swipe(8)
+        glide.clear()
+        assertEquals(listOf("cart"), incognito.suggestions())
+        assertEquals(listOf(true), loads)
+        val firstScores = privateScores
+        assertEquals(personal.toSet(), normal.suggestions().toSet())
+        assertEquals(listOf("cart"), incognito.suggestions())
+        assertTrue(privateScores > firstScores, "do not reuse the last private trace")
+        assertEquals(personal.toSet(), normal.suggestions().toSet())
+        assertEquals(listOf(true, false), loads)
+    }
 
     @Test
     fun `a popup displayed as SS still offers sharp s after Shift changes`() {

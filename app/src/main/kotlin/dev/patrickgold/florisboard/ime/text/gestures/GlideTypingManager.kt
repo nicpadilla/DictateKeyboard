@@ -70,9 +70,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     private var lastTime = System.currentTimeMillis()
 
     init {
-        // Switching either personal dictionary off or on changes the vocabulary just as much as editing a
-        // word in it does (issue #263). The first emission arrives before anything is built, where
-        // invalidateWordData is a no-op by design.
+        // Turning a personal dictionary on or off also changes which words can be swiped.
         prefs.dictionary.enableFlorisUserDictionary.asFlow().collectLatestIn(scope) { invalidateWordData() }
         prefs.dictionary.enableSystemUserDictionary.asFlow().collectLatestIn(scope) { invalidateWordData() }
     }
@@ -137,12 +135,10 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         }
     }
 
-    /**
-     * Change the layout of the internal gesture classifier
-     */
+    /** Save the key positions now and build the word index on a worker. */
     fun setLayout(keys: List<TextKey>) {
-        if (keys.isNotEmpty()) {
-            glideTypingClassifier.setLayout(keys, subtypeManager.activeSubtype)
+        if (glideTypingClassifier.updateLayout(keys, subtypeManager.activeSubtype)) {
+            warmUp()
         }
     }
 
@@ -154,9 +150,13 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
      * Rebuild off the main thread. Results from the previous dictionary expire with it.
      */
     fun invalidateWordData() {
-        scope.launch {
-            glideTypingClassifier.invalidateWordData(subtypeManager.activeSubtype)
-        }
+        glideTypingClassifier.invalidateWordData(subtypeManager.activeSubtype)
+        if (glideTypingClassifier.ready) warmUp()
+    }
+
+    private fun warmUp() {
+        val privateMode = keyboardManager.activeState.isIncognitoMode
+        scope.launch { glideTypingClassifier.warmUp(privateMode) }
     }
 
     /** Score each trace independently but write completed words in the order the user swiped them. */
@@ -164,7 +164,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         preview?.cancel()
         preview = null
         if (!glideTypingClassifier.ready || !target.matches()) return
-        val swipe = glideTypingClassifier.Swipe(MAX_SUGGESTION_COUNT)
+        val swipe = glideTypingClassifier.Swipe(MAX_SUGGESTION_COUNT, target.privateMode)
         val previous = target.tail
         val job = scope.launch(Dispatchers.Main) {
             try {

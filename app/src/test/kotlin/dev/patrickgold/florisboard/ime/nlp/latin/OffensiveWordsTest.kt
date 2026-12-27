@@ -141,6 +141,21 @@ class OffensiveWordsTest {
     }
 
     @Test
+    fun `a personal swipe keeps its own frequency when the next language loads`() = runBlocking {
+        val added = "zorbaxxon"
+        host.learned.promote(added, entryId = -1, Subtype.DEFAULT.primaryLocale.localeTag())
+        val ordinary = provider.glideVocabulary(Subtype.DEFAULT, privateMode = false)
+        assertTrue(added in ordinary.words)
+        val frequency = ordinary.frequency(added)
+        assertTrue(frequency > 0.0)
+        val incognito = provider.glideVocabulary(Subtype.DEFAULT, privateMode = true)
+        assertTrue(added !in incognito.words)
+        assertEquals(0.0, incognito.frequency(added))
+        provider.glideVocabulary(german, privateMode = false)
+        assertEquals(frequency, ordinary.frequency(added))
+    }
+
+    @Test
     fun `other languages keep every word of their list`() = runBlocking {
         // German for "thick".
         assertTrue("dick" in provider.getListOfWords(german))

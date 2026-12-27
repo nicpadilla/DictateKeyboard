@@ -1056,12 +1056,14 @@ class NlpManager(context: Context) {
         return provider.publicGlideWords(subtype, words)
     }
 
-    fun getListOfWords(subtype: Subtype): List<String> {
-        return runBlocking { getSuggestionProvider(subtype).getListOfWords(subtype) }
-    }
-
-    fun getFrequencyForWord(subtype: Subtype, word: String): Double {
-        return runBlocking { getSuggestionProvider(subtype).getFrequencyForWord(subtype, word) }
+    /** Read a language's words and weights together, off the main thread. */
+    internal fun glideVocabulary(subtype: Subtype, privateMode: Boolean): GlideVocabulary = runBlocking {
+        val provider = getSuggestionProvider(subtype)
+        if (provider is LatinLanguageProvider) return@runBlocking provider.glideVocabulary(subtype, privateMode)
+        if (privateMode) return@runBlocking GlideVocabulary(emptyList()) { 0.0 }
+        val words = provider.getListOfWords(subtype)
+        val frequencies = words.associateWith { provider.getFrequencyForWord(subtype, it) }
+        GlideVocabulary(words) { frequencies[it] ?: 0.0 }
     }
 
     /**
