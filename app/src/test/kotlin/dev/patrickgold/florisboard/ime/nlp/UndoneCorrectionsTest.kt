@@ -278,6 +278,21 @@ class UndoneCorrectionsTest {
     }
 
     @Test
+    fun keepIfAndHaveSeparateWhenBothCanReplaceOf() {
+        for (learning in listOf(true, false)) {
+            val undone = UndoneCorrections()
+            assertFalse(undone.note("en", "Of", "If", learning))
+            assertTrue(undone.tookBack("en", "of", withStored = true, proposed = "if"))
+            assertFalse(undone.tookBack("en", "of", withStored = true, proposed = "have"))
+            assertFalse(undone.tookBack("en", "if", withStored = true, proposed = "of"))
+            assertFalse(undone.note("en", "if", "of", learning))
+            undone.endField()
+            assertEquals(learning, undone.tookBack("en", "if", withStored = true, proposed = "of"))
+            assertEquals(learning, undone.tookBack("en", "of", withStored = true, proposed = "if"))
+        }
+    }
+
+    @Test
     fun keepTheTwoAlternativesToTheirSeparate() {
         for (learning in listOf(true, false)) {
             val undone = UndoneCorrections()

@@ -1874,6 +1874,69 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun ifAndOfWaitForAClauseOrAnObject() {
+        for ((text, want) in listOf(
+            "Of you're" to "If", "Of I'm" to "If", "If course it's" to "Of", "If course I'll" to "Of",
+            "Of you don't" to "If", "Of he doesn't" to "If", "Of you can't" to "If",
+            "Of I were" to "If", "Of it rains" to "If", "Of you want" to "If", "Of she says" to "If",
+            "Tell me of you need" to "if", "Let me know of it works" to "if", "I wonder of she likes" to "if",
+            "Call me of possible" to "if", "Even of I had" to "if", "Would you mind of I opened" to "if",
+            "If course I" to "Of", "If course not" to "Of", "One if the most" to "of", "Most if them" to "of",
+            "The end if the" to "of", "This is one if the best" to "of", "It is none if our" to "of",
+            "The price if the" to "of", "It's part if the" to "of", "I could of known" to "have",
+        )) assertEquals(want, revised(text), text)
+        val edit = assertNotNull(revision("Call me of you need"))
+        assertEquals("of", edit.typed)
+        assertEquals(" you ", edit.between)
+        assertEquals("need", edit.next)
+        assertEquals("Call me ".length, edit.start)
+    }
+
+    @Test
+    fun leaveIfAndOfWhenTheSentenceIsStillOpen() {
+        for (text in listOf(
+            "I will buy one if the", "I'll pay the price if the", "I will take none if our", "I want none if the",
+            "The answer is one if the first", "If course fees", "If course selection", "If course",
+            "I would be proud if you", "Both if you", "Two if you", "Some if you", "One if you",
+            "Some of you need", "All I ask of you is", "The value of i is", "What I know of that has",
+            "What of it", "Of you", "Of you two", "A number of possible", "We would of course",
+            "See @of you need", "Use src/of you need", "Try `of you need", "Tell me Of you need",
+            "Tell me of You need", "Call me of  you need", "Call me of you  need", "Call me of you\nneed",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun onlyRestoreIfWhenItWasTheOriginalWord() {
+        val edit = assertNotNull(revision("Bring a glass of water is"))
+        assertEquals("if", edit.revised)
+        assertEquals("if", edit.correctedFrom)
+        assertTrue(edit.restoresTyped)
+        assertNull(revised("A glass of water is"))
+    }
+
+    @Test
+    fun ifAndOfRespectTheFieldStrengthAndSavedWords() {
+        val host = ShippedHost(prefs)
+        val on = LatinLanguageProvider(host)
+        for ((text, word) in listOf("Call me of you need" to "of", "Most if them" to "if")) {
+            assertNotNull(revised(text, on = on), text)
+            host.addressField = true
+            assertNull(revised(text, on = on), text)
+            host.addressField = false
+            val was = prefs.correction.autoCorrectStrength.get()
+            try {
+                runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+                assertNull(revised(text, on = on), text)
+            } finally {
+                runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+            }
+            host.learned.promote(word, -1L, "en-US")
+            runBlocking { on.onPersonalVocabularyChanged() }
+            assertNull(revised(text, on = on), text)
+        }
+    }
+
+    @Test
     fun inAndOnWaitForTheWordsThatDecideThePhrase() {
         for ((text, want) in listOf(
             "I plan in going" to "on", "I did it in purpose" to "on", "What in earth" to "on",

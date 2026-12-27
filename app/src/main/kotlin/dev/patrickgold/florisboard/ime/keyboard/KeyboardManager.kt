@@ -1004,7 +1004,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
         // Word boundary (issue #242). Its taps are kept until the next word ends, which may still show it to be a slip.
         // At an apostrophe or a hyphen the word goes on, and the finished one is still the word before it.
-        if (goesOn) TouchTrace.reset() else if (candidate == null) TouchTrace.wordEnded()
+        if (goesOn) TouchTrace.wordContinues(word, endingChar) else if (candidate == null) TouchTrace.wordEnded()
         return candidate
     }
 

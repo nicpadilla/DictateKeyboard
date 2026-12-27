@@ -474,7 +474,7 @@ internal class BarTyping(private val help: Help) {
                 change(AutoCorrection(capital, replaced = word, SilentChange.CAPITAL, at))
             }
         }
-        if (goesOn) TouchTrace.reset() else TouchTrace.wordEnded(corrected)
+        if (goesOn) TouchTrace.wordContinues(word, endingChar) else TouchTrace.wordEnded(corrected)
         return corrected != null
     }
 

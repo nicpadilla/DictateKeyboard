@@ -502,6 +502,8 @@ class FlorisImeService : LifecycleInputMethodService() {
     ) {
         flogInfo { "old={start=$oldSelStart,end=$oldSelEnd} new={start=$newSelStart,end=$newSelEnd} composing={start=$candidatesStart,end=$candidatesEnd}" }
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        val selection = EditorRange.normalized(newSelStart, newSelEnd)
+        if (selection.isSelectionMode && editorInstance.isReplacementReport(selection)) return
         // A cursor the keyboard did not move means the user is working in the app's field again: the
         // translate bar gives the keys back (#424), a search closes (#394).
         keyboardManager.onAppSelectionChanged(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
@@ -509,7 +511,7 @@ class FlorisImeService : LifecycleInputMethodService() {
             activeState.isSelectionMode = (newSelEnd - newSelStart) != 0
             editorInstance.handleSelectionUpdate(
                 oldSelection = EditorRange.normalized(oldSelStart, oldSelEnd),
-                newSelection = EditorRange.normalized(newSelStart, newSelEnd),
+                newSelection = selection,
                 composing = EditorRange.normalized(candidatesStart, candidatesEnd),
             )
         }

@@ -50,6 +50,7 @@ object TouchTrace {
         val xs = FloatArray(MAX_LENGTH)
         val ys = FloatArray(MAX_LENGTH)
         var coordsValid = true
+        var beforeApostrophe: String? = null
         var finished: Finished? = null
     }
 
@@ -149,7 +150,8 @@ object TouchTrace {
      */
     @Synchronized
     fun goOnFrom(composing: String) {
-        if (chars.isEmpty() || wasFullyTyped(composing)) return
+        if (chars.isEmpty() || wasTypedForContext(composing)) return
+        record.beforeApostrophe = null
         chars.setLength(0)
         coordsValid = true
     }
@@ -167,12 +169,13 @@ object TouchTrace {
     @Synchronized
     fun pop() {
         hasPending = false
-        if (chars.isNotEmpty()) chars.setLength(chars.length - 1)
+        if (chars.isNotEmpty()) chars.setLength(chars.length - 1) else record.beforeApostrophe = null
     }
 
     /** Forget the composing word: it was replaced, or the editor state changed underneath us. */
     @Synchronized
     fun reset() {
+        record.beforeApostrophe = null
         chars.setLength(0)
         hasPending = false
         coordsValid = true
@@ -188,7 +191,9 @@ object TouchTrace {
 
     @Synchronized
     internal fun wordEnded(correctedTo: String?) {
-        if (chars.isNotEmpty()) {
+        if (record.beforeApostrophe != null) {
+            finished = null
+        } else if (chars.isNotEmpty()) {
             val word = chars.toString()
             finished = pointsFor(word)?.let { Finished(word, it, correctedTo) }
         }
@@ -203,9 +208,30 @@ object TouchTrace {
     fun forget(place: Place = Place.APP) {
         val left = records.getValue(place)
         left.finished = null
+        left.beforeApostrophe = null
         left.chars.setLength(0)
         left.coordsValid = true
         if (record === left) hasPending = false
+    }
+
+    /** An apostrophe ends the composing region, but the next letter can join the same word again. */
+    @Synchronized
+    internal fun wordContinues(word: String, mark: Char?) {
+        val prefix = word.takeIf { (mark == '\'' || mark == '’') && wasFullyTyped(it) }
+        reset()
+        record.beforeApostrophe = prefix
+    }
+
+    /** Check both parts of "don't" or "you're" without making them tap evidence for decoding or learning. */
+    @Synchronized
+    internal fun wasTypedForContext(word: String): Boolean {
+        if (wasFullyTyped(word)) return true
+        val prefix = record.beforeApostrophe ?: return false
+        val boundary = prefix.length
+        if (chars.isEmpty() || word.length != boundary + 1 + chars.length ||
+            word[boundary] != '\'' && word[boundary] != '’' || !word.startsWith(prefix, ignoreCase = true)
+        ) return false
+        return chars.indices.all { chars[it].equals(word[boundary + 1 + it], ignoreCase = true) }
     }
 
     /**

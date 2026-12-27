@@ -154,6 +154,14 @@ abstract class AbstractEditorInstance(context: Context) {
         }
     }
 
+    /** Some web fields report the temporary selection even after the replacement has finished. */
+    internal fun isReplacementReport(selection: EditorRange): Boolean {
+        if (!expectedContentQueue.takeReplacement(selection)) return false
+        // A later tap can select the very same range. Never suppress a live selection.
+        val ic = currentInputConnection() ?: return false
+        return ic.getSelectedText(0).isNullOrEmpty()
+    }
+
     /** The user can tap back to the last position Android reported. The app then sends no update. */
     internal fun syncCursorAfterTap() {
         val pending = expectedContent() ?: return
@@ -630,9 +638,11 @@ abstract class AbstractEditorInstance(context: Context) {
         val ic = currentInputConnection() ?: return false
         val content = activeContent
         val confirmed = ic.replaceMatchingText(content, before, deleteBefore, text, after, deleteAfter) ?: return false
+        val start = content.selection.start - deleteBefore
+        expectedContentQueue.replaced(EditorRange(start, content.selection.end + deleteAfter))
         runBlocking {
             val newContent = content.generateCopy(
-                selection = EditorRange.cursor(content.selection.start - deleteBefore + text.length),
+                selection = EditorRange.cursor(start + text.length),
                 textBeforeSelection = content.textBeforeSelection.dropLast(before.length) + confirmed.before,
                 textAfterSelection = confirmed.after + content.textAfterSelection.drop(after.length),
                 selectedText = "",
@@ -863,6 +873,17 @@ abstract class AbstractEditorInstance(context: Context) {
         // An editor that never reports the cursor must not keep the entire typing session in memory.
         private val pending = ArrayDeque<EditorContent>()
         private var droppedEarlierEdits = false
+        private val replacements = ArrayDeque<EditorRange>()
+
+        // A batch may send just its final cursor or both updates, sometimes several keys late.
+        @Synchronized
+        fun replaced(range: EditorRange) {
+            if (replacements.size >= MaxPendingEdits) replacements.removeFirst()
+            replacements.addLast(range)
+        }
+
+        @Synchronized
+        fun takeReplacement(range: EditorRange): Boolean = replacements.remove(range)
 
         // The strip can use the last key even when the editor answers late. Clipboard and selection
         // operations continue to use activeContentFlow, which only follows editor reports.
@@ -944,6 +965,7 @@ abstract class AbstractEditorInstance(context: Context) {
         @Synchronized
         fun clear() {
             pending.clear()
+            replacements.clear()
             droppedEarlierEdits = false
             _typingContentFlow.value = EditorContent.Unspecified
             reportsComposing = false

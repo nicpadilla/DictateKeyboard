@@ -40,6 +40,29 @@ class ExpectedContentTest {
     private fun reported(cursor: Int) = queue.popUntilOrNull { it.selection == EditorRange.cursor(cursor) }
 
     @Test
+    fun `a delayed replacement selection must match both ends and counts only once`() {
+        val first = EditorRange(3, 11)
+        val second = EditorRange(12, 19)
+        queue.replaced(first)
+        queue.replaced(second)
+        assertFalse(queue.takeReplacement(EditorRange(4, 11)))
+        assertFalse(queue.takeReplacement(EditorRange(3, 10)))
+        assertTrue(queue.takeReplacement(first))
+        assertFalse(queue.takeReplacement(first))
+        assertTrue(queue.takeReplacement(second))
+        queue.replaced(first)
+        queue.clear()
+        assertFalse(queue.takeReplacement(first))
+    }
+
+    @Test
+    fun `a field that never reports its temporary selections forgets old ranges`() {
+        repeat(100) { queue.replaced(EditorRange(it, it + 2)) }
+        assertFalse(queue.takeReplacement(EditorRange(0, 2)))
+        assertTrue(queue.takeReplacement(EditorRange(99, 101)))
+    }
+
+    @Test
     fun `suggestions keep the latest key when the editor answers an earlier one`() {
         val first = written("w")
         val second = written("wo")

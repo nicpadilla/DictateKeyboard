@@ -48,6 +48,63 @@ class TouchTraceTest {
         TouchTrace.finishedPointsFor(word)?.let { it[0] - EvalKeyboard.centres.getValue(word[0].lowercaseChar()).first }
 
     @Test
+    fun `typing both sides of an apostrophe can settle the previous word`() {
+        type("you")
+        TouchTrace.wordContinues("you", '\'')
+        TouchTrace.goOnFrom("")
+        type("r")
+        TouchTrace.goOnFrom("you'r")
+        type("e")
+        assertTrue(TouchTrace.wasTypedForContext("you're"))
+        assertTrue(TouchTrace.wasTypedForContext("You’re"))
+        assertFalse(TouchTrace.wasTypedForContext("they're"))
+        assertFalse(TouchTrace.wasTypedForContext("you've"))
+        assertFalse(TouchTrace.wasFullyTyped("you're"))
+        assertNull(TouchTrace.pointsFor("you're"))
+        TouchTrace.wordEnded()
+        assertFalse(TouchTrace.wasTypedForContext("you're"))
+        assertNull(TouchTrace.finishedAsKeyed("re"))
+    }
+
+    @Test
+    fun `the last letter alone cannot make a pasted contraction count as typed`() {
+        type("on")
+        TouchTrace.wordContinues("don", '\'')
+        type("t")
+        assertFalse(TouchTrace.wasTypedForContext("don't"))
+        TouchTrace.reset()
+        type("don")
+        TouchTrace.wordContinues("don", '’')
+        TouchTrace.typeInto(TouchTrace.Place.BAR)
+        type("t")
+        assertFalse(TouchTrace.wasTypedForContext("don't"))
+        TouchTrace.forget(TouchTrace.Place.BAR)
+        TouchTrace.typeInto(TouchTrace.Place.APP)
+        type("t")
+        assertTrue(TouchTrace.wasTypedForContext("don't"))
+        TouchTrace.forget()
+        type("t")
+        assertFalse(TouchTrace.wasTypedForContext("don't"))
+    }
+
+    @Test
+    fun `a different composing word or backing over the mark clears the typed prefix`() {
+        type("you")
+        TouchTrace.wordContinues("you", '\'')
+        type("r")
+        TouchTrace.goOnFrom("they'r")
+        type("e")
+        assertFalse(TouchTrace.wasTypedForContext("you're"))
+        assertFalse(TouchTrace.wasTypedForContext("they're"))
+        TouchTrace.reset()
+        type("you")
+        TouchTrace.wordContinues("you", '\'')
+        TouchTrace.pop()
+        type("re")
+        assertFalse(TouchTrace.wasTypedForContext("you're"))
+    }
+
+    @Test
     fun `the finished word keeps its taps while the next one is typed`() {
         type("form", 0.25f)
         val taps = TouchTrace.pointsFor("form")

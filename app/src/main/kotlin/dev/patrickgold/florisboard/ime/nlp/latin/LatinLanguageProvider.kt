@@ -1280,9 +1280,9 @@ class LatinLanguageProvider internal constructor(
         return out.asReversed()
     }
 
-    /** What stands before a word typed after [text], for [WordChance]: the last two words, or a sentence's start. */
-    private fun placeAfter(text: CharSequence, index: LowerIndex): List<String> =
-        wordsBefore(text.toString(), index, 2, stopAtLineBreak = true)
+    /** What stands before a word typed after [text]: up to [count] words, or a sentence's start. */
+    private fun placeAfter(text: CharSequence, index: LowerIndex, count: Int = 2): List<String> =
+        wordsBefore(text.toString(), index, count, stopAtLineBreak = true)
             .ifEmpty { if (startsClause(text)) WordChance.SENTENCE_START else emptyList() }
 
     /** The word right before the one being composed, folded — the context for the bigram model. */
@@ -1840,9 +1840,16 @@ class LatinLanguageProvider internal constructor(
                 InOrOn.choose(first, left, next, last) ?: return null
             }
             "whys" -> Contractions.whyIs(before, next) ?: return null
-            "of" -> {
-                if (!MixUps.needsHave(placeAfter(before, index), next) || !TouchTrace.wasFullyTyped(next)) return null
-                "have"
+            "of", "if" -> {
+                if (!TouchTrace.wasTypedForContext(last ?: next)) return null
+                val left = placeAfter(before, index, if (first == "if") 3 else 2)
+                if (first == "of" && last == null && MixUps.needsHave(left, next)) {
+                    "have"
+                } else {
+                    if (start < 0) return null
+                    IfOrOf.choose(first, left, next, last, bigramsFor(subtype), trigramsFor(subtype))
+                        ?: return null
+                }
             }
             "who've", "what've", "how've" -> {
                 if (!TouchTrace.wasFullyTyped(last ?: next) ||
@@ -1886,7 +1893,7 @@ class LatinLanguageProvider internal constructor(
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
             "to", "too", "in", "on", "your", "its", "it's", "id", "wed", "wherever", "whenever", "who've", "what've",
-            "how've" -> Unit
+            "how've", "if", "of" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1919,8 +1926,13 @@ class LatinLanguageProvider internal constructor(
             if (isUsersOwnSpelling(original, subtype) || host.tookBack("en", original)) return null
             return WordRevision(typed, revised, start, between, next, correctedFrom = original)
         }
-        val middleMatches = between == " $second " || between == " I " && first.endsWith("'ve")
-        if (middleMatches && TouchTrace.wasFullyTyped(next)) {
+        val middleMatches = between == " $second " || between == " I " && (first.endsWith("'ve") || first == "of")
+        if (middleMatches && (TouchTrace.wasFullyTyped(next) ||
+            (first == "if" || first == "of") && TouchTrace.wasTypedForContext(next))
+        ) {
+            if (first == "of" && IfOrOf.restoreIf(wordsBefore(before, index, 3, stopAtLineBreak = true), second, next)) {
+                return restore("if")
+            }
             if (first == "too" && ToOrToo.restoreTo(second, next)) {
                 return restore("to")
             }
