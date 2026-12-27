@@ -57,21 +57,47 @@ class StatisticalGlideTypingClassifier internal constructor(
     }
 
     private val gesture = Gesture()
-    private var keyMap = GlideKeyMap(emptyList(), Locale.ROOT)
-    private var words: List<String> = emptyList()
-    private var keys: ArrayList<TextKey> = arrayListOf()
-    private lateinit var pruner: Pruner
-    private var wordDataSubtype: Subtype? = null
-    private var layoutSubtype: Subtype? = null
-    private var currentSubtype: Subtype? = null
-    val ready: Boolean
-        get() = currentSubtype == layoutSubtype && wordDataSubtype == layoutSubtype && wordDataSubtype != null
-    private val prunerCache = LruCache<Subtype, Pruner>(PRUNER_CACHE_SIZE)
 
-    /**
-     * The minimum distance between points to be added to a gesture.
-     */
-    private var distanceThresholdSquared = 0
+    // The Compose keyboard can move a key in place. Keep the geometry and popups the word index
+    // actually used, so a worker never reads half the old layout and half the new one.
+    private class Layout(val subtype: Subtype, views: List<TextKey>) {
+        val keys = views.map { view ->
+            TextKey(view.data).apply {
+                visibleBounds.applyFrom(view.visibleBounds)
+                computedPopups.main = view.computedPopups.main
+                computedPopups.relevant.addAll(view.computedPopups.relevant)
+            }
+        }
+        val keyMap = GlideKeyMap(keys, subtype.primaryLocale.base)
+        val distanceThresholdSquared = (keys.first().visibleBounds.width / 4).toInt().let { it * it }
+
+        fun matches(views: List<TextKey>, language: Subtype): Boolean {
+            if (language != subtype || keys.size != views.size) return false
+            return keys.indices.all { i ->
+                val key = keys[i]
+                val view = views[i]
+                val old = key.visibleBounds
+                val now = view.visibleBounds
+                key.glideCode() == view.glideCode() && old.left == now.left && old.top == now.top &&
+                    old.right == now.right && old.bottom == now.bottom &&
+                    keyMap.samePopupLetters(key, view)
+            }
+        }
+    }
+
+    private class Model(val layout: Layout, words: List<String>) {
+        val pruner = Pruner(PRUNING_LENGTH_THRESHOLD, words, layout.keyMap)
+        val results = LruCache<Pair<Gesture, Int>, List<String>>(SUGGESTION_CACHE_SIZE)
+    }
+
+    private var layout: Layout? = null
+    private var words: List<String> = emptyList()
+    private var wordDataSubtype: Subtype? = null
+    private val models = LruCache<Subtype, Model>(PRUNER_CACHE_SIZE)
+
+    @Volatile
+    private var active: Model? = null
+    val ready: Boolean get() = active != null
 
     companion object {
         /**
@@ -116,7 +142,7 @@ class StatisticalGlideTypingClassifier internal constructor(
             val dx = gesture.getLastX() - position.x
             val dy = gesture.getLastY() - position.y
 
-            if (dx * dx + dy * dy > distanceThresholdSquared) {
+            if (dx * dx + dy * dy > (active?.layout?.distanceThresholdSquared ?: 0)) {
                 gesture.addPoint(position.x, position.y)
             }
         } else {
@@ -125,73 +151,39 @@ class StatisticalGlideTypingClassifier internal constructor(
     }
 
     override fun setLayout(keyViews: List<TextKey>, subtype: Subtype) {
-        setWordData(subtype)
-        // stop duplicate calls
-        if (layoutSubtype == subtype && keys == keyViews) {
-            return
-        }
-
-        // if only layout changed but not subtype
-        val layoutChanged = layoutSubtype == subtype
-
-        keys.clear()
-        keys.addAll(keyViews)
-        keyMap = GlideKeyMap(keyViews, subtype.primaryLocale.base)
-        layoutSubtype = subtype
-        distanceThresholdSquared = (keyViews.first().visibleBounds.width / 4).toInt()
-        distanceThresholdSquared *= distanceThresholdSquared
-
-        if (
-            (wordDataSubtype == layoutSubtype)
-            || layoutChanged // should force a re-initialize
-        ) {
-            initializePruner(layoutChanged)
+        if (keyViews.isEmpty() || active?.layout?.matches(keyViews, subtype) == true) return
+        synchronized(this) {
+            val cached = models.get(subtype)?.layout
+            layout = if (cached != null && cached.matches(keyViews, subtype)) cached else Layout(subtype, keyViews)
+            prepare(subtype)
         }
     }
 
+    @Synchronized
     override fun setWordData(subtype: Subtype) {
-        // stop duplicate calls..
-        if (wordDataSubtype == subtype) {
-            return
-        }
-
-        this.words = vocabulary.words(subtype)
-
-        this.wordDataSubtype = subtype
-        if (wordDataSubtype == layoutSubtype) {
-            initializePruner(false)
-        }
+        if (wordDataSubtype != subtype) prepare(subtype)
     }
 
+    @Synchronized
     override fun invalidateWordData(subtype: Subtype) {
-        // Nothing built yet: leave it that way. Building here would load the whole dictionary early for a
-        // keyboard that may never be opened, and the first real build reads the new words regardless.
+        // A preference change before the first swipe must not force the dictionary to load.
         if (wordDataSubtype == null) return
-        // The pruner is keyed by subtype and outlives a rebuild, and the suggestion cache answers by gesture
-        // shape — both would keep handing out the vocabulary from before the user's edit.
-        prunerCache.evictAll()
-        lruSuggestionCache.evictAll()
+        models.evictAll()
         wordDataSubtype = null
-        setWordData(subtype)
+        prepare(subtype)
     }
 
-    /**
-     * Exists because Pruner requires both word data and layout are initialized,
-     * however we don't know what order they're initialized in.
-     */
-    private fun initializePruner(invalidateCache: Boolean) {
-        val currentSubtype = this.layoutSubtype!!
-        val cached = when {
-            invalidateCache -> null
-            else -> prunerCache.get(currentSubtype)
+    /** Publish the index together with the keys and vocabulary it describes. */
+    private fun prepare(subtype: Subtype) {
+        if (wordDataSubtype != subtype) {
+            words = vocabulary.words(subtype)
+            wordDataSubtype = subtype
         }
-        if (cached == null) {
-            this.pruner = Pruner(PRUNING_LENGTH_THRESHOLD, this.words, keyMap)
-            prunerCache.put(currentSubtype, this.pruner)
-        } else {
-            this.pruner = cached
+        val selected = layout
+        active = if (selected == null || selected.subtype != subtype) null else {
+            models.get(subtype)?.takeIf { it.layout === selected } ?:
+                Model(selected, words).also { models.put(subtype, it) }
         }
-        this.currentSubtype = currentSubtype
     }
 
     override fun initGestureFromPointerData(pointerData: GlideTypingGesture.Detector.PointerData) {
@@ -200,27 +192,32 @@ class StatisticalGlideTypingClassifier internal constructor(
         }
     }
 
-    private val lruSuggestionCache = LruCache<Pair<Gesture, Int>, List<String>>(SUGGESTION_CACHE_SIZE)
-    override fun getSuggestions(maxSuggestionCount: Int, gestureCompleted: Boolean): List<String> {
-        return when (val cached = lruSuggestionCache.get(Pair(this.gesture, maxSuggestionCount))) {
-            null -> {
-                val suggestions = unCachedGetSuggestions(maxSuggestionCount)
-                lruSuggestionCache.put(Pair(this.gesture.clone(), maxSuggestionCount), suggestions)
+    /** Capture points before a preview goes to a worker or the next swipe starts. */
+    internal inner class Swipe(private val limit: Int) {
+        private val model = active
+        private val trace = gesture.clone()
+        val isCurrent get() = model != null && model === active
 
-                suggestions
-            }
-            else -> {
-                cached
-            }
+        fun suggestions(): List<String> {
+            val captured = model ?: return emptyList()
+            if (trace.isEmpty || limit <= 0) return emptyList()
+            val key = trace to limit
+            return captured.results.get(key) ?: score(captured, trace, limit).also { captured.results.put(key, it) }
         }
     }
 
-    private fun unCachedGetSuggestions(maxSuggestionCount: Int): List<String> {
+    override fun getSuggestions(maxSuggestionCount: Int, gestureCompleted: Boolean): List<String> =
+        Swipe(maxSuggestionCount).suggestions()
+
+    private fun score(model: Model, gesture: Gesture, maxSuggestionCount: Int): List<String> {
+        val keys = model.layout.keys
+        val keyMap = model.layout.keyMap
+        val pruner = model.pruner
         val candidates = arrayListOf<String>()
         val candidateWeights = arrayListOf<Float>()
         val key = keys.firstOrNull() ?: return listOf()
         val radius = min(key.visibleBounds.height, key.visibleBounds.width)
-        var remainingWords = pruner.pruneByExtremities(gesture, this.keys)
+        var remainingWords = pruner.pruneByExtremities(gesture, keys)
         val userGesture = gesture.resample(SAMPLING_POINTS)
         val normalizedUserGesture: Gesture = userGesture.normalizeByBoxSide()
         remainingWords = pruner.pruneByLength(gesture, remainingWords, keyMap, keys)
@@ -240,7 +237,7 @@ class StatisticalGlideTypingClassifier internal constructor(
                 val locationProbability = calcGaussianProbability(locationDistance, 0.0f, LOCATION_STD * radius)
                 bestMatch = max(bestMatch, shapeProbability * locationProbability)
             }
-            val frequency = 255f * vocabulary.frequency(currentSubtype!!, word).toFloat()
+            val frequency = 255f * vocabulary.frequency(model.layout.subtype, word).toFloat()
             val confidence = 1.0f / (bestMatch * frequency)
 
             var candidateDistanceSortedIndex = 0
@@ -684,9 +681,12 @@ class StatisticalGlideTypingClassifier internal constructor(
         }
 
         override fun hashCode(): Int {
-            var result = xs.contentHashCode()
-            result = 31 * result + ys.contentHashCode()
-            result = 31 * result + size
+            // Equal gestures may reuse different buffers. Include only active points and treat -0f as 0f.
+            var result = size
+            for (i in 0 until size) {
+                result = 31 * result + (xs[i] + 0f).hashCode()
+                result = 31 * result + (ys[i] + 0f).hashCode()
+            }
             return result
         }
     }

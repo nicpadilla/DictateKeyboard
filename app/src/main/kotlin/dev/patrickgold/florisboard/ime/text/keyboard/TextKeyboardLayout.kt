@@ -155,6 +155,7 @@ fun TextKeyboardLayout(
         onDispose {
             controller.glideTypingDetector.unregisterListener(controller)
             controller.glideTypingDetector.unregisterListener(glideTypingManager)
+            glideTypingManager.onGlideCancelled()
             resetAllKeys()
         }
     }
@@ -1260,7 +1261,7 @@ private class TextKeyboardLayoutController(
     }
 
     override fun onGlideAddPoint(point: GlideTypingGesture.Detector.Position) {
-        if (isGlideEnabled) {
+        if (isGlideEnabled && prefs.glide.showTrail.get()) {
             glideDataForDrawing.add(point to System.currentTimeMillis())
         }
     }
@@ -1270,7 +1271,7 @@ private class TextKeyboardLayoutController(
     }
 
     override fun onGlideCancelled() {
-        if (prefs.glide.showTrail.get()) {
+        if (prefs.glide.showTrail.get() && glideDataForDrawing.isNotEmpty()) {
             fadingGlide.clear()
             fadingGlide.addAll(glideDataForDrawing)
 
@@ -1281,10 +1282,9 @@ private class TextKeyboardLayoutController(
                 fadingGlideRadius = it.animatedValue as Float
             }
             animator.start()
-
-            glideDataForDrawing.clear()
-            isGliding = false
         }
+        glideDataForDrawing.clear()
+        isGliding = false
     }
 
     fun drawGlideTrail(

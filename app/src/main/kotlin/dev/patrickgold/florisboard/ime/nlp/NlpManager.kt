@@ -184,6 +184,7 @@ class NlpManager(context: Context) {
         val content: EditorContent,
         val subtype: Subtype,
         val editorInfo: FlorisEditorInfo?,
+        val glided: Boolean = false,
     ) {
         val answer = CompletableDeferred<SuggestionCandidate?>()
 
@@ -199,7 +200,7 @@ class NlpManager(context: Context) {
         var others: List<SuggestionCandidate> = emptyList()
     }
 
-    /** The newest request, or null where nothing may be taken: suggestions cleared, or a glide's alternatives shown. */
+    /** The newest request. A glided word already has its answer. */
     @Volatile
     private var autoCommitRequest: AutoCommitRequest? = null
 
@@ -397,11 +398,13 @@ class NlpManager(context: Context) {
         providerForcesSuggestionOn = providerForcesSuggestionOn(subtypeManager.activeSubtype),
     )
 
-    // Set by a glide-typing commit: the word commit itself triggers one resetSuggestions → suggest() that
-    // would immediately wipe the just-shown glide alternatives. This one-shot flag makes that next suggest()
-    // a no-op so the alternatives stay in the strip until the user's next input (issue #127).
-    @Volatile
-    private var holdNextSuggest = false
+    // A glide may trigger zero, one or several editor callbacks. Protect just the word we
+    // wrote so a missing callback can never swallow suggestions for the next key (#127).
+    private fun isGlidedWord(subtype: Subtype, content: EditorContent): Boolean {
+        val request = autoCommitRequest ?: return false
+        return request.glided && request.editorInfo === editorInstance.activeInfo && request.subtype == subtype &&
+            (request.content == content || autoCommitContextMatches(request.content, content))
+    }
 
     /**
      * The suggestion work for the previous keystroke, cancelled as soon as the next one arrives (issue
@@ -414,13 +417,7 @@ class NlpManager(context: Context) {
 
     fun suggest(subtype: Subtype, content: EditorContent) {
         val requestEditorInfo = editorInstance.activeInfo
-        if (holdNextSuggest) {
-            holdNextSuggest = false
-            // The glided word stands as it was committed, so Space has nothing to take for it — and, knowing that,
-            // does not go and ask for something either (keyboards phase 4b).
-            autoCommitRequest = AutoCommitRequest(content, subtype, requestEditorInfo).also { it.answer.complete(null) }
-            return
-        }
+        if (isGlidedWord(subtype, content)) return
         val reqTime = SystemClock.uptimeMillis()
         val request = AutoCommitRequest(content, subtype, requestEditorInfo)
         autoCommitRequest = request
@@ -633,29 +630,25 @@ class NlpManager(context: Context) {
         scope.launch { assembleCandidates() }
     }
 
-    fun suggestDirectly(suggestions: List<SuggestionCandidate>, holdNext: Boolean = false) {
-        autoCommitRequest = null
-        // Glide's alternatives reach the strip without passing through [suggest], so the word switch has
-        // to be honoured here as well — otherwise "Display suggestions" off would go on filling the strip
-        // after every swipe, which is the same complaint one path further along (issue #297). The word is
-        // still committed; only the alternatives are withheld, and holding the next suggest is left alone
-        // so nothing changes for the case this was written for (#127).
+    internal fun showGlideSuggestions(suggestions: List<SuggestionCandidate>, committed: Boolean, inField: Boolean) {
+        // The display preference also applies to swipe alternatives (#297).
         val wanted = wordSuggestionsWanted()
-        // A glide into one of the keyboard's own fields: the alternatives belong to that field's strip,
-        // and holding the app's next suggest would only swallow the first one after the field closes.
-        if (fieldCandidates != null) {
+        if (inField) {
             showFieldCandidates(if (wanted) suggestions else emptyList())
             return
         }
+        autoCommitRequest = if (committed) {
+            AutoCommitRequest(
+                editorInstance.activeContent, subtypeManager.activeSubtype, editorInstance.activeInfo, glided = true,
+            ).also { it.answer.complete(null) }
+        } else null
         val reqTime = SystemClock.uptimeMillis()
-        holdNextSuggest = holdNext
         synchronized(internalSuggestionsGuard) {
             internalSuggestions = reqTime to if (wanted) suggestions else emptyList()
         }
     }
 
     fun privacyChanged() {
-        holdNextSuggest = false
         barRequest = null
         answeredRequest = null
         synchronized(internalSuggestionsGuard) {
@@ -692,7 +685,7 @@ class NlpManager(context: Context) {
         editorInfo = editorInstance.activeInfo,
         endingChar = endingChar,
         newest = { autoCommitRequest },
-        heldBack = holdNextSuggest,
+        heldBack = isGlidedWord(subtypeManager.activeSubtype, editorInstance.activeContent),
         ask = ::suggest,
     )
 
@@ -1094,13 +1087,15 @@ class NlpManager(context: Context) {
 
     private fun assembleCandidates() {
         val session = privacySession.value
+        val fieldAtStart = fieldCandidates
         fun publish(candidates: List<SuggestionCandidate>): Boolean = synchronized(internalSuggestionsGuard) {
-            if (session != privacySession.value) return false
+            // The clipboard lookup can finish after the user has switched fields or picked a word.
+            if (session != privacySession.value || fieldAtStart !== fieldCandidates) return false
             activeCandidates = candidates
             true
         }
         runBlocking {
-            fieldCandidates?.let { field ->
+            fieldAtStart?.let { field ->
                 // No sum here: it reads the app's field, not the one being typed in. The copied text is
                 // offered only where the field asks for it, and only as text — a picture has no place in it.
                 val spot = fieldClipSpot

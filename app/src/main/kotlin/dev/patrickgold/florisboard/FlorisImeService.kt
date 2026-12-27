@@ -479,17 +479,13 @@ class FlorisImeService : LifecycleInputMethodService() {
     }
 
     /**
-     * The user tapped the app's text field. Only the keyboard's own fields care: the translate bar
-     * (issue #424) hands the keys back to the app, a search closes (#394). Not every app reports this — a
-     * tap that moves the cursor is also caught in [onUpdateSelection] — but it is the one signal for a tap
-     * that lands exactly where the cursor already was.
+     * A tap in the app releases a search or translate field and cancels any outstanding swipe.
+     * The app may report the tap alone if the cursor ends where it already was.
      */
     override fun onViewClicked(focusChanged: Boolean) {
         super.onViewClicked(focusChanged)
         if (!focusChanged) editorInstance.syncCursorAfterTap()
-        if (keyboardManager.translateQuery.value != null || keyboardManager.activeInternalField() != null) {
-            keyboardManager.onEditorClicked()
-        }
+        keyboardManager.onEditorClicked()
     }
 
     override fun onUpdateSelection(

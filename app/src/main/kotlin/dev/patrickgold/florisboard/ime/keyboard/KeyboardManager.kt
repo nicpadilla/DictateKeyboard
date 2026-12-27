@@ -133,6 +133,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.florisboard.lib.android.AndroidKeyguardManager
@@ -368,6 +369,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         return FieldText(text, fieldCursor.value.coerceIn(0, text.length), selection)
     }
 
+    private fun activeFieldText() = activeInternalField()?.let { field -> fieldText(field)?.let { field to it } }
+
     fun setFieldText(field: InternalField, value: FieldText) {
         fieldSelection.value = value.selection
         queryOf(field).value = value.text
@@ -376,6 +379,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /** A tap on a field's text: the cursor goes where the finger was. */
     fun placeFieldCursor(offset: Int) {
+        glideSession++
         val field = activeInternalField() ?: return
         val current = fieldText(field) ?: return
         barTyping.cursorMoved()
@@ -385,6 +389,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     /** A field opening with nothing typed yet: empty, the cursor at its start, the shift of a new field. */
     private fun startField(query: MutableStateFlow<String?>) {
+        glideSession++
         fieldSelection.value = null
         fieldCursor.value = 0
         query.value = ""
@@ -400,7 +405,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     @Volatile private var fieldCandidatesFor: FieldCandidatesFor? = null
 
     /** A glide's alternatives stand in the strip until the field changes again (issue #127, in a field). */
-    @Volatile private var heldFieldText: FieldText? = null
+    @Volatile private var heldFieldText: Pair<InternalField, FieldText>? = null
 
     /**
      * What the keys do in the translate bar besides writing there, as this class does it for the app's field. The
@@ -465,6 +470,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * underneath and come back the moment no field has the keys.
      */
     private suspend fun updateFieldSuggestions(state: Pair<InternalField, FieldText>?, session: Long) {
+        if (session != nlpManager.privacyChanges.value || state != activeFieldText()) return
         if (state == null) {
             fieldCandidatesFor = null
             heldFieldText = null
@@ -475,21 +481,23 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             return
         }
         val field = state.second
-        if (field == heldFieldText) return
+        if (state == heldFieldText) return
         heldFieldText = null
         if (field.selection != null) {
             fieldCandidatesFor = FieldCandidatesFor(field, word = "")
             nlpManager.showFieldCandidates(emptyList(), session = session)
             return
         }
-        val content = contentOfField(field)
+        val content = withContext(Dispatchers.Default) { contentOfField(field) }
         val candidates = if (state.first == InternalField.TRANSLATE) {
             val restored = barTyping.offersBack(content)
             val texts = restored.map { it.text.toString() }
-            restored + nlpManager.suggestInBar(content).filter { it.text.toString() !in texts }
+            val words = withContext(Dispatchers.Default) { nlpManager.suggestInBar(content) }
+            restored + words.filter { it.text.toString() !in texts }
         } else {
-            nlpManager.suggestionsFor(subtypeManager.activeSubtype, content)
+            withContext(Dispatchers.Default) { nlpManager.suggestionsFor(subtypeManager.activeSubtype, content) }
         }
+        if (state != activeFieldText() || state == heldFieldText || session != nlpManager.privacyChanges.value) return
         fieldCandidatesFor = FieldCandidatesFor(field, (content.withCursorBehindWord() ?: content).composingText)
         // The copied text is offered in the translate bar (issue #433), by the app field's own rule: copy,
         // open the bar, paste is how translating something starts. Not in the searches, whose results
@@ -675,14 +683,16 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             clipboardManager.primaryClipFlow.collectLatestIn(scope) {
                 updateActiveEvaluators()
             }
-            scope.launch {
+            // Read the text, cursor and any swipe alternatives after the key has updated all three.
+            // Only the dictionary lookup should run concurrently with the next key.
+            scope.launch(Dispatchers.Main) {
                 combine(
                     listOf<Flow<Any?>>(
                         translateQuery, fieldCursor, translateFocused, fieldSelection,
                         emojiSearchQuery, gifSearchQuery, stickerSearchQuery, clipboardSearchQuery,
                     ),
                 ) {
-                    activeInternalField()?.let { field -> fieldText(field)?.let { field to it } }
+                    activeFieldText()
                 }.distinctUntilChanged().combine(nlpManager.privacyChanges) { state, session ->
                     state to session
                 }.collectLatest { (state, session) ->
@@ -1154,6 +1164,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         correctionOf: String? = null,
         promiseSpace: Boolean = true,
     ): Boolean {
+        if (byUser) glideSession++
         // The typed word the strip offers back after a correction is not a word to write in a second time:
         // a tap on it takes the correction back, as a backspace right after it would (keyboards phase 4b).
         if (candidate is RestoreSuggestionCandidate) {
@@ -1386,7 +1397,12 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         }
     }
 
-    fun commitGesture(word: String) {
+    // A swipe can finish after a key and its backspace, a tap back to the same cursor, or a
+    // search closing and reopening empty. In all three cases the text alone looks unchanged.
+    internal var glideSession = 0L
+        private set
+
+    fun commitGesture(word: String): Boolean {
         // Writing on with a glide: an undo still waiting for the next key has stood (keyboards phase 4b).
         pendingUndo.release()?.let(::confirmUndo)
         // Same as above: a glide never passes through onInputKeyUp (issues #283, #295).
@@ -1401,8 +1417,17 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         // A glide never passes through onInputKeyDown, so the emoji/GIF search interception there never
         // sees it — swiping a word while searching used to drop it into the app's text field instead of
         // the search box. Route it to the query the same way a typed character goes.
-        if (appendToActiveSearch(text)) return
-        typing { editorInstance.commitGesture(text) }
+        if (appendToActiveSearch(text)) return true
+        var committed = false
+        typing { committed = editorInstance.commitGesture(text) }
+        // The next swipe can finish before the editor reports the first word. A single Shift is
+        // already spent, but a held Shift or Caps Lock still applies to the next word.
+        if (committed && activeState.inputShiftState != InputShiftState.CAPS_LOCK &&
+            !inputEventDispatcher.isPressed(KeyCode.SHIFT)
+        ) {
+            activeState.inputShiftState = InputShiftState.UNSHIFTED
+        }
+        return committed
     }
 
     /**
@@ -1410,11 +1435,6 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * one was. Words are separated by a space, so two glides in a row read as two terms.
      */
     private fun appendToActiveSearch(text: String): Boolean {
-        fun joined(current: String) = if (current.isEmpty() || current.endsWith(' ')) {
-            current + text
-        } else {
-            "$current $text"
-        }
         val field = activeInternalField() ?: return false
         val current = fieldText(field) ?: return false
         val before = current.text.substring(0, current.cursor)
@@ -1427,9 +1447,9 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             },
         )
         reevaluateInputShiftState()
-        // The glide's alternatives are already in the strip; the field changing under them must not
+        // The glide's alternatives belong in the strip. The field changing under them must not
         // replace them with suggestions for the word they are alternatives to.
-        heldFieldText = fieldText(field)
+        heldFieldText = activeFieldText()
         return true
     }
 
@@ -1938,6 +1958,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * place prove it.
      */
     fun onEditorInputStarted(isRestart: Boolean) {
+        glideSession++
         val info = editorInstance.activeInfo
         val isSameKind = info.inputAttributes == startedOn
         startedOn = info.inputAttributes
@@ -2726,6 +2747,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * is closed first — the order in [onInputKeyUp] would otherwise decide silently which one gets them.
      */
     fun toggleTranslate() {
+        glideSession++
         if (translateQuery.value != null) {
             closeTranslate()
             return
@@ -2949,6 +2971,8 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * user typed into the search believing they were typing into the chat.
      */
     fun onEditorClicked() {
+        glideSession++
+        if (translateQuery.value == null && activeInternalField() == null) return
         if (translateQuery.value != null) {
             translateBar.unfocus()
         } else {
@@ -3139,6 +3163,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     }
 
     override fun onInputKeyUp(data: KeyData) = activeState.batchEdit {
+        if (data.code != KeyCode.SHIFT) glideSession++
         // A correction taken back on the previous key counts only now that this one shows the word stayed:
         // another delete drops it, any other key confirms it (keyboards phase 4b).
         pendingUndo.onKey(data.code)?.let(::confirmUndo)

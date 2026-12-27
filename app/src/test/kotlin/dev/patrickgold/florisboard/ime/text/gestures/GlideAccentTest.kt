@@ -243,6 +243,135 @@ class GlideAccentTest {
     )
 
     @Test
+    fun `a popup displayed as SS still offers sharp s after Shift changes`() {
+        val board = board("qwerty", "en", "en")
+        val s = requireNotNull(board.ownKey('s'))
+        val keys = s.computedPopups.relevant
+        keys.clear()
+        keys.add(TextKeyData(type = KeyType.CHARACTER, code = 'S'.code, label = "SS"))
+        assertEquals(listOf(s), GlideKeyMap(board.keys, board.locale).keysFor('ß'))
+        val glide = classifier(board, mapOf("dog" to 255))
+        trace(board, "dog").forEach(glide::addGesturePoint)
+        val pending = glide.Swipe(8)
+        keys[0] = data('ß'.code)
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(pending.isCurrent)
+        assertEquals("dog", pending.suggestions().firstOrNull())
+        keys[0] = data('S'.code)
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(!pending.isCurrent)
+    }
+
+    @Test
+    fun `an identical swipe uses the vocabulary of the selected language`() {
+        val board = board("qwerty", "en", "en")
+        val first = board.subtype
+        val second = first.copy(id = first.id + 1L, primaryLocale = FlorisLocale.from("fr"))
+        val vocabulary = object : StatisticalGlideTypingClassifier.Vocabulary {
+            override fun words(subtype: Subtype) = if (subtype == first) listOf("cat") else listOf("cart")
+            override fun frequency(subtype: Subtype, word: String) = 1.0
+        }
+        val points = trace(board, "cat")
+        val glide = StatisticalGlideTypingClassifier(vocabulary)
+        glide.setLayout(board.keys, first)
+        assertEquals(listOf("cat"), glide.swipe(points))
+        glide.setLayout(board.keys, second)
+        assertEquals(listOf("cart"), glide.swipe(points))
+        glide.setLayout(board.keys, first)
+        assertEquals(listOf("cat"), glide.swipe(points))
+    }
+
+    @Test
+    fun `an identical swipe uses the current key positions`() {
+        val board = board("qwerty", "en", "en")
+        val points = trace(board, "cat")
+        val glide = classifier(board, mapOf("cat" to 255, "bat" to 255))
+        assertEquals("cat", glide.swipe(points).firstOrNull())
+        val moved = board("qwerty", "en", "en")
+        val b = requireNotNull(moved.ownKey('b'))
+        val c = requireNotNull(moved.ownKey('c'))
+        val first = b.visibleBounds.left
+        val last = c.visibleBounds.left
+        b.visibleBounds.apply { right += last - first; left = last }
+        c.visibleBounds.apply { right += first - last; left = first }
+        glide.setLayout(moved.keys, board.subtype)
+        assertEquals("bat", glide.swipe(points).firstOrNull())
+    }
+
+    @Test
+    fun `a short gesture does not retain points from a longer one in its cache key`() {
+        val used = StatisticalGlideTypingClassifier.Gesture()
+        used.addPoint(1f, 2f)
+        used.addPoint(100f, 200f)
+        used.clear()
+        used.addPoint(0f, 2f)
+        val fresh = StatisticalGlideTypingClassifier.Gesture()
+        fresh.addPoint(-0f, 2f)
+        assertEquals(fresh, used)
+        assertEquals(fresh.hashCode(), used.hashCode())
+        assertEquals("hit", mapOf(used to "hit")[fresh])
+    }
+
+    @Test
+    fun `a worker reads just its own swipe even if the next one has finished`() {
+        val board = board("qwerty", "en", "en")
+        val glide = classifier(board, mapOf("cat" to 255, "dog" to 255))
+        trace(board, "cat").forEach(glide::addGesturePoint)
+        val first = glide.Swipe(8)
+        glide.clear()
+        trace(board, "dog").forEach(glide::addGesturePoint)
+        val second = glide.Swipe(8)
+        glide.clear()
+        assertTrue(glide.getSuggestions(8, true).isEmpty())
+        assertEquals("dog", second.suggestions().firstOrNull())
+        assertEquals("cat", first.suggestions().firstOrNull())
+        assertTrue(first.isCurrent)
+        glide.invalidateWordData(board.subtype)
+        assertTrue(!first.isCurrent && !second.isCurrent)
+    }
+
+    @Test
+    fun `moving the same key objects invalidates a pending result without changing its path`() {
+        val board = board("qwerty", "en", "en")
+        val glide = classifier(board, mapOf("cat" to 255, "bat" to 255))
+        val points = trace(board, "cat")
+        points.forEach(glide::addGesturePoint)
+        val first = glide.Swipe(8)
+        glide.clear()
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(first.isCurrent)
+        val b = requireNotNull(board.ownKey('b')).visibleBounds
+        val c = requireNotNull(board.ownKey('c')).visibleBounds
+        val offset = b.left - c.left
+        b.left -= offset
+        b.right -= offset
+        c.left += offset
+        c.right += offset
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(!first.isCurrent)
+        assertEquals("cat", first.suggestions().firstOrNull())
+        assertEquals("bat", glide.swipe(points).firstOrNull())
+    }
+
+    @Test
+    fun `raising Shift keeps the same letter paths but changing a popup invalidates them`() {
+        val board = board("qwerty", "en", "en")
+        val key = requireNotNull(board.ownKey('a'))
+        key.computedPopups.main = data('á'.code)
+        key.computedPopups.relevant.add(data('ä'.code))
+        val glide = classifier(board, mapOf("cat" to 255, "cát" to 255))
+        trace(board, "cat").forEach(glide::addGesturePoint)
+        val swipe = glide.Swipe(8)
+        key.computedPopups.main = data('Á'.code)
+        key.computedPopups.relevant.apply { this[lastIndex] = data('Ä'.code) }
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(swipe.isCurrent)
+        key.computedPopups.main = data('ß'.code)
+        glide.setLayout(board.keys, board.subtype)
+        assertTrue(!swipe.isCurrent)
+    }
+
+    @Test
     fun `a word that starts or ends on a key of its own is found`() {
         val board = board("hungarian", "hu", "hu")
         val glide = classifier(board, hungarian)

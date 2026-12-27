@@ -921,13 +921,9 @@ class EditorInstance(context: Context) : AbstractEditorInstance(context) {
         if (text.isEmpty() || activeInfo.isRawInputEditor) return false
         val isPhantomSpaceActive = phantomSpace.determine(text, forceActive = true)
         phantomSpace.setActive(showComposingRegion = true)
-        return if (isPhantomSpaceActive) {
-            super.commitText("$SPACE$text")
-        } else {
-            super.commitText(text)
-        }.also {
-            updateLastCommitPosition()
-        }
+        val committed = super.commitText(if (isPhantomSpaceActive) "$SPACE$text" else text)
+        if (committed) updateLastCommitPosition() else phantomSpace.setInactive()
+        return committed
     }
 
     /**

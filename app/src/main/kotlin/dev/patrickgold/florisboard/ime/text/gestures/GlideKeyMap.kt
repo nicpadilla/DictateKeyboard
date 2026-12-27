@@ -57,11 +57,28 @@ class GlideKeyMap(keys: List<TextKey>, private val locale: Locale) {
             for (data in listOfNotNull(popups.main) + popups.relevant) {
                 // Letters only: the comma key's popup carries an apostrophe, and a word like "l'homme" must
                 // not be sent on a detour to the bottom row.
-                val letter = letterOf(data.code)?.takeIf { it.isLetter() } ?: continue
+                val letter = popupLetter(data) ?: continue
                 val hosts = offeredBy.getOrPut(letter) { mutableListOf() }
                 if (key !in hosts) hosts.add(key)
             }
         }
+    }
+
+    /** Releasing Shift can change every popup label while leaving the swipe paths unchanged. */
+    internal fun samePopupLetters(first: TextKey, second: TextKey): Boolean {
+        val a = first.computedPopups
+        val b = second.computedPopups
+        fun same(left: KeyData?, right: KeyData?) = left === right || popupLetter(left) == popupLetter(right)
+        return same(a.main, b.main) && a.relevant.size == b.relevant.size &&
+            a.relevant.indices.all { same(a.relevant[it], b.relevant[it]) }
+    }
+
+    private fun popupLetter(data: KeyData?): Char? {
+        if (data == null) return null
+        // AutoTextKeyData uppercases ß to "SS" and stores just its first code point. The popup
+        // still offers ß, and releasing Shift must not invalidate a swipe already under way.
+        if (data.code == 'S'.code && data.label == "SS") return 'ß'
+        return letterOf(data.code)?.takeIf { it.isLetter() }
     }
 
     /**

@@ -18,29 +18,49 @@ package dev.patrickgold.florisboard.ime.text.gestures
 
 import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.dictate.field.FieldText
+import dev.patrickgold.florisboard.editorInstance
+import dev.patrickgold.florisboard.ime.editor.EditorContent
+import dev.patrickgold.florisboard.ime.keyboard.KeyboardManager
 import dev.patrickgold.florisboard.ime.nlp.WordSuggestionCandidate
+import dev.patrickgold.florisboard.ime.text.key.KeyVariation
 import dev.patrickgold.florisboard.ime.text.keyboard.TextKey
 import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.nlpManager
 import dev.patrickgold.florisboard.subtypeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.kotlin.collectLatestIn
-import kotlin.math.min
 
-/**
- * Handles the [GlideTypingClassifier]. Basically responsible for linking [GlideTypingGesture.Detector]
- * with [GlideTypingClassifier].
- */
+/** The place where a swipe may finish. Only a successful swipe can advance it for the next word. */
+internal class GlidePosition(
+    private val session: Long,
+    val field: KeyboardManager.InternalField? = null,
+    private val query: FieldText? = null,
+    private val app: EditorContent? = null,
+) {
+    fun matches(current: GlidePosition, variation: KeyVariation): Boolean {
+        if (variation == KeyVariation.PASSWORD || session != current.session || field != current.field) return false
+        if (field != null) return query != null && query == current.query
+        val before = app ?: return false
+        val now = current.app ?: return false
+        // The app may have acknowledged our composition without changing the text or cursor.
+        return before.selection == now.selection && before.offset == now.offset && before.text == now.text
+    }
+}
+
+/** Collects points on the main thread and scores copies of each trace on worker threads. */
 class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     companion object {
         private const val MAX_SUGGESTION_COUNT = 8
     }
 
     private val prefs by FlorisPreferenceStore
+    private val editorInstance by context.editorInstance()
     private val keyboardManager by context.keyboardManager()
     private val nlpManager by context.nlpManager()
     private val subtypeManager by context.subtypeManager()
@@ -57,24 +77,62 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         prefs.dictionary.enableSystemUserDictionary.asFlow().collectLatestIn(scope) { invalidateWordData() }
     }
 
-    override fun onGlideComplete(data: GlideTypingGesture.Detector.PointerData) {
-        updateSuggestionsAsync(MAX_SUGGESTION_COUNT, true) {
-            glideTypingClassifier.clear()
+    // The next finger can be down before the previous word comes back. Consecutive swipes
+    // share their next insertion point. Ordinary typing or a change of field ends the sequence.
+    private var writing: Target? = null
+    private var stroke: Target? = null
+    private var preview: Job? = null
+
+    private fun position(): GlidePosition {
+        val session = keyboardManager.glideSession
+        val field = keyboardManager.activeInternalField()
+        return if (field == null) {
+            GlidePosition(session, app = editorInstance.activeContent)
+        } else {
+            GlidePosition(session, field, keyboardManager.fieldText(field))
         }
     }
 
+    private inner class Target {
+        private val info = editorInstance.activeInfo
+        private val session = nlpManager.privacyChanges.value
+        val subtype = subtypeManager.activeSubtype
+        val privateMode = keyboardManager.activeState.isIncognitoMode
+        var at = position()
+        var tail: Job? = null
+
+        fun matches(): Boolean =
+            !info.isRawInputEditor && info === editorInstance.activeInfo &&
+                session == nlpManager.privacyChanges.value && subtype == subtypeManager.activeSubtype &&
+                privateMode == keyboardManager.activeState.isIncognitoMode &&
+                at.matches(position(), keyboardManager.activeState.keyVariation)
+    }
+
+    override fun onGlideStart() {
+        onGlideCancelled()
+    }
+
+    override fun onGlideComplete(data: GlideTypingGesture.Detector.PointerData) {
+        stroke?.let { recognize(it, commit = true) }
+        stroke = null
+        // The worker owns its copy. Start the next stroke with no points from this one.
+        glideTypingClassifier.clear()
+    }
+
     override fun onGlideCancelled() {
+        preview?.cancel()
+        preview = null
+        stroke = null
         glideTypingClassifier.clear()
     }
 
     override fun onGlideAddPoint(point: GlideTypingGesture.Detector.Position) {
-        val normalized = GlideTypingGesture.Detector.Position(point.x, point.y)
-
-        this.glideTypingClassifier.addGesturePoint(normalized)
+        val target = stroke ?: (writing?.takeIf { it.matches() } ?: Target()).also { stroke = it }
+        glideTypingClassifier.addGesturePoint(point)
 
         val time = System.currentTimeMillis()
         if (prefs.glide.showPreview.get() && time - lastTime > prefs.glide.previewRefreshDelay.get()) {
-            updateSuggestionsAsync(1, false) {}
+            recognize(target, commit = false)
             lastTime = time
         }
     }
@@ -93,8 +151,7 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
      * (issue #263). Without this the index and its pruner are built once per subtype and keep answering from
      * the vocabulary as it was, so a word added without leaving the keyboard could not be swiped.
      *
-     * Off the main thread: rebuilding the index walks the whole dictionary. Nothing is being swiped at the
-     * moment a word is added, so it does not race with a gesture in practice.
+     * Rebuild off the main thread. Results from the previous dictionary expire with it.
      */
     fun invalidateWordData() {
         scope.launch {
@@ -102,49 +159,43 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
         }
     }
 
-    /**
-     * Asks gesture classifier for suggestions and then passes that on to the smartbar.
-     * Also commits the most confident suggestion if [commit] is set. All happens on an async executor.
-     * NB: only fetches [MAX_SUGGESTION_COUNT] suggestions.
-     *
-     * @param callback Called when this function completes. Takes a boolean, which indicates if suggestions
-     * were successfully set.
-     */
-    private fun updateSuggestionsAsync(maxSuggestionsToShow: Int, commit: Boolean, callback: (Boolean) -> Unit) {
-        if (!glideTypingClassifier.ready) {
-            callback.invoke(false)
-            return
-        }
-
-        val session = nlpManager.privacyChanges.value
-        val private = keyboardManager.activeState.isIncognitoMode
-        val subtype = subtypeManager.activeSubtype
-        scope.launch(Dispatchers.Default) {
-            val results = glideTypingClassifier.getSuggestions(MAX_SUGGESTION_COUNT, true)
-            val suggestions = if (private) nlpManager.privateGlideSuggestions(subtype, results) else results
-
-            withContext(Dispatchers.Main) {
-                if (session != nlpManager.privacyChanges.value || subtype != subtypeManager.activeSubtype) {
-                    callback.invoke(false)
-                    return@withContext
+    /** Score each trace independently but write completed words in the order the user swiped them. */
+    private fun recognize(target: Target, commit: Boolean) {
+        preview?.cancel()
+        preview = null
+        if (!glideTypingClassifier.ready || !target.matches()) return
+        val swipe = glideTypingClassifier.Swipe(MAX_SUGGESTION_COUNT)
+        val previous = target.tail
+        val job = scope.launch(Dispatchers.Main) {
+            try {
+                val words = withContext(Dispatchers.Default) {
+                    val results = swipe.suggestions()
+                    if (target.privateMode) nlpManager.privateGlideSuggestions(target.subtype, results) else results
                 }
-                val suggestionList = buildList {
-                    suggestions.subList(
-                        1.coerceAtMost(min(commit.compareTo(false), suggestions.size)),
-                        maxSuggestionsToShow.coerceAtMost(suggestions.size)
-                    ).map { keyboardManager.fixCase(it) }.forEach {
-                        add(WordSuggestionCandidate(it, confidence = 1.0))
-                    }
-                }
+                previous?.join()
+                if (!swipe.isCurrent || !target.matches()) return@launch
 
-                // On completion, keep the alternatives in the suggestion strip: holdNext makes the
-                // resetSuggestions that the commit below triggers a no-op, so they aren't wiped (issue #127).
-                nlpManager.suggestDirectly(suggestionList, holdNext = commit)
-                if (commit && suggestions.isNotEmpty()) {
-                    keyboardManager.commitGesture(suggestions.first())
+                val alternatives = (if (commit) words.drop(1) else words.take(1)).map {
+                    WordSuggestionCandidate(keyboardManager.fixCase(it), confidence = 1.0)
                 }
-                callback.invoke(true)
+                val write = commit && words.isNotEmpty()
+                if (write) {
+                    if (!keyboardManager.commitGesture(words.first())) return@launch
+                    target.at = position()
+                }
+                nlpManager.showGlideSuggestions(alternatives, committed = write, inField = target.at.field != null)
+            } finally {
+                if (commit && target.tail === coroutineContext[Job]) {
+                    target.tail = null
+                    if (writing === target) writing = null
+                }
             }
+        }
+        if (commit) {
+            target.tail = job
+            writing = target
+        } else {
+            preview = job
         }
     }
 }

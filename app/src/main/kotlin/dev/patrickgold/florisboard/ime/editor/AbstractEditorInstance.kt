@@ -468,25 +468,24 @@ abstract class AbstractEditorInstance(context: Context) {
         val content = activeContent
         val selection = content.selection
         ic.beginBatchEdit()
-        ic.finishComposingText()
-        if (activeInfo.isRawInputEditor) {
-            ic.commitText(text, 1)
-        } else runBlocking {
-            val newSelection = EditorRange.cursor(selection.start + text.length)
-            val newContent = content.generateCopy(
-                selection = newSelection,
-                textBeforeSelection = buildString {
-                    append(content.textBeforeSelection)
-                    append(text)
-                },
-                selectedText = "",
-            )
+        try {
+            ic.finishComposingText()
+            if (activeInfo.isRawInputEditor) return ic.commitText(text, 1)
+            val newContent = runBlocking {
+                content.generateCopy(
+                    selection = EditorRange.cursor(selection.start + text.length),
+                    textBeforeSelection = content.textBeforeSelection + text,
+                    selectedText = "",
+                )
+            }
+            // A closing connection can reject a commit. Never predict a cursor behind unwritten text.
+            if (!ic.commitText(text, 1)) return false
             expectedContentQueue.push(newContent)
-            ic.commitText(text, 1)
             ic.setComposingRegion(newContent.composing)
+            return true
+        } finally {
+            ic.endBatchEdit()
         }
-        ic.endBatchEdit()
-        return true
     }
 
     open fun finalizeComposingText(text: String): Boolean {
