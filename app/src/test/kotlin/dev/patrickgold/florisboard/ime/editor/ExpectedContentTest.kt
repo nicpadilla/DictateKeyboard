@@ -12,7 +12,6 @@ package dev.patrickgold.florisboard.ime.editor
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -38,10 +37,100 @@ class ExpectedContentTest {
         localCurrentWord = EditorRange.Unspecified,
     )
 
-    private suspend fun reported(cursor: Int) = queue.popUntilOrNull { it.selection == EditorRange.cursor(cursor) }
+    private fun reported(cursor: Int) = queue.popUntilOrNull { it.selection == EditorRange.cursor(cursor) }
 
     @Test
-    fun `trust a composing region only after the field reports it`() = runTest {
+    fun `suggestions keep the latest key when the editor answers an earlier one`() {
+        val first = written("w")
+        val second = written("wo")
+        queue.push(first)
+        queue.push(second)
+        assertEquals(second, queue.typingContentFlow.value)
+        assertEquals(first, reported(1))
+        queue.updateTypingContent(first)
+        assertEquals(second, queue.typingContentFlow.value)
+        assertEquals(second, reported(2))
+        queue.updateTypingContent(second)
+        assertEquals(second, queue.typingContentFlow.value)
+        assertNull(queue.peekNewestOrNull())
+        queue.updateTypingContent(first)
+        assertEquals(first, queue.typingContentFlow.value, "a later edit from the app wins")
+    }
+
+    @Test
+    fun `same length changes reach the strip and clearing the field drops all pending text`() {
+        val word = written("So work ")
+        val next = written("So work\n")
+        queue.push(word)
+        assertTrue(queue.pushOver(next, EditorContent.Unspecified))
+        assertEquals(next, queue.typingContentFlow.value)
+        queue.clear()
+        assertNull(queue.peekNewestOrNull())
+        assertEquals(EditorContent.Unspecified, queue.typingContentFlow.value)
+    }
+
+    @Test
+    fun `a silent field only retains recent edits`() {
+        for (length in 1..100) queue.push(written("a".repeat(length)))
+        assertEquals(100, queue.peekNewestOrNull()?.selection?.start)
+        assertEquals(69, queue.popUntilOrNull { true }?.selection?.start)
+        assertEquals(100, reported(100)?.selection?.start)
+        assertNull(queue.peekNewestOrNull())
+    }
+
+    @Test
+    fun `only a different cursor after overflow needs a new read from the app`() {
+        queue.push(written("one"))
+        assertNull(queue.latestAfterOverflow(EditorRange.cursor(0)))
+        for (length in 4..80) queue.push(written("a".repeat(length)))
+        val latest = written("a".repeat(80))
+        assertEquals(latest, queue.latestAfterOverflow(EditorRange.cursor(3)))
+        assertEquals(latest, queue.latestAfterOverflow(EditorRange.cursor(76)))
+        assertNull(queue.latestAfterOverflow(EditorRange.cursor(80)))
+        assertNull(queue.latestAfterOverflow(EditorRange(3, 4)))
+        assertEquals(latest, reported(80))
+        queue.push(written("next"))
+        assertNull(queue.latestAfterOverflow(EditorRange.cursor(0)))
+        for (length in 1..50) queue.push(written("b".repeat(length)))
+        queue.clear()
+        queue.push(written("new field"))
+        assertNull(queue.latestAfterOverflow(EditorRange.cursor(0)))
+    }
+
+    @Test
+    fun `a tap in pending text can return to the last position the app reported`() {
+        val pending = written("I need to ")
+        assertEquals(EditorRange.cursor(0), pending.cursorAfterTap("", "I need to "))
+        assertEquals(EditorRange.cursor(7), pending.cursorAfterTap("I need ", "to "))
+        val middle = pending.copy(localSelection = EditorRange.cursor(7))
+        assertEquals(EditorRange.cursor(10), middle.cursorAfterTap("I need to ", ""))
+        val long = written("a".repeat(253) + "to ").copy(offset = 300)
+        assertEquals(EditorRange.cursor(553), long.cursorAfterTap("a".repeat(256), "to "))
+    }
+
+    @Test
+    fun `leave an unchanged cursor a selection an edit and a short read alone`() {
+        val pending = written("I need to ")
+        assertNull(pending.cursorAfterTap("I need to ", ""))
+        assertNull(pending.cursorAfterTap("I need", "to "))
+        assertNull(pending.cursorAfterTap("I need ", "go "))
+        assertNull(pending.cursorAfterTap("I go ", "to "))
+        assertNull(pending.copy(localSelection = EditorRange(2, 6)).cursorAfterTap("I need ", "to "))
+        assertNull(written("x".repeat(129)).cursorAfterTap("x", "x".repeat(128)))
+        assertNull(pending.copy(offset = 300).cursorAfterTap("I need ", "to "))
+    }
+
+    @Test
+    fun `the text window keeps a whole emoji at its edge or drops it`() {
+        val suffix = "a".repeat(254)
+        val emoji = "\uD83D\uDE42"
+        assertEquals("word", "word".recentBeforeCursor())
+        assertEquals(emoji + suffix, ("earlier" + emoji + suffix).recentBeforeCursor())
+        assertEquals(suffix + "b", ("earlier" + emoji + suffix + "b").recentBeforeCursor())
+    }
+
+    @Test
+    fun `trust a composing region only after the field reports it`() {
         val word = written("teh").copy(localComposing = EditorRange(0, 3))
         queue.push(word)
         assertFalse(queue.reportsComposing)
@@ -63,7 +152,7 @@ class ExpectedContentTest {
     }
 
     @Test
-    fun `a coalesced report after finishing a word says nothing about the next field`() = runTest {
+    fun `a coalesced report after finishing a word says nothing about the next field`() {
         val word = written("teh").copy(localComposing = EditorRange(0, 3))
         val done = written("the")
         queue.push(word)
@@ -82,7 +171,7 @@ class ExpectedContentTest {
         afterEnterKey(InputAttributes.wrap(type), ImeOptions.wrap(action), app)
 
     @Test
-    fun `Shift sees the new line before the app reports Enter and only for the first letter`() = runTest {
+    fun `Shift sees the new line before the app reports Enter and only for the first letter`() {
         val word = written("So work").copy(localComposing = EditorRange(3, 7))
         queue.push(word)
         queue.push(requireNotNull(word.enter()))
@@ -100,6 +189,15 @@ class ExpectedContentTest {
         val next = requireNotNull(content.enter())
         assertEquals("so \n here", next.text)
         assertEquals(EditorRange.cursor(304), next.selection)
+    }
+
+    @Test
+    fun `line breaks in a silent field keep the whole cursor position and only the latest text`() {
+        var field = written("abc here").copy(offset = 300, localSelection = EditorRange.cursor(3))
+        repeat(400) { field = requireNotNull(field.enter()) }
+        assertEquals("\n".repeat(256), field.textBeforeSelection)
+        assertEquals(" here", field.textAfterSelection)
+        assertEquals(EditorRange.cursor(703), field.selection)
     }
 
     @Test
@@ -123,7 +221,7 @@ class ExpectedContentTest {
     }
 
     @Test
-    fun `the report of the picked word finds the line break behind it`() = runTest {
+    fun `the report of the picked word finds the line break behind it`() {
         queue.push(written("So wo"))
         queue.push(written("So work "))
         assertTrue(queue.pushOver(written("So work\n"), written("So work ")))
@@ -135,7 +233,7 @@ class ExpectedContentTest {
     }
 
     @Test
-    fun `the first letter of the new line is not taken for the line break`() = runTest {
+    fun `the first letter of the new line is not taken for the line break`() {
         queue.push(written("So work "))
         queue.pushOver(written("So work\n"), written("So work "))
         queue.push(written("So work\nT"))
@@ -144,13 +242,13 @@ class ExpectedContentTest {
     }
 
     @Test
-    fun `with no report on its way there is nothing to replace`() = runTest {
+    fun `with no report on its way there is nothing to replace`() {
         assertFalse(queue.pushOver(written("So work\n"), written("So work ")))
         assertNull(queue.peekNewestOrNull(), "a content nobody reports would be waited for until the next key")
     }
 
     @Test
-    fun `a different cursor position still needs its own report`() = runTest {
+    fun `a different cursor position still needs its own report`() {
         assertTrue(queue.pushOver(written("So work\n"), written("So wo")))
         assertEquals("So work\n", reported(8)?.text)
         assertNull(queue.peekNewestOrNull())

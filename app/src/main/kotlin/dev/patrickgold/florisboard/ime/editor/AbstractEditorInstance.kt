@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import org.florisboard.lib.kotlin.guardedByLock
 import kotlin.math.max
 import kotlin.math.min
 
@@ -54,8 +53,7 @@ enum class OperationScope {
 @Suppress("BlockingMethodInNonBlockingContext")
 abstract class AbstractEditorInstance(context: Context) {
     companion object {
-        private const val NumCharsBeforeCursor: Int = 256
-        private const val NumCharsAfterCursor: Int = 128
+        private const val MaxPendingEdits = 32
         private const val NumCharsSafeMarginBeforeCursor: Int = 128
         //private const val NumCharsSafeMarginAfterCursor: Int = 0
 
@@ -92,21 +90,21 @@ abstract class AbstractEditorInstance(context: Context) {
         get() = expectedContent() ?: activeContentFlow.value
         private set(v) {
             _activeContentFlow.value = v
+            expectedContentQueue.updateTypingContent(v)
         }
     private val expectedContentQueue = ExpectedContentQueue()
+    internal val typingContentFlow get() = expectedContentQueue.typingContentFlow
 
     private val _lastCommitPosition = LastCommitPosition()
     val lastCommitPosition
         get() = LastCommitPosition(_lastCommitPosition)
 
-    fun expectedContent(): EditorContent? {
-        return runBlocking { expectedContentQueue.peekNewestOrNull() }
-    }
+    fun expectedContent(): EditorContent? = expectedContentQueue.peekNewestOrNull()
 
     private fun currentInputConnection() = FlorisImeService.currentInputConnection()
 
     open fun handleStartInput(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
-        runBlocking { expectedContentQueue.clear() }
+        expectedContentQueue.clear()
         activeInfo = editorInfo
         activeCursorCapsMode = editorInfo.initialCapsMode
         activeContent = EditorContent.Unspecified
@@ -128,8 +126,8 @@ abstract class AbstractEditorInstance(context: Context) {
         }
 
         // Get text (ignore initial text of EditorInfo because some apps like to provide an old or invalid state)
-        val textBeforeSelection = ic.getTextBeforeCursor(NumCharsBeforeCursor, 0) ?: ""
-        val textAfterSelection = ic.getTextAfterCursor(NumCharsAfterCursor, 0) ?: ""
+        val textBeforeSelection = ic.getTextBeforeCursor(TEXT_BEFORE_CURSOR_LIMIT, 0) ?: ""
+        val textAfterSelection = ic.getTextAfterCursor(TEXT_AFTER_CURSOR_LIMIT, 0) ?: ""
         val selectedText = ic.getSelectedText(0) ?: ""
 
         // Adjust initial selection issues as some apps like to do everything but provide the correct initial selection
@@ -156,6 +154,23 @@ abstract class AbstractEditorInstance(context: Context) {
         }
     }
 
+    /** The user can tap back to the last position Android reported. The app then sends no update. */
+    internal fun syncCursorAfterTap() {
+        val pending = expectedContent() ?: return
+        if (!pending.selection.isCursorMode || !shouldDetermineComposingRegion(activeInfo)) return
+        val ic = currentInputConnection() ?: return
+        val after = ic.getTextAfterCursor(TEXT_AFTER_CURSOR_LIMIT, 0) ?: return
+        if (pending.textAfterSelection.contentEquals(after)) return
+        val before = ic.getTextBeforeCursor(TEXT_BEFORE_CURSOR_LIMIT, 0) ?: return
+        val tapped = pending.cursorAfterTap(before, after) ?: return
+        if (!ic.getSelectedText(0).isNullOrEmpty()) return
+
+        val old = pending.selection
+        expectedContentQueue.clear()
+        keyboardManager.onAppSelectionChanged(old.start, old.end, tapped.start, tapped.end)
+        handleSelectionUpdate(old, tapped, EditorRange.Unspecified)
+    }
+
     protected fun handleMassSelectionUpdate(newSelection: EditorRange, composing: EditorRange) {
         activeCursorCapsMode = InputAttributes.CapsMode.NONE
         activeContent = EditorContent.selectionOnly(newSelection)
@@ -175,8 +190,21 @@ abstract class AbstractEditorInstance(context: Context) {
             return
         }
 
+        // If the queue dropped old edits, an earlier cursor report could mean a delayed key or a
+        // real tap in the text. Keep newer edits only if the app confirms both sides of the cursor.
+        val recent = expectedContentQueue.latestAfterOverflow(newSelection)
+        val liveBefore = recent?.let { ic.getTextBeforeCursor(TEXT_BEFORE_CURSOR_LIMIT, 0) }
+        val liveAfter = recent?.let { ic.getTextAfterCursor(TEXT_AFTER_CURSOR_LIMIT, 0) }
+        if (recent != null && liveBefore != null && liveAfter != null) {
+            if (recent.textBeforeSelection.contentEquals(liveBefore.recentBeforeCursor()) &&
+                recent.textAfterSelection.length < TEXT_AFTER_CURSOR_LIMIT &&
+                recent.textAfterSelection.contentEquals(liveAfter)
+            ) return
+            expectedContentQueue.clear()
+        }
+
         _lastCommitPosition.handleUpdateSelection(newSelection)
-        val expected = runBlocking { expectedContentQueue.reported(newSelection, composing) }
+        val expected = expectedContentQueue.reported(newSelection, composing)
         if (expected != null) {
             activeContent = expected
             updateCapsModeAfterEdit()
@@ -185,9 +213,10 @@ abstract class AbstractEditorInstance(context: Context) {
         }
 
         // Get Text
-        val textBeforeSelection =
-            if (newSelection.start > 0) ic.getTextBeforeCursor(NumCharsBeforeCursor, 0) ?: "" else ""
-        val textAfterSelection = ic.getTextAfterCursor(NumCharsAfterCursor, 0) ?: ""
+        val textBeforeSelection = if (newSelection.start > 0) {
+            liveBefore ?: ic.getTextBeforeCursor(TEXT_BEFORE_CURSOR_LIMIT, 0) ?: ""
+        } else ""
+        val textAfterSelection = liveAfter ?: ic.getTextAfterCursor(TEXT_AFTER_CURSOR_LIMIT, 0) ?: ""
         val selectedText = if (newSelection.isSelectionMode) ic.getSelectedText(0) ?: "" else ""
 
         scope.launch {
@@ -229,17 +258,18 @@ abstract class AbstractEditorInstance(context: Context) {
         activeInfo = FlorisEditorInfo.Unspecified
         activeCursorCapsMode = InputAttributes.CapsMode.NONE
         activeContent = EditorContent.Unspecified
-        runBlocking { expectedContentQueue.clear() }
+        expectedContentQueue.clear()
         _lastCommitPosition.reset()
     }
 
     private suspend fun generateContent(
         editorInfo: FlorisEditorInfo,
         selection: EditorRange,
-        textBeforeSelection: CharSequence,
+        before: CharSequence,
         textAfterSelection: CharSequence,
         selectedText: CharSequence,
     ): EditorContent {
+        val textBeforeSelection = before.recentBeforeCursor()
         // Calculate offset and local selection
         val offset = selection.start - textBeforeSelection.length
         val localSelection = EditorRange(
@@ -619,7 +649,7 @@ abstract class AbstractEditorInstance(context: Context) {
      * reports nothing of it. It takes the place of the contents that wait for the same report
      * ([ExpectedContentQueue.pushOver]), and is published at once where no report is to come at all.
      */
-    private suspend fun expectUnmoved(content: EditorContent) {
+    private fun expectUnmoved(content: EditorContent) {
         if (!expectedContentQueue.pushOver(content, activeContentFlow.value)) {
             activeContent = content
         }
@@ -671,7 +701,7 @@ abstract class AbstractEditorInstance(context: Context) {
     protected fun expectLineBreakAfterKey() {
         val info = activeInfo
         val next = activeContent.afterEnterKey(info.inputAttributes, info.imeOptions, info.packageName) ?: return
-        runBlocking { expectedContentQueue.push(next) }
+        expectedContentQueue.push(next)
     }
 
     fun refreshComposing() {
@@ -830,7 +860,19 @@ abstract class AbstractEditorInstance(context: Context) {
     }
 
     internal class ExpectedContentQueue {
-        private val list = guardedByLock { mutableListOf<EditorContent>() }
+        // An editor that never reports the cursor must not keep the entire typing session in memory.
+        private val pending = ArrayDeque<EditorContent>()
+        private var droppedEarlierEdits = false
+
+        // The strip can use the last key even when the editor answers late. Clipboard and selection
+        // operations continue to use activeContentFlow, which only follows editor reports.
+        private val _typingContentFlow = MutableStateFlow(EditorContent.Unspecified)
+        val typingContentFlow = _typingContentFlow.asStateFlow()
+
+        @Synchronized
+        fun updateTypingContent(reported: EditorContent) {
+            _typingContentFlow.value = pending.lastOrNull() ?: reported
+        }
 
         // Some fields show the cursor after each letter but ignore setComposingRegion. Until this
         // field confirms a composing region, committing over it could append the typed prefix twice.
@@ -838,7 +880,14 @@ abstract class AbstractEditorInstance(context: Context) {
         var reportsComposing = false
             private set
 
-        suspend fun reported(selection: EditorRange, composing: EditorRange): EditorContent? {
+        @Synchronized
+        fun latestAfterOverflow(selection: EditorRange): EditorContent? {
+            if (!droppedEarlierEdits || !selection.isCursorMode) return null
+            return pending.lastOrNull()?.takeIf { it.selection.isCursorMode && it.selection != selection }
+        }
+
+        @Synchronized
+        fun reported(selection: EditorRange, composing: EditorRange): EditorContent? {
             var missing = false
             val expected = popUntilOrNull {
                 if (it.selection == selection && it.composing.isSelectionMode && composing.isNotValid) missing = true
@@ -853,20 +902,24 @@ abstract class AbstractEditorInstance(context: Context) {
             return expected
         }
 
-        suspend fun popUntilOrNull(predicate: (EditorContent) -> Boolean): EditorContent? {
-            return list.withLock { list ->
-                while (list.isNotEmpty()) {
-                    val item = list.removeAt(0)
-                    if (predicate(item)) return@withLock item
-                }
-                return@withLock null
+        @Synchronized
+        fun popUntilOrNull(predicate: (EditorContent) -> Boolean): EditorContent? {
+            droppedEarlierEdits = false
+            while (pending.isNotEmpty()) {
+                val item = pending.removeFirst()
+                if (predicate(item)) return item
             }
+            return null
         }
 
-        suspend fun push(item: EditorContent) {
-            list.withLock { list ->
-                list.add(item)
+        @Synchronized
+        fun push(item: EditorContent) {
+            if (pending.size >= MaxPendingEdits) {
+                pending.removeFirst()
+                droppedEarlierEdits = true
             }
+            pending.addLast(item)
+            _typingContentFlow.value = item
         }
 
         /**
@@ -875,28 +928,25 @@ abstract class AbstractEditorInstance(context: Context) {
          * the report those entries wait for is the one [item] answers, with the text as it now is.
          * Returns false when the editor has already reported this position and the caller should publish [item] now.
          */
-        suspend fun pushOver(item: EditorContent, known: EditorContent): Boolean {
-            return list.withLock { list ->
-                fun reportedAlike(entry: EditorContent) =
-                    entry.selection == item.selection && entry.composing == item.composing
-                if (list.isEmpty() && reportedAlike(known)) return@withLock false
-                while (list.lastOrNull()?.let(::reportedAlike) == true) list.removeAt(list.lastIndex)
-                list.add(item)
-                true
-            }
+        @Synchronized
+        fun pushOver(item: EditorContent, known: EditorContent): Boolean {
+            fun reportedAlike(entry: EditorContent) =
+                entry.selection == item.selection && entry.composing == item.composing
+            if (pending.isEmpty() && reportedAlike(known)) return false
+            while (pending.lastOrNull()?.let(::reportedAlike) == true) pending.removeLast()
+            push(item)
+            return true
         }
 
-        suspend fun peekNewestOrNull(): EditorContent? {
-            return list.withLock { list ->
-                list.lastOrNull()
-            }
-        }
+        @Synchronized
+        fun peekNewestOrNull(): EditorContent? = pending.lastOrNull()
 
-        suspend fun clear() {
-            list.withLock { list ->
-                list.clear()
-                reportsComposing = false
-            }
+        @Synchronized
+        fun clear() {
+            pending.clear()
+            droppedEarlierEdits = false
+            _typingContentFlow.value = EditorContent.Unspecified
+            reportsComposing = false
         }
     }
 

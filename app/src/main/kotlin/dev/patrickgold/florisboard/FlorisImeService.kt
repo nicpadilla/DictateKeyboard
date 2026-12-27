@@ -486,6 +486,7 @@ class FlorisImeService : LifecycleInputMethodService() {
      */
     override fun onViewClicked(focusChanged: Boolean) {
         super.onViewClicked(focusChanged)
+        if (!focusChanged) editorInstance.syncCursorAfterTap()
         if (keyboardManager.translateQuery.value != null || keyboardManager.activeInternalField() != null) {
             keyboardManager.onEditorClicked()
         }

@@ -51,10 +51,11 @@ internal fun EditorContent.afterEnterKey(
     ) return null
     val flags = capitalizationInputFlags(attributes, imeOptions.action, packageName)
     if (InputAttributes.CapsMode.fromFlags(flags) == InputAttributes.CapsMode.NONE) return null
+    val before = (textBeforeSelection + "\n").recentBeforeCursor()
     return EditorContent(
-        text = textBeforeSelection + "\n" + textAfterSelection,
-        offset = offset,
-        localSelection = EditorRange.cursor(localSelection.start + 1),
+        text = before.toString() + textAfterSelection,
+        offset = selection.start + 1 - before.length,
+        localSelection = EditorRange.cursor(before.length),
         localComposing = EditorRange.Unspecified,
         localCurrentWord = EditorRange.Unspecified,
     )

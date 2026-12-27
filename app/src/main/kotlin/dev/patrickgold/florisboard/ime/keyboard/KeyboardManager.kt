@@ -689,9 +689,13 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
                     updateFieldSuggestions(state, session)
                 }
             }
-            editorInstance.activeContentFlow.collectIn(scope) { content ->
-                resetSuggestions(content)
-                pendingDevanagariBase.value = DevanagariBase.of(content.textBeforeSelection)
+            // Wait until the key has finished recording any correction to offer for undo. The
+            // suggestion provider still does the search on its worker thread.
+            scope.launch(Dispatchers.Main) {
+                editorInstance.typingContentFlow.collect { content ->
+                    resetSuggestions(content)
+                    pendingDevanagariBase.value = DevanagariBase.of(content.textBeforeSelection)
+                }
             }
             pendingDevanagariBase.collectLatestIn(scope) {
                 updateActiveEvaluators()

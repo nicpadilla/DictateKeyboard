@@ -18,6 +18,16 @@ package dev.patrickgold.florisboard.ime.editor
 
 import org.florisboard.lib.kotlin.safeSubstring
 
+internal const val TEXT_BEFORE_CURSOR_LIMIT = 256
+internal const val TEXT_AFTER_CURSOR_LIMIT = 128
+
+/** Keep the same window for local edits and editor reports. Never retain half a surrogate pair at its start. */
+internal fun CharSequence.recentBeforeCursor(): CharSequence {
+    val start = (length - TEXT_BEFORE_CURSOR_LIMIT).coerceAtLeast(0)
+    if (getOrNull(start)?.isLowSurrogate() == true) return subSequence(start + 1, length)
+    return if (start == 0) this else subSequence(start, length)
+}
+
 /**
  * A snapshot window of an input editor content around the selection/cursor.
  *
@@ -113,4 +123,16 @@ data class EditorContent(
         fun selectionOnly(selection: EditorRange) =
             EditorContent("", -1, selection, EditorRange.Unspecified, EditorRange.Unspecified)
     }
+}
+
+/** Infer a tap only when we can see the end of the field and match the text on both sides. */
+internal fun EditorContent.cursorAfterTap(before: CharSequence, after: CharSequence): EditorRange? {
+    if (!selection.isCursorMode || offset < 0 || textAfterSelection.length >= TEXT_AFTER_CURSOR_LIMIT ||
+        after.length >= TEXT_AFTER_CURSOR_LIMIT || !text.endsWith(after)
+    ) return null
+    val local = text.length - after.length
+    if (local == localSelection.start || !before.endsWith(text.substring(0, local))) return null
+    val pos = offset + local
+    if (before.length != pos.coerceAtMost(TEXT_BEFORE_CURSOR_LIMIT)) return null
+    return EditorRange.cursor(pos)
 }
