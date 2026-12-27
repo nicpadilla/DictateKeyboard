@@ -1836,6 +1836,16 @@ class LatinLanguageProvider internal constructor(
                 InOrOn.choose(first, left, next, last) ?: return null
             }
             "whys" -> Contractions.whyIs(before, next) ?: return null
+            "out", "our", "then", "them", "good", "food" -> {
+                if (start < 0 || !TouchTrace.wasFullyTyped(last ?: next)) return null
+                val left = placeAfter(before, index)
+                val pairs = bigramsFor(subtype)
+                when (first) {
+                    "out", "our" -> OutOrOur.choose(first, left, next, last, pairs)
+                    "then", "them" -> ThenOrThem.choose(first, left, next, last, pairs)
+                    else -> GoodOrFood.choose(first, left, next, last, pairs)
+                } ?: return null
+            }
             "of", "if" -> {
                 if (!TouchTrace.wasTypedForContext(last ?: next)) return null
                 val left = placeAfter(before, index, if (first == "if") 3 else 2)
@@ -1889,7 +1899,7 @@ class LatinLanguageProvider internal constructor(
         when (first) {
             "were", "well", "we'll", "shed", "she'd", "shell", "she'll", "kn", "you're", "their", "there", "they're",
             "to", "too", "in", "on", "your", "its", "it's", "id", "wed", "wherever", "whenever", "who've", "what've",
-            "how've", "if", "of" -> Unit
+            "how've", "if", "of", "good", "food", "them", "then", "out", "our" -> Unit
             else -> return null
         }
         val second = index.fold(middle.trimEnd())
@@ -1922,7 +1932,8 @@ class LatinLanguageProvider internal constructor(
             if (isUsersOwnSpelling(original, subtype) || host.tookBack("en", original)) return null
             return WordRevision(typed, revised, start, between, next, correctedFrom = original)
         }
-        val middleMatches = between == " $second " || between == " I " && (first.endsWith("'ve") || first == "of")
+        val acceptsI = first.endsWith("'ve") || first == "of" || first == "them"
+        val middleMatches = between == " $second " || between == " I " && acceptsI
         if (middleMatches && (TouchTrace.wasFullyTyped(next) ||
             (first == "if" || first == "of") && TouchTrace.wasTypedForContext(next))
         ) {

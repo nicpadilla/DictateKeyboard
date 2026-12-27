@@ -1874,6 +1874,88 @@ class ListedSlipsTest {
     }
 
     @Test
+    fun outAndOurWaitForTheObjectOrAction() {
+        for ((text, expected) in listOf(
+            "Out numbers are" to "Our", "Out team is" to "Our", "He was out best player" to "our",
+            "This is out first visit" to "our", "Without out consent" to "our", "One of out friends" to "our",
+            "At out house" to "our", "We love out country" to "our", "Join out team" to "our",
+            "Find our what" to "out", "We found our that" to "out", "Figure our how" to "out",
+            "Check our the" to "out", "Watch our for" to "out", "We got our of" to "out",
+            "Come our and play" to "out", "We should hang our with" to "out", "Our of" to "Out",
+        )) assertEquals(expected, revised(text), text)
+        for (text in listOf(
+            "Out there are", "Out here we", "The store is out of", "It's out front", "I was out late",
+            "It worked out best", "He was out first", "We went out for", "I ran out of", "I go out with",
+            "I went out back", "With out parents", "Leave out names", "I laid out my", "They are out cold",
+            "Tell our friends", "We found our way", "Find our house", "Check our work", "She took our son",
+            "We need our own", "What about our last", "Fill our bags", "When we work out our", "Our team is",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun thenAndThemDependOnWhoActs() {
+        for ((text, expected) in listOf(
+            "We told then to" to "them", "I asked then to" to "them", "Let then know" to "them",
+            "He put then in" to "them", "Could you give then the" to "them", "I left then alone" to "them",
+            "Can you take then home" to "them", "Tell then what" to "them", "I want then to" to "them",
+            "We could them go" to "then", "Back them we had" to "then", "Until them I had" to "then",
+            "I did it and them I left" to "then", "Read it and them write it" to "then",
+            "Since them we have" to "then", "Them I went" to "Then", "And them I saw" to "then",
+        )) assertEquals(expected, revised(text), text)
+        for (text in listOf(
+            "I was told then to", "She was asked then to", "I knew then that", "I saw then that",
+            "I was alone then and", "Since then she has", "We met them in", "Back them up", "And them too",
+            "I told them to", "Let them talk", "Give them the", "It was us and them we saw", "I watched them go",
+            "You and them do it", "He kept it and them apart", "I liked it and them too", "I need then to",
+            "Then we went", "Until then I had", "I love them and", "Between me and them I could",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun goodAndFoodNeedMoreThanACommonPair() {
+        for ((text, expected) in listOf(
+            "Have a food day" to "good", "Hope you had a food weekend" to "good", "I had a food time" to "good",
+            "He did a food job" to "good", "Take food care of" to "good", "Sure was food talking to" to "good",
+            "It was food seeing you" to "good", "She is food at" to "good", "I feel food about" to "good",
+            "I got good poisoning" to "food", "We need good and water" to "food", "A fast good restaurant" to "food",
+        )) assertEquals(expected, revised(text), text)
+        for (text in listOf(
+            "I had a food allergy", "We need good food", "A good restaurant", "The food is good", "A food truck",
+            "We need food and", "Food for thought", "A good day", "We had a food fight", "It was a food drive",
+            "We had a food trip", "Good and bad", "Good and ready", "It was a good friend", "We have food at",
+            "It was food at", "That looks good in", "Is the food good", "Good care of",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
+    fun thesePhrasesStillRespectTheFieldAndTheWritersSpelling() {
+        val host = ShippedHost(prefs)
+        val on = LatinLanguageProvider(host)
+        for ((text, word) in listOf(
+            "Find our what" to "our", "Let then know" to "then", "Have a food day" to "food",
+        )) {
+            assertNotNull(revised(text, on = on), text)
+            host.addressField = true
+            assertNull(revised(text, on = on), text)
+            host.addressField = false
+            val was = prefs.correction.autoCorrectStrength.get()
+            try {
+                runBlocking { prefs.correction.autoCorrectStrength.set(AutoCorrectStrength.CAUTIOUS) }
+                assertNull(revised(text, on = on), text)
+            } finally {
+                runBlocking { prefs.correction.autoCorrectStrength.set(was) }
+            }
+            host.learned.promote(word, -1L, "en-US")
+            runBlocking { on.onPersonalVocabularyChanged() }
+            assertNull(revised(text, on = on), text)
+        }
+        for (text in listOf(
+            "Find @our what", "Find our  what", "We need out/our what", "Out Team is", "Let Then know",
+            "I was Food talking to", "Tell #then to", "Have a food Day", "We told then\nto", "Have a food\nday",
+        )) assertNull(revised(text), text)
+    }
+
+    @Test
     fun ifAndOfWaitForAClauseOrAnObject() {
         for ((text, want) in listOf(
             "Of you're" to "If", "Of I'm" to "If", "If course it's" to "Of", "If course I'll" to "Of",

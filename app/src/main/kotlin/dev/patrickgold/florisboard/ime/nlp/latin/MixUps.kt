@@ -280,6 +280,9 @@ internal object MixUps {
     fun isMixUp(typed: String, meant: String): Boolean =
         meant in MEANT[typed].orEmpty() || typed == "too" && meant == "to" ||
             typed == "if" && meant == "of" || typed == "of" && meant == "if" ||
+            typed == "out" && meant == "our" || typed == "our" && meant == "out" ||
+            typed == "them" && meant == "then" || typed == "then" && meant == "them" ||
+            typed == "good" && meant == "food" || typed == "food" && meant == "good" ||
             typed == "in" && meant == "on" || typed == "on" && meant == "in" ||
             (typed == "they're" || meant == "they're") && meant in OFFERED[typed].orEmpty()
 }
