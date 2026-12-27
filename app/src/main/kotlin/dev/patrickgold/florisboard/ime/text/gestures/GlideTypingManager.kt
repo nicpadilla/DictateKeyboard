@@ -118,10 +118,15 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
     }
 
     override fun onGlideCancelled() {
-        preview?.cancel()
-        preview = null
+        stopPreview()
         stroke = null
         glideTypingClassifier.clear()
+    }
+
+    private fun stopPreview() {
+        preview?.cancel() ?: return
+        preview = null
+        nlpManager.showGlidePreview(null)
     }
 
     override fun onGlideAddPoint(point: GlideTypingGesture.Detector.Position) {
@@ -161,9 +166,11 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
 
     /** Score each trace independently but write completed words in the order the user swiped them. */
     private fun recognize(target: Target, commit: Boolean) {
-        preview?.cancel()
-        preview = null
-        if (!glideTypingClassifier.ready || !target.matches()) return
+        if (commit) stopPreview() else preview?.cancel()
+        if (!glideTypingClassifier.ready || !target.matches()) {
+            stopPreview()
+            return
+        }
         val swipe = glideTypingClassifier.Swipe(MAX_SUGGESTION_COUNT, target.privateMode)
         val previous = target.tail
         val job = scope.launch(Dispatchers.Main) {
@@ -175,15 +182,16 @@ class GlideTypingManager(context: Context) : GlideTypingGesture.Listener {
                 previous?.join()
                 if (!swipe.isCurrent || !target.matches()) return@launch
 
-                val alternatives = (if (commit) words.drop(1) else words.take(1)).map {
-                    WordSuggestionCandidate(keyboardManager.fixCase(it), confidence = 1.0)
+                fun candidate(word: String) = WordSuggestionCandidate(keyboardManager.fixCase(word), confidence = 1.0)
+                if (!commit) {
+                    nlpManager.showGlidePreview(words.firstOrNull()?.let(::candidate))
+                    return@launch
                 }
-                val write = commit && words.isNotEmpty()
-                if (write) {
-                    if (!keyboardManager.commitGesture(words.first())) return@launch
-                    target.at = position()
-                }
-                nlpManager.showGlideSuggestions(alternatives, committed = write, inField = target.at.field != null)
+                val word = words.firstOrNull() ?: return@launch
+                val alternatives = words.drop(1).map(::candidate)
+                if (!keyboardManager.commitGesture(word)) return@launch
+                target.at = position()
+                nlpManager.showGlideSuggestions(alternatives, inField = target.at.field != null)
             } finally {
                 if (commit && target.tail === coroutineContext[Job]) {
                     target.tail = null

@@ -233,13 +233,9 @@ class NlpManager(context: Context) {
         scope.launch { assembleCandidates() }
     }
 
-    private val _activeCandidatesFlow = MutableStateFlow(listOf<SuggestionCandidate>())
-    val activeCandidatesFlow = _activeCandidatesFlow.asStateFlow()
-    inline var activeCandidates
-        get() = activeCandidatesFlow.value
-        private set(v) {
-            _activeCandidatesFlow.value = v
-        }
+    private val strip = CandidateStrip()
+    val activeCandidatesFlow = strip.visible
+    val activeCandidates get() = activeCandidatesFlow.value
 
     val debugOverlaySuggestionsInfos = LruCache<Long, Pair<String, SpellingResult>>(10)
     var debugOverlayVersion = MutableStateFlow(0)
@@ -630,21 +626,42 @@ class NlpManager(context: Context) {
         scope.launch { assembleCandidates() }
     }
 
-    internal fun showGlideSuggestions(suggestions: List<SuggestionCandidate>, committed: Boolean, inField: Boolean) {
+    /** The finger is still down. Keep the word and the answer Space would commit intact. */
+    internal fun showGlidePreview(word: SuggestionCandidate?) {
+        if (word == null && !strip.previewing) return
+        synchronized(internalSuggestionsGuard) {
+            strip.preview(word?.takeIf { wordSuggestionsWanted() })
+        }
+    }
+
+    internal fun showGlideSuggestions(suggestions: List<SuggestionCandidate>, inField: Boolean) {
         // The display preference also applies to swipe alternatives (#297).
         val wanted = wordSuggestionsWanted()
         if (inField) {
             showFieldCandidates(if (wanted) suggestions else emptyList())
             return
         }
-        autoCommitRequest = if (committed) {
-            AutoCommitRequest(
-                editorInstance.activeContent, subtypeManager.activeSubtype, editorInstance.activeInfo, glided = true,
-            ).also { it.answer.complete(null) }
-        } else null
+        autoCommitRequest = AutoCommitRequest(
+            editorInstance.activeContent, subtypeManager.activeSubtype, editorInstance.activeInfo, glided = true,
+        ).also { it.answer.complete(null) }
         val reqTime = SystemClock.uptimeMillis()
         synchronized(internalSuggestionsGuard) {
             internalSuggestions = reqTime to if (wanted) suggestions else emptyList()
+        }
+    }
+
+    /** Discard the old strip synchronously, before a new field can display it. */
+    internal fun editorChanged(restarting: Boolean) {
+        answeredRequest = null
+        synchronized(internalSuggestionsGuard) {
+            // A restart can leave the translate bar or a search open.
+            if (!restarting) {
+                barRequest = null
+                fieldCandidates = null
+                fieldClipSpot = null
+            }
+            strip.clear()
+            clearSuggestions()
         }
     }
 
@@ -653,7 +670,7 @@ class NlpManager(context: Context) {
         answeredRequest = null
         synchronized(internalSuggestionsGuard) {
             fieldCandidates = fieldCandidates?.let { emptyList() }
-            activeCandidates = emptyList()
+            strip.clear()
             clearSuggestions()
             privacySession.value++
             if (debugOverlaySuggestionsInfos.size() > 0) clearDebugOverlay()
@@ -665,6 +682,7 @@ class NlpManager(context: Context) {
         suggestJob?.cancel()
         val reqTime = SystemClock.uptimeMillis()
         synchronized(internalSuggestionsGuard) {
+            if (strip.previewing) strip.clear()
             internalSuggestions = reqTime to emptyList()
         }
     }
@@ -1089,11 +1107,16 @@ class NlpManager(context: Context) {
 
     private fun assembleCandidates() {
         val session = privacySession.value
+        val editor = editorInstance.activeInfo
+        if (editor === FlorisEditorInfo.Unspecified) return
         val fieldAtStart = fieldCandidates
+        val wordsAtStart = synchronized(internalSuggestionsGuard) { internalSuggestions }
         fun publish(candidates: List<SuggestionCandidate>): Boolean = synchronized(internalSuggestionsGuard) {
             // The clipboard lookup can finish after the user has switched fields or picked a word.
-            if (session != privacySession.value || fieldAtStart !== fieldCandidates) return false
-            activeCandidates = candidates
+            if (session != privacySession.value || editor !== editorInstance.activeInfo ||
+                fieldAtStart !== fieldCandidates || wordsAtStart !== internalSuggestions
+            ) return false
+            strip.offer(candidates)
             true
         }
         runBlocking {
@@ -1131,9 +1154,7 @@ class NlpManager(context: Context) {
                             val restore = keyboardManager.restoreCandidates()
                             addAll(restore)
                             val restored = restore.map { it.text.toString() }
-                            synchronized(internalSuggestionsGuard) {
-                                internalSuggestions.second.filterTo(this) { it.text.toString() !in restored }
-                            }
+                            wordsAtStart.second.filterTo(this) { it.text.toString() !in restored }
                         },
                         clip = clipboardSuggestionProvider.suggest(
                             subtype = Subtype.DEFAULT,

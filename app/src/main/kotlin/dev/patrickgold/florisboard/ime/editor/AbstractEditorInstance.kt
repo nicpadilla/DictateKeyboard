@@ -32,7 +32,10 @@ import dev.patrickgold.florisboard.keyboardManager
 import dev.patrickgold.florisboard.lib.ext.ExtensionComponentName
 import dev.patrickgold.florisboard.nlpManager
 import dev.patrickgold.florisboard.subtypeManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -112,6 +115,7 @@ abstract class AbstractEditorInstance(context: Context) {
     }
 
     open fun handleStartInputView(editorInfo: FlorisEditorInfo, isRestart: Boolean) {
+        expectedContentQueue.cancelRead()
         if (isRestart) {
             reset() // Just to make sure our state is correct after a restart
         }
@@ -139,14 +143,9 @@ abstract class AbstractEditorInstance(context: Context) {
             }
         }
 
-        scope.launch {
-            val content = generateContent(
-                editorInfo,
-                selection,
-                textBeforeSelection,
-                textAfterSelection,
-                selectedText,
-            )
+        expectedContentQueue.read(scope, {
+            generateContent(editorInfo, selection, textBeforeSelection, textAfterSelection, selectedText)
+        }) { content ->
             activeCursorCapsMode = content.cursorCapsMode()
             activeContent = content
             keyboardManager.reevaluateInputShiftState()
@@ -180,6 +179,7 @@ abstract class AbstractEditorInstance(context: Context) {
     }
 
     protected fun handleMassSelectionUpdate(newSelection: EditorRange, composing: EditorRange) {
+        expectedContentQueue.cancelRead()
         activeCursorCapsMode = InputAttributes.CapsMode.NONE
         activeContent = EditorContent.selectionOnly(newSelection)
         if (composing.isValid) {
@@ -189,6 +189,7 @@ abstract class AbstractEditorInstance(context: Context) {
     }
 
     open fun handleSelectionUpdate(oldSelection: EditorRange, newSelection: EditorRange, composing: EditorRange) {
+        expectedContentQueue.cancelRead()
         val ic = currentInputConnection()
         val editorInfo = activeInfo
         if (ic == null || newSelection.isNotValid || editorInfo.isRawInputEditor) {
@@ -227,14 +228,9 @@ abstract class AbstractEditorInstance(context: Context) {
         val textAfterSelection = liveAfter ?: ic.getTextAfterCursor(TEXT_AFTER_CURSOR_LIMIT, 0) ?: ""
         val selectedText = if (newSelection.isSelectionMode) ic.getSelectedText(0) ?: "" else ""
 
-        scope.launch {
-            val content = generateContent(
-                editorInfo,
-                newSelection,
-                textBeforeSelection,
-                textAfterSelection,
-                selectedText,
-            )
+        expectedContentQueue.read(scope, {
+            generateContent(editorInfo, newSelection, textBeforeSelection, textAfterSelection, selectedText)
+        }) { content ->
             activeCursorCapsMode = content.cursorCapsMode()
             activeContent = content
             keyboardManager.reevaluateInputShiftState(isReport = true)
@@ -874,6 +870,26 @@ abstract class AbstractEditorInstance(context: Context) {
         private var droppedEarlierEdits = false
         private val replacements = ArrayDeque<EditorRange>()
 
+        // The cursor can move, a key can land, or the field can close while we determine the
+        // composing word. A late answer must neither publish that text nor mark it in the app.
+        private var reading: Job? = null
+
+        @Synchronized
+        fun cancelRead() {
+            reading?.cancel()
+            reading = null
+        }
+
+        @Synchronized
+        fun read(scope: CoroutineScope, resolve: suspend () -> EditorContent, accept: (EditorContent) -> Unit) {
+            cancelRead()
+            reading = scope.launch {
+                val content = resolve()
+                ensureActive()
+                accept(content)
+            }
+        }
+
         // A batch may send just its final cursor or both updates, sometimes several keys late.
         @Synchronized
         fun replaced(range: EditorRange) {
@@ -934,6 +950,7 @@ abstract class AbstractEditorInstance(context: Context) {
 
         @Synchronized
         fun push(item: EditorContent) {
+            cancelRead()
             if (pending.size >= MaxPendingEdits) {
                 pending.removeFirst()
                 droppedEarlierEdits = true
@@ -950,6 +967,7 @@ abstract class AbstractEditorInstance(context: Context) {
          */
         @Synchronized
         fun pushOver(item: EditorContent, known: EditorContent): Boolean {
+            cancelRead()
             fun reportedAlike(entry: EditorContent) =
                 entry.selection == item.selection && entry.composing == item.composing
             if (pending.isEmpty() && reportedAlike(known)) return false
@@ -963,6 +981,7 @@ abstract class AbstractEditorInstance(context: Context) {
 
         @Synchronized
         fun clear() {
+            cancelRead()
             pending.clear()
             replacements.clear()
             droppedEarlierEdits = false

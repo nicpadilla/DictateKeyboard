@@ -12,6 +12,11 @@ package dev.patrickgold.florisboard.ime.editor
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -275,5 +280,46 @@ class ExpectedContentTest {
         assertTrue(queue.pushOver(written("So work\n"), written("So wo")))
         assertEquals("So work\n", reported(8)?.text)
         assertNull(queue.peekNewestOrNull())
+    }
+
+    @Test
+    fun `closing the field before a read starts leaves no suggestion or composing mark`() = runBlocking {
+        queue.read(this, { error("The closed field was read") }) { error("The closed field was published") }
+        queue.clear()
+        yield()
+        assertEquals(EditorContent.Unspecified, queue.typingContentFlow.value)
+    }
+
+    @Test
+    fun `a later cursor report supersedes a slow answer from the same position`() = runBlocking {
+        val finish = CompletableDeferred<Unit>()
+        val accepted = mutableListOf<String>()
+        queue.read(this, {
+            // Some providers finish their lookup even after cancellation.
+            withContext(NonCancellable) { finish.await() }
+            written("old")
+        }) { accepted.add(it.text.toString()) }
+        yield()
+        queue.read(this, { written("new") }) { accepted.add(it.text.toString()) }
+        finish.complete(Unit)
+        yield()
+        assertEquals(listOf("new"), accepted)
+    }
+
+    @Test
+    fun `a write or a lost cursor also invalidates the pending answer`() = runBlocking {
+        val accepted = mutableListOf<String>()
+        fun request() = queue.read(this, { written("old") }) { accepted.add(it.text.toString()) }
+        request()
+        queue.push(written("new"))
+        yield()
+        queue.clear()
+        request()
+        queue.pushOver(written("new"), written("old"))
+        yield()
+        request()
+        queue.cancelRead()
+        yield()
+        assertEquals(emptyList(), accepted)
     }
 }

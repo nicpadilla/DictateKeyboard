@@ -1400,7 +1400,10 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
     // A swipe can finish after a key and its backspace, a tap back to the same cursor, or a
     // search closing and reopening empty. In all three cases the text alone looks unchanged.
     internal var glideSession = 0L
-        private set
+        private set(value) {
+            field = value
+            nlpManager.showGlidePreview(null)
+        }
 
     fun commitGesture(word: String): Boolean {
         // Writing on with a glide: an undo still waiting for the next key has stood (keyboards phase 4b).
@@ -1958,6 +1961,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
      * place prove it.
      */
     fun onEditorInputStarted(isRestart: Boolean) {
+        nlpManager.editorChanged(restarting = isRestart)
         glideSession++
         val info = editorInstance.activeInfo
         val isSameKind = info.inputAttributes == startedOn
@@ -2014,6 +2018,7 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
         letGoOfCorrections()
         letGoOfRecentCorrections()
         nlpManager.endFieldUndos()
+        nlpManager.editorChanged(restarting = false)
     }
 
     /**
