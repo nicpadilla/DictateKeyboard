@@ -148,6 +148,15 @@ internal object CorrectionOdds {
      */
     private const val OWN_UNMARKED = 3.0
 
+    /**
+     * Two words with nothing typed for the space, and a slip in one of them (`iathat`), or in each (`kmowwhst`). Set by
+     * hand, as the sentences the rest is fitted to hold hardly any. Of 9,000 pairs with a slip in one, drawn from
+     * sentences not used to choose these, 61 in 100 are put right and 3 in 1,000 become other words. Of 3,000 with a
+     * slip in each it is 33 in 100, and 4 in 100. Of 36,000 right words the list lacks, three are changed.
+     */
+    private const val JOINED_WITH_SLIP = -1.0
+    private const val JOINED_WITH_SLIPS = -3.0
+
     /** From this many letters on, a word Hunspell accepts is hardly ever a slip of another. */
     const val LONG_RARE_FORM = 7
 
@@ -216,6 +225,7 @@ internal object CorrectionOdds {
             sum += TWO_WORDS
             if (reading.spaceHeight != null) sum += SPACE_MISSED + SPACE_MISSED_HEIGHT * reading.spaceHeight
             if (mistakes == 0) return sum
+            if (reading.isJoinedWithSlips) sum += if (mistakes == 1) JOINED_WITH_SLIP else JOINED_WITH_SLIPS
             // The missed space is a slip of its own.
             mistakes++
         }

@@ -516,6 +516,93 @@ class SpaceErrorsTest {
         }
     }
 
+    /** What Space would take for [word], each tap between the key it hit and the one of [meant] in its place. */
+    private fun slipped(prefix: String, word: String, meant: String, subtype: Subtype = Subtype.DEFAULT): String? {
+        TouchTrace.reset()
+        for ((hit, aim) in word.lowercase().zip(meant)) {
+            val (x, y) = EvalKeyboard.centres.getValue(hit)
+            val (aimX, aimY) = EvalKeyboard.centres.getValue(aim)
+            TouchTrace.pendingTap(x + 0.4f * (aimX - x), y + 0.4f * (aimY - y))
+            TouchTrace.commit(hit.toString())
+        }
+        return taken(prefix, word, subtype).also { TouchTrace.reset() }
+    }
+
+    @Test
+    fun `a missed space can go with a slip in one of the two words`() {
+        for (before in listOf("", "So ", "I think ", "I saw it. ")) {
+            assertEquals("is that", slipped(before, "iathat", "isthat")?.lowercase(), before)
+        }
+        assertEquals("just fine", slipped("It works ", "jusyfine", "justfine"))
+        assertEquals("next week", slipped("See you ", "bextweek", "nextweek"))
+        assertEquals("I have", slipped("Yes ", "ihavw", "ihave"))
+        assertEquals("Thank you", slipped("", "Thankuou", "thankyou"))
+        assertNotEquals("ist das", slipped("Ja, ", "iatdas", "istdas", german))
+    }
+
+    @Test
+    fun `or with a slip in each`() {
+        assertEquals("know what", slipped("I don't ", "kmowwhst", "knowwhat"))
+        assertEquals("sorry about", slipped("I am ", "dorryabiut", "sorryabout"))
+    }
+
+    @Test
+    fun `slips are not read into a word that is no two`() {
+        for ((before, word) in listOf(
+            "We saw " to "unmuffled", "Please " to "replanning", "The " to "elizabethans", "Oh " to "pleaseee",
+            "Switch to " to "codemode", "He is a " to "frequentist", "That was " to "irrespective",
+            "documentation and " to "updatability", "the " to "situationism", "the " to "perfective",
+            "the " to "interlanguage", "my " to "midsentence", "caught a " to "pumpkinseed", "we " to "couldnae",
+        )) {
+            assertFalse(taken(before, word)?.contains(' ') == true, word)
+        }
+        // Two words without a slip are no two others with one.
+        assertNotEquals("family photos", taken("We took a ", "familyphoto"))
+    }
+
+    @Test
+    fun `three words without a slip are not two with one`() {
+        for ((typed, expected) in listOf(
+            "ihelpyou" to "I help you", "wasaterrible" to "was a terrible", "didnotthink" to "did not think",
+        )) {
+            assertEquals(expected, taken("", typed), typed)
+        }
+        assertEquals("to her office", taken("Go ", "toheroffice"))
+    }
+
+    @Test
+    fun `a swear word nobody typed is not offered as one of two`() {
+        for ((before, word) in listOf("Look at " to "yourwhote", "He saw " to "thisshigt", "Look at " to "theshitt")) {
+            val strip = suggestions(before, word).map { it.text.toString() }
+            assertTrue(strip.none { it.split(' ').size == 2 && it.split(' ').any(AutoCommitGate::isTaboo) }, "$strip")
+        }
+    }
+
+    @Test
+    fun `a letter that is two in small letters breaks nothing`() {
+        val x = EvalKeyboard.centres
+        TouchTrace.reset()
+        for (ch in "İstanbulda") {
+            val (tapX, tapY) = x.getValue(if (ch == 'İ') 'i' else ch)
+            TouchTrace.pendingTap(tapX, tapY)
+            TouchTrace.commit(ch.toString())
+        }
+        assertFalse(taken("He said ", "İstanbulda")?.contains(' ') == true)
+        TouchTrace.reset()
+    }
+
+    @Test
+    fun `unsure of two words with a slip a single word is still put right`() {
+        assertEquals("justice", taken("They want ", "justise"))
+        assertEquals("suitable", taken("It is not ", "suteable"))
+    }
+
+    @Test
+    fun `a new word is learned though slips would make two words of it`() {
+        suggestions("He is a ", "frequentist", privateSession = false)
+        assertTrue(provider.slipOddsSeen.of("frequentist")!! < CorrectionOdds.LEARNED_BELOW)
+    }
+
     @Test
     fun `other languages split nothing`() {
         assertNotEquals("ich bin", taken("Ja, ", "ichbin", german))

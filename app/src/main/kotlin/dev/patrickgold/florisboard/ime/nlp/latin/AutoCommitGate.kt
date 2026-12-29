@@ -138,6 +138,8 @@ object AutoCommitGate {
         val hasContext: Boolean,
         /** Whether Space must not write [lead], however sure it is: it is taboo. */
         val isBarred: Boolean = false,
+        /** Whether [lead] is two words with a slip among them and nothing typed for the space. */
+        val isJoinedWithSlips: Boolean = false,
     ) {
         /**
          * Whether Space takes it at [strength], or would if it had to be surer by [lead]. A stricter strength takes

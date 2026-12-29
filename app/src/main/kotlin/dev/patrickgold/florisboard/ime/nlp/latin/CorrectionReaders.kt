@@ -589,7 +589,11 @@ internal object CorrectionReaders {
         val text: String get() = "$first $second"
 
         /** Whether one of the two is a word English makes no compounds with, so that nobody writes both as one. */
-        val hasFunctionWord: Boolean get() = first in FUNCTION_WORDS || second in FUNCTION_WORDS
+        val hasFunctionWord: Boolean get() = beginsWithFunctionWord || endsInFunctionWord
+
+        /** Whether the first is one, and whether the second is. */
+        val beginsWithFunctionWord: Boolean get() = first in FUNCTION_WORDS
+        val endsInFunctionWord: Boolean get() = second in FUNCTION_WORDS
     }
 
     /**

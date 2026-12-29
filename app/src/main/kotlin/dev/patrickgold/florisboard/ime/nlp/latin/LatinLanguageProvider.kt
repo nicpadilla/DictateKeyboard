@@ -4093,6 +4093,8 @@ class LatinLanguageProvider internal constructor(
         // What the English corrector puts in the word's place, once it has.
         var decided: String? = null
         var splitOrDistantGuess: SuggestionCandidate? = null
+        // Two words with a slip among them, where Space would write those.
+        var joinedWithSlips: SuggestionCandidate? = null
         // The swear word the typed one is perhaps a slip of, and the word likelier than it, if any ([OffensiveTypos]).
         var swearWord: SuggestionCandidate? = null
         var likelierThanIt: String? = null
@@ -4765,6 +4767,7 @@ class LatinLanguageProvider internal constructor(
                 // v3 (phase 3): an English lead the typed letters begin (`worr`, `worry`) is already in the strip as
                 // a completion, and becomes the word Space takes.
                 if (english && eligible) {
+                    if (decision?.isJoinedWithSlips == true) joinedWithSlips = candidate
                     if (own == null) when (decision?.path) {
                         AutoCommitGate.Path.TWO_EDITS, AutoCommitGate.Path.SPLIT -> splitOrDistantGuess = candidate
                         else -> Unit
@@ -4919,7 +4922,8 @@ class LatinLanguageProvider internal constructor(
 
         // Prefer an exact phrase over a distant spelling ("I'm onmyway" → "I'm on my way") or a split
         // missing its apostrophe ("itsthe" → "it's the"). Keep personal choices and single slips ahead of it.
-        val competing = strip.firstOrNull { it.isEligibleForAutoCommit }
+        // Three words without a slip are likelier than two with one: "ihelpyou" is no "help you".
+        val competing = strip.firstOrNull { it.isEligibleForAutoCommit && it !== joinedWithSlips }
         val maySplit = competing == null || competing === splitOrDistantGuess && mayYield &&
             prefs.correction.autoCorrectStrength.get() != AutoCorrectStrength.CAUTIOUS
         // Keep all the usual protections for a split, including the user's own words and repeated text.
@@ -4947,7 +4951,7 @@ class LatinLanguageProvider internal constructor(
                     onlyAtWordEnd = true,
                 )
                 if (competing == null || fix.isEligibleForAutoCommit) {
-                    strip = withSlipAtSpace(if (competing == null) strip else strip.map(::notTaken), word, fix)
+                    strip = withSlipAtSpace(strip.map(::notTaken), word, fix)
                 }
             }
         }

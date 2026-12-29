@@ -91,6 +91,9 @@ internal class Reading(
     var isSmallForName: Boolean = false
         private set
 
+    /** Whether it is two words with nothing typed for the space between them, and a slip in one or in each. */
+    val isJoinedWithSlips: Boolean get() = split != null && split.spaceTypedAs == null && slips.edits > 0
+
     /** How probable the words before make it, or both of its words together ([WordChance]). */
     var chance: Double = 0.0
         private set
@@ -221,11 +224,13 @@ internal object CorrectionDecision {
          * How much likelier it is that some other word was meant, whichever, than the one typed, in nats: what word
          * learning asks before it remembers one. Not whether Space may change it: a name in mid-sentence, a
          * contraction still without its end and a slip at the start, where nothing before it helps to tell, all stay,
-         * and are slips all the same.
+         * and are slips all the same. Two words with a slip among them are left out: nearly every new word can be read
+         * so (`frequentist`).
          */
         val slipOdds: Double
             get() = -CorrectionOdds.confidence(
-                asTyped - CorrectionOdds.caution(typed), readings.filter { it.isPossible }.map { it.odds },
+                asTyped - CorrectionOdds.caution(typed),
+                readings.filter { it.isPossible && !it.isJoinedWithSlips }.map { it.odds },
             )
 
         /**
@@ -283,7 +288,14 @@ internal object CorrectionDecision {
                 chanceHere(split.first) + chance.after(before + split.first)(split.second)
             val splits = splitsOf(typed, words, ::chanceOf, rules, splitContext, sqDistance, tuning)
                 .filter { !beginsWord || it.split?.first == "i" }
-            readings = (readings + splits).sortedByDescending { it.odds }
+            val slipped = if (beginsWord || typed.isMeant || typed.isKnown) {
+                emptyList()
+            } else {
+                joinedWithSlips(
+                    typed, words, ::chanceOf, rules, asTyped, sqDistance, tuning.splitMinFreq, checkCancelled,
+                ).filter { joined -> splits.none { it.text == joined.text } }
+            }
+            readings = (readings + splits + slipped).sortedByDescending { it.odds }
         }
         // The apostrophe typed next ends the composing word, and the rest of the contraction would follow the fix.
         if (CorrectionReaders.beginsContraction(folded, words.index)) return Outcome(typed, readings, asTyped, null)
@@ -480,7 +492,98 @@ internal object CorrectionDecision {
         }
     }
 
-    /** The likeliest words the letters of [typed] from [from] until [until] stand for, with a slip at most. */
+    /**
+     * The ways to read [typed] as two words with nothing for the space between them and a slip in one of them
+     * (`iathat`, `jusyfine`), or in each (`kmowwhst`): the [JOINED_WEIGHED] likeliest. Nearly every string holds two
+     * such words, so how probable the words before make both of them decides, and [CorrectionOdds] asks for more of
+     * it. None is less likely than the word as typed, so that the strip keeps its place for better ones.
+     */
+    private fun joinedWithSlips(
+        typed: UnlistedWord,
+        words: Words,
+        chance: (CorrectionReaders.Split) -> Double,
+        rules: Rules,
+        asTyped: Double,
+        sqDistance: (Char, Char) -> Float?,
+        minFreq: Int,
+        checkCancelled: () -> Unit,
+    ): List<Reading> {
+        val folded = typed.folded
+        val length = folded.length
+        // Nor a word drawn out on purpose (`pleaseee`), nor the plural of one of the list (`elizabethans`), nor a noun
+        // made of an adjective (`updatability` is no "update ability").
+        if (length !in JOINED_FROM..JOINED_UNTIL || CorrectionReaders.isElongated(folded) ||
+            folded.endsWith('s') && folded.dropLast(1) in words.freq || folded.endsWith("ability")
+        ) {
+            return emptyList()
+        }
+        fun isWord(half: String, min: Int) =
+            half == "a" || half == "i" || half.length > 1 && (words.freq[half] ?: 0) >= min
+        // As in [CorrectionReaders.splits].
+        fun mayEnd(second: String) = second != "or" && second != "i"
+        fun reading(at: Int, first: String, second: String, slips: Slips): Reading {
+            val split = CorrectionReaders.Split(first, second, at = at)
+            // "Unmuffled" is no "in muffled", nor "replanning" "are planning".
+            val start = folded.substring(0, at)
+            val isPrefix = start != first && start in PREFIXES && !split.endsInFunctionWord
+            return Reading(split.text, words.freq[first] ?: 0, slips, split = split)
+                .apply { weighFor(typed, rules, chance(split), mayCommit = !isPrefix) }
+        }
+        // Two words without a slip come first, however seldom they stand side by side: "familyphoto" is no
+        // "family photos", and "offeror" no "offer for".
+        val asWritten = (1 until length).filter { at ->
+            isWord(folded.substring(0, at), RARER_HALF) && isWord(folded.substring(at), RARER_HALF)
+        }.maxOfOrNull { at -> reading(at, folded.substring(0, at), folded.substring(at), Slips()).odds }
+        val firsts = arrayOfNulls<List<Pair<String, Slips>>>(length)
+        val seconds = arrayOfNulls<List<Pair<String, Slips>>>(length)
+        fun slipped(from: Int, until: Int): List<Pair<String, Slips>> {
+            val half = folded.substring(from, until)
+            return halves(typed, from, until, words, sqDistance, minFreq, JOINED_HALF_FROM, JOINED_NEAR, JOINED_HALVES)
+                .filter { (word, slips) ->
+                    // "Pumpkinseed" is no "pumpkin seeds". And nobody typed the swear word that is only guessed.
+                    slips.edits > 0 && !(half in words.freq && (word == half + "s" || half == word + "s")) &&
+                        !AutoCommitGate.isTaboo(word)
+                }
+        }
+        fun firstsAt(at: Int) = firsts[at] ?: slipped(0, at).also { firsts[at] = it }
+        fun secondsAt(at: Int) =
+            seconds[at] ?: slipped(at, length).filter { mayEnd(it.first) }.also { seconds[at] = it }
+        val found = ArrayList<Reading>()
+        for (at in 1 until length) {
+            checkCancelled()
+            val first = folded.substring(0, at)
+            val second = folded.substring(at)
+            // "Situationism" is no "situation is", but `thatist` may be "that is".
+            val isDerived = second == "nae" ||
+                second in SUFFIXES && !CorrectionReaders.Split(first, second).beginsWithFunctionWord
+            if (isWord(first, minFreq) && !isDerived) {
+                secondsAt(at).mapTo(found) { (word, slips) -> reading(at, first, word, slips) }
+            }
+            if (isWord(second, minFreq) && mayEnd(second)) {
+                firstsAt(at).mapTo(found) { (word, slips) -> reading(at, word, second, slips) }
+            }
+        }
+        // A slip in each only where one alone explains nothing.
+        if (found.none { it.isRival && it.odds > asTyped }) {
+            for (at in JOINED_HALF_FROM..length - JOINED_HALF_FROM) {
+                checkCancelled()
+                for ((first, slip) in firstsAt(at).take(HALVES)) {
+                    secondsAt(at).take(HALVES).mapTo(found) { (second, other) ->
+                        reading(at, first, second, slip + other)
+                    }
+                }
+            }
+        }
+        val atLeast = maxOf(asTyped, asWritten?.plus(AS_WRITTEN_LEAD) ?: asTyped)
+        return found.filter { it.odds > atLeast }
+            .sortedByDescending { it.odds }.distinctBy { it.text }.take(JOINED_WEIGHED)
+    }
+
+    /**
+     * The likeliest words the letters of [typed] from [from] until [until] stand for, with a slip at most, and none in
+     * fewer letters than [slippedFrom]. Of the words a slip away, the [near] most frequent are looked at, and [kept] of
+     * them stay.
+     */
     private fun halves(
         typed: UnlistedWord,
         from: Int,
@@ -488,18 +591,24 @@ internal object CorrectionDecision {
         words: Words,
         sqDistance: (Char, Char) -> Float?,
         minFreq: Int,
+        slippedFrom: Int = SLIPPED_HALF_FROM,
+        near: Int = Int.MAX_VALUE,
+        kept: Int = HALVES,
     ): List<Pair<String, Slips>> {
         val half = typed.folded.substring(from, until)
         fun freqOf(word: String) = words.freq[word] ?: 0
         val isWord = half == "a" || half == "i" || half.length > 1 && freqOf(half) >= minFreq
         val asTyped = if (isWord) listOf(half to Slips()) else emptyList()
-        if (half.length < SLIPPED_HALF_FROM) return asTyped
-        val evidence = SlipEvidence(half, typed.points?.copyOfRange(2 * from, 2 * until), typed.layout, sqDistance)
+        if (half.length < slippedFrom) return asTyped
+        // A letter may be two in small letters (`İ`), and then the taps are not one for each.
+        val points = typed.points?.takeIf { it.size == 2 * typed.folded.length }?.copyOfRange(2 * from, 2 * until)
+        val evidence = SlipEvidence(half, points, typed.layout, sqDistance)
         return asTyped + CorrectionReaders.distance1(half, words.alphabet, words.index)
             .filter { it != half && it.length > 1 && freqOf(it) >= minFreq }
+            .let { all -> if (all.size > near) all.sortedByDescending(::freqOf).take(near) else all }
             .mapNotNull { word -> evidence.of(word)?.let { word to it } }
             .sortedByDescending { (word, slips) -> ROUGH_FREQUENCY * TouchScoring.lmPrior(freqOf(word)) - slips.cost }
-            .take(HALVES)
+            .take(kept)
     }
 
     /** How high above the space bar a tap is still likelier meant for it than for the letter it typed. */
@@ -510,6 +619,41 @@ internal object CorrectionDecision {
 
     /** How many readings of each half are weighed with those of the other. */
     private const val HALVES = 4
+
+    /**
+     * How long two words may be together to be read with slips and nothing for the space ([joinedWithSlips]). Four
+     * letters are as often an abbreviation or a name.
+     */
+    private const val JOINED_FROM = 5
+    private const val JOINED_UNTIL = 20
+
+    /** Two letters with a slip (`ia`) are any two on their own, but not beside the other word. */
+    private const val JOINED_HALF_FROM = 2
+
+    /**
+     * How many words a slip away from a half are looked at, how many of them weighed with the other half (`ot` is a
+     * slip of ten common words, "to" among them), and how many readings of the whole word are kept.
+     */
+    private const val JOINED_NEAR = 24
+    private const val JOINED_HALVES = 10
+    private const val JOINED_WEIGHED = 3
+
+    /** The least frequency of two words that may have been typed as one without a slip. */
+    private const val RARER_HALF = 150
+
+    /** How much likelier two words with a slip must be than two without: `codemode` is no "code more". */
+    private const val AS_WRITTEN_LEAD = 2.0
+
+    /** What begins words the list does not hold (`unmuffled`), and is a slip away from a word of its own. */
+    private val PREFIXES = setOf(
+        "un", "re", "de", "im", "ir", "il", "en", "em", "ex", "bi", "co", "tri", "non", "mis", "dis", "pre", "inter",
+        "mid", "dys", "allo", "fore",
+    )
+
+    /** What ends them (`essentialist`, `perfective`), and is a slip away from one, too. */
+    private val SUFFIXES = setOf(
+        "ive", "ives", "ist", "ists", "ism", "isms", "ise", "ised", "ises", "ize", "ized", "izes", "ese", "ful",
+    )
 
     /**
      * The likeliest of [readings] that may take the word's place, or [offensive], which leads them where there is one,
@@ -526,13 +670,22 @@ internal object CorrectionDecision {
         val (lead, odds) =
             rivals.firstOrNull { it.first === offensive } ?: rivals.maxByOrNull { it.second } ?: return null
         val others = rivals.mapNotNullTo(arrayListOf(asTyped)) { (reading, its) -> its.takeIf { reading !== lead } }
+        val confidence = CorrectionOdds.confidence(odds, others)
+        // Two words with a slip among them have a say only where Space would write them. Unsure, they would keep it
+        // from writing a single word it is sure of.
+        if (rivals.any { it.first.isJoinedWithSlips } &&
+            !(lead.isJoinedWithSlips && confidence >= CorrectionOdds.bar(AutoCorrectStrength.BALANCED))
+        ) {
+            leadOf(typed, readings.filterNot { it.isJoinedWithSlips }, asTyped, offensive, oddsOf)?.let { return it }
+        }
         return AutoCommitGate.Decision(
             word = typed.word,
             lead = lead.text,
             path = pathOf(lead, typed.folded),
-            confidence = CorrectionOdds.confidence(odds, others),
+            confidence = confidence,
             hasContext = typed.hasContext,
             isBarred = lead.isBarred && lead !== offensive,
+            isJoinedWithSlips = lead.isJoinedWithSlips,
         )
     }
 
